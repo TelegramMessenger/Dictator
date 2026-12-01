@@ -1439,8 +1439,13 @@ final class HarnessController {
     }
 
     func disconnectPhone() {
-        harness?.phoneCalls.disconnect()
-        message = L10n.tr("harnessController.phone.calls.are.off.and.the.key.is") //TODOLANG
+        guard let harness else { return }
+        switch harness.phoneCalls.disconnect() {
+        case .success:
+            message = L10n.tr("harnessController.phone.calls.are.off.and.the.key.is") //TODOLANG
+        case let .failure(error):
+            message = error.localizedMessage
+        }
         refreshPhone()
     }
 
