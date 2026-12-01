@@ -43,6 +43,9 @@ A plugin is one Markdown file: front matter, a guide, and an optional `bash setu
 `~/Library/Application Support/AgentHarness/plugins/`. The agent can write one from chat with
 `create_plugin { markdown }` and share one with `export_plugin`.
 
+GitHub and Fly.io browser sign-in copy a credential from the VM into the Mac vault. Only use output from a
+successful credential read so a failed read leaves the existing vault entry intact.
+
 - `kind: vm` installs into the VM (`install_plugin`); the guide is copied to `~/.harness/plugins/<id>/GUIDE.md`.
 - `kind: mcp` is an MCP server on the Mac, connected with `add_mac_server` after the user approves it on the Mac.
 - An MCP server that runs inside the VM needs no plugin: the agent installs what it needs (Node or uv go into
