@@ -272,12 +272,18 @@ public final class ActionBroker {
         if let explicitAccount {
             params[ActionBroker.accountParameter] = explicitAccount
         }
-        let sent = fromAgent ? ActionBroker.sentFile(action: action, params: params) : nil
+        var decoded: Data?
+        let sent = fromAgent ? ActionBroker.sentFile(action: action, params: params) { data in
+            if data.count >= FileTransfer.threshold, transfer != nil, appFeatures.contains(FileTransfer.feature) {
+                decoded = data
+            }
+        } : nil
         if let file = sent, let earlier = sentFiles.earlier(chat: file.chat, digest: file.digest, target: file.target) {
             journal.log("actions", "\(action): the same file went to \(file.target) \(Int(Date().timeIntervalSince(earlier.at)))s ago; not sending it again")
             return .success((try? JSONSerialization.data(withJSONObject: ["already_sent": true, "note": earlier.note])) ?? Data())
         }
-        let transferFiles = offload(&params)
+        let transferFiles = offload(&params, decoded: decoded)
+        decoded = nil
         guard let data = try? JSONSerialization.data(withJSONObject: params) else {
             transferFiles.forEach { transfer?.remove($0) }
             return .failure("parameters must be a json object")
@@ -292,10 +298,11 @@ public final class ActionBroker {
         return outcome
     }
 
-    static func sentFile(action: String, params: [String: Any]) -> (chat: String, digest: String, target: String)? {
+    static func sentFile(action: String, params: [String: Any], didDecode: (Data) -> Void = { _ in }) -> (chat: String, digest: String, target: String)? {
         guard action == "send_file", let chat = params[ActionBroker.accountParameter] as? String, let encoded = params["data"] as? String, let data = Data(base64Encoded: encoded), !data.isEmpty else {
             return nil
         }
+        didDecode(data)
         let target = (params["chat"] as? String) ?? (params["chat"] as? NSNumber)?.stringValue ?? ""
         let topic = (params["topic"] as? NSNumber)?.stringValue ?? (params["topic"] as? String) ?? ""
         return (chat, SentFiles.digest(data), target.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() + (topic.isEmpty ? "" : "#" + topic))
@@ -340,11 +347,11 @@ public final class ActionBroker {
         return send(action: event, paramsJSON: data, timeout: timeout, once: true, transferFiles: transferFiles)
     }
 
-    private func offload(_ params: inout [String: Any]) -> [String] {
+    private func offload(_ params: inout [String: Any], decoded: Data? = nil) -> [String] {
         guard let transfer, appFeatures.contains(FileTransfer.feature) else {
             return []
         }
-        return transfer.offloadParams(&params)
+        return transfer.offloadParams(&params, decoded: decoded)
     }
 
     private func send(action: String, paramsJSON: Data, timeout: TimeInterval, once: Bool = false, transferFiles: [String] = []) -> ActionOutcome {

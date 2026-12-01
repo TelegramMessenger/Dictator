@@ -213,13 +213,13 @@ final class FileTransferTests: XCTestCase {
         return nil
     }
 
-    private func sendFile(_ broker: ActionBroker, data: Data, features: Set<String>) throws -> (request: ActionRequest, outcome: ActionOutcome) {
+    private func sendFile(_ broker: ActionBroker, data: Data, features: Set<String>, fromAgent: Bool = false) throws -> (request: ActionRequest, outcome: ActionOutcome) {
         _ = broker.next(wait: 0, features: features)
         let done = expectation(description: "call")
         var outcome: ActionOutcome?
         DispatchQueue.global().async {
             let params = try! JSONSerialization.data(withJSONObject: ["chat": "me", "name": "a.bin", "data": data.base64EncodedString()])
-            outcome = broker.call(action: "send_file", paramsJSON: params)
+            outcome = broker.call(action: "send_file", paramsJSON: params, fromAgent: fromAgent, account: fromAgent ? "fixture" : nil)
             done.fulfill()
         }
         let request = try XCTUnwrap(takeRequest(broker, features: features))
@@ -251,6 +251,23 @@ final class FileTransferTests: XCTestCase {
         let small = try sendFile(broker, data: Data("tiny".utf8), features: [FileTransfer.feature])
         let smallParams = try XCTUnwrap(JSONSerialization.jsonObject(with: small.request.paramsJSON) as? [String: Any])
         XCTAssertEqual(smallParams["data"] as? String, Data("tiny".utf8).base64EncodedString())
+    }
+
+    func testAgentFileOffloadMatchesTheDuplicateCheck() throws {
+        let broker = ActionBroker(journal: Journal(url: nil), reconnectWait: 0)
+        broker.transfer = transfer
+        let data = bytes(FileTransfer.chunkSize + 5)
+        let first = try sendFile(broker, data: data, features: [FileTransfer.feature], fromAgent: true)
+        let params = try XCTUnwrap(JSONSerialization.jsonObject(with: first.request.paramsJSON) as? [String: Any])
+        let ref = try XCTUnwrap(TransferRef(params["data"]))
+        XCTAssertEqual(ref.bytes, data.count)
+        XCTAssertEqual(ref.sha256, SentFiles.digest(data))
+        let repeatParams = try JSONSerialization.data(withJSONObject: ["chat": "me", "name": "a.bin", "data": data.base64EncodedString()])
+        let repeatOutcome = broker.call(action: "send_file", paramsJSON: repeatParams, fromAgent: true, account: "fixture")
+        guard case let .success(body) = repeatOutcome else { return XCTFail("Expected the duplicate to complete locally") }
+        let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(reply["already_sent"] as? Bool, true)
+        XCTAssertTrue(files().isEmpty)
     }
 
     func testBrokerRefusesParamsThatNameATransferFile() throws {

@@ -575,6 +575,10 @@ public final class FileTransfer {
     }
 
     public func offload(_ object: inout [String: Any], key: String = "data", threshold: Int = FileTransfer.threshold) -> String? {
+        return offload(&object, key: key, threshold: threshold, decoded: nil)
+    }
+
+    private func offload(_ object: inout [String: Any], key: String = "data", threshold: Int, decoded: Data?) -> String? {
         guard let text = object[key] as? NSString else {
             return nil
         }
@@ -582,7 +586,8 @@ public final class FileTransfer {
         guard length >= threshold / 3 * 4, length <= (FileTransfer.maximumBytes + 2) / 3 * 4 else {
             return nil
         }
-        guard let ref = write(base64: text) else {
+        let ref = if let decoded { write(decoded) } else { write(base64: text) }
+        guard let ref else {
             return nil
         }
         object[key] = ref.json
@@ -590,8 +595,12 @@ public final class FileTransfer {
     }
 
     public func offloadParams(_ params: inout [String: Any], threshold: Int = FileTransfer.threshold) -> [String] {
+        return offloadParams(&params, threshold: threshold, decoded: nil)
+    }
+
+    func offloadParams(_ params: inout [String: Any], threshold: Int = FileTransfer.threshold, decoded: Data?) -> [String] {
         var names: [String] = []
-        if let name = offload(&params, threshold: threshold) {
+        if let name = offload(&params, threshold: threshold, decoded: decoded) {
             names.append(name)
         }
         if var file = params["file"] as? [String: Any], let name = offload(&file, threshold: threshold) {
