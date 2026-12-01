@@ -9,6 +9,8 @@ To add a plugin, a tool, a chat control or a Telegram action, see [CONTRIBUTING.
 
 - This repository, checked out by Telegram for macOS as the submodule `tools/agent-harness`:
   - `HarnessCore` is the VM, proxy, sockets, action queue, policies and Mac scripts.
+  - On-device media and language tools cancel their worker task when the caller's deadline expires. Audio
+    extraction for transcription removes its temporary output if the export fails or is cancelled.
   - `AgentHarnessApp` is the app (a window plus a menu bar item): Connect to Telegram, start and stop, VM setup,
     plugins, the model provider and key, Telegram and Mac permissions, approval alerts for Mac scripts, and the
     activity log. `HarnessController` holds the app state; its plugin and MCP, secret and memory actions are in
