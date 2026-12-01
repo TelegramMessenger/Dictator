@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public final class HarnessStorageLocation: @unchecked Sendable {
@@ -28,6 +29,25 @@ public enum VMStorage {
     public static let movedDirectories = ["vm", "cache"]
     public static let spareBytes: Int64 = 1 << 30
     public static let sparselessFileSystems: Set<String> = ["exfat", "msdos", "fat", "fat32", "vfat", "ntfs", "smbfs", "afpfs", "nfs", "webdav"]
+
+    static func prepareDataDirectory(at url: URL) throws {
+        let volume = try url.deletingLastPathComponent().resourceValues(forKeys: [.volumeSupportsAccessPermissionsKey])
+        guard volume.volumeSupportsAccessPermissions == true else {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return
+        }
+        if mkdir(url.path, 0o700) == 0 { return }
+        guard errno == EEXIST else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+
+        let fd = open(url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        if info.st_mode & 0o777 != 0o700, fchmod(fd, 0o700) != 0 {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+    }
 
     public enum Problem: Equatable {
         case insideDefault
