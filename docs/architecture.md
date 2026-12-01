@@ -106,6 +106,8 @@ To add a plugin, a tool, a chat control or a Telegram action, see [CONTRIBUTING.
 - Mac scripts (Settings → Mac Scripts) are fixed AppleScripts in `MacScripts.swift`. The agent only supplies values,
   which are validated (lengths, ranges, https links only) and passed as `osascript` arguments, never as code. Each
   script is Allow, Ask me or Never. Ask me shows an alert from Agent Harness with the exact values.
+- Temporary chats can use the Telegram phrasebook for direct replies. Their requests do not add phrases,
+  increment phrase usage, or contribute language observations.
 - Tool learning: the harness watches every turn's tool calls through the proxy.
   - **Shortcuts.** Calls that worked are kept as shortcuts (`recipes.json`), and a similar request gets them up front, so it skips searching for and describing tools.
   - **Lessons.** A failed call becomes a lesson (`tool-learning.json`): a fix lesson when a later, similar call to the same tool got past the error, and a pitfall lesson once the same error repeats. Lessons are keyed by tool and error, and a new sighting updates the entry instead of rewriting it. Hermes's `<untrusted_tool_result>` wrapper is removed before a result is judged.
