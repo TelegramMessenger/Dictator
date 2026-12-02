@@ -40,6 +40,8 @@ To add a plugin, a tool, a chat control or a Telegram action, see [CONTRIBUTING.
   and Telegram applies it with rules no setting can change:
   - secret chats and service notifications (777000) are never available;
   - blocked chats are refused.
+- Video analysis samples frames through AVFoundation. Samples that resolve to the same source timestamp reuse
+  the Vision result within that request. Each sample still appears in the response.
 - Widgets: ask for weather, a chart, a tracker or a game and the agent builds an interactive widget that appears right
   in the AI Assistant chat. Widgets are written in Loom (see "Loom widgets" below) and drawn natively by Telegram. Widgets
   can call back into the VM for live data (a refresh button), and the agent keeps each widget's source and handler
