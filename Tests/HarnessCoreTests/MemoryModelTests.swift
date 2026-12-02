@@ -79,6 +79,24 @@ final class MemoryModelTests: XCTestCase {
         XCTAssertEqual(wait(again), .ready, "a verified copy on this Mac needs no download")
     }
 
+    func testDownloadRepairsAnUnsearchableModelDirectory() throws {
+        let content = Data("search model weights".utf8)
+        let good = root.appendingPathComponent("good/emb", isDirectory: true)
+        try FileManager.default.createDirectory(at: good, withIntermediateDirectories: true)
+        try content.write(to: good.appendingPathComponent("model.onnx"))
+        let file = MemoryModelFile(model: "emb", name: "model.onnx", bytes: Int64(content.count), sha256: hash(content), upstream: "")
+        let models = store([file], sources: [root.appendingPathComponent("good").absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))])
+        let modelDirectory = models.location(file).deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: modelDirectory, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: modelDirectory.path)
+
+        models.start()
+
+        XCTAssertEqual(wait(models), .ready)
+        let permissions = try XCTUnwrap((try FileManager.default.attributesOfItem(atPath: modelDirectory.path))[.posixPermissions] as? NSNumber)
+        XCTAssertEqual(permissions.intValue & 0o777, 0o700)
+    }
+
     func testFilesTelegramAlreadyDownloadedAreTakenFirst() throws {
         let content = Data("weights from the updates channel".utf8)
         let shared = root.appendingPathComponent("group/assets/memory-models", isDirectory: true)

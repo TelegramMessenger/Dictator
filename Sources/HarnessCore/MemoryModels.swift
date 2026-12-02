@@ -133,7 +133,6 @@ public final class MemoryModelStore {
             return false
         }
         let target = location(file)
-        try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         let staged = target.appendingPathExtension("part")
         try? FileManager.default.removeItem(at: staged)
         guard (try? FileManager.default.copyItem(at: source, to: staged)) != nil, MemoryModelStore.verified(staged, file) else {
@@ -146,6 +145,12 @@ public final class MemoryModelStore {
 
     func location(_ file: MemoryModelFile) -> URL {
         directory.appendingPathComponent(file.model, isDirectory: true).appendingPathComponent(file.name)
+    }
+
+    private func prepareDirectory(_ file: MemoryModelFile) {
+        let modelDirectory = location(file).deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: modelDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: modelDirectory.path)
     }
 
     private func set(_ next: State) {
@@ -164,6 +169,7 @@ public final class MemoryModelStore {
         var missing: [MemoryModelFile] = []
         var fromTelegram = 0
         for file in files {
+            prepareDirectory(file)
             if MemoryModelStore.verified(location(file), file) {
                 done += file.bytes
             } else if let shared, adopt(file, from: shared.appendingPathComponent(file.path)) {
@@ -213,7 +219,6 @@ public final class MemoryModelStore {
 
     func fetch(_ file: MemoryModelFile, progress: @escaping (Int64) -> Void) -> Fetch {
         let target = location(file)
-        try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         var problem = ""
         for source in sources(file) {
             let host = source.host ?? source.absoluteString
