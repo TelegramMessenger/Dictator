@@ -225,8 +225,13 @@ public struct DictationClip: Equatable, Sendable {
         put(UInt16(16))
         data.append(contentsOf: Array("data".utf8))
         put(bytes)
-        for sample in samples {
-            put(Int16((max(-1, min(1, sample)) * 32767).rounded()))
+        let payloadOffset = data.count
+        data.count += Int(bytes)
+        data.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) in
+            for (index, sample) in samples.enumerated() {
+                let value = Int16((max(-1, min(1, sample)) * 32767).rounded())
+                buffer.storeBytes(of: value.littleEndian, toByteOffset: payloadOffset + index * 2, as: Int16.self)
+            }
         }
         return data
     }
