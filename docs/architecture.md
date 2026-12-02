@@ -51,6 +51,7 @@ To add a plugin, a tool, a chat control or a Telegram action, see [CONTRIBUTING.
   app and screen updates. Sign-in, passcode, proxy, recovery, payments, wallet and privacy screens can't be changed.
   Each change can be undone; Settings → Plugins lists the add-ons the assistant made. See
   [docs/building-ui.md](building-ui.md).
+- The Desktop view forwards keyboard input to the guest only while Take Over is enabled. The preview thumbnail stays passive.
 - Background tasks: ask the agent to do something in the background and keep chatting. It runs in its own session
   and the report appears in the AI Assistant chat when it's done.
 - Secrets (Settings → Secrets): the agent asks for keys by name, you paste them in Agent Harness, and they reach the VM
