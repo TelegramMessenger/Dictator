@@ -739,6 +739,10 @@ final class HarnessController {
                 guard let self else { return }
                 self.refresh()
                 self.finishStopping()
+                if case .failure(is PluginRegistrationFailed) = result {
+                    self.restartAfterStop = false
+                    return
+                }
                 if self.restartAfterStop {
                     self.restartAfterStop = false
                     self.start()
@@ -971,6 +975,9 @@ final class HarnessController {
                         self.message = error is PluginInstallCancelled || error is VMStopRequested ? L10n.tr("harnessController.install.cancelled", L10n.argument(plugin.localizedName)) : "\(plugin.localizedName): \(Harness.pluginInstallFailure(error))"
                     } else {
                         self.message = L10n.tr("harnessController.is.installed", L10n.argument(plugin.localizedName))
+                    }
+                    if case .failure(is PluginRegistrationFailed) = result {
+                        return
                     }
                     if wasRunning || self.paired {
                         self.start()
