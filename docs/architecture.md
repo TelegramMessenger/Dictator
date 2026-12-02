@@ -14,6 +14,7 @@ To add a plugin, a tool, a chat control or a Telegram action, see [CONTRIBUTING.
     activity log. `HarnessController` holds the app state; its plugin and MCP, secret and memory actions are in
     `HarnessController+Plugins.swift`, `+Secrets.swift` and `+Memory.swift`. Every view only calls the controller,
     and the controller only calls `HarnessCore`, so the same work stays reachable from chat.
+  - During cold start, readiness polling stops when the VM has stopped and its link is no longer current.
   - `agent-harness` is the same core as a command line tool, for scripting and tests.
   - `third-party/agent-desktop` is a submodule: [agent-desktop](https://github.com/vercel-labs/agent-desktop) by Vercel
     Labs (Apache-2.0). `build.sh` builds it and ships it inside the app with its license, and the built-in Mac apps
