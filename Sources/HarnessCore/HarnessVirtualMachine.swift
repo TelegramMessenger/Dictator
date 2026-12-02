@@ -15,6 +15,7 @@ public final class HarnessVirtualMachine: NSObject, VZVirtualMachineDelegate, VZ
     private let journal: Journal
     private let diskURL: URL
     private let display: Bool
+    let statsSessionID = UUID()
     public private(set) var machine: VZVirtualMachine?
     private let listener = VZVirtioSocketListener()
     private var consoleHandle: FileHandle?
