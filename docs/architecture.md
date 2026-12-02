@@ -40,6 +40,7 @@ To add a plugin, a tool, a chat control or a Telegram action, see [CONTRIBUTING.
   and Telegram applies it with rules no setting can change:
   - secret chats and service notifications (777000) are never available;
   - blocked chats are refused.
+- Clearing Telegram Activity discards any refresh that began before the log was cleared. The page then reads new activity from disk.
 - Widgets: ask for weather, a chart, a tracker or a game and the agent builds an interactive widget that appears right
   in the AI Assistant chat. Widgets are written in Loom (see "Loom widgets" below) and drawn natively by Telegram. Widgets
   can call back into the VM for live data (a refresh button), and the agent keeps each widget's source and handler
