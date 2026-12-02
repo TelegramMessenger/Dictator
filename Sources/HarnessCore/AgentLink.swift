@@ -1436,6 +1436,7 @@ public final class AgentSessions {
     private let url: URL?
     private let idsURL: URL?
     private let lock = NSLock()
+    private let persistenceLock = NSLock()
     private var map: [String: String]
     private var ids: [[String]]
     private var idKeys: [String: String]
@@ -1455,14 +1456,18 @@ public final class AgentSessions {
         }
         idKeys = Dictionary(ids.map { ($0[0], $0[1]) }, uniquingKeysWith: { _, last in last })
         if reset {
-            save(map)
-            saveIds(ids)
+            save()
+            saveIds()
         }
     }
 
-    private func saveIds(_ snapshot: [[String]]) {
-        if let idsURL, let data = try? JSONEncoder().encode(snapshot) {
-            try? data.write(to: idsURL, options: .atomic)
+    private func saveIds() {
+        guard let idsURL else { return }
+        persistenceLock.withLock {
+            let snapshot = lock.withLock { ids }
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: idsURL, options: .atomic)
+            }
         }
     }
 
@@ -1481,9 +1486,8 @@ public final class AgentSessions {
             ids.removeFirst(ids.count - AgentSessions.idLimit)
         }
         idKeys = Dictionary(ids.map { ($0[0], $0[1]) }, uniquingKeysWith: { _, last in last })
-        let snapshot = ids
         lock.unlock()
-        saveIds(snapshot)
+        saveIds()
     }
 
     public func key(forId id: String) -> String? {
@@ -1543,9 +1547,13 @@ public final class AgentSessions {
         lock.unlock()
     }
 
-    private func save(_ snapshot: [String: String]) {
-        if let url, let data = try? JSONEncoder().encode(snapshot) {
-            try? data.write(to: url, options: .atomic)
+    private func save() {
+        guard let url else { return }
+        persistenceLock.withLock {
+            let snapshot = lock.withLock { map }
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: url, options: .atomic)
+            }
         }
     }
 
@@ -1567,9 +1575,8 @@ public final class AgentSessions {
     public func set(_ session: String?, for chat: String) {
         lock.lock()
         map[chat] = session
-        let snapshot = map
         lock.unlock()
-        save(snapshot)
+        save()
     }
 
     func remove(where matches: (String) -> Bool) -> [String] {
@@ -1578,10 +1585,9 @@ public final class AgentSessions {
         for key in keys {
             map.removeValue(forKey: key)
         }
-        let snapshot = map
         lock.unlock()
         if !keys.isEmpty {
-            save(snapshot)
+            save()
         }
         return keys
     }
