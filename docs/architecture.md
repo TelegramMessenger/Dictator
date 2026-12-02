@@ -52,7 +52,9 @@ To add a plugin, a tool, a chat control or a Telegram action, see [CONTRIBUTING.
   Each change can be undone; Settings → Plugins lists the add-ons the assistant made. See
   [docs/building-ui.md](building-ui.md).
 - Background tasks: ask the agent to do something in the background and keep chatting. It runs in its own session
-  and the report appears in the AI Assistant chat when it's done.
+  and the report appears in the AI Assistant chat when it's done. When a task reaches the restart limit,
+  Dictator saves its failed state before notifying Telegram, and the task list stays readable while the
+  notification waits.
 - Secrets (Settings → Secrets): the agent asks for keys by name, you paste them in Agent Harness, and they reach the VM
   as environment variables, never through the chat. The proxy strips them from model requests.
 - Terminal commands in the VM run without Hermes approval prompts (Settings → Model → Run commands without asking).
