@@ -1625,6 +1625,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         hostComputer(nil)
         poller?.invalidate()
         poller = nil
+        model.key = ""
         SettingsWindow.shared = nil
     }
 
@@ -1713,6 +1714,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         if section == .setupLab {
             lab?.pause()
+        }
+        if section == .model {
+            model.key = ""
         }
         let order = Section.groups.flatMap(\.1)
         let forward = (order.firstIndex(of: target) ?? 0) >= (order.firstIndex(of: section) ?? 0)
