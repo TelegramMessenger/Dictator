@@ -150,6 +150,9 @@ As a second layer, create a dedicated OpenRouter key with a spend limit.
 
 ## VM storage
 
+During guest startup, Dictator moves a database aside for repair only when SQLite finds corruption.
+A database that is busy or temporarily unreadable stays in place.
+
 Computer → Virtual machine → Storage shows where the VM lives and lets you move it to a folder on another drive
 (Change…) or back to this Mac (Use This Mac). Only the big files move: the VM disks, console logs and the image
 cache, into a `Dictator VM` folder there; settings, the journal, keys and memory stay in Application Support.
