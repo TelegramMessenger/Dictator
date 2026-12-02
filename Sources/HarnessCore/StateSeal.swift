@@ -261,12 +261,15 @@ public final class StateSeal {
             firstSealLocked()
             snapshot = readSnapshotLocked(interactive: false)
         }
-        let memory = trusted[name].flatMap(StateSeal.decode).flatMap(S.init(sealObject:))
+        let trustedData = trusted[name]
+        func trustedState() -> S? {
+            return trustedData.flatMap(StateSeal.decode).flatMap(S.init(sealObject:))
+        }
         guard case let .known(states) = snapshot else {
-            if trusted[name] == data {
+            if trustedData == data {
                 return (edited, false)
             }
-            return (edited.meet(memory ?? edited.strictest()), false)
+            return (edited.meet(trustedState() ?? edited.strictest()), false)
         }
         if pendingExtras {
             _ = writeSnapshotLocked(states)
@@ -277,6 +280,7 @@ public final class StateSeal {
             }
             return (edited, true)
         }
+        let memory = trustedState()
         let last = states[name].flatMap(S.init(sealObject:))
         if memory == nil, let last, StateSeal.canonical(last.sealObject) == data {
             trusted[name] = data
