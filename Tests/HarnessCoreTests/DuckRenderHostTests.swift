@@ -420,6 +420,33 @@ final class DuckRenderHostTests: XCTestCase {
         XCTAssertEqual(loads, 3)
     }
 
+    func testListeningNextToTheClientServerLeavesNewFoldersTraversable() throws {
+        let hooks = ClientHooks(link: { nil }, status: { ["phase": "stopped"] }, pair: { _ in (200, ["paired": true]) }, credentials: { _ in (200, ["ok": true]) }, disconnect: { (200, ["ok": true]) })
+        for round in 0 ..< 50 {
+            let host = DuckRenderHost(load: { nil }, modelStamp: { nil })
+            let duckPath = directory.appendingPathComponent("d\(round).sock").path
+            let agentPath = directory.appendingPathComponent("a\(round).sock").path
+            let server = ClientServer(socketURL: URL(fileURLWithPath: agentPath), hooks: hooks, journal: Journal(url: nil))
+            DispatchQueue.concurrentPerform(iterations: 2) { index in
+                if index == 0 {
+                    XCTAssertNoThrow(try server.start())
+                } else {
+                    XCTAssertTrue(host.listen(at: duckPath))
+                }
+            }
+            for path in [agentPath, duckPath] {
+                let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber)
+                XCTAssertEqual(mode.intValue, 0o600)
+            }
+            server.stop()
+            host.stop()
+        }
+        let folder = directory.appendingPathComponent("extract", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? NSNumber)
+        XCTAssertEqual(mode.intValue & 0o700, 0o700)
+    }
+
     func testShortSandboxedSocketName() {
         XCTAssertLessThan(DuckRenderHost.sandboxedSocketName.count, HarnessPaths.sandboxedSocketName.count)
         XCTAssertLessThan(DuckRenderHost.socketName.count, "agent.sock".count)
