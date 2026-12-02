@@ -19,6 +19,8 @@ Telegram sends messages starting with `/` to `POST /v1/command`, and `/commands`
 A change that loosens security (a looser rule, Full Access, auto-approval,
 unblocking a chat, a higher limit, a new MCP server, turning internet on) still has to be approved on the Mac. Secret values are typed on the Mac, never in chat.
 
+An automation that is waiting to start uses its current settings. Pausing, removing, or moving it to a later time takes effect before the next run starts. A run that has already started can still finish.
+
 ## Command line
 
 `dictator` (above) is the setup tool for end users and their AI agents. `agent-harness` is the developer tool;
