@@ -68,7 +68,7 @@ public enum GuestScripts {
               Description=Expose the Hermes API server to the host over vsock
               [Service]
               ExecStartPre=-/sbin/modprobe vmw_vsock_virtio_transport
-              ExecStart=/usr/bin/socat VSOCK-LISTEN:\(agentPort),reuseaddr,fork TCP:127.0.0.1:\(agentPort)
+              ExecStart=/usr/bin/socat VSOCK-LISTEN:\(agentPort),reuseaddr,fork TCP4:127.0.0.1:\(agentPort)
               Restart=always
               RestartSec=1
               [Install]
