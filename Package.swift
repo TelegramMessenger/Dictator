@@ -19,7 +19,7 @@ let package = Package(
         .package(name: "LoomCompilerXPC", path: "../../packages/LoomCompilerXPC"),
     ],
     targets: [
-        .executableTarget(name: "LoomCompileService", dependencies: [.product(name: "LoomCompilerServer", package: "LoomCompilerXPC")], swiftSettings: [.unsafeFlags(["-Onone"])]),
+        .executableTarget(name: "LoomCompileService", dependencies: [.product(name: "LoomCompilerServer", package: "LoomCompilerXPC")]),
         .target(
             name: "HarnessObjC"
         ),
