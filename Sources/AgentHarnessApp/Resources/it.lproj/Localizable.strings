@@ -1302,3 +1302,6 @@
 "permissionPages.never.allowed" = "Mai consentito";
 "permissionPages.forget" = "Dimentica";
 "permissionPages.remembered.answers.note" = "Dictator risponde da solo a queste domande. Dimenticane una per ricevere di nuovo la domanda. In modalità di blocco un consenso memorizzato non vale e Dictator chiede.";
+"interfaceLanguage.title" = "Lingua dell’interfaccia";
+"interfaceLanguage.system" = "Usa la lingua di sistema";
+"interfaceLanguage.nextLaunch" = "La modifica verrà applicata al prossimo avvio di Dictator.";

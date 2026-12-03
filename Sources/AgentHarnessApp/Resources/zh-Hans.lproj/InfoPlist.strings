@@ -1,0 +1,4 @@
+"NSAccessibilityUsageDescription" = "Dictator 使用辅助功能，在各个应用中识别听写快捷键并粘贴听写内容。";
+"NSAppleEventsUsageDescription" = "Dictator 可运行你为助手批准的脚本，例如添加提醒事项或新建备忘录。";
+"NSMicrophoneUsageDescription" = "Dictator 使用麦克风进行听写，在这台 Mac 上将语音转换为文字，随后丢弃录音。";
+"NSSpeechRecognitionUsageDescription" = "Dictator 在这台 Mac 上将你的听写内容，以及你与助手共享的音频和视频中的语音，转换为文字。";

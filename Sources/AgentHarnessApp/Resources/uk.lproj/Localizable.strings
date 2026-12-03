@@ -1302,3 +1302,6 @@
 "permissionPages.never.allowed" = "Завжди заборонено";
 "permissionPages.forget" = "Забути";
 "permissionPages.remembered.answers.note" = "На ці запитання Dictator відповідає сам. Забудьте відповідь, щоб запитання знову з’являлося. У режимі блокування запам’ятаний дозвіл не діє, і Dictator запитує.";
+"interfaceLanguage.title" = "Мова інтерфейсу";
+"interfaceLanguage.system" = "Системна мова";
+"interfaceLanguage.nextLaunch" = "Зміна набуде чинності під час наступного запуску Dictator.";

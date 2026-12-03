@@ -46,6 +46,7 @@ final class SetupLabTests: XCTestCase {
         controller.dismissReadyTip(openTelegram: true)
         lab.pause()
         XCTAssertFalse(HomeSettingsPage.showsReady(controller))
+        XCTAssertFalse(ids(lab).contains("interfaceLanguage"))
         XCTAssertFalse(ids(lab).contains("openAtLogin"), "the rehearsal must not show rows that change real settings")
         lab.skip(5)
         XCTAssertTrue(controller.working)

@@ -117,7 +117,7 @@ final class TelegramBotEphemeralRulesTests: XCTestCase {
 
     func testGroupCommandsAreEphemeralAndLocalizedInEveryLanguage() {
         let registrations = TelegramBotCommands.registrations
-        XCTAssertEqual(registrations.map(\.language), [nil, "ru", "uk", "es", "it", "fa"])
+        XCTAssertEqual(registrations.map(\.language), [nil, "ru", "uk", "es", "it", "fa", "zh"])
         for registration in registrations {
             XCTAssertEqual(registration.commands.map { $0["command"] as? String }, ["ask", "tldr", "draft"])
             XCTAssertTrue(registration.commands.allSatisfy { $0["is_ephemeral"] as? Bool == true })
@@ -1410,9 +1410,9 @@ final class TelegramBotEphemeralRunnerTests: XCTestCase {
 
     func testGroupCommandsAreRegisteredForGroupsInEveryLanguageAfterGetMe() {
         start()
-        XCTAssertTrue(transport.wait { $0.filter { $0.method == "setMyCommands" }.count == 6 })
+        XCTAssertTrue(transport.wait { $0.filter { $0.method == "setMyCommands" }.count == 7 })
         let registered = calls("setMyCommands")
-        XCTAssertEqual(registered.map { $0.parameters["language_code"] as? String }, [nil, "ru", "uk", "es", "it", "fa"])
+        XCTAssertEqual(registered.map { $0.parameters["language_code"] as? String }, [nil, "ru", "uk", "es", "it", "fa", "zh"])
         XCTAssertTrue(registered.allSatisfy { ($0.parameters["scope"] as? [String: Any])?["type"] as? String == "all_group_chats" })
         XCTAssertTrue(registered.allSatisfy { ($0.parameters["commands"] as? [[String: Any]])?.allSatisfy { $0["is_ephemeral"] as? Bool == true } == true })
         XCTAssertFalse(transport.snapshot().contains { $0.method == "setMyCommands" && $0.parameters["scope"] == nil }, "the private chat's commands are left as they are")

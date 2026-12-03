@@ -134,6 +134,7 @@ struct SettingsSearch: Identifiable {
 
     static let entries: [SettingsSearch] = Section.allCases.filter { $0 != .activity && $0 != .setupLab }.map { SettingsSearch(title: $0.title, section: $0, focus: nil, keywords: "") } + [
         SettingsSearch(title: L10n.tr("section.activity.log"), section: .activity, focus: nil, keywords: L10n.tr("section.journal.history.events.log")),
+        SettingsSearch(title: L10n.tr("interfaceLanguage.title"), section: .overview, focus: "home.interfaceLanguage", keywords: ""),
         SettingsSearch(title: L10n.tr("homePage.open.at.login"), section: .overview, focus: "home.openAtLogin", keywords: L10n.tr("section.launch.startup.start.boot.autostart.login.item.automatically")),
         SettingsSearch(title: L10n.tr("homePage.keep.in.the.menu.bar.only"), section: .overview, focus: "home.menuBarOnly", keywords: L10n.tr("section.dock.icon.hide.status.bar.tray.background")),
         SettingsSearch(title: L10n.tr("section.update.the.agent.automatically"), section: .updates, focus: "updates.agentAuto", keywords: L10n.tr("section.hermes.version.upgrade.release.auto")),

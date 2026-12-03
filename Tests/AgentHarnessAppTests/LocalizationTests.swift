@@ -6,7 +6,7 @@ import XCTest
 import HarnessCore
 
 final class LocalizationTests: XCTestCase {
-    private let languages = ["en", "ru", "uk", "es", "it", "fa"]
+    private let languages = ["en", "ru", "uk", "es", "it", "fa", "zh-Hans"]
 
     private var package: URL {
         URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -71,7 +71,7 @@ final class LocalizationTests: XCTestCase {
             for language in languages {
                 let translated = try plurals(directory(module, language).appendingPathComponent("Localizable.stringsdict"))
                 XCTAssertEqual(Set(base.keys), Set(translated.keys))
-                let categories: Set<String> = ["ru", "uk"].contains(language) ? ["one", "few", "many", "other"] : ["es", "it"].contains(language) ? ["one", "many", "other"] : ["one", "other"]
+                let categories: Set<String> = ["ru", "uk"].contains(language) ? ["one", "few", "many", "other"] : ["es", "it"].contains(language) ? ["one", "many", "other"] : language == "zh-Hans" ? ["other"] : ["one", "other"]
                 for (key, entry) in translated {
                     let rule = try XCTUnwrap(entry["count"] as? [String: String], key)
                     XCTAssertEqual(rule["NSStringFormatSpecTypeKey"], "NSStringPluralRuleType")
@@ -90,6 +90,9 @@ final class LocalizationTests: XCTestCase {
 
     func testPluralResolution() {
         let key = "harnessController.Memory.memory.review.change"
+        for count in [0, 1, 2] {
+            XCTAssertEqual(CoreL10n.string("common.chat.count", language: "zh-Hans", arguments: [count]), "\(count) 个聊天")
+        }
         XCTAssertEqual(L10n.string(key, language: "ru", arguments: [1]), "Проверка памяти: 1 изменение.")
         XCTAssertEqual(L10n.string(key, language: "ru", arguments: [2]), "Проверка памяти: 2 изменения.")
         XCTAssertEqual(L10n.string(key, language: "ru", arguments: [5]), "Проверка памяти: 5 изменений.")
@@ -124,6 +127,34 @@ final class LocalizationTests: XCTestCase {
         let number = CoreL10n.message("telegramBotAPI.telegram.asked.to.slow.down.for.s", language: "fa", 1234)
         XCTAssertEqual(number.english, "Telegram asked to slow down for 1234 s.")
         XCTAssertTrue(number.localized.contains("۱"))
+    }
+
+    func testInterfaceLanguagePickerSavesTheNextLaunchWithoutChangingTheCurrentOne() throws {
+        let suite = "org.telegram.dictator.language-test." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let first = InterfaceLanguagePreference(defaults: defaults)
+        let menu = AppLanguageMenu(preference: first)
+        XCTAssertNil(first.active)
+        XCTAssertEqual(menu.selectedIndex, 0)
+        XCTAssertEqual(menu.titles.count, CoreL10n.languages.count + 1)
+
+        let chinese = try XCTUnwrap(CoreL10n.languages.firstIndex(of: "zh-Hans")) + 1
+        menu.choose(chinese)
+        XCTAssertEqual(menu.selectedIndex, chinese)
+        XCTAssertNil(first.active)
+        let next = InterfaceLanguagePreference(defaults: defaults)
+        XCTAssertEqual(next.active, "zh-Hans")
+        let nextMenu = AppLanguageMenu(preference: next)
+        nextMenu.choose(-1)
+        nextMenu.choose(nextMenu.titles.count)
+        next.select("unknown")
+        XCTAssertEqual(nextMenu.selectedIndex, chinese)
+        nextMenu.choose(0)
+        XCTAssertNil(next.selection)
+        XCTAssertEqual(next.active, "zh-Hans")
+        XCTAssertNil(InterfaceLanguagePreference(defaults: defaults).active)
     }
 
     func testForcedLanguage() {

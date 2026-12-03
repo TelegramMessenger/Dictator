@@ -1302,3 +1302,6 @@
 "permissionPages.never.allowed" = "هرگز مجاز نیست";
 "permissionPages.forget" = "فراموش کن";
 "permissionPages.remembered.answers.note" = "Dictator خودش به این پرسش‌ها پاسخ می‌دهد. یکی را فراموش کنید تا دوباره پرسیده شود. در حالت قفل، اجازهٔ به‌خاطرسپرده نادیده گرفته می‌شود و Dictator می‌پرسد.";
+"interfaceLanguage.title" = "زبان رابط کاربری";
+"interfaceLanguage.system" = "استفاده از زبان سیستم";
+"interfaceLanguage.nextLaunch" = "این تغییر دفعهٔ بعد که Dictator را باز کنید اعمال می‌شود.";

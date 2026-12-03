@@ -978,7 +978,11 @@ public enum TelegramBotCommands {
     }
 
     public static var registrations: [(language: String?, commands: [[String: Any]])] {
-        return [(nil, group(language: nil))] + CoreL10n.languages.filter { $0 != "en" }.map { ($0, group(language: $0)) }
+        let localized: [(String?, [[String: Any]])] = CoreL10n.languages.filter { $0 != "en" }.map { language in
+            // The Bot API accepts two-letter ISO 639-1 codes; the bundle uses the script as well.
+            (language == "zh-Hans" ? "zh" : language, group(language: language))
+        }
+        return [(nil, group(language: nil))] + localized
     }
 }
 

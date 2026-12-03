@@ -1302,3 +1302,6 @@
 "permissionPages.never.allowed" = "Всегда запрещено";
 "permissionPages.forget" = "Забыть";
 "permissionPages.remembered.answers.note" = "На эти вопросы Dictator отвечает сам. Забудьте ответ, чтобы вопрос снова появлялся. В режиме блокировки запомненное разрешение не действует, и Dictator спрашивает.";
+"interfaceLanguage.title" = "Язык интерфейса";
+"interfaceLanguage.system" = "Системный язык";
+"interfaceLanguage.nextLaunch" = "Изменение вступит в силу при следующем запуске Dictator.";

@@ -229,8 +229,23 @@ enum HomeSettingsPage {
             }
         }
         if controller.rehearsal == nil {
+            if !done {
+                entries.caption("languageCaption", L10n.tr("homePage.settings"))
+                entries.block([languageRow(invalidate)])
+            }
             aiSetup(&entries, state, done, invalidate)
         }
+    }
+
+    @MainActor
+    private static func languageRow(_ invalidate: @escaping () -> Void) -> SettingsRowSpec {
+        let menu = AppLanguageMenu()
+        return SettingsRowSpec("interfaceLanguage", menu.selectedIndex, icon: ("globe", SettingsColors.accent),
+                               title: L10n.tr("interfaceLanguage.title"), subtitle: L10n.tr("interfaceLanguage.nextLaunch"),
+                               accessory: .menu(menu.titles, selected: menu.selectedIndex, { index in
+                                   menu.choose(index)
+                                   invalidate()
+                               }))
     }
 
     @MainActor
@@ -252,6 +267,7 @@ enum HomeSettingsPage {
         }
         entries.caption("presenceCaption", L10n.tr("homePage.settings"))
         entries.block([
+            languageRow(invalidate),
             SettingsRowSpec("openAtLogin", login, icon: ("power", SettingsColors.accent), title: L10n.tr("homePage.open.at.login"), subtitle: L10n.tr("homePage.dictator.starts.when.you.log.in.to.this"), accessory: .toggle(login, enabled: true, changeLogin)),
             SettingsRowSpec("keepMacAwake", awake, icon: ("sun.max", SettingsColors.accent), title: L10n.tr("homePage.keep.mac.awake"), subtitle: L10n.tr("homePage.prevents.idle.sleep.the.display.can.turn.off"), accessory: .toggle(awake, enabled: true, changeAwake)),
             SettingsRowSpec("menuBarOnly", menuBar, icon: ("menubar.rectangle", SettingsColors.accent), title: L10n.tr("homePage.keep.in.the.menu.bar.only"), subtitle: L10n.tr("homePage.dictator.leaves.the.dock.and.stays.as.an"), accessory: .toggle(menuBar, enabled: true, changeMenuBar))

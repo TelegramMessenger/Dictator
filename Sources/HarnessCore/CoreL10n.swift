@@ -13,7 +13,7 @@ public enum CoreL10n {
         return Message(english: string(key, language: "en", arguments: english), localized: string(key, language: language, arguments: localized))
     }
 
-    public static let languages = ["en", "ru", "uk", "es", "it", "fa"]
+    public static let languages = ["en", "ru", "uk", "es", "it", "fa", "zh-Hans"]
 
     public static func resourceBundle(in application: Bundle) -> Bundle? {
         guard let url = application.resourceURL?.appendingPathComponent("AgentHarness_HarnessCore.bundle") else { return nil }
@@ -23,7 +23,7 @@ public enum CoreL10n {
     public static let bundle: Bundle = resourceBundle(in: .main) ?? (Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main : Bundle.module)
 
     public static func formatLocale(language: String? = nil) -> Locale {
-        let language = language ?? bundle.preferredLocalizations.first ?? "en"
+        let language = language ?? InterfaceLanguagePreference.shared.active ?? bundle.preferredLocalizations.first ?? "en"
         let region = Locale.current.region?.identifier
         return Locale(identifier: language + (region.map { "_" + $0 } ?? ""))
     }
@@ -37,7 +37,7 @@ public enum CoreL10n {
     }
 
     public static func string(_ key: String, language: String? = nil, arguments: [CVarArg] = [], resourceBundle: Bundle = bundle) -> String {
-        let preferred = language ?? resourceBundle.preferredLocalizations.first ?? "en"
+        let preferred = language ?? InterfaceLanguagePreference.shared.active ?? resourceBundle.preferredLocalizations.first ?? "en"
         let selected = Bundle.preferredLocalizations(from: languages, forPreferences: [preferred]).first ?? "en"
         let english = resourceBundle.url(forResource: "en", withExtension: "lproj").flatMap(Bundle.init(url:))
         let localized = resourceBundle.url(forResource: selected, withExtension: "lproj").flatMap(Bundle.init(url:))

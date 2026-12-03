@@ -1302,3 +1302,6 @@
 "permissionPages.never.allowed" = "Never allowed";
 "permissionPages.forget" = "Forget";
 "permissionPages.remembered.answers.note" = "Dictator answers these questions itself. Forget one to be asked again. In Lockdown Mode a remembered allow is set aside and Dictator asks.";
+"interfaceLanguage.title" = "Interface Language";
+"interfaceLanguage.system" = "Follow System";
+"interfaceLanguage.nextLaunch" = "Applies the next time you open Dictator.";

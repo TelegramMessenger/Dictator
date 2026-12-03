@@ -278,6 +278,7 @@ final class SettingsPagesTests: XCTestCase {
         let ids = Set(entries.list.map(\.stableId))
         XCTAssertTrue(ids.contains("journey"), "\(ids)")
         XCTAssertFalse(ids.contains("statTelegram"))
+        XCTAssertTrue(ids.contains("interfaceLanguage"))
         XCTAssertFalse(ids.contains("menuBarOnly") || ids.contains("openAtLogin") || ids.contains("presenceCaption"))
         let ready = HarnessController.preview(SettingsPagesTests.states[2].1)
         entries = SettingsEntries()
@@ -287,6 +288,7 @@ final class SettingsPagesTests: XCTestCase {
         let readyIds = Set(entries.list.map(\.stableId))
         XCTAssertTrue(readyIds.contains("statTelegram") && readyIds.contains("statSecrets"))
         XCTAssertTrue(readyIds.contains("menuBarOnly") && readyIds.contains("openAtLogin") && readyIds.contains("presenceCaption"))
+        XCTAssertTrue(readyIds.contains("interfaceLanguage"))
         XCTAssertFalse(readyIds.contains("journey"))
     }
 

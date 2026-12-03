@@ -289,9 +289,10 @@ changes Lockdown or loosens a rule; `SetupScopeTests` lists routes that must sta
 
 ## Localization
 
-Dictator ships in English, Russian, Ukrainian, Spanish, Italian and Persian. User-facing text lives in
-`Sources/AgentHarnessApp/Resources/<lang>.lproj` and `Sources/HarnessCore/Resources/<lang>.lproj`; lookups follow the
-preferred app language and fall back to English. `CoreL10n.diagnostic` translates diagnostics where they are shown,
+Dictator supports English, Russian, Ukrainian, Spanish, Italian, Persian and Simplified Chinese.
+Home → Settings → Interface Language selects the language for the next launch. Follow System uses the
+macOS language preference for Dictator. User-facing text lives in
+`Sources/AgentHarnessApp/Resources/<lang>.lproj` and `Sources/HarnessCore/Resources/<lang>.lproj`. Missing strings fall back to English. `CoreL10n.diagnostic` translates diagnostics where they are shown,
 while `HarnessMessage.diagnostic` keeps English for the journal, the model and retry logic. CLI usage, debug routes,
 tool payloads for the model and evaluation fixtures stay English and are never reused as UI labels.
 `LocalizationTests` runs `Tests/LocalizationLint.py`, which finds hard-coded UI text, and checks every language has

@@ -1,5 +1,6 @@
 import AppKit
 import ColorPalette
+import HarnessCore
 import TGUIKit
 
 extension NSImage {
@@ -10,6 +11,9 @@ extension NSImage {
 
 enum SettingsTheme {
     static var isRTL: Bool {
+        if let active = InterfaceLanguagePreference.shared.active {
+            return NSParagraphStyle.defaultWritingDirection(forLanguage: active) == .rightToLeft
+        }
         if let application = NSApp {
             return application.userInterfaceLayoutDirection == .rightToLeft
         }
