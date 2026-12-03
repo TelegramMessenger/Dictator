@@ -175,6 +175,7 @@ public final class TelegramBotRunner {
     public var exposed: ((String) -> Bool)?
     public var scopeHeld: ((String) -> Bool)?
     public var complete: ((_ system: String, _ user: String) -> Result<String, HarnessFailure>)?
+    var isolatedReply: ((TelegramBotIsolatedReply, Int64) -> TelegramBotIsolatedReply.Decision?)?
     public var readChat: ((_ chat: String) -> Result<Data, HarnessFailure>)?
     public var describeImage: ((_ data: Data, _ mimeType: String) -> String?)?
     public var guestWeb: ((_ session: String, _ links: TelegramBotGuestLinks, _ open: [String], _ search: String, _ fallback: [String]) -> TelegramBotGuestWebResult)?
@@ -788,6 +789,7 @@ public final class TelegramBotRunner {
         case callback(TelegramBotCallback)
         case send(chat: Int64, text: String)
         case run(TelegramBotIncoming, owner: TelegramBotOwner)
+        case isolatedReply(TelegramBotIncoming, owner: TelegramBotOwner)
         case stop
         case group(TelegramBotGroupCommand, owner: TelegramBotOwner)
         case inline(TelegramBotInlineQuery)
@@ -826,6 +828,9 @@ public final class TelegramBotRunner {
             noteSuspiciousLocked(inbound, update: update)
             return effectsLocked(for: inbound)
         case let .ownerMedia(incoming):
+            if let owner, TelegramBotInbox.command(incoming.caption)?.name == TelegramBotIsolatedReply.command {
+                return flushAlbumLocked() + [.isolatedReply(incoming, owner: owner)]
+            }
             guard let id = incoming.album, let owner else {
                 break
             }
@@ -884,6 +889,9 @@ public final class TelegramBotRunner {
             return [.send(chat: chat, text: TelegramBotRunner.pairedReply)]
         case let .owner(text):
             guard let owner else { return [] }
+            if TelegramBotInbox.command(text)?.name == TelegramBotIsolatedReply.command {
+                return [.isolatedReply(TelegramBotIncoming(caption: text), owner: owner)]
+            }
             return [.run(TelegramBotIncoming(caption: text), owner: owner)]
         case let .ownerMedia(incoming):
             guard let owner else { return [] }
@@ -988,6 +996,10 @@ public final class TelegramBotRunner {
                 turns.async { [weak self] in
                     self?.runTurn(incoming, owner: target, api: api, generation: current)
                 }
+            case let .isolatedReply(incoming, target):
+                turns.async { [weak self] in
+                    self?.runIsolatedReply(incoming, owner: target, api: api, generation: current)
+                }
             case let .group(command, target):
                 guard let message = placeholders[index] else { continue }
                 turns.async { [weak self] in
@@ -1014,6 +1026,23 @@ public final class TelegramBotRunner {
         condition.lock()
         defer { condition.unlock() }
         return machine.isRunning && owner == target && generation == current
+    }
+
+    private func runIsolatedReply(_ incoming: TelegramBotIncoming, owner target: TelegramBotOwner, api: TelegramBotAPI, generation current: Int) {
+        guard isCurrent(owner: target, generation: current), let request = TelegramBotIsolatedReply.requestID(in: incoming.caption) else { return }
+        var envelope = TelegramBotIsolatedReply.Envelope(request: request, dialog: nil, agent: nil, decision: nil, error: "invalid_request")
+        if incoming.files.count == 1, let file = incoming.files.first, file.kind == .document,
+           file.name == TelegramBotIsolatedReply.fileName, incoming.voice == nil, incoming.album == nil,
+           (file.size ?? 0) <= TelegramBotIsolatedReply.byteLimit,
+           case let .success(remote) = api.getFile(file.fileId),
+           case let .success(data) = api.download(remote, limit: TelegramBotIsolatedReply.byteLimit),
+           let turn = TelegramBotIsolatedReply.decode(data, requestID: request) {
+            let decision = isolatedReply?(turn, target.userId)
+            envelope = TelegramBotIsolatedReply.Envelope(request: request, dialog: turn.dialog, agent: turn.agent,
+                decision: decision, error: decision == nil ? "reply_unavailable" : nil)
+        }
+        guard isCurrent(owner: target, generation: current), let response = envelope.text else { return }
+        api.sendMessage(chat: target.chatId, formatted: TelegramBotFormatted(response))
     }
 
     private func beginTurn(asking key: String?, active: String?, owner target: TelegramBotOwner, generation current: Int) -> Bool {

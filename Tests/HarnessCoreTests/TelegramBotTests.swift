@@ -477,6 +477,38 @@ final class TelegramBotRunnerTests: XCTestCase {
         secrets.storedOwner = TelegramBotOwner(userId: 42, chatId: 42, name: "Owner", username: "owner", paired: Date())
     }
 
+    func testIsolatedReplyOnlyUsesThePairedOwnerAndNeverRunsAnOrdinaryTurn() throws {
+        pairOwner()
+        secrets.storedToken = token
+        let request = TelegramBotIsolatedReply(request: "570e452013ab298f", dialog: "35adda959bb60412", agent: 4,
+            instructions: "Reply plainly.", opening: nil, messages: [.init(role: .customer, text: "Please tell me more.")])
+        transport.stored["isolated"] = try JSONEncoder().encode(request)
+        runner.ask = { _, _ in
+            XCTFail("An isolated attachment must never enter the owner's regular history")
+            return .failure(HarnessFailure("unexpected ordinary turn"))
+        }
+        runner.isolatedReply = { turn, owner in
+            XCTAssertEqual(owner, 42)
+            XCTAssertEqual(turn.dialog, request.dialog)
+            return .init(action: .reply, reply: "I can help clarify that.", summary: nil)
+        }
+        let document: [String: Any] = ["caption": "/isolated_reply \(request.request)", "document": [
+            "file_id": "isolated", "file_name": TelegramBotIsolatedReply.fileName, "mime_type": "application/json"
+        ]]
+        runner.setEnabled(true)
+        transport.push(.success([
+            BotUpdates.message(1, from: 43, text: nil, extra: document),
+            BotUpdates.message(2, text: nil, extra: document)
+        ]))
+        XCTAssertTrue(waitFor { self.transport.sent().count == 1 })
+        let sent = try XCTUnwrap(transport.sent().first)
+        XCTAssertEqual(sent.chat, 42)
+        let response = try JSONDecoder().decode(TelegramBotIsolatedReply.Envelope.self, from: Data(sent.text.utf8))
+        XCTAssertEqual(response.request, request.request)
+        XCTAssertEqual(response.decision?.reply, "I can help clarify that.")
+        XCTAssertEqual(transport.snapshot().filter { $0.method == "getFile" }.count, 1)
+    }
+
     func testNothingRunsWithoutATokenAndTheSwitch() {
         runner.startIfEnabled()
         runner.setEnabled(true)

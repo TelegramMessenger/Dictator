@@ -198,6 +198,18 @@ extension Harness {
             }
             return proxy.quickCompletion(system: system, user: user, maxTokens: TelegramBotGuestHost.maxTokens, timeout: TelegramBotGuestHost.timeout, effort: "low")
         }
+        bot.isolatedReply = { [weak self] turn, owner in
+            guard let self, !self.isLockdown,
+                  let agent = self.agents.find(NSNumber(value: turn.agent)), !agent.isScratch,
+                  let proxy = self.currentProxy else { return nil }
+            return turn.answer(owner: owner, agentName: agent.name, agentInstructions: agent.instructions) { system, user, key in
+                guard case let .success(reply) = proxy.quickCompletion(
+                    system: system, user: user, maxTokens: 1000, timeout: 45,
+                    effort: agent.lane == .deep ? "high" : "low", model: agent.lane?.route, cacheKey: key
+                ) else { return nil }
+                return reply
+            }
+        }
         bot.readChat = { [weak self] chat in
             guard let self else {
                 return .failure(HarnessFailure(CoreL10n.message("harness.TelegramBot.dictator.is.shutting.down")))

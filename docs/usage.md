@@ -1,5 +1,25 @@
 # Using Dictator
 
+## Isolated replies from the paired Telegram bot
+
+An integration using the paired owner's private bot chat can submit a JSON
+document named `dictator-isolated-reply.json` with caption
+`/isolated_reply <request>`. The document provides `request`, `dialog`, `agent`,
+`instructions`, an optional `opening`, and up to 50 `messages`, oldest first, with `role` (`customer`
+or `account`) and `text`. The last message must be a customer message. Use an
+opaque lowercase hexadecimal `dialog` key unique to the verified customer chat
+and account, and a new hexadecimal `request` key for each turn. Both keys are
+16–64 characters.
+
+Dictator reads the selected existing agent's instructions and model preference.
+It sends only the supplied history to the model, without the agent's regular
+chat history, tools, or shared memory. The integration supplies that client's
+history again on the next turn. The response in the paired owner's bot chat is
+JSON with the same `request`, `dialog`, and `agent`, and a `decision` containing
+either a plain `reply` or a `handoff` summary. The integration owns customer
+delivery, deduplication, and stopping replies after a handoff. Lockdown blocks
+this route. Other Telegram users and groups cannot invoke it.
+
 Chat commands, the command line, agents working together, and Loom widgets.
 
 ## Chat commands
