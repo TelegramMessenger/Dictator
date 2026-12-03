@@ -1212,6 +1212,7 @@
 "mcp.cloudflare.summary" = "Workers، DNS و تنظیمات حساب.";
 "mcp.webflow.summary" = "سایت‌ها، صفحه‌ها و مجموعه‌های CMS.";
 "mcp.huggingface.summary" = "جستجوی مدل‌ها، مجموعه‌داده‌ها و Spaces.";
+"mcp.telepath.summary" = "جستجو در آرشیو تلگرام، رونوشت پیام‌های صوتی، یادداشت‌ها و یادآورها.";
 "setup.retry" = "تلاش دوباره، %1$@ از %2$@";
 "setup.checkImage" = "بررسی تازه‌ترین تصویر Debian";
 "setup.cachedImage" = "نسخهٔ ذخیره‌شده به‌روز است";

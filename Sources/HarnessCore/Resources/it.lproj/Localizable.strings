@@ -1212,6 +1212,7 @@
 "mcp.cloudflare.summary" = "Workers, DNS e impostazioni account.";
 "mcp.webflow.summary" = "Siti, pagine e raccolte CMS.";
 "mcp.huggingface.summary" = "Cerca modelli, dataset e Spaces.";
+"mcp.telepath.summary" = "Ricerca nell'archivio di Telegram, trascrizioni vocali, note e promemoria.";
 "setup.retry" = "Nuovo tentativo, %1$@ di %2$@";
 "setup.checkImage" = "Ricerca dell’ultima immagine Debian";
 "setup.cachedImage" = "La copia salvata è aggiornata";
