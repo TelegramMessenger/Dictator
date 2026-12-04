@@ -198,6 +198,21 @@ for line endings, and decodes each complete line once before routing notificatio
 - The VM can ask for a Telegram action or a Mac script, but it can't change the policies: they live on the Mac, in
   files only your user can edit, behind the app's settings.
 - Every request is written to `~/Library/Application Support/AgentHarness/journal.log` (Settings → Activity).
+
+### Remote mode gives up most of this
+
+With `backend remote` the agent runs on another host reached over SSH, and the VM isolation above does not apply there.
+
+- The remote agent reaches only `/llm/*` on the Mac's proxy. No Dictator tools reach it: not Telegram actions, memory,
+  tasks, widgets, Mac scripts or the rest.
+- None of the Dictator guards apply on the remote host: the injection guard, the guardian, the egress relay, the
+  internet switch, Lockdown and approvals. Hermes' own terminal and web tools run with the remote user's rights.
+- Dictator still sends the chat history, the memory card and the memory context to the remote host.
+- The host must be single-user and trusted. Any local user on it can connect to the forwarded port.
+- The remote agent key and proxy token are kept in the Mac Keychain and stored on the remote host, where they are
+  readable by the remote user. `remote-credentials` prints them.
+- SSH host keys use trust-on-first-use (`StrictHostKeyChecking=accept-new` when the config leaves it at `ask`).
+- A dropped tunnel in the middle of a turn makes Dictator replay that turn, so remote side effects can run twice.
 - If a run doesn't stop cleanly, the next one starts from the clean snapshot instead of reusing a possibly damaged
   disk.
 
