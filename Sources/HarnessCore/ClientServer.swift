@@ -134,8 +134,7 @@ public final class ClientServer {
         self.init(socketURL: socketURL, hooks: ClientHooks(link: { link }, status: { ["model": model] }), journal: journal, broker: broker)
     }
 
-    public func start() throws {
-        let path = socketURL.path
+    static func listen(path: String) throws -> Int32 {
         unlink(path)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw HarnessError.virtualMachine("socket() failed: \(errno)") }
@@ -153,11 +152,17 @@ public final class ClientServer {
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
-        guard bound == 0, listen(fd, 16) == 0 else {
+        guard bound == 0, Darwin.listen(fd, 16) == 0 else {
             close(fd)
             throw HarnessError.virtualMachine("cannot listen on \(path): \(String(cString: strerror(errno)))")
         }
         chmod(path, 0o600)
+        return fd
+    }
+
+    public func start() throws {
+        let path = socketURL.path
+        let fd = try ClientServer.listen(path: path)
         listenFd = fd
         Thread.detachNewThread { [weak self] in
             self?.acceptLoop(fd)
