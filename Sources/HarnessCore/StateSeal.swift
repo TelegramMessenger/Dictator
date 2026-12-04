@@ -7,6 +7,47 @@ public protocol SealableState {
     init?(sealObject: [String: Any])
     func meet(_ other: Self) -> Self
     func strictest() -> Self
+    static var sealRecordsResets: Bool { get }
+}
+
+extension SealableState {
+    public static var sealRecordsResets: Bool { false }
+}
+
+public struct StateSealReset: Equatable {
+    public enum Reason: String {
+        case sealLost
+        case changedOutside
+    }
+
+    public let at: Date
+    public let reason: Reason
+    public let rejected: String?
+
+    public init(at: Date, reason: Reason, rejected: String?) {
+        self.at = at
+        self.reason = reason
+        self.rejected = rejected.flatMap { $0.isEmpty || $0.contains("/") || $0.hasPrefix(".") ? nil : $0 }
+    }
+
+    init?(object: Any?) {
+        guard let object = object as? [String: Any], let at = (object["at"] as? NSNumber)?.doubleValue, let reason = (object["reason"] as? String).flatMap(Reason.init(rawValue:)) else {
+            return nil
+        }
+        self.init(at: Date(timeIntervalSince1970: at), reason: reason, rejected: object["rejected"] as? String)
+    }
+
+    var object: [String: Any] {
+        var object: [String: Any] = ["at": at.timeIntervalSince1970, "reason": reason.rawValue]
+        if let rejected {
+            object["rejected"] = rejected
+        }
+        return object
+    }
+
+    public var fileObject: [String: Any] {
+        return ["at": Int(at.timeIntervalSince1970), "reason": reason.rawValue]
+    }
 }
 
 public final class StateSeal {
@@ -202,6 +243,26 @@ public final class StateSeal {
         }
     }
 
+    static let resetsKey = "resets"
+
+    public func reset(for name: String) -> StateSealReset? {
+        return StateSealReset(object: extra(StateSeal.resetsKey)?[name])
+    }
+
+    public func clearReset(_ name: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        var resets = extra(StateSeal.resetsKey) ?? [:]
+        guard resets.removeValue(forKey: name) != nil else { return }
+        setExtra(StateSeal.resetsKey, resets.isEmpty ? nil : resets)
+    }
+
+    private func recordReset(_ name: String, _ reset: StateSealReset) {
+        var resets = extra(StateSeal.resetsKey) ?? [:]
+        resets[name] = reset.object
+        setExtra(StateSeal.resetsKey, resets)
+    }
+
     public static var lockedFailure: HarnessFailure {
         return HarnessFailure(CoreL10n.message("seal.unlock.the.keychain.first"))
     }
@@ -295,6 +356,9 @@ public final class StateSeal {
             return (memory, true)
         }
         let aside = keepAside(url)
+        if S.sealRecordsResets {
+            recordReset(name, StateSealReset(at: Date(), reason: last == nil && memory == nil ? .sealLost : .changedOutside, rejected: aside))
+        }
         rewrite?(resolved)
         trusted[name] = StateSeal.canonical(resolvedObject)
         _ = sealLocked(name, resolvedObject)
@@ -329,6 +393,7 @@ extension HarnessToolHandler {
 
 extension TelegramPermissions: SealableState {
     public static let sealName = "telegram-permissions"
+    public static let sealRecordsResets = true
     public static var sealDefaults: TelegramPermissions { TelegramPermissions() }
 
     public var sealObject: [String: Any] {
@@ -344,6 +409,8 @@ extension TelegramPermissions: SealableState {
         }
         blockedChats = object["blockedChats"] as? [String] ?? []
         maxMessages = object["maxMessages"] as? Int ?? 30
+        savedMessages = TelegramPermissions.rule(object["savedMessages"] as? String) ?? "confirm"
+        alwaysAllow = TelegramPermissions.alwaysRules(object["alwaysAllow"])
     }
 
     public func meet(_ other: TelegramPermissions) -> TelegramPermissions {
@@ -356,6 +423,8 @@ extension TelegramPermissions: SealableState {
         let blocked = Set(blockedChats.map { $0.lowercased() })
         result.blockedChats = blockedChats + other.blockedChats.filter { !blocked.contains($0.lowercased()) }
         result.maxMessages = min(maxMessages, other.maxMessages)
+        result.savedMessages = HarnessToolHandler.stricter(savedMessages, other.savedMessages)
+        result.alwaysAllow = alwaysAllow.filter { rule in other.alwaysAllow.contains { $0.sameScope(rule) } }
         return result
     }
 
@@ -366,6 +435,8 @@ extension TelegramPermissions: SealableState {
             result.actions[action] = HarnessToolHandler.stricter(rule, "confirm")
         }
         result.maxMessages = min(maxMessages, TelegramPermissions().maxMessages)
+        result.savedMessages = HarnessToolHandler.stricter(savedMessages, "confirm")
+        result.alwaysAllow = []
         return result
     }
 }

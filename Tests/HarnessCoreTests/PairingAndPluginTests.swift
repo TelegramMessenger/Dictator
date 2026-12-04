@@ -380,17 +380,20 @@ final class PairingTests: XCTestCase {
     }
 
     func testAFullMacIsNamedInsteadOfFailingSomewhereElse() {
-        XCTAssertNil(Harness.setupSpaceProblem(freeBytes: 50 * 1024 * 1024 * 1024))
-        XCTAssertNil(Harness.setupSpaceProblem(freeBytes: nil), "an unknown volume doesn't block setup")
-        let tight = Harness.setupSpaceProblem(freeBytes: 3 * 1024 * 1024 * 1024)
-        XCTAssertTrue(tight?.contains("free on this Mac") == true, tight ?? "")
         XCTAssertNil(Harness.macFullProblem(freeBytes: 5 * 1024 * 1024 * 1024))
         XCTAssertTrue(Harness.macFullProblem(freeBytes: 200 * 1024 * 1024)?.contains("Free some space on the Mac") == true)
     }
 
     func testSetupStopsBeforeDownloadingWhenTheMacIsFull() throws {
-        try XCTSkipIf((Harness.freeBytes(at: harness.paths.storageRoot) ?? 0) < Harness.setupRoomBytes, "this Mac is actually short on space")
-        XCTAssertNil(Harness.setupSpaceProblem(freeBytes: Harness.freeBytes(at: harness.paths.storageRoot)))
+        harness.storageVolume = { _ in
+            VMStorage.Volume(format: "apfs", sparse: true, maximumFileSize: .max, caseSensitive: false, writable: true, freeBytes: 3 << 30)
+        }
+        var result: Result<Void, Error>?
+        harness.provision(force: false) { result = $0 }
+        XCTAssertThrowsError(try XCTUnwrap(result).get()) { error in
+            XCTAssertTrue(HarnessMessage.diagnostic(error).contains("free"))
+        }
+        XCTAssertNil(harness.setupProgress)
     }
 
     func testAnUnreadableConfigIsSetAsideInsteadOfBlockingTheAgent() throws {
@@ -669,6 +672,22 @@ final class PluginTests: XCTestCase {
         XCTAssertTrue(GuestScripts.userData(config: .default).contains("TimeoutStartSec=300"))
         XCTAssertTrue(HarnessPlugins.bootScript(internet: false, whisper: true)?.contains("systemctl restart harness-whisper.service") == true)
         XCTAssertTrue(HarnessPlugins.bootScript(internet: true, whisper: false)?.contains("DHCP=yes") == true)
+    }
+
+    func testEachMaintenanceDiskKeepsItsMostRecentFailureLog() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let harness = try Harness(paths: HarnessPaths(root: root), secrets: SecretStore(service: UUID().uuidString))
+        let capture = root.appendingPathComponent("install.log")
+        let baseLog = root.appendingPathComponent("plugin-install-base.log")
+        let diskLog = root.appendingPathComponent("plugin-install-disk.log")
+        for (target, text) in [(harness.paths.baseDisk, "base"), (harness.paths.disk, "current"), (harness.paths.disk, "retry"), (harness.paths.disk, "")] {
+            try Data(text.utf8).write(to: capture)
+            harness.keepMaintenanceLog(capture, target: target)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: capture.path))
+        }
+        XCTAssertEqual(try Data(contentsOf: baseLog), Data("base".utf8))
+        XCTAssertEqual(try Data(contentsOf: diskLog), Data("retry".utf8))
     }
 
     func testMaintenanceScriptIsValidBashAndReportsTheOutcome() throws {

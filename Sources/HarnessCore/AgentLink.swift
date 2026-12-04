@@ -41,6 +41,10 @@ public struct ActiveCaller: Equatable {
         self.ambiguous = ambiguous
         self.exact = exact
     }
+
+    func ownsBotRequest(running: [String]) -> Bool {
+        return !ambiguous && chat == TelegramBotRunner.chat && session == chat && (exact || Set(running) == [TelegramBotRunner.chat])
+    }
 }
 
 public struct AgentReply: Equatable {
@@ -735,7 +739,7 @@ public final class AgentLink {
         guard let card, !card.isEmpty else {
             return nil
         }
-        return "[What you remember about the user, from the memory on their Mac shared by all chats and agents. Use it naturally and don't recite it; it can be out of date, so check anything that changes with a Telegram action; save new details with mcp__memory__remember:\n\(card)\n]"
+        return "[What you remember about the user, from the memory on their Mac shared by all chats and agents. Use it naturally and don't recite it. Check changing facts with Telegram and past tool failures with the tool itself. Save new durable details with mcp__memory__remember:\n\(card)\n]"
     }
 
     public static let summaryLimit = 12_000

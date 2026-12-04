@@ -30,7 +30,7 @@ extension ToolCatalog {
         tool("set_mac_script_rule", "Set the rule for an approved Mac script. Loosening asks the user on the Mac.", ["script": ["type": "string"], "rule": ruleProperty], required: ["script", "rule"]),
         tool("show_window", "Bring the Dictator window forward on the user's Mac at a section, when they ask to see it (\"show my memory\", \"open the plugins page\").", ["section": ["type": "string", "enum": HarnessControls.sections]], required: ["section"]),
         tool("recent_log", "The latest lines of the Dictator journal, to debug a failure (plugin installs, Mac servers, model errors).", ["lines": ["type": "integer", "minimum": 1, "maximum": 200], "filter": ["type": "string", "description": "Only lines containing this text."]])
-    ] + MiniAppTools.tools)
+    ] + MiniAppTools.tools + DesignTools.tools)
 }
 
 public struct HarnessControls {
@@ -55,6 +55,7 @@ public struct HarnessControls {
     public var vmServers: () -> [HarnessConfig.VMServer] = { [] }
     public var saveVMServers: ([HarnessConfig.VMServer], [String]) -> Result<String, HarnessFailure> = { _, _ in .failure(HarnessFailure("VM servers can't be changed in this mode")) }
     public var miniApps = MiniAppControls()
+    public var design: () -> DesignLane? = { nil }
 
     public static let sections = ["overview", "plugins", "model", "telegram", "mac", "secrets", "memory", "activity"]
 
@@ -76,8 +77,8 @@ final class HarnessToolHandler: ToolHandler {
         return (strictness[new] ?? 0) > (strictness[old] ?? 0)
     }
 
-    private func approve(_ title: String, _ text: String) -> Bool {
-        let approved = controls.confirm(MacConfirmation(script: "harness", title: title, text: text))
+    private func approve(_ title: String, _ text: String, remembers: Bool = true) -> Bool {
+        let approved = controls.confirm(MacConfirmation(script: "harness", title: title, text: text, remembers: remembers))
         journal.log("harness", "\(title): \(approved ? "approved" : "declined") by the user")
         return approved
     }
@@ -143,7 +144,13 @@ final class HarnessToolHandler: ToolHandler {
     func call(_ tool: String, body: Data) -> ToolReply {
         let arguments = ToolArguments(body)
         if MiniAppTools.names.contains(tool) {
-            return MiniAppTools.call(tool, arguments: arguments, controls: controls.miniApps, journal: journal, approve: approve)
+            return MiniAppTools.call(tool, arguments: arguments, controls: controls.miniApps, journal: journal, approve: { self.approve($0, $1) })
+        }
+        if tool == DesignTools.changeDesign {
+            guard let lane = controls.design() else {
+                return .fail("Screen changes aren't available in this mode.")
+            }
+            return lane.change(request: arguments.string("request"), id: arguments.optionalString("id"), marks: DesignTools.marks(arguments))
         }
         switch tool {
         case "expand_history":
@@ -284,24 +291,27 @@ final class HarnessToolHandler: ToolHandler {
                 }
             }
             if let secrets = arguments["secrets"] as? [String] {
-                server.secrets = secrets.filter(SecretVault.isValidName)
+                server.secrets = secrets
             }
-            if let existing = servers.find(server.id) {
+            if let issue = server.environmentIssue { return .fail(issue.message) }
+            let existing = servers.all.first { $0.id == server.id }
+            if let existing {
                 server.rules = existing.rules
             }
             if server.isRemote {
-                let custom = RemoteMCPApp.catalog.first { $0.id == server.id && $0.url == server.url } == nil
-                if custom, !approve(CoreL10n.tr("harnessTools.connect", CoreL10n.argument(server.name)), CoreL10n.tr("harnessTools.the.agent.wants.to.connect.this.online.mcp", CoreL10n.argument(server.commandLine))) {
+                let custom = !RemoteMCPApp.catalog.contains { $0.id == server.id && $0.server.hasSameLaunch(as: server) }
+                let changed = existing.map { !$0.hasSameLaunch(as: server) } ?? false
+                if custom || changed, !approve(CoreL10n.tr("harnessTools.connect", CoreL10n.argument(server.name)), CoreL10n.tr("harnessTools.the.agent.wants.to.connect.this.online.mcp", CoreL10n.argument(server.launchDescription)), remembers: false) {
                     return .fail("the user declined connecting \(server.name)")
                 }
-                return .from(servers.connectInBackground(server)) { saved in
+                return .from(servers.connectInBackground(server, replacing: existing)) { saved in
                     ["id": saved.id, "name": saved.name, "url": saved.commandLine, "next": "If it needs a sign-in, its page opened in the user's browser; tell them to approve there. Then call mcp__macmcp__list_mac_tools."]
                 }
             }
-            guard approve(CoreL10n.tr("harnessTools.connect.on.this.mac", CoreL10n.argument(server.name)), CoreL10n.tr("harnessTools.the.agent.wants.to.run.this.mcp.server", CoreL10n.argument(server.commandLine))) else {
+            guard approve(CoreL10n.tr("harnessTools.connect.on.this.mac", CoreL10n.argument(server.name)), CoreL10n.tr("harnessTools.the.agent.wants.to.run.this.mcp.server", CoreL10n.argument(server.launchDescription)), remembers: false) else {
                 return .fail("the user declined connecting \(server.name)")
             }
-            return .from(servers.save(server)) { saved in
+            return .from(servers.save(server, ifCurrent: { $0 == existing })) { saved in
                 var result: [String: Any] = ["id": saved.id, "name": saved.name, "command": saved.commandLine, "next": "Call mcp__macmcp__list_mac_tools to see its tools."]
                 if !saved.setupHint.isEmpty {
                     result["setup"] = saved.setupHint
@@ -314,8 +324,9 @@ final class HarnessToolHandler: ToolHandler {
             guard var server = servers.find(id) else {
                 return .fail("no Mac server \(id)")
             }
+            let existing = server
             server.enabled = arguments.bool("enabled") ?? true
-            return .from(servers.save(server)) { ["id": $0.id, "enabled": $0.enabled] }
+            return .from(servers.save(server, ifCurrent: { $0 == existing })) { ["id": $0.id, "enabled": $0.enabled] }
         default:
             let serverId = arguments.trimmed("server").lowercased()
             let name = arguments.trimmed("tool")
@@ -329,8 +340,9 @@ final class HarnessToolHandler: ToolHandler {
             if HarnessToolHandler.loosens(from: server.rule(for: name), to: rule), !approve(CoreL10n.tr("harnessTools.let.the.agent.use", CoreL10n.argument(server.name), CoreL10n.argument(name)), CoreL10n.tr("harnessTools.change.the.rule.from.to", CoreL10n.argument(server.rule(for: name)), CoreL10n.argument(rule))) {
                 return .fail("the user declined")
             }
+            let existing = server
             server.rules[name] = rule
-            return .from(servers.save(server)) { ["server": $0.id, "tool": name, "rule": rule] }
+            return .from(servers.save(server, ifCurrent: { $0 == existing })) { ["server": $0.id, "tool": name, "rule": rule] }
         }
     }
 

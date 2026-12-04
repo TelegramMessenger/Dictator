@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import XCTest
 @testable import HarnessCore
@@ -189,7 +190,14 @@ final class GoldenImageTests: XCTestCase {
         frame.append(Data("Done".utf8))
         try frame.write(to: source)
         try writeManifest(rawBytes: ((32 << 20) + 8) + 1)
-        XCTAssertThrowsError(try image.prepare(sizeGB: 0))
+        let format = try XCTUnwrap(VMStorage.Volume.inspect(root).name)
+        XCTAssertThrowsError(try image.prepare(sizeGB: 0)) { error in
+            let message = HarnessMessage.diagnostic(error)
+            XCTAssertTrue(message.contains("golden-working.raw.partial"))
+            XCTAssertTrue(message.contains("33554441"))
+            XCTAssertTrue(message.contains("33554440"))
+            XCTAssertTrue(message.contains(format))
+        }
         XCTAssertFalse(FileManager.default.fileExists(atPath: paths.disk.path))
         try writeManifest()
         _ = try image.prepare(sizeGB: 1)
@@ -202,6 +210,40 @@ final class GoldenImageTests: XCTestCase {
         var info = stat()
         XCTAssertEqual(stat(paths.disk.path, &info), 0)
         XCTAssertLessThan(info.st_blocks * 512, 1 << 20)
+    }
+
+    func testDecoderWriteFailureLogsItsReasonAndKeepsTheWorkingDisk() throws {
+        try Data("working".utf8).write(to: paths.disk)
+        try Data([1, 2, 3]).write(to: source)
+        try writeManifest(rawBytes: 12)
+        let decoder = root.appendingPathComponent("decoder")
+        try Data("#!/bin/sh\nprintf xx > \"$6\"\necho 'No space left on device' >&2\nexit 42\n".utf8).write(to: decoder)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: decoder.path)
+        let journal = Journal(url: paths.journal)
+        let image = GoldenImage(paths: paths, journal: journal, build: "42", manifest: manifestURL, decoder: decoder)
+        XCTAssertThrowsError(try image.prepare(sizeGB: 0))
+        journal.flush()
+        let log = try String(contentsOf: paths.journal, encoding: .utf8)
+        let format = try XCTUnwrap(VMStorage.Volume.inspect(root).name)
+        for detail in ["golden-working.raw.partial", "was 2", "expected 12", format, "42", "No space left on device"] {
+            XCTAssertTrue(log.contains(detail), detail)
+        }
+        XCTAssertEqual(try Data(contentsOf: paths.disk), Data("working".utf8))
+    }
+
+    func testGoldenSetupAfterUninstallAndMoveToAnEmptyFolder() throws {
+        let harness = try Harness(paths: paths, secrets: SecretStore(service: "org.telegram.agent-harness.tests.storage"))
+        try HarnessConfig.default.save(to: paths.config)
+        try Data("previous disk".utf8).write(to: paths.baseDisk)
+        _ = try harness.removeVM().get()
+        _ = try harness.moveStorage(to: root.appendingPathComponent("new location")) { _ in }.get()
+        let decoder = root.appendingPathComponent("decoder")
+        try Data("#!/bin/sh\ncat > \"$6\"\n".utf8).write(to: decoder)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: decoder.path)
+        try Data("fixture disk".utf8).write(to: source)
+        try writeManifest(rawBytes: try GoldenImage.size(source))
+        _ = try store(decoder: decoder).prepare(sizeGB: 0)
+        XCTAssertEqual(try Data(contentsOf: paths.disk), Data("fixture disk".utf8))
     }
 
     func testStallRetriesFromPartialAndUpdatesBytes() throws {
@@ -258,5 +300,15 @@ final class GoldenImageTests: XCTestCase {
         XCTAssertEqual(SetupProgress.goldenMinutes, 3)
         XCTAssertEqual(progress.visibleSteps.map(\.step), [.download, .unpack, .boot, .toolbox, .memory, .start])
         XCTAssertLessThan(progress.remaining(), 180)
+    }
+
+    func testTheGoldenBaseRecipesStayThoseOfThePublishedBase() {
+        func sha256(_ text: String) -> String {
+            return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        }
+        XCTAssertEqual(sha256(GuestScripts.userData(config: .default, hermes: GoldenBuilder.release, golden: true)), "c012fe40e46ffce8ac396aca2116ea6877eb0025f2f67a0538d4c378f347276b")
+        XCTAssertEqual(sha256(GoldenGuest.seal), "3a83a690216ca958aed63417ac64171812f3e00d45ad29acd5cb4964db1b9016")
+        XCTAssertEqual(sha256(GuestScripts.bootstrap(config: .default, agentAPIKey: "")), "cb483f24ac6fe7407587b5f0578da7431e02e53c9cdebee4b2096529945c3656", "new tools reach the guard through Dictator and retired skills through repair_skills.py, so the published base keeps serving")
+        XCTAssertEqual(GuestGuardPlugin.digest(GuestGuardPlugin.initModule), "c90ef71ab62bdc5f66e09bd46d910de5c83d111168bfb06b2699d324d55f8c0a")
     }
 }

@@ -54,9 +54,13 @@ public struct ActionRequest: Equatable {
 public final class ActionBroker {
     static let slow: [String: TimeInterval] = ["create_app_theme": 200, "set_app_appearance": 120]
 
+    public static let hostActions: [String: TimeInterval] = ["loom_write_components": 180]
+
     public static let actions: [String: TimeInterval] = TelegramPermissions.defaultActions.reduce(into: [:]) { result, item in
         result[item.key] = ["send_file", "download_media"].contains(item.key) ? 300 : ActionBroker.slow[item.key] ?? (item.value == "allow" ? 60 : 180)
     }
+
+    public static let timeouts: [String: TimeInterval] = actions.merging(hostActions) { listed, _ in listed }
 
     private let condition = NSCondition()
     private var queue: [ActionRequest] = []
@@ -85,7 +89,7 @@ public final class ActionBroker {
     public static let hookParameter = "_hook"
     public static let agentParameter = "_agent"
 
-    public init(journal: Journal, connectionGrace: TimeInterval = 40, reconnectWait: TimeInterval = 90, laterReconnectWait: TimeInterval = 5, restartWindow: TimeInterval = 300, timeouts: [String: TimeInterval] = ActionBroker.actions) {
+    public init(journal: Journal, connectionGrace: TimeInterval = 40, reconnectWait: TimeInterval = 90, laterReconnectWait: TimeInterval = 5, restartWindow: TimeInterval = 300, timeouts: [String: TimeInterval] = ActionBroker.timeouts) {
         self.journal = journal
         self.connectionGrace = connectionGrace
         self.reconnectWait = reconnectWait
@@ -170,16 +174,23 @@ public final class ActionBroker {
 
     public enum ApprovalAnswer: Equatable {
         case allowed
+        case alwaysAllowed
         case declined
         case unanswered
         case unavailable
     }
 
-    public func approve(title: String, text: String, account: String?) -> ApprovalAnswer {
+    public func approve(title: String, text: String, account: String?, botWebsite: Bool = false, always: String? = nil) -> ApprovalAnswer {
         guard isAppConnected else {
             return .unavailable
         }
         var params: [String: Any] = ["title": title, "text": text, "_host": true]
+        if botWebsite {
+            params["bot_website"] = true
+        }
+        if let always {
+            params["always"] = always
+        }
         if let account {
             params[ActionBroker.accountParameter] = account
         }
@@ -191,17 +202,17 @@ public final class ActionBroker {
             let reply = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
             switch reply?["approved"] as? Bool {
             case true?:
-                return .allowed
+                return always != nil && reply?["always"] as? Bool == true ? .alwaysAllowed : .allowed
             case false?:
                 return reply?["answered"] as? Bool == false ? .unanswered : .declined
             case nil:
-                return .unavailable
+                return botWebsite ? .unanswered : .unavailable
             }
         case let .failure(message):
             if message.lowercased().contains("declin") {
                 return .declined
             }
-            return message == ActionBrokerError.timedOut.description ? .unanswered : .unavailable
+            return botWebsite || message == ActionBrokerError.timedOut.description ? .unanswered : .unavailable
         }
     }
 

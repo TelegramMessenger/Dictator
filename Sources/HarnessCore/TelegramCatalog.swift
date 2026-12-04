@@ -54,11 +54,11 @@ public enum TelegramCatalog {
         return ["tools": []]
     }()
 
-    private static let developerOnlyTools: Set<String> = ["loom_write_components", "loom_demo"]
+    private static let developerOnlyTools: Set<String> = ["loom_demo"]
 
     public static let tools: [Tool] = {
         let shared = object["shared"] as? [String: Any] ?? [:]
-        return (object["tools"] as? [[String: Any]] ?? []).compactMap { tool in
+        return DesignTools.withFallbacks(object["tools"] as? [[String: Any]] ?? []).compactMap { tool in
             guard let name = tool["name"] as? String, !developerOnlyTools.contains(name), let rule = tool["rule"] as? String else {
                 return nil
             }

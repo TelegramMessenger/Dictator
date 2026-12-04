@@ -43,11 +43,16 @@ extension Harness {
             completion(.success(()))
             return
         }
-        if let problem = Harness.setupSpaceProblem(freeBytes: Harness.freeBytes(at: paths.storageRoot)) {
-            let english = Harness.setupSpaceProblem(freeBytes: Harness.freeBytes(at: paths.storageRoot), language: "en") ?? problem
-            journal.log("provision", english)
-            setPhase(.failed, problem)
-            completion(.failure(HarnessFailure(CoreL10n.Message(english: english, localized: problem))))
+        let volume = storageVolume(paths.storageRoot)
+        do {
+            if let problem = volume.setupProblem(diskBytes: try VMStorage.diskBytes(config.diskGB)) {
+                throw HarnessFailure(CoreL10n.Message(english: VMStorage.message(problem, language: "en"), localized: VMStorage.message(problem)))
+            }
+            try paths.prepare()
+        } catch {
+            journal.log("provision", HarnessMessage.diagnostic(error))
+            setPhase(.failed, HarnessMessage.text(error))
+            completion(.failure(error))
             return
         }
         let firstGolden = useGolden && attempt == 1 && !paths.isProvisioned
@@ -429,7 +434,9 @@ extension Harness {
             setPhase(.starting, CoreL10n.tr("setup.bootVM"))
             let agentAPIKey = Harness.randomKey()
             let macPermissionsURL = paths.macPermissions
-            let macScripts = MacScriptBroker(permissions: { try? MacPermissions.load(from: macPermissionsURL) }, journal: journal, calendar: macCalendar) { [weak self] confirmation in
+            let macScripts = MacScriptBroker(permissions: { try? MacPermissions.load(from: macPermissionsURL) }, journal: journal, calendar: macCalendar, createNote: { [weak self] title, text in
+                self?.macApps[.notes]?.call("notes_create", ToolArguments(["folder_id": "default", "title": title, "text": text])) ?? .fail(MacAppPlugin.notes.connectMessage)
+            }) { [weak self] confirmation in
                 self?.confirmMacScript(confirmation) ?? false
             }
             let proxy = ProxyServer(config: config, llmKey: llmKey, agentAPIKey: agentAPIKey, journal: journal, usageURL: paths.usage, broker: broker, macScripts: macScripts, secrets: vault, tasks: tasks, widgets: WidgetLibrary(directory: paths.widgets), widgetRunner: widgetRunner, uploads: uploads, automations: automations, agents: agents, integrations: integrations, missions: missions, timers: timers, appHooks: appHooks, groups: groups)
@@ -478,6 +485,9 @@ extension Harness {
             proxy.modelEfforts = { [weak self] provider, model in
                 self?.modelEfforts(provider: provider, model: model) ?? ModelEffortCatalog.table(provider: provider, model: model)
             }
+            proxy.designModel = { [weak self] in
+                self?.designModel()
+            }
             proxy.chatGPT = chatGPT
             proxy.webSocketsEnabled = { [weak self] in
                 (try? self?.loadConfig())??.chatGPTWebSocket ?? true
@@ -499,6 +509,7 @@ extension Harness {
             proxy.tools.register("phone", PhoneToolHandler(calls: phoneCalls) { [weak self] confirmation in
                 self?.confirmMacScript(confirmation) ?? false
             })
+            proxy.macApps = macApps
             proxy.macCalendar = macCalendar
             proxy.calendarTools = GoogleCalendarTools(api: GoogleCalendarAPI(account: googleCalendar), signIn: { [weak self] in
                 self?.connectGoogleCalendar() ?? .failure(HarnessFailure("Dictator is shutting down"))
@@ -538,15 +549,21 @@ extension Harness {
                 if let session = approval.session, let handled = self.telegramBot?.askInPlace(session: session, title: approval.title, text: approval.text) {
                     return handled
                 }
-                switch self.broker.approve(title: approval.title, text: approval.text, account: approval.chat) {
+                let botWebsite = approval.botWebsite && !self.isLockdown
+                let always = approval.confirmation.memoryKey != nil && !self.isLockdown ? CoreL10n.tr("telegramBotConfirm.always.allow") : nil
+                switch self.broker.approve(title: approval.title, text: approval.text, account: approval.chat, botWebsite: botWebsite, always: always) {
                 case .allowed:
+                    return !botWebsite || !self.isLockdown
+                case .alwaysAllowed:
+                    guard !self.isLockdown else { return !botWebsite }
+                    self.rememberedAnswers.remember(approval.confirmation, allowed: true)
                     return true
                 case .declined:
                     return false
                 case .unanswered:
                     return nil
                 case .unavailable:
-                    return self.confirmMacScript(approval.confirmation)
+                    return self.confirmMacScript(approval.confirmation) && (!botWebsite || !self.isLockdown)
                 }
             }
             guardian.maintenanceHosts = { [weak self] in
@@ -996,13 +1013,6 @@ extension Harness {
     static let setupRoomBytes: Int64 = 8 * 1024 * 1024 * 1024
     static let fullMacBytes: Int64 = 1024 * 1024 * 1024
 
-    static func setupSpaceProblem(freeBytes: Int64?, language: String? = nil) -> String? {
-        guard let freeBytes, freeBytes < setupRoomBytes else {
-            return nil
-        }
-        return CoreL10n.string("storage.setting.up.the.agent.s.computer.needs.about.free", language: language, arguments: [CoreL10n.argument(VMStorage.bytes(setupRoomBytes)), CoreL10n.argument(VMStorage.bytes(max(freeBytes, 0)))])
-    }
-
     static func macFullProblem(freeBytes: Int64?, language: String? = nil) -> String? {
         guard let freeBytes, freeBytes < fullMacBytes else {
             return nil
@@ -1330,6 +1340,21 @@ extension Harness {
         return nil
     }
 
+    func keepMaintenanceLog(_ log: URL, target: URL) {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: log.path) else { return }
+        if (attributes[.size] as? NSNumber)?.uint64Value == 0 {
+            try? FileManager.default.removeItem(at: log)
+            return
+        }
+        let saved = paths.root.appendingPathComponent("plugin-install-\(target.deletingPathExtension().lastPathComponent).log")
+        do {
+            try Harness.replace(saved, with: log)
+            journal.log("plugin", "guest install log saved to \(saved.path)")
+        } catch {
+            journal.log("plugin", "guest install log kept at \(log.path): \(error)")
+        }
+    }
+
     private func maintain(targets: [URL], plugins: [HarnessPlugin], index: Int = 0, completion: @escaping (Result<Void, Error>) -> Void) {
         if index == 0, let config = try? loadConfig(), config.isRemoteBackend {
             let names = ListFormatter.localizedString(byJoining: plugins.map(\.name))
@@ -1345,6 +1370,7 @@ extension Harness {
             return
         }
         let target = targets[index]
+        let log = paths.root.appendingPathComponent("plugin-install-\(UUID().uuidString).log")
         var created: HarnessVirtualMachine?
         var stopTimer: DispatchWorkItem?
         let names = ListFormatter.localizedString(byJoining: plugins.map(\.name))
@@ -1378,6 +1404,7 @@ extension Harness {
                 }
             }
             let machine = HarnessVirtualMachine(paths: paths, config: config, mode: .maintenance, proxy: proxy, journal: journal, disk: paths.maintenanceDisk)
+            machine.pluginInstallLog = log
             self.machine = machine
             created = machine
             let limit = Harness.maintenanceTimeout * Double(plugins.count)
@@ -1396,15 +1423,20 @@ extension Harness {
                 let result = outcome
                 eventLock.unlock()
                 let succeeded = error == nil && result?.hasPrefix(GuestScripts.provisionSucceeded) == true
+                if !succeeded {
+                    self.keepMaintenanceLog(log, target: target)
+                }
                 if let interrupted = Harness.maintenanceInterruption(succeeded: succeeded, stopRequested: stopRequested, cancelled: self.isPluginInstallCancelled) {
                     try? FileManager.default.removeItem(at: self.paths.maintenanceDisk)
                     completion(.failure(interrupted))
                     return
                 }
-                if error == nil, let result, result.hasPrefix(GuestScripts.provisionSucceeded) {
+                if succeeded {
                     do {
                         try Harness.replace(target, with: self.paths.maintenanceDisk)
+                        try? FileManager.default.removeItem(at: log)
                     } catch {
+                        self.keepMaintenanceLog(log, target: target)
                         completion(.failure(error))
                         return
                     }
@@ -1431,6 +1463,7 @@ extension Harness {
         } catch {
             stopTimer?.cancel()
             abandonUnstarted(created)
+            keepMaintenanceLog(log, target: target)
             try? FileManager.default.removeItem(at: paths.maintenanceDisk)
             completion(.failure(error))
         }

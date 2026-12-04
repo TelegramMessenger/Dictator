@@ -214,6 +214,9 @@ public final class ToolRouter {
         guard let spec = ToolCatalog.service(service) else {
             return nil
         }
+        guard !GuestGuardPlugin.retiredToolNames.contains(GuestGuardPlugin.toolName(service: service, tool: tool)) else {
+            return .fail("\(service)/\(tool) is no longer one of Dictator's tools")
+        }
         guard !lockdown() || LockdownPolicy.allows(service: service, tool: tool) else {
             return .fail(LockdownPolicy.refusal(service: service, tool: tool))
         }
@@ -230,12 +233,13 @@ public final class ToolRouter {
         let busy = running()
         guardian.noteActive(busy)
         let session = guardian.session(for: caller, running: busy, deliver: deliver)
-        if let refusal = guardian.check(session: session, chat: caller.chat, service: service, tool: tool, body: body) {
+        let botWebsite = service == "web" && caller.ownsBotRequest(running: busy)
+        if let refusal = guardian.check(session: session, chat: caller.chat, service: service, tool: tool, body: body, botWebsite: botWebsite) {
             onCall?(service, tool, Date().timeIntervalSince(started), refusal)
             return refusal
         }
         var extra: [String: Any] = [:]
-        if service == "telegram" {
+        if service == "telegram" || (service == "harness" && DesignTools.names.contains(tool)) {
             extra = guardian.telegramMarks(session: session)
         } else if service == "memory" {
             extra[InjectionGuard.sourceParameter] = guardian.source(session: session)
@@ -244,7 +248,7 @@ public final class ToolRouter {
         if service == "web", tool == "web_fetch" || tool == "web_download", session == InjectionGuard.unattributed || guardian.isTainted(session) {
             let chat = caller.chat
             let gate = RedirectGates.shared.register { [weak guardian] origin, url in
-                guardian?.redirect(session: session, chat: chat, tool: tool, from: origin, to: url) ?? false
+                guardian?.redirect(session: session, chat: chat, tool: tool, from: origin, to: url, botWebsite: botWebsite) ?? false
             }
             extra[RedirectGates.parameter] = gate
             redirectGate = gate

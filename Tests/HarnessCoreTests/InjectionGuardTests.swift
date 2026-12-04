@@ -197,6 +197,36 @@ final class InjectionGuardTests: XCTestCase {
         XCTAssertFalse(InjectionGuard.covers("github.com", "evilgithub.com"))
     }
 
+    func testWebsiteApprovalUsesOnlyThePrivateBotOriginAndResumesAllowedConnections() {
+        let bot = TelegramBotRunner.chat
+        let (guardian, asked) = makeGuard { _ in true }
+        for chat in [bot, "local"] {
+            guardian.noteOutside(chat, privateData: true, because: "telegram/read_messages")
+        }
+        XCTAssertTrue(guardian.egress(host: "first.example", port: 443, dns: false, running: [bot]))
+        XCTAssertEqual(asked().last?.botWebsite, true)
+        XCTAssertTrue(guardian.egress(host: "second.example", port: 443, dns: false, running: ["local", bot]))
+        XCTAssertEqual(asked().last?.botWebsite, false)
+        guardian.openWindow(bot)
+        let ambiguous = EgressProcess(window: InjectionGuard.ambiguousWindow, live: true)
+        XCTAssertTrue(guardian.egress(host: "ambiguous.example", port: 443, dns: false, running: ["local", bot], process: ambiguous))
+        XCTAssertEqual(asked().last?.botWebsite, false)
+        let request = body(["url": "https://third.example/page", "bot_website": true])
+        XCTAssertNil(guardian.check(session: "local", chat: bot, service: "web", tool: "web_fetch", body: request))
+        XCTAssertEqual(asked().last?.botWebsite, false)
+        let caller = ActiveCaller(session: bot, chat: bot)
+        XCTAssertFalse(caller.ownsBotRequest(running: [bot, "other"]))
+        XCTAssertFalse(ActiveCaller(session: bot, chat: bot, ambiguous: true).ownsBotRequest(running: [bot]))
+        XCTAssertTrue(ActiveCaller(session: bot, chat: bot, exact: true).ownsBotRequest(running: [bot, "other"]))
+        XCTAssertNil(guardian.check(session: bot, chat: bot, service: "web", tool: "web_fetch", body: request, botWebsite: caller.ownsBotRequest(running: [bot])))
+        XCTAssertEqual(asked().last?.botWebsite, true)
+        let allowed = expectation(description: "DNS grant recorded")
+        guardian.log = { if $0.contains("allowed") && $0.contains("dns.example") { allowed.fulfill() } }
+        XCTAssertFalse(guardian.egress(host: "dns.example", port: 53, dns: true, running: [bot]))
+        wait(for: [allowed], timeout: 3)
+        XCTAssertTrue(guardian.egress(host: "dns.example", port: 53, dns: true, running: [bot]))
+    }
+
     func testTheVMBlocksHermesModelCatalogWithoutAskingInEverySession() {
         let sessions = ["chat", "custom-agent-2-99", "hook-3-12345", "custom-agent-2-99-hook-3-12345"]
         let (guardian, asked) = makeGuard { _ in true }
@@ -679,7 +709,7 @@ print("ok")
     }
 
     func testToolCallIntoDictatorsOwnToolsIsNotAskedAgain() throws {
-        let own = try XCTUnwrap(GuestGuardPlugin.ownToolNames.first { $0.hasPrefix("mcp__telegram__") })
+        let own = try XCTUnwrap(GuestGuardPlugin.toolsNotAsked.first { $0.hasPrefix("mcp__telegram__") })
         let driver = GuestGuardPlugin.initModule + """
 
         import json, sys
@@ -696,6 +726,93 @@ print("ok")
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         XCTAssertEqual(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines), "[true, true, true, false, false, false, false]", "only calls that all go to Dictator's own tools skip the guard's question; Dictator guards those calls itself")
+    }
+
+    func testDictatorAnswersForItsOwnToolsThatThePluginDoesNotList() throws {
+        let newer = GuestGuardPlugin.ownToolNames.subtracting(GuestGuardPlugin.toolsNotAsked).sorted()
+        XCTAssertTrue(newer.contains("mcp__harness__\(DesignTools.changeDesign)"))
+        XCTAssertTrue(newer.contains("mcp__telegram__loom_undo"))
+        let guardian = InjectionGuard()
+        var asked = 0
+        guardian.ask = { _ in
+            asked += 1
+            return false
+        }
+        guardian.restrict("group")
+        guardian.noteOutside("dm", privateData: true, because: "test")
+        for session in ["group", "dm", InjectionGuard.unattributed] {
+            for tool in newer {
+                XCTAssertNil(guardian.builtin(session: session, tool: tool, arguments: [:]), tool)
+            }
+            XCTAssertNil(guardian.builtin(session: session, tool: "tool_call", arguments: ["name": newer[0]]))
+            XCTAssertNil(guardian.builtin(session: session, tool: "tool_call", arguments: ["calls": [["name": newer[0]], ["name": "mcp__telegram__read_messages"]]]))
+        }
+        XCTAssertEqual(asked, 0)
+        XCTAssertNotNil(guardian.builtin(session: "group", tool: "tool_call", arguments: ["calls": [["name": newer[0]], ["name": "mcp__vm_server__run"]]]))
+        XCTAssertNotNil(guardian.builtin(session: "group", tool: "tool_call", arguments: ["name": newer[0], "calls": "[{\"name\": \"terminal\", \"arguments\": {}}]"]))
+        XCTAssertNotNil(guardian.builtin(session: "group", tool: "call_tool", arguments: ["name": newer[0]]))
+        XCTAssertNotNil(guardian.builtin(session: "group", tool: "tool_call", arguments: [:]))
+        XCTAssertNotNil(guardian.builtin(session: "group", tool: newer[0] + "__run", arguments: [:]))
+        XCTAssertNotNil(guardian.builtin(session: "group", tool: "terminal", arguments: [:]))
+        XCTAssertFalse(GuestGuardPlugin.leftToDictator(tool: "mcp__mac__add_reminder", arguments: [:]), "a retired tool the plugin still lists is not Dictator's any more")
+    }
+
+    func testBridgedCallsAreReadTheWayHermesReadsThem() {
+        let own = "mcp__harness__\(DesignTools.changeDesign)"
+        let other = "mcp__telegram__read_messages"
+        func left(_ arguments: [String: Any]) -> Bool {
+            return GuestGuardPlugin.leftToDictator(tool: "tool_call", arguments: arguments)
+        }
+        XCTAssertTrue(left(["name": own, "arguments": ["request": "x"]]), "the single shape")
+        XCTAssertTrue(left(["name": "  \(own)\n"]), "Hermes strips the name")
+        XCTAssertTrue(left(["calls": NSNull(), "name": own]), "a null batch is the single shape")
+        XCTAssertTrue(left(["calls": [["name": own], ["name": other, "arguments": "{}"]]]), "a list")
+        XCTAssertTrue(left(["calls": ["name": own, "arguments": [:]]]), "a dict is a batch of one")
+        XCTAssertTrue(left(["calls": "[{\"name\": \"\(own)\"}, {\"name\": \"\(other)\"}]"]), "a JSON string list")
+        XCTAssertTrue(left(["calls": "{\"name\": \"\(own)\"}"]), "a JSON string dict")
+        XCTAssertFalse(left(["name": own, "calls": "[{\"name\": \"terminal\"}]"]), "the batch wins over the name")
+        XCTAssertFalse(left(["name": own, "calls": ["name": "terminal"]]))
+        XCTAssertFalse(left(["name": own, "calls": [["name": "terminal"]]]))
+        XCTAssertFalse(left(["calls": [["name": "tool_call", "arguments": ["name": own]]]]), "a nested bridge is not Dictator's")
+        XCTAssertFalse(left(["calls": "[{\"name\": \"tool_call\", \"arguments\": {\"calls\": [{\"name\": \"terminal\"}]}}]"]))
+        XCTAssertFalse(left(["calls": [["name": own], ["name": "mcp__vm_server__run"]]]))
+        XCTAssertFalse(left(["tool": own]), "Hermes reads only name")
+        XCTAssertFalse(left(["calls": [["tool_name": own]]]))
+        XCTAssertFalse(left(["calls": [own]]), "an entry that isn't an object")
+        XCTAssertFalse(left(["calls": []]))
+        XCTAssertFalse(left(["calls": "not json"]))
+        XCTAssertFalse(left(["calls": "\"\(own)\""]))
+        XCTAssertFalse(left(["calls": ""]))
+        XCTAssertFalse(left(["calls": 1, "name": own]))
+        XCTAssertFalse(left(["name": 1]))
+        XCTAssertFalse(left([:]))
+        XCTAssertFalse(GuestGuardPlugin.leftToDictator(tool: "call_tool", arguments: ["name": own]), "Hermes bridges only through tool_call")
+    }
+
+    func testToolsTheFrozenPluginStillListsAreNotOfferedOrRun() throws {
+        let retired = GuestGuardPlugin.retiredToolNames
+        XCTAssertTrue(retired.contains("mcp__mac__add_reminder"))
+        XCTAssertTrue(retired.isDisjoint(with: GuestGuardPlugin.ownToolNames))
+        XCTAssertNotNil(GuestGuardPlugin.toolsNotAsked.first { retired.contains($0) })
+        func definition(_ name: String) -> [String: Any] {
+            return ["type": "function", "function": ["name": name, "description": "d", "parameters": ["type": "object"]]]
+        }
+        let policy = LLMPolicy(defaultModel: "m", allowedModels: [], maxTokens: 1000)
+        let tools = [definition("mcp__mac__add_reminder"), definition("mcp__telegram__read_messages"), ["name": "mcp__mac__add_reminder"], definition("terminal")]
+        let body = try JSONSerialization.data(withJSONObject: ["model": "m", "messages": [["role": "user", "content": "hi"]], "tools": tools])
+        guard case let .forward(_, forwarded, _) = policy.decide(path: "/llm/v1/chat/completions", method: "POST", body: body) else {
+            return XCTFail("forwarded")
+        }
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: forwarded) as? [String: Any])
+        XCTAssertEqual((sent["tools"] as? [Any])?.compactMap(LLMPolicy.definedName), ["mcp__telegram__read_messages", "terminal"])
+        let only = try JSONSerialization.data(withJSONObject: ["model": "m", "messages": [], "tools": [definition("mcp__mac__add_reminder")]])
+        guard case let .forward(_, alone, _) = policy.decide(path: "/llm/v1/chat/completions", method: "POST", body: only) else {
+            return XCTFail("forwarded")
+        }
+        XCTAssertNil((try XCTUnwrap(JSONSerialization.jsonObject(with: alone) as? [String: Any]))["tools"])
+        let router = ToolRouter()
+        XCTAssertEqual(router.call(service: "mac", tool: "add_reminder", body: Data("{}".utf8))?.body["error"] as? String, "mac/add_reminder is no longer one of Dictator's tools")
+        XCTAssertNotEqual(router.call(service: "mac", tool: "run_script", body: Data("{}".utf8))?.body["error"] as? String, "mac/run_script is no longer one of Dictator's tools")
     }
 
     func testTheGuardPluginHashCheckReadsTheInstalledFiles() throws {

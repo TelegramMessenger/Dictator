@@ -32,6 +32,8 @@ final class HarnessController {
     private(set) var isRemote = false
     private(set) var usesChatGPTPlan = false
     private(set) var chatGPTAccount: String?
+    private(set) var macAppStatuses: [MacAppPlugin: MacAppStatus] = [:]
+    private(set) var pendingMacApps: Set<MacAppPlugin> = []
     private(set) var macCalendarStatus: MacCalendarStatus = .disconnected
     private(set) var macCalendarPending = false
     private(set) var preferGoogleCalendar = false
@@ -145,6 +147,7 @@ final class HarnessController {
     private(set) var evalRegressions: [String] = []
     private(set) var evaluating: String?
     var telegram = TelegramPermissions()
+    private(set) var telegramReset: StateSealReset?
     var mac = MacPermissions()
     var message: String?
     private(set) var checkingNetwork = false
@@ -334,6 +337,9 @@ final class HarnessController {
         }
         harness?.rememberedAnswers.onChange = { [weak self] in
             Task { @MainActor in self?.refreshRememberedAnswers() }
+        }
+        harness?.onTelegramPermissionsChanged = { [weak self] in
+            Task { @MainActor in self?.reloadSettings() }
         }
         harness?.integrations.onChange = { [weak self] in
             Task { @MainActor in
@@ -1425,12 +1431,37 @@ final class HarnessController {
     func refreshMacCalendar() {
         guard let harness else { return }
         macCalendarQueue.async {
+            let apps = Dictionary(uniqueKeysWithValues: MacAppPlugin.allCases.map { ($0, harness.macAppStatus($0)) })
             let status = harness.macCalendar.status
             let preferred = harness.integrations.preferGoogleCalendar
             DispatchQueue.main.async {
+                self.update(\.macAppStatuses, apps)
                 self.update(\.macCalendarStatus, status)
                 self.update(\.preferGoogleCalendar, preferred)
             }
+        }
+    }
+
+    func connectMacApp(_ app: MacAppPlugin) {
+        guard let harness, pendingMacApps.insert(app).inserted else { return }
+        harness.connectMacApp(app) { error in
+            DispatchQueue.main.async {
+                self.pendingMacApps.remove(app)
+                if let error { self.message = error.localizedDescription }
+                self.refreshMacCalendar()
+            }
+        }
+    }
+
+    func disconnectMacApp(_ app: MacAppPlugin) {
+        harness?.integrations.setMacAppEnabled(app, false)
+        refreshMacCalendar()
+    }
+
+    func openMacAppPrivacy(_ app: MacAppPlugin) {
+        harness?.integrations.setMacAppEnabled(app, true)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(app.privacyPane)") {
+            NSWorkspace.shared.open(url)
         }
     }
 
@@ -1636,6 +1667,7 @@ final class HarnessController {
         guard let paths else { return }
         do {
             telegram = try TelegramPermissions.load(from: paths.telegramPermissions)
+            telegramReset = TelegramPermissions.reset
             mac = try MacPermissions.load(from: paths.macPermissions)
         } catch {
             message = HarnessMessage.text(error)
@@ -1713,10 +1745,30 @@ final class HarnessController {
     func changeTelegram(_ body: (inout TelegramPermissions) -> Void) {
         guard let paths else { return }
         do {
-            telegram = try TelegramPermissions.change(at: paths.telegramPermissions, mirror: paths.sandboxedTelegramPermissions, body)
+            telegram = try TelegramPermissions.change(at: paths.telegramPermissions, mirror: paths.sandboxedTelegramPermissions) { permissions in
+                body(&permissions)
+                StateSeal.current?.clearReset(TelegramPermissions.sealName)
+            }
+            telegramReset = TelegramPermissions.reset
         } catch {
             message = HarnessMessage.text(error)
         }
+    }
+
+    var restorableTelegram: TelegramPermissions? {
+        guard let paths, let url = TelegramPermissions.rejectedURL(nextTo: paths.telegramPermissions, telegramReset) else { return nil }
+        return try? TelegramPermissions.loadUnsealed(from: url)
+    }
+
+    func restoreTelegram(_ restored: TelegramPermissions) {
+        changeTelegram { $0 = restored }
+        if telegramReset == nil {
+            message = L10n.tr("settingsWindow.reset.restored")
+        }
+    }
+
+    func keepTelegramReset() {
+        changeTelegram { _ in }
     }
 
     func changeMac(_ body: (inout MacPermissions) -> Void) {
@@ -1803,9 +1855,17 @@ final class HarnessController {
             })
         }
         if let bot, !first.isSettled {
-            let handle = allowsRemote ? bot.ask(TelegramBotAsk(kind: confirmation.script, title: confirmation.title, text: confirmation.text, action: L10n.tr("harnessController.allow.once"))) { approved in
+            let request = TelegramBotAsk(kind: confirmation.botWebsite ? TelegramBotConfirm.website : confirmation.script, title: confirmation.title, text: confirmation.text, action: confirmation.botWebsite ? CoreL10n.tr("telegramBotConfirm.allow") : L10n.tr("harnessController.allow.once"), always: offerAlways ? CoreL10n.tr("telegramBotConfirm.always.allow") : nil)
+            let handle = allowsRemote && (confirmation.botWebsite || request.kind != TelegramBotConfirm.website) ? bot.ask(request) { answer in
                 guard first.claim() else { return false }
-                prompt.set(approved ? .once : .deny)
+                switch answer {
+                case .approve:
+                    prompt.set(.once)
+                case .always:
+                    prompt.set(offerAlways ? .always : .once)
+                case .decline:
+                    prompt.set(.deny)
+                }
                 done.signal()
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated { panel.get()?.dismiss() }
@@ -1927,7 +1987,19 @@ final class ConfirmationPrompt: NSObject {
         super.init()
         let access = confirmation.script == "accessibility"
         alert.messageText = confirmation.script == "claude-code" || access ? confirmation.title : L10n.tr("harnessController.the.agent.wants.to", L10n.argument(confirmation.title))
-        alert.informativeText = confirmation.text
+        if confirmation.text.utf8.count > 500 || confirmation.text.filter({ $0.isNewline }).count > 6 {
+            let scroll = NSTextView.scrollableTextView()
+            scroll.frame.size = NSSize(width: 480, height: 220)
+            if let text = scroll.documentView as? NSTextView {
+                text.isEditable = false
+                text.font = .systemFont(ofSize: NSFont.systemFontSize)
+                text.string = confirmation.text
+                text.scrollRangeToVisible(NSRange(location: 0, length: 0))
+            }
+            alert.accessoryView = scroll
+        } else {
+            alert.informativeText = confirmation.text
+        }
         alert.alertStyle = .warning
         let allow = alert.addButton(withTitle: access ? L10n.tr("harnessController.open.settings") : L10n.tr("dictationOnboardingView.allow"))
         allow.target = self
