@@ -65,7 +65,32 @@ Settings: `model` (default `anthropic/claude-sonnet-5.5`), `allowedModels`, `dai
 the VM; Hermes' own `memory` is always left out because the shared memory service replaces it), `llmBaseURL` (any OpenAI-compatible endpoint), `cpus`, `memoryMB`, `diskGB`, `hermesChannel`, `embeddingModel`,
 `autoSpeed` and `fastModel` (quick messages and agents set to fast), `effort`, and for the ChatGPT plan
 `serviceTier priority` (faster steps that use the plan's limits faster; it turns itself off if the plan refuses it)
-and `verbosity`.
+and `verbosity`. `backend` picks where the agent runs: `local` (the default, inside the VM on this Mac) or `remote`
+(the agent's gateway lives on another machine reached over SSH — set `remoteAgentPort`, the gateway's API port on
+that machine, default 8642). In remote mode nothing is provisioned and no VM is started; VM-only features (voice transcription,
+plugins, Deep Memory, the Computer page, agent updates) are off until the backend is switched back to `local`.
+In remote mode the SSH transport carries both channels in one outbound connection from the Mac, driven by the
+system `ssh`; set `sshMode` to choose how the tunnel reaches the remote host:
+
+| Key | Effect |
+|---|---|
+| `sshMode` | `profile` (the default) reuses a named profile from your SSH config; `manual` carries an explicit target |
+| `sshProfile` | Mode A: the alias passed straight to `ssh` (any alias not in the discovered list works too; `ssh -G` resolves it) |
+| `sshConfigFile` | Mode A: an alternative SSH config file instead of `~/.ssh/config` (`default` clears it); the profile list follows its `Include`s recursively and never lists wildcard patterns |
+| `sshHost` | Mode B: hostname or IP address |
+| `sshUser` | Mode B: SSH username |
+| `sshPort` | Mode B: SSH port (default 22) |
+| `sshIdentityFile` | Mode B: identity file path (`default` clears it) |
+| `sshJump` | Mode B: optional jump host, passed to `ssh -J` verbatim |
+
+The alias or the manual fields are handed to `ssh` as an argument array — never a shell string — so native
+OpenSSH semantics (ProxyJump, ProxyCommand, Match, the agent, the Keychain, known_hosts) apply unchanged, and
+host key verification is never disabled (first contact is trust-on-first-use; a changed key is always refused).
+Authentication stays entirely inside OpenSSH, so keys and passphrases are never copied into the config; the
+gateway's API key stays in the Keychain as before. Remote mode always runs through this tunnel. On the Mac both
+ends are owner-only Unix sockets in Dictator's folder (`remote-agent.sock`, `remote-proxy.sock`), so no TCP port is
+opened on the Mac. The reverse forward asks the remote sshd to bind `127.0.0.1:8080`; sshd honours that only when
+its `GatewayPorts` is `no` (the default) or `clientspecified`, so keep it that way on the remote host.
 
 While the agent is running, Settings and status show today's request count from the running limit counter.
 When the agent is stopped, they read the last saved count.
