@@ -8,6 +8,7 @@ public enum HarnessError: Error, CustomStringConvertible, LocalizedError {
     case provisioning(String)
     case virtualMachine(String)
     case download(String)
+    case notAvailableRemote(String)
 
     public var description: String {
         switch self {
@@ -18,6 +19,7 @@ public enum HarnessError: Error, CustomStringConvertible, LocalizedError {
         case let .provisioning(message): return "provisioning failed: \(message)"
         case let .virtualMachine(message): return "virtual machine: \(message)"
         case let .download(message): return "download failed: \(message)"
+        case let .notAvailableRemote(operation): return "\(operation) is not available in remote backend mode"
         }
     }
 
@@ -30,6 +32,7 @@ public enum HarnessError: Error, CustomStringConvertible, LocalizedError {
         case let .provisioning(message): return CoreL10n.tr("harnessError.provisioning", CoreL10n.diagnostic(message))
         case let .virtualMachine(message): return CoreL10n.tr("harnessError.vm", CoreL10n.diagnostic(message))
         case let .download(message): return CoreL10n.tr("harnessError.download", CoreL10n.diagnostic(message))
+        case let .notAvailableRemote(operation): return CoreL10n.tr("backend.notAvailable", operation)
         }
     }
 

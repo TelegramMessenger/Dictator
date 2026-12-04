@@ -2305,3 +2305,21 @@
 "calendar.mac.removeLocation" = "حذف مکان";
 "calendar.mac.removeDescription" = "حذف توضیحات";
 "modelResponse.eventTooLarge" = "مدل بخشی از پاسخ را با حجمی بیش از حد مجاز فرستاد.";
+"backend.alreadyRunning" = "عامل از قبل در حال اجراست.";
+"backend.needsRemoteConfig" = "برای بک‌اند راه دور باید کلید پیکربندی backend روی remote تنظیم شود.";
+"backend.bootTimeout" = "عامل راه‌دور به /health در زمان مقرر پاسخ نداد؛ آن را بررسی و عامل را دوباره راه‌اندازی کنید.";
+"backend.invalidBackend" = "Backend باید local یا remote باشد.";
+"backend.invalidPort" = "پورت عامل راه‌دور باید عددی بین ۱ تا ۶۵۵۳۵ باشد.";
+"backend.notAvailable" = "%1$@ در حالت بک‌اند راه‌دور در دسترس نیست.";
+
+"ssh.invalidMode" = "حالت SSH باید profile یا manual باشد.";
+"ssh.invalidDestination" = "مقدار میزبان، کاربر، پروفایل یا jump در SSH نباید با خط تیره شروع شود.";
+"ssh.invalidPort" = "پورت SSH باید عددی بین ۱ و ۶۵۵۳۵ باشد.";
+"tunnel.spawnFailed" = "نتوانستیم فرایند تونل SSH را راه‌اندازی کنیم.";
+"tunnel.authFailed" = "تونل SSH نتوانست با %1$@ احراز هویت کند؛ پروفایل SSH و عامل کلید (مثلاً ssh-agent یا Keychain) را بررسی کنید و دوباره عامل را راه‌اندازی کنید.";
+"tunnel.connectFailed" = "تونل SSH نتوانست به %1$@ متصل شود؛ شبکه و پروفایل SSH را بررسی کنید و دوباره عامل را راه‌اندازی کنید.";
+"tunnel.forwardFailed" = "میزبان دوردست ارسال پورت‌های تونل SSH را رد کرد؛ مطمئن شوید پورت %1$@ روی میزبان دوردست آزاد است و دوباره عامل را راه‌اندازی کنید.";
+"tunnel.hostKeyRefused" = "کلید میزبان SSH برای %1$@ تغییر کرده یا پذیرفته نشده است، بنابراین اتصال به دلیل امنیت رد شد؛ میزبان را روی مک بررسی کنید و دوباره عامل را راه‌اندازی کنید.";
+"tunnel.exited" = "فرایند تونل SSH پایان یافت؛ گزارش‌ها را روی مک بررسی کنید و دوباره عامل را راه‌اندازی کنید.";
+"tunnel.dropped" = "تونل SSH به %1$@ قطع شد؛ Dictator در حال اتصال دوباره است.";
+"tunnel.reconnecting" = "اتصال دوباره تونل SSH (تلاش %1$@، بعدی در %2$@ ثانیه).";

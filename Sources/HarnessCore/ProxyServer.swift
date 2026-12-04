@@ -354,13 +354,13 @@ public final class ProxyServer {
     static let replyWait = 60
     static let apiIdleTimeout: TimeInterval = 300
 
-    public func accept(fd: Int32, privileged: Bool = false) {
+    public func accept(fd: Int32, privileged: Bool = false, remoteToken: String? = nil) {
         var receive = timeval(tv_sec: ProxyServer.requestWait, tv_usec: 0)
         var send = timeval(tv_sec: ProxyServer.replyWait, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &receive, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &send, socklen_t(MemoryLayout<timeval>.size))
         connectionQueue.async { [self] in
-            serve(fd: fd, privileged: privileged)
+            serve(fd: fd, privileged: privileged, remoteToken: remoteToken)
             close(fd)
         }
     }
@@ -369,13 +369,17 @@ public final class ProxyServer {
         serve(fd: fd, privileged: false)
     }
 
-    func serve(fd: Int32, privileged: Bool) {
+    func serve(fd: Int32, privileged: Bool, remoteToken: String? = nil) {
         let reader = HTTPRequestReader(source: FileDescriptorSource(fd: fd))
         let writer = SocketWriter(fd: fd)
         do {
             guard var request = try reader.readRequest() else { return }
             request.privileged = privileged
-            handle(request, writer: writer)
+            if let remoteToken {
+                handleRemote(request, token: remoteToken, writer: writer)
+            } else {
+                handle(request, writer: writer)
+            }
         } catch {
             journal.log("proxy", "bad request: \(error)")
             writer.respondJSON(status: 400, ["error": "bad request"])
@@ -398,6 +402,32 @@ public final class ProxyServer {
         harnessLock.lock()
         harnessCalls -= 1
         harnessLock.unlock()
+    }
+
+    func handleRemote(_ request: HTTPRequest, token: String, writer: SocketWriter) {
+        guard ProxyServer.bearerMatches(request.header("Authorization"), token: token) else {
+            journal.log("proxy", "refused \(request.method) \(request.path) from the remote agent: missing or wrong proxy token")
+            writer.respondJSON(status: 401, ["error": ["message": "unauthorized", "type": "harness_policy"]])
+            return
+        }
+        guard request.path.hasPrefix("/llm/") else {
+            journal.log("proxy", "blocked \(request.method) \(request.path) from the remote agent: only /llm/ is served in remote mode")
+            writer.respondJSON(status: 404, ["error": "unknown route"])
+            return
+        }
+        handle(request, writer: writer)
+    }
+
+    static func bearerMatches(_ header: String?, token: String) -> Bool {
+        guard !token.isEmpty, let header, header.hasPrefix("Bearer ") else {
+            return false
+        }
+        let presented = Array(header.dropFirst("Bearer ".count).utf8)
+        let expected = Array(token.utf8)
+        guard presented.count == expected.count else {
+            return false
+        }
+        return zip(presented, expected).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
     }
 
     public func handle(_ request: HTTPRequest, writer: SocketWriter) {

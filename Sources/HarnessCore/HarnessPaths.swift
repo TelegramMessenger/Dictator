@@ -73,6 +73,8 @@ public struct HarnessPaths {
     public var pendingRequests: URL { root.appendingPathComponent("pending-requests.json") }
     public var widgets: URL { root.appendingPathComponent("widgets", isDirectory: true) }
     public var agentSocket: URL { root.appendingPathComponent("agent.sock") }
+    var remoteAgentSocket: URL { root.appendingPathComponent("remote-agent.sock") }
+    var remoteProxySocket: URL { root.appendingPathComponent("remote-proxy.sock") }
     public var telegramPermissions: URL { root.appendingPathComponent("telegram-permissions.json") }
     public var macPermissions: URL { root.appendingPathComponent("mac-permissions.json") }
     public var dictation: URL { root.appendingPathComponent("dictation.json") }

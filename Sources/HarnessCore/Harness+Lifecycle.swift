@@ -11,6 +11,10 @@ extension Harness {
     }
 
     public func provision(force: Bool, attempt: Int = 1, useGolden: Bool = true, completion: @escaping (Result<Void, Error>) -> Void) {
+        if let config = try? loadConfig(), config.isRemoteBackend {
+            completion(.failure(HarnessError.notAvailableRemote("setting up the agent's VM")))
+            return
+        }
         let completion = attempt == 1 ? Harness.keepingAwake("Setting up the agent's computer", completion) : completion
         if attempt == 1 {
             setupNetworkProblem = nil
@@ -268,6 +272,10 @@ extension Harness {
             journal.log("storage", problem)
             setPhase(.failed, paths.localizedStorageProblem ?? problem)
             completion(.failure(HarnessFailure(CoreL10n.Message(english: problem, localized: paths.localizedStorageProblem ?? problem))))
+            return
+        }
+        if let config = try? loadConfig(), config.isRemoteBackend {
+            bootRemote(timeout: 180, completion: completion)
             return
         }
         recoverInterruptedUpdate()
@@ -861,6 +869,7 @@ extension Harness {
     }
 
     private func watch(_ link: AgentLink) {
+        let remote = runsRemoteBackend
         var failures = 0
         var ticks = 0
         var consoleSize: UInt64 = 0
@@ -868,7 +877,7 @@ extension Harness {
         while isCurrent(link) {
             Thread.sleep(forTimeInterval: Harness.healthInterval)
             let keepWatching = autoreleasepool {
-                watchTick(link, failures: &failures, ticks: &ticks, consoleSize: &consoleSize, lastProbe: &lastProbe)
+                watchTick(link, remote: remote, failures: &failures, ticks: &ticks, consoleSize: &consoleSize, lastProbe: &lastProbe)
             }
             guard keepWatching else { return }
         }
@@ -887,9 +896,9 @@ extension Harness {
         return sinceLastProbe >= Harness.quietHealthInterval
     }
 
-    private func watchTick(_ link: AgentLink, failures: inout Int, ticks: inout Int, consoleSize: inout UInt64, lastProbe: inout TimeInterval) -> Bool {
+    func watchTick(_ link: AgentLink, remote: Bool, failures: inout Int, ticks: inout Int, consoleSize: inout UInt64, lastProbe: inout TimeInterval) -> Bool {
         guard isCurrent(link) else { return false }
-        if consoleGrew(&consoleSize), let failure = Harness.diskFailure(console: paths.console) {
+        if !remote, consoleGrew(&consoleSize), let failure = Harness.diskFailure(console: paths.console) {
             if let full = Harness.macFullProblem(freeBytes: Harness.freeBytes(at: paths.storageRoot)) {
                 journal.log("agent", "the VM's disk went read-only (\(failure)) because this Mac is out of space; stopping instead of restarting")
                 incidents.report(CoreL10n.tr("notice.this.mac.is.out.of.disk.space"), full)
@@ -938,7 +947,7 @@ extension Harness {
             return true
         }
         failures += 1
-        if let reason = Harness.panicReason(console: paths.console) {
+        if !remote, let reason = Harness.panicReason(console: paths.console) {
             journal.log("agent", "the VM's Linux kernel crashed (\(reason)); restarting the VM; the full console is kept in \(paths.previousConsole.lastPathComponent)")
             setPhase(.starting, CoreL10n.tr("setup.restartCrash"))
             incidents.report(CoreL10n.tr("notice.the.agent.s.linux.kernel.crashed"), CoreL10n.tr("notice.dictator.restarted.the.vm.running.background.tasks.resume.on.their") + (reason.isEmpty ? "" : "\n\(reason)"))
@@ -950,6 +959,11 @@ extension Harness {
             setPhase(.starting, CoreL10n.tr("setup.notResponding"))
         }
         if failures == Harness.restartAfter {
+            if remote {
+                journal.log("agent", "the remote agent has not answered for \(Int(Harness.healthInterval) * failures)s; there is no VM to restart, so Dictator keeps checking and turns resume when it answers again")
+                incidents.report(CoreL10n.tr("notice.the.agent.stopped.responding"), "The remote agent didn't answer /health for \(Int(Harness.healthInterval) * failures)s. Dictator keeps checking; queued turns go out when it answers again.")
+                return true
+            }
             journal.log("agent", "the agent has not answered for \(Int(Harness.healthInterval) * failures)s; restarting the VM")
             incidents.report(CoreL10n.tr("notice.the.agent.stopped.responding"), CoreL10n.tr("notice.it.didn.t.answer.for.seconds.so.dictator.restarted.the", CoreL10n.argument(Int(Harness.healthInterval) * failures)))
             notify(onUnresponsive)
@@ -1155,6 +1169,10 @@ extension Harness {
     }
 
     private func install(plugin: HarnessPlugin, completion: @escaping (Result<Void, Error>) -> Void) {
+        if let config = try? loadConfig(), config.isRemoteBackend {
+            completion(.failure(HarnessError.notAvailableRemote("installing \(plugin.name)")))
+            return
+        }
         let completion = Harness.keepingAwake("Installing \(plugin.name) into the agent's computer", completion)
         beginPluginInstall(plugin, stage: .preparing)
         let finish = { [weak self] (result: Result<Void, Error>) in
@@ -1299,6 +1317,11 @@ extension Harness {
     }
 
     private func maintain(targets: [URL], plugins: [HarnessPlugin], index: Int = 0, completion: @escaping (Result<Void, Error>) -> Void) {
+        if index == 0, let config = try? loadConfig(), config.isRemoteBackend {
+            let names = ListFormatter.localizedString(byJoining: plugins.map(\.name))
+            completion(.failure(HarnessError.notAvailableRemote("installing \(names) into the agent's disk")))
+            return
+        }
         guard index < targets.count else {
             completion(.success(()))
             return
@@ -1414,4 +1437,269 @@ public struct PluginInstallCancelled: Error, CustomStringConvertible {
 
 public struct VMStopRequested: Error, CustomStringConvertible {
     public var description: String { "the VM was stopped" }
+}
+
+extension Harness {
+    var runsRemoteBackend: Bool {
+        return ((try? loadConfig()) ?? .default).isRemoteBackend
+    }
+
+    func bootRemote(timeout: TimeInterval, completion: @escaping (Result<Void, Error>) -> Void) {
+        stateLock.lock()
+        let remoteLive = remoteTunnel != nil || remoteListener != nil
+        stateLock.unlock()
+        guard machine == nil, !remoteLive else {
+            completion(.failure(HarnessError.invalidArgument(CoreL10n.tr("backend.alreadyRunning"))))
+            return
+        }
+        do {
+            guard runsRemoteBackend else {
+                throw HarnessError.invalidArgument(CoreL10n.tr("backend.needsRemoteConfig"))
+            }
+            let config = try loadConfig()
+            let llmKey: String
+            if config.llmProvider?.isLocal == true || (config.llmProvider?.isCustom == true && config.customEndpoint(config.provider)?.hasKey == false) {
+                llmKey = LLMProvider.localKey
+            } else if config.llmProvider?.signIn == true {
+                guard chatGPT.isSignedIn else {
+                    throw HarnessError.invalidArgument("not signed in to ChatGPT; sign in with /login chatgpt or in Dictator → Model")
+                }
+                llmKey = "chatgpt"
+            } else {
+                guard let key = providerKey(config.provider) else {
+                    throw HarnessError.missingSecret(.llm)
+                }
+                llmKey = key
+            }
+            try startControl()
+            journal.log("run", "remote backend: the agent's gateway is port \(config.remoteAgentPort) on the SSH host; the host proxy serves \(paths.remoteProxySocket.path)")
+            setPhase(.starting, "connecting to the remote agent")
+            let credentials = try remoteCredentials.load()
+            let macPermissionsURL = paths.macPermissions
+            let macScripts = MacScriptBroker(permissions: { try? MacPermissions.load(from: macPermissionsURL) }, journal: journal) { [weak self] confirmation in
+                self?.confirmMacScript(confirmation) ?? false
+            }
+            let proxy = ProxyServer(config: config, llmKey: llmKey, agentAPIKey: Harness.randomKey(), journal: journal, usageURL: paths.usage, broker: broker, macScripts: macScripts, secrets: vault, tasks: tasks, widgets: WidgetLibrary(directory: paths.widgets), widgetRunner: widgetRunner, uploads: uploads, automations: automations, agents: agents, integrations: integrations, missions: missions, timers: timers, appHooks: appHooks, groups: groups)
+            proxy.maintenanceScript = HarnessPlugins.bootScript(internet: config.internet, whisper: plugins.isInstalled("whisper"), desktop: plugins.isInstalled(HarnessPlugins.desktopId))
+            proxy.serverless = makeServerlessProxy()
+            proxy.onGuestEvent = { [weak self] line in
+                self?.handleGuestHealth(line)
+            }
+            proxy.tools.lockdown = { [weak self] in
+                self?.isLockdown ?? false
+            }
+            proxy.tools.appTools = { [weak broker] in
+                broker?.appTools
+            }
+            proxy.macMCP = macMCP
+            proxy.localModel = localModel
+            proxy.modelEfforts = { [weak self] provider, model in
+                self?.modelEfforts(provider: provider, model: model) ?? ModelEffortCatalog.table(provider: provider, model: model)
+            }
+            proxy.chatGPT = chatGPT
+            proxy.webSocketsEnabled = { [weak self] in
+                (try? self?.loadConfig())??.chatGPTWebSocket ?? true
+            }
+            proxy.keepChatGPTWarm { [weak broker] in
+                broker?.isAppConnected ?? false
+            }
+            proxy.openURL = { url in
+                guard url.scheme == "https" else { return }
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                process.arguments = [url.absoluteString]
+                try? process.run()
+            }
+            proxy.tools.register("harness", HarnessToolHandler(controls: controls(), journal: journal))
+            proxy.tools.register("gmail", GmailToolHandler(account: gmail, api: GmailAPI(account: gmail), journal: journal) { [weak self] confirmation in
+                self?.confirmMacScript(confirmation) ?? false
+            })
+            proxy.tools.register("phone", PhoneToolHandler(calls: phoneCalls) { [weak self] confirmation in
+                self?.confirmMacScript(confirmation) ?? false
+            })
+            proxy.gmailConnector = GmailConnector(isConfigured: { [weak self] in self?.gmail.isConfigured ?? false }, isSignedIn: { [weak self] in self?.gmail.isSignedIn ?? false }, signIn: { [weak self] in self?.signInGmailInBackground() })
+            proxy.loops = loops
+            proxy.tools.register("memory", MemoryToolHandler(memory: memory, deep: deepMemory) { [weak self] in
+                self?.reviewMemory() ?? .failure(HarnessFailure("the agent isn't running"))
+            })
+            let listener = try RemoteProxyListener(proxy: proxy, token: credentials.proxyToken, path: paths.remoteProxySocket.path)
+            let sessions = AgentSessions(url: paths.sessions, generation: GuestFiles.generation(config: config))
+            if sessions.wasReset {
+                journal.log("agent", "the agent's instructions or tools changed; chats start new sessions")
+            }
+            var tunnel: SSHTunnelSupervisor?
+            var agentSocket = paths.remoteAgentSocket.path
+            if let target = try SSHTunnelTarget.from(config: config) {
+                if case let .profile(alias, configFile) = target.mode {
+                    let resolved = try SSHProfileResolver.resolve(alias: alias, configFile: configFile)
+                    journal.log("tunnel", "ssh -G \(alias): hostname \(resolved.hostname), port \(resolved.port), user \(resolved.user), \(resolved.identityFiles.count) identity file(s)")
+                }
+                let supervisor = SSHTunnelSupervisor(target: target, remoteAgentPort: config.remoteAgentPort, agentSocket: agentSocket, proxySocket: listener.path, journal: journal)
+                if let override = remoteBindPortOverride {
+                    supervisor.remoteBindPort = override
+                }
+                supervisor.onEvent = { [weak self] event in
+                    self?.handleTunnelEvent(event)
+                }
+                tunnel = supervisor
+            } else if let override = remoteAgentSocketOverride {
+                agentSocket = override
+            } else {
+                listener.stop()
+                throw HarnessError.notAvailableRemote("connecting to a remote agent without an SSH tunnel")
+            }
+            let link = AgentLink(apiKey: credentials.agentKey, sessions: sessions, journal: journal) { [weak listener] in
+                guard let listener else { throw AgentLinkError.notConnected }
+                return try RemoteAgentTransport.connect(path: agentSocket)
+            }
+            proxy.onToolResults = { [weak link] items in
+                link?.deliverToolIO(items)
+            }
+            ToolProgress.sink = { [weak link] tools, update in
+                link?.reportToolProgress(tools, update)
+            }
+            let recipes = self.recipes!
+            let learning = self.toolLearning!
+            proxy.onCompletionRequest = { body in
+                DispatchQueue.global(qos: .utility).async {
+                    recipes.note(body: body)
+                    learning.note(body: body)
+                }
+            }
+            proxy.tools.onCall = { service, tool, seconds, reply in
+                learning.observe(service: service, tool: tool, seconds: seconds, ok: reply.body["ok"] as? Bool != false)
+            }
+            link.recipeHint = { chat, text in
+                learning.hint(for: text, chat: chat)
+            }
+            link.onAnswered = { chat, text in
+                learning.finish(chat: chat, request: text)
+                recipes.learn(chat: chat, request: text)
+            }
+            let memory = self.memory!
+            memory.index?.embedder = config.embedder(key: llmKey)
+            memory.warmIndex()
+            link.memoryCard = { memory.card() }
+            link.plainChatNames = { [weak broker] in
+                broker?.appLacksChatLinks ?? false
+            }
+            link.pluginsCard = { [weak integrations = self.integrations] in
+                guard let integrations else { return [] }
+                return integrations.all.filter { integrations.installedAt($0.id) != nil }.map { (id: $0.id, name: $0.name, summary: $0.summary) }
+            }
+            let deep = self.deepMemory!
+            let appUsage = self.appUsage!
+            link.memoryContext = { chat, text, newSession, quick in
+                memory.context(for: text, chat: chat, includeMemories: !newSession, deep: deep.isActive ? { deep.contextLines(for: $0) } : nil, deepWait: deep.contextWait, quick: quick)
+            }
+            link.memoryLost = { chat in
+                memory.forgetShown(chat: chat)
+            }
+            link.onTurn = { [weak self] chat, user, reply in
+                guard let self else { return }
+                self.memory.record(chat: chat, user: user, reply: reply)
+                self.deepMemory.scheduleSync(memory: memory, usage: appUsage)
+            }
+            stateLock.lock()
+            currentLink = link
+            currentProxy = proxy
+            remoteListener = listener
+            remoteTunnel = tunnel
+            remoteStopCompletion = completion
+            diskFailureReported = false
+            stateLock.unlock()
+            do {
+                try tunnel?.start()
+            } catch {
+                journal.log("run", "remote boot failed: \(HarnessMessage.text(error))")
+                setPhase(.failed, HarnessMessage.text(error))
+                stopRemoteBackend(finish: .failure(error))
+                return
+            }
+            installSignalHandlers()
+            journal.log("run", "model \(config.model) via \(config.llmBaseURL); the agent answers /health on :\(config.remoteAgentPort)")
+            DispatchQueue.global().async { [weak self, journal] in
+                let ready = link.waitUntilReady(timeout: timeout)
+                guard let self, self.isCurrent(link) else { return }
+                if ready {
+                    journal.log("agent", "the agent is ready; open the AI Assistant in Telegram")
+                    if self.phase == .starting {
+                        self.setPhase(.ready)
+                    }
+                    self.tasks.resumeInterrupted()
+                    link.sweepSessions(where: TelegramBotRunner.isSingleUse)
+                    let replaying = Set(self.pending.all.map(\.chat))
+                    self.replayPending(after: 0)
+                    self.goals.resumeAll(skipping: replaying)
+                    self.watch(link)
+                } else {
+                    self.bootTimedOutRemote()
+                }
+            }
+        } catch {
+            journal.log("run", "remote boot failed: \(HarnessMessage.text(error))")
+            stopRemoteBackend(finish: .failure(error))
+            setPhase(.failed, HarnessMessage.text(error))
+            completion(.failure(error))
+        }
+    }
+
+    func handleTunnelEvent(_ event: SSHTunnelSupervisor.Event) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.stateLock.lock()
+            let live = self.remoteTunnel != nil
+            self.stateLock.unlock()
+            guard live else {
+                return
+            }
+            switch event {
+            case let .failed(report):
+                self.journal.log("tunnel", "SSH tunnel failure (\(report.kind.rawValue)): \(report.detail)")
+                guard self.phase == .starting else {
+                    let dropped = HarnessFailure(CoreL10n.tr("tunnel.dropped", report.displayHost))
+                    self.incidents.report(dropped.localizedMessage, report.detail)
+                    return
+                }
+                let failure = HarnessFailure(report.message)
+                self.setPhase(.failed, failure.message)
+                self.stopRemoteBackend(finish: .failure(failure))
+            case let .reconnecting(delay, attempt):
+                self.setDetail(CoreL10n.tr("tunnel.reconnecting", CoreL10n.argument(attempt), CoreL10n.argument(Int(delay))))
+                self.journal.log("tunnel", "the SSH tunnel reconnects in \(Int(delay))s (attempt \(attempt))")
+            }
+        }
+    }
+
+    func bootTimedOutRemote() {
+        journal.log("agent", "the remote agent did not answer /health within the boot timeout; reporting it as failed instead of restarting anything (there is no VM to restart)")
+        let failure = HarnessFailure(CoreL10n.tr("backend.bootTimeout"))
+        setPhase(.failed, failure.message)
+        stopRemoteBackend(finish: .failure(failure))
+    }
+
+    @discardableResult
+    func stopRemoteBackend(finish: Result<Void, Error> = .success(())) -> Bool {
+        stateLock.lock()
+        guard let listener = remoteListener else {
+            stateLock.unlock()
+            return false
+        }
+        let tunnel = remoteTunnel
+        let proxy = currentProxy
+        let completion = remoteStopCompletion
+        remoteListener = nil
+        remoteTunnel = nil
+        currentProxy = nil
+        currentLink = nil
+        remoteStopCompletion = nil
+        stateLock.unlock()
+        tasks.prepareForRestart()
+        proxy?.chatGPTSockets.closeAll()
+        listener.stop()
+        tunnel?.stop()
+        journal.log("remote", "the remote session stopped; the link, the loopback listener and the tunnel are down")
+        completion?(finish)
+        return true
+    }
 }

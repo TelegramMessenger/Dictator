@@ -2305,3 +2305,21 @@
 "calendar.mac.removeLocation" = "Rimuovi il luogo";
 "calendar.mac.removeDescription" = "Rimuovi la descrizione";
 "modelResponse.eventTooLarge" = "Il modello ha inviato un frammento di risposta troppo grande.";
+"backend.alreadyRunning" = "L’agente è già in esecuzione.";
+"backend.needsRemoteConfig" = "Il backend remoto richiede la chiave di configurazione backend = remote.";
+"backend.bootTimeout" = "L’agente remoto non ha risposto a /health in tempo; controllalo e riavvia l’agente.";
+"backend.invalidBackend" = "Backend deve essere local o remote.";
+"backend.invalidPort" = "La porta dell’agente remoto deve essere un numero tra 1 e 65535.";
+"backend.notAvailable" = "%1$@ non è disponibile in modalità backend remoto.";
+
+"ssh.invalidMode" = "La modalità SSH deve essere profile o manual.";
+"ssh.invalidDestination" = "Host, utente, profilo o salto SSH non possono iniziare con un trattino.";
+"ssh.invalidPort" = "La porta SSH deve essere un numero tra 1 e 65535.";
+"tunnel.spawnFailed" = "Impossibile avviare il processo del tunnel SSH.";
+"tunnel.authFailed" = "Il tunnel SSH non è riuscito ad autenticarsi su %1$@; controlla il profilo SSH e l'agente delle chiavi (per esempio ssh-agent o il portachiavi), poi riavvia l'agente.";
+"tunnel.connectFailed" = "Il tunnel SSH non è riuscito a connettersi a %1$@; controlla la rete e il profilo SSH, poi riavvia l'agente.";
+"tunnel.forwardFailed" = "L'host remoto ha rifiutato l'inoltro delle porte del tunnel SSH; assicurati che la porta %1$@ sia libera sull'host remoto, poi riavvia l'agente.";
+"tunnel.hostKeyRefused" = "La chiave dell'host SSH di %1$@ è cambiata o non è stata accettata, quindi la connessione è stata rifiutata per sicurezza; verifica l'host sul Mac, poi riavvia l'agente.";
+"tunnel.exited" = "Il processo del tunnel SSH è terminato; controlla il registro sul Mac, poi riavvia l'agente.";
+"tunnel.dropped" = "Il tunnel SSH verso %1$@ è caduto; Dictator si sta riconnettendo.";
+"tunnel.reconnecting" = "Riconnessione del tunnel SSH (tentativo %1$@, prossimo tra %2$@ s).";

@@ -47,6 +47,8 @@ usage: agent-harness <command>
   config set <key> <value>    keys: model, allowedModels, dailyRequestLimit, maxTokens, toolsets,
                               llmBaseURL, cpus, memoryMB, diskGB, hermesChannel, internet (on|off),
                               autoApprove (on|off: run VM commands without Hermes approval prompts)
+  remote-credentials          print the stable remote-mode agent key and proxy token (created on first use) and the
+                              lines to run once on the remote Hermes host
 
 """
 
@@ -380,6 +382,12 @@ do {
         default:
             fail("usage: agent-harness config show|set")
         }
+    case "remote-credentials":
+        let credentials = try harness.remoteCredentials.load()
+        print("remoteAgentKey   \(credentials.agentKey)")
+        print("remoteProxyToken \(credentials.proxyToken)")
+        print("\nrun once on the remote Hermes host to create its own Dictator profile and gateway:")
+        print(RemoteCredentials.setupLines(agentKey: credentials.agentKey, proxyToken: credentials.proxyToken, agentPort: try harness.loadConfig().remoteAgentPort).map { "  " + $0 }.joined(separator: "\n"))
     case "permissions", "mac":
         let files = PermissionFiles(telegram: harness.paths.telegramPermissions, telegramMirror: harness.paths.sandboxedTelegramPermissions, mac: harness.paths.macPermissions)
         let socket = harness.paths.agentSocket.path
