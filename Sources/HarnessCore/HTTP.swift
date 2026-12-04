@@ -109,7 +109,7 @@ public final class HTTPRequestReader {
         self.source = source
     }
 
-    public func readRequest() throws -> HTTPRequest? {
+    public func readRequest(admitting admit: (HTTPRequest) -> Bool = { _ in true }) throws -> HTTPRequest? {
         guard let (startLine, headers) = try readHead() else {
             return nil
         }
@@ -118,6 +118,9 @@ public final class HTTPRequestReader {
             throw HTTPParseError.malformed("bad request line")
         }
         var request = HTTPRequest(method: String(requestLine[0]), target: String(requestLine[1]), headers: headers, body: Data())
+        guard admit(request) else {
+            return request
+        }
         request.body = try readBody(request.header, untilClose: false)
         return request
     }
