@@ -1672,6 +1672,7 @@
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "Агент %1$@, якому передали це завдання, більше не існує. Запустіть його з іншим агентом";
 "diagnostic.backgroundTasks.the.user.s.main.assistant" = "Головний помічник користувача";
 "diagnostic.backgroundTasks.the.agent.isn.t.running" = "Агента не запущено";
+"diagnostic.memory.review.agent.changed" = "агент змінився під час перевірки пам’яті; його відповідь відкинуто";
 "diagnostic.backgroundTasks.an.agent.can.t.delegate.to.itself.do.the.work.yourself" = "Агент не може делегувати роботу самому собі. Виконайте її самостійно";
 "diagnostic.backgroundTasks.is.the.one.waiting.for.this.job.s.result.finish.and.report.instead.of.handing.work.back.to.it" = "%1$@ чекає на результат цього завдання. Завершіть його й надішліть звіт, не повертаючи роботу";
 "diagnostic.backgroundTasks.background.tasks.are.already.running.wait.for.one.to.finish" = "Уже виконується фонових завдань: %1$@. Дочекайтеся завершення одного з них";
@@ -2311,7 +2312,17 @@
 "backend.bootTimeout" = "Віддалений агент вчасно не відповів на /health; перевірте його та запустіть агента знову.";
 "backend.invalidBackend" = "Backend має бути local або remote.";
 "backend.invalidPort" = "Порт віддаленого агента має бути числом від 1 до 65535.";
-"backend.notAvailable" = "%1$@ недоступний у режимі віддаленого бекенда.";
+"backend.notAvailable" = "Ця операція недоступна в режимі віддаленого бекенда.";
+"backend.notAvailable.vmSetup" = "Налаштування віртуальної машини агента недоступне в режимі віддаленого бекенда.";
+"backend.notAvailable.guardian" = "Брокер guardian недоступний у режимі віддаленого бекенда.";
+"backend.notAvailable.deepMemory" = "Глибока пам'ять недоступна в режимі віддаленого бекенда.";
+"backend.notAvailable.voice" = "Розпізнавання голосу недоступне в режимі віддаленого бекенда.";
+"backend.notAvailable.tinyAsr" = "TinyASR недоступний у режимі віддаленого бекенда.";
+"backend.notAvailable.noTunnel" = "Підключення до віддаленого агента без SSH-тунелю недоступне в режимі віддаленого бекенда.";
+"backend.notAvailable.plugin" = "Встановлення плагіна недоступне в режимі віддаленого бекенда.";
+"backend.notAvailable.pluginsDisk" = "Встановлення плагінів на диск агента недоступне в режимі віддаленого бекенда.";
+"backend.notAvailable.integration" = "Встановлення інтеграції недоступне в режимі віддаленого бекенда.";
+"backend.notAvailable.memoryReview" = "Перегляд пам'яті недоступний у режимі віддаленого бекенда.";
 
 "ssh.invalidMode" = "Режим SSH має бути profile або manual.";
 "ssh.invalidDestination" = "Хост, користувач, профіль або jump для SSH не можуть починатися з дефіса.";
@@ -2324,3 +2335,6 @@
 "tunnel.exited" = "Процес SSH-тунелю завершився; перевірте журнал на Mac, потім знову запустіть агента.";
 "tunnel.dropped" = "SSH-тунель до %1$@ обірвався; Dictator відновлює з'єднання.";
 "tunnel.reconnecting" = "Відновлюю SSH-тунель (спроба %1$@, наступна за %2$@ с).";
+"backend.connecting" = "Підключення до віддаленого агента";
+"notice.remote.agent.didn.t.answer.for.seconds" = "Віддалений агент не відповідав на /health %1$@ с. Dictator продовжує перевіряти; запити з черги підуть, коли він знову відповість.";
+"backend.invalidProxyPort" = "Порт віддаленого проксі має бути числом від 1 до 65535.";

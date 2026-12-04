@@ -46,6 +46,7 @@ public struct HarnessConfig: Codable, Equatable {
 
     public var backend: Backend = .local
     public var remoteAgentPort = 8642
+    public var remoteProxyPort = Int(GuestScripts.proxyPort)
 
     public enum SSHMode: String, Codable, Equatable {
         case profile
@@ -201,6 +202,7 @@ public struct HarnessConfig: Codable, Equatable {
         gatewayBlocked = try container.decodeIfPresent(Bool.self, forKey: .gatewayBlocked) ?? false
         backend = try container.decodeIfPresent(Backend.self, forKey: .backend) ?? .local
         remoteAgentPort = try container.decodeIfPresent(Int.self, forKey: .remoteAgentPort) ?? 8642
+        remoteProxyPort = try container.decodeIfPresent(Int.self, forKey: .remoteProxyPort) ?? Int(GuestScripts.proxyPort)
         sshMode = SSHMode(rawValue: try container.decodeIfPresent(String.self, forKey: .sshMode) ?? "") ?? .profile
         sshProfile = try container.decodeIfPresent(String.self, forKey: .sshProfile) ?? ""
         sshConfigFile = try container.decodeIfPresent(String.self, forKey: .sshConfigFile) ?? ""
@@ -338,6 +340,12 @@ public struct HarnessConfig: Codable, Equatable {
                 throw HarnessError.invalidArgument(CoreL10n.tr("backend.invalidPort"))
             }
             remoteAgentPort = port
+        case "remoteProxyPort":
+            let port = try number(Int.self)
+            guard (1...65535).contains(port) else {
+                throw HarnessError.invalidArgument(CoreL10n.tr("backend.invalidProxyPort"))
+            }
+            remoteProxyPort = port
         case "sshMode":
             let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard ["profile", "manual"].contains(normalized) else {

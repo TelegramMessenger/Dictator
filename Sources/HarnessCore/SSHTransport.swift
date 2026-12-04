@@ -127,15 +127,18 @@ enum SSHProfileResolver {
 
     static let timeout: TimeInterval = 5
 
-    static func resolve(alias: String, configFile: String?) throws -> SSHResolvedProfile {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: SSHPath.openSSH)
-        var arguments = ["-G"]
+    static func resolve(alias: String, configFile: String?, options: [String] = []) throws -> SSHResolvedProfile {
+        var arguments = options
         if let configFile, !configFile.isEmpty {
             arguments += ["-F", configFile]
         }
-        arguments.append(alias)
-        process.arguments = arguments
+        return try resolve(arguments: arguments + ["--", alias])
+    }
+
+    static func resolve(arguments: [String]) throws -> SSHResolvedProfile {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: SSHPath.openSSH)
+        process.arguments = ["-G"] + arguments
         let output = Pipe()
         let errors = Pipe()
         process.standardOutput = output
@@ -146,25 +149,36 @@ enum SSHProfileResolver {
         } catch {
             throw ResolverError.failed(SSHTunnelLog.redacted(error.localizedDescription, hiding: []))
         }
-        let watchdog = DispatchWorkItem {
-            if process.isRunning {
-                process.terminate()
+        let collected = SSHResolverOutput()
+        let drained = DispatchGroup()
+        for (pipe, keep) in [(output, collected.set(output:)), (errors, collected.set(errors:))] {
+            drained.enter()
+            Thread.detachNewThread {
+                keep(pipe.fileHandleForReading.readDataToEndOfFile())
+                drained.leave()
             }
         }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + SSHProfileResolver.timeout, execute: watchdog)
-        var errorData = Data()
-        let drained = DispatchGroup()
-        DispatchQueue.global(qos: .utility).async(group: drained) {
-            errorData = errors.fileHandleForReading.readDataToEndOfFile()
+        let deadline = Date().addingTimeInterval(SSHProfileResolver.timeout)
+        while process.isRunning, Date() < deadline {
+            usleep(20_000)
         }
-        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        drained.wait()
-        let tail = String(decoding: errorData, as: UTF8.self)
-        process.waitUntilExit()
-        watchdog.cancel()
-        guard process.terminationReason != .uncaughtSignal else {
+        let timedOut = process.isRunning
+        if timedOut {
+            process.terminate()
+            let killAt = Date().addingTimeInterval(1)
+            while process.isRunning, Date() < killAt {
+                usleep(20_000)
+            }
+            if process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
+            }
+        }
+        guard !timedOut, drained.wait(timeout: .now() + 1) == .success else {
             throw ResolverError.failed("timed out after \(Int(SSHProfileResolver.timeout))s")
         }
+        process.waitUntilExit()
+        let text = String(decoding: collected.output, as: UTF8.self)
+        let tail = String(decoding: collected.errors, as: UTF8.self)
         guard process.terminationStatus == 0 else {
             throw ResolverError.failed(SSHTunnelLog.redacted(tail.isEmpty ? "exit \(process.terminationStatus)" : tail, hiding: []))
         }
@@ -187,6 +201,18 @@ enum SSHProfileResolver {
         }
         return resolved
     }
+}
+
+private final class SSHResolverOutput {
+    private let lock = NSLock()
+    private var outputData = Data()
+    private var errorData = Data()
+
+    var output: Data { lock.withLock { outputData } }
+    var errors: Data { lock.withLock { errorData } }
+
+    func set(output data: Data) { lock.withLock { outputData = data } }
+    func set(errors data: Data) { lock.withLock { errorData = data } }
 }
 
 struct SSHTunnelTarget: Equatable {
@@ -231,6 +257,9 @@ enum SSHTunnelCommand {
         "-o", "ServerAliveCountMax=3",
         "-o", "PasswordAuthentication=no",
         "-o", "ConnectTimeout=3",
+        "-o", "ControlMaster=no",
+        "-o", "ControlPath=none",
+        "-o", "ForkAfterAuthentication=no",
     ]
 
     static func argv(for target: SSHTunnelTarget, agentSocket: String, remoteAgentPort: Int, proxySocket: String, remoteBindPort: Int = Int(GuestScripts.proxyPort), hostKeyPolicy: String? = nil) -> [String] {
@@ -252,19 +281,24 @@ enum SSHTunnelCommand {
             }
             destination = alias
         case let .manual(host, user, port, identityFile, jump):
-            arguments += ["-p", String(port)]
-            if !user.isEmpty {
-                arguments += ["-l", user]
-            }
-            if !identityFile.isEmpty {
-                arguments += ["-i", identityFile]
-            }
-            if !jump.isEmpty {
-                arguments += ["-J", jump]
-            }
+            arguments += manualOptions(user: user, port: port, identityFile: identityFile, jump: jump)
             destination = host
         }
         return arguments + ["--", destination]
+    }
+
+    static func manualOptions(user: String, port: Int, identityFile: String, jump: String) -> [String] {
+        var arguments = ["-p", String(port)]
+        if !user.isEmpty {
+            arguments += ["-l", user]
+        }
+        if !identityFile.isEmpty {
+            arguments += ["-i", identityFile]
+        }
+        if !jump.isEmpty {
+            arguments += ["-J", jump]
+        }
+        return arguments
     }
 }
 
@@ -332,6 +366,11 @@ enum SSHTunnelFailureClassifier {
 
 enum SSHTunnelLog {
     static let promptNote = "line hidden: credential prompt"
+    static let noise = "TCP_NODELAY"
+
+    static func withoutNoise(_ text: String) -> String {
+        return text.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.contains(noise) }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     static func redacted(_ text: String, hiding secrets: [String]) -> String {
         var output = text
@@ -378,7 +417,8 @@ final class SSHTunnelSupervisor {
     let remoteAgentPort: Int
     let agentSocket: String
     let proxySocket: String
-    var remoteBindPort = Int(GuestScripts.proxyPort)
+    let remoteBindPort: Int
+    let pidFile: URL?
     var onEvent: ((Event) -> Void)?
 
     private let journal: Journal
@@ -389,10 +429,13 @@ final class SSHTunnelSupervisor {
     private var attempt = 0
     private var startedAt: Date?
     private var hostKeyPolicy: String?
+    private var writtenPIDRecord: String?
 
-    init(target: SSHTunnelTarget, remoteAgentPort: Int, agentSocket: String, proxySocket: String, journal: Journal) {
+    init(target: SSHTunnelTarget, remoteAgentPort: Int, remoteBindPort: Int = Int(GuestScripts.proxyPort), agentSocket: String, proxySocket: String, pidFile: URL? = nil, journal: Journal) {
         self.target = target
         self.remoteAgentPort = remoteAgentPort
+        self.remoteBindPort = remoteBindPort
+        self.pidFile = pidFile
         self.agentSocket = agentSocket
         self.proxySocket = proxySocket
         self.journal = journal
@@ -411,13 +454,8 @@ final class SSHTunnelSupervisor {
             throw SupervisorError.duplicate
         }
         lock.unlock()
-        let policy: String?
-        switch target.mode {
-        case let .profile(alias, configFile):
-            policy = try? SSHProfileResolver.resolve(alias: alias, configFile: configFile).strictHostKeyChecking
-        case let .manual(host, _, _, _, _):
-            policy = try? SSHProfileResolver.resolve(alias: host, configFile: nil).strictHostKeyChecking
-        }
+        let tunnelArguments = SSHTunnelCommand.argv(for: target, agentSocket: agentSocket, remoteAgentPort: remoteAgentPort, proxySocket: proxySocket, remoteBindPort: remoteBindPort)
+        let policy = try? SSHProfileResolver.resolve(arguments: tunnelArguments).strictHostKeyChecking
         lock.lock()
         hostKeyPolicy = policy == "ask" ? "accept-new" : nil
         lock.unlock()
@@ -467,7 +505,7 @@ final class SSHTunnelSupervisor {
                 return
             }
             self?.record(stderr: data)
-            if let line = String(decoding: data, as: UTF8.self).split(separator: "\n").first, !line.contains("TCP_NODELAY") {
+            if let line = String(decoding: data, as: UTF8.self).split(separator: "\n").first, !line.contains(SSHTunnelLog.noise) {
                 self?.journal.log("tunnel", "ssh stderr: \(SSHTunnelLog.redacted(String(line), hiding: []))")
             }
         }
@@ -489,6 +527,48 @@ final class SSHTunnelSupervisor {
         }
         self.process = process
         startedAt = Date()
+        if let pidFile {
+            let record = SSHTunnelSupervisor.pidRecord(process.processIdentifier)
+            writtenPIDRecord = record
+            try? Data(record.utf8).write(to: pidFile, options: .atomic)
+        }
+    }
+
+    static func startTime(of pid: pid_t) -> UInt64? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else {
+            return nil
+        }
+        return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
+    }
+
+    static func pidRecord(_ pid: pid_t) -> String {
+        return "\(pid) \(startTime(of: pid) ?? 0)"
+    }
+
+    static func killStale(pidFile: URL) -> pid_t? {
+        defer { try? FileManager.default.removeItem(at: pidFile) }
+        guard let text = try? String(contentsOf: pidFile, encoding: .utf8) else {
+            return nil
+        }
+        let fields = text.split(whereSeparator: \.isWhitespace)
+        guard fields.count == 2, let pid = pid_t(fields[0]), pid > 1, let started = UInt64(fields[1]), started > 0, startTime(of: pid) == started else {
+            return nil
+        }
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0, String(cString: buffer) == SSHPath.openSSH else {
+            return nil
+        }
+        kill(pid, SIGTERM)
+        let deadline = Date().addingTimeInterval(stopGrace)
+        while kill(pid, 0) == 0, Date() < deadline {
+            usleep(50_000)
+        }
+        if kill(pid, 0) == 0 {
+            kill(pid, SIGKILL)
+        }
+        return pid
     }
 
     private func record(stderr data: Data) {
@@ -502,13 +582,18 @@ final class SSHTunnelSupervisor {
 
     private func handleExit(of process: Process) {
         lock.lock()
-        let tail = String(decoding: stderrBuffer.suffix(2048), as: UTF8.self)
+        let tail = SSHTunnelLog.withoutNoise(String(decoding: stderrBuffer.suffix(2048), as: UTF8.self))
         let stopping = stopRequested
         if let startedAt, Date().timeIntervalSince(startedAt) > SSHTunnelSupervisor.stableAfter {
             attempt = 0
         }
         self.process = nil
+        let ownRecord = writtenPIDRecord
+        writtenPIDRecord = nil
         lock.unlock()
+        if let pidFile, let ownRecord, (try? String(contentsOf: pidFile, encoding: .utf8)) == ownRecord {
+            try? FileManager.default.removeItem(at: pidFile)
+        }
         let kind = SSHTunnelFailureClassifier.classify(exitStatus: process.terminationStatus, stderrTail: tail)
         let detail = SSHTunnelLog.redacted(tail.isEmpty ? "no stderr" : tail, hiding: [])
         let reason = process.terminationReason == .uncaughtSignal ? " (uncaught signal \(process.terminationStatus & 0xFF))" : ""

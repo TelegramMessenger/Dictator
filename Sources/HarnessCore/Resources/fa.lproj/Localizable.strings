@@ -1672,6 +1672,7 @@
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "عامل %1$@ که این کار به او واگذار شده بود دیگر وجود ندارد؛ کار را با عامل دیگری آغاز کنید";
 "diagnostic.backgroundTasks.the.user.s.main.assistant" = "دستیار اصلی کاربر";
 "diagnostic.backgroundTasks.the.agent.isn.t.running" = "عامل اجرا نشده است";
+"diagnostic.memory.review.agent.changed" = "عامل در حین بازبینی حافظه تغییر کرد؛ پاسخ آن کنار گذاشته شد";
 "diagnostic.backgroundTasks.an.agent.can.t.delegate.to.itself.do.the.work.yourself" = "عامل نمی‌تواند کار را به خودش واگذار کند؛ خودتان انجامش دهید";
 "diagnostic.backgroundTasks.is.the.one.waiting.for.this.job.s.result.finish.and.report.instead.of.handing.work.back.to.it" = "%1$@ منتظر نتیجهٔ این کار است؛ به‌جای برگرداندن کار، آن را تمام کنید و گزارش دهید";
 "diagnostic.backgroundTasks.background.tasks.are.already.running.wait.for.one.to.finish" = "تعداد کارهای پس‌زمینهٔ در حال اجرا: %1$@. منتظر پایان یکی از آن‌ها بمانید";
@@ -2311,7 +2312,17 @@
 "backend.bootTimeout" = "عامل راه‌دور به /health در زمان مقرر پاسخ نداد؛ آن را بررسی و عامل را دوباره راه‌اندازی کنید.";
 "backend.invalidBackend" = "Backend باید local یا remote باشد.";
 "backend.invalidPort" = "پورت عامل راه‌دور باید عددی بین ۱ تا ۶۵۵۳۵ باشد.";
-"backend.notAvailable" = "%1$@ در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable" = "این عملیات در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable.vmSetup" = "راه‌اندازی ماشین مجازی عامل در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable.guardian" = "واسطه نگهبان در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable.deepMemory" = "حافظه عمیق در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable.voice" = "تبدیل گفتار به متن در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable.tinyAsr" = "TinyASR در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable.noTunnel" = "اتصال به عامل راه‌دور بدون تونل SSH در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable.plugin" = "نصب افزونه در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable.pluginsDisk" = "نصب افزونه‌ها روی دیسک عامل در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable.integration" = "نصب یکپارچه‌سازی در حالت بک‌اند راه‌دور در دسترس نیست.";
+"backend.notAvailable.memoryReview" = "بازبینی حافظه در حالت بک‌اند راه‌دور در دسترس نیست.";
 
 "ssh.invalidMode" = "حالت SSH باید profile یا manual باشد.";
 "ssh.invalidDestination" = "مقدار میزبان، کاربر، پروفایل یا jump در SSH نباید با خط تیره شروع شود.";
@@ -2324,3 +2335,6 @@
 "tunnel.exited" = "فرایند تونل SSH پایان یافت؛ گزارش‌ها را روی مک بررسی کنید و دوباره عامل را راه‌اندازی کنید.";
 "tunnel.dropped" = "تونل SSH به %1$@ قطع شد؛ Dictator در حال اتصال دوباره است.";
 "tunnel.reconnecting" = "اتصال دوباره تونل SSH (تلاش %1$@، بعدی در %2$@ ثانیه).";
+"backend.connecting" = "در حال اتصال به عامل راه‌دور";
+"notice.remote.agent.didn.t.answer.for.seconds" = "عامل راه‌دور %1$@ ثانیه به /health پاسخ نداد. Dictator همچنان بررسی می‌کند؛ نوبت‌های در صف وقتی دوباره پاسخ دهد ارسال می‌شوند.";
+"backend.invalidProxyPort" = "پورت پراکسی راه‌دور باید عددی بین ۱ تا ۶۵۵۳۵ باشد.";

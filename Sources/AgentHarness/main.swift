@@ -325,6 +325,9 @@ do {
             print(TelegramCatalog.tools.map { "\($0.name.padding(toLength: 20, withPad: " ", startingAt: 0)) \($0.rule.padding(toLength: 8, withPad: " ", startingAt: 0)) \($0.title)" }.joined(separator: "\n"))
         }
     case "reset":
+        if try harness.loadConfig().isRemoteBackend, !instanceLock.acquire(waiting: 0) {
+            fail("quit Dictator before resetting from the command line, or reset in Dictator: the running app owns the remote chat sessions" + (instanceLock.owner.map { " (pid \($0))" } ?? ""))
+        }
         try harness.reset()
     case "status":
         print(try harness.status())

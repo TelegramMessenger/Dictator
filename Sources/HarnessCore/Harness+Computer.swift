@@ -54,7 +54,7 @@ public struct VMCommandResult: Equatable {
 extension Harness {
     private func runInVM(_ action: String, _ params: [String: Any], timeout: TimeInterval) -> Result<String, HarnessFailure> {
         if let config = try? loadConfig(), config.isRemoteBackend {
-            return .failure(HarnessFailure(HarnessError.notAvailableRemote("\(action)")))
+            return .failure(HarnessFailure(HarnessError.notAvailableRemote(.vmAction("\(action)"))))
         }
         guard widgetRunner.isAppConnected else {
             return .failure(HarnessFailure(isRunning ? "the VM isn't ready yet" : "start the agent first"))
@@ -69,7 +69,7 @@ extension Harness {
 
     func runIntegrity(_ mode: String, input: Data?) -> Result<String, HarnessFailure> {
         if let config = try? loadConfig(), config.isRemoteBackend {
-            return .failure(HarnessFailure(HarnessError.notAvailableRemote("the guardian broker")))
+            return .failure(HarnessFailure(HarnessError.notAvailableRemote(.guardian)))
         }
         guard guardianRunner.isAppConnected else {
             return .failure(HarnessFailure(isRunning ? "the VM isn't ready yet" : "start the agent first"))

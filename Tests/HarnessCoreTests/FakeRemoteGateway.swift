@@ -7,6 +7,7 @@ final class FakeRemoteGateway {
     private var mintedRuns: [String] = []
 
     var healthStatus = 200
+    var acceptedKey: String?
     var status = 200
     var hang = false
     var breaksOff = false
@@ -119,6 +120,17 @@ final class FakeRemoteGateway {
         let path = request.path
         if request.method == "GET", path == "/health" {
             writer.respondJSON(status: healthStatus, ["status": healthStatus == 200 ? "ok" : "unavailable"])
+            return
+        }
+        if request.method == "GET", path == AgentLink.authenticatedHealthPath {
+            lock.lock()
+            let key = acceptedKey
+            lock.unlock()
+            if let key, request.header("Authorization") != "Bearer \(key)" {
+                writer.respondJSON(status: 401, ["error": ["code": "gateway_auth_failed"]])
+            } else {
+                writer.respondJSON(status: healthStatus, ["object": "list", "data": []])
+            }
             return
         }
         if request.method == "POST", path == "/v1/chat/completions" {

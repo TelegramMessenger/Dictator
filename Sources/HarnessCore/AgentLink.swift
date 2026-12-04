@@ -105,6 +105,8 @@ public struct ChatTurn: Equatable, Codable {
 
 public final class AgentLink {
     private let apiKey: String
+    static let authenticatedHealthPath = "/v1/models"
+    var healthPath = "/health"
     private let connect: () throws -> Int32
     private let sessions: AgentSessions
     private let journal: Journal
@@ -181,7 +183,7 @@ public final class AgentLink {
     func waitUntilReady(timeout: TimeInterval, shouldContinue: () -> Bool, uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) -> Bool {
         let deadline = uptime() + timeout
         while uptime() < deadline, shouldContinue() {
-            let healthy = (try? send(method: "GET", path: "/health", headers: [], body: nil, timeout: 10))?.status == 200
+            let healthy = (try? send(method: "GET", path: healthPath, headers: [], body: nil, timeout: 10))?.status == 200
             guard shouldContinue() else { return false }
             if healthy {
                 lock.lock()
@@ -1146,6 +1148,16 @@ public final class AgentLink {
         scheduleDeletes(after: 0, attempt: 0)
     }
 
+    var sessionsURL: URL? { sessions.url }
+
+    func forgetAllSessions() -> Int {
+        let queued = sessions.forgetAll()
+        if queued > 0 {
+            scheduleDeletes(after: 0, attempt: 0)
+        }
+        return queued
+    }
+
     private func scheduleDeletes(after delay: TimeInterval, attempt: Int) {
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.flushDeletes(attempt: attempt)
@@ -1221,7 +1233,7 @@ public final class AgentLink {
     }
 
     public func probe(timeout: Int = 10, updatesReadiness: Bool = true) -> Bool {
-        let healthy = (try? send(method: "GET", path: "/health", headers: [], body: nil, timeout: timeout))?.status == 200
+        let healthy = (try? send(method: "GET", path: healthPath, headers: [], body: nil, timeout: timeout))?.status == 200
         lock.lock()
         if updatesReadiness {
             ready = healthy && !suspendedForRestart
@@ -1240,7 +1252,7 @@ public final class AgentLink {
     }
 
     private func send(method: String, path: String, headers: [(String, String)], body: Data?, timeout seconds: Int = 600, cancelKey: String? = nil, patient: Bool = false, onBody: ((HTTPResponse, Data) -> Void)? = nil) throws -> HTTPResponse {
-        if path != "/health" {
+        if path != healthPath {
             lock.lock()
             lastUse = ProcessInfo.processInfo.systemUptime
             lock.unlock()
@@ -1439,7 +1451,7 @@ public final class AgentSessions {
     static let generationKey = "_generation"
     static let idLimit = 2048
 
-    private let url: URL?
+    let url: URL?
     private let idsURL: URL?
     private let lock = NSLock()
     private let persistenceLock = NSLock()
@@ -1583,6 +1595,19 @@ public final class AgentSessions {
         map[chat] = session
         lock.unlock()
         save()
+    }
+
+    func forgetAll() -> Int {
+        lock.lock()
+        let targets = ids.map { $0[0] } + map.filter { $0.key != AgentSessions.generationKey }.map(\.value)
+        map = map.filter { $0.key == AgentSessions.generationKey }
+        ids = []
+        idKeys = [:]
+        lock.unlock()
+        save()
+        saveIds()
+        queueDeletes(targets)
+        return pendingDeletes.count
     }
 
     func remove(where matches: (String) -> Bool) -> [String] {

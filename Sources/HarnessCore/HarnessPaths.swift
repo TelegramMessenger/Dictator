@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 public struct HarnessPaths {
     public let root: URL
@@ -67,14 +68,34 @@ public struct HarnessPaths {
     public var journal: URL { root.appendingPathComponent("journal.log") }
     public var usage: URL { root.appendingPathComponent("usage.json") }
     public var sessions: URL { root.appendingPathComponent("sessions.json") }
+    static let remoteSessionsPrefix = "sessions-remote-"
+
+    func remoteSessions(gateway: String) -> URL {
+        let digest = SHA256.hash(data: Data(gateway.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        return root.appendingPathComponent(HarnessPaths.remoteSessionsPrefix + digest + ".json")
+    }
+
+    var allRemoteSessions: [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        return names.filter { name in
+            name.hasPrefix(HarnessPaths.remoteSessionsPrefix) && name.hasSuffix(".json") && !name.dropFirst(HarnessPaths.remoteSessionsPrefix.count).dropLast(5).contains(".")
+        }.sorted().map { root.appendingPathComponent($0) }
+    }
     public var backgroundTasks: URL { root.appendingPathComponent("tasks.json") }
     public var incidents: URL { root.appendingPathComponent("incidents.json") }
     public var evals: URL { root.appendingPathComponent("evals.jsonl") }
     public var pendingRequests: URL { root.appendingPathComponent("pending-requests.json") }
     public var widgets: URL { root.appendingPathComponent("widgets", isDirectory: true) }
     public var agentSocket: URL { root.appendingPathComponent("agent.sock") }
-    var remoteAgentSocket: URL { root.appendingPathComponent("remote-agent.sock") }
-    var remoteProxySocket: URL { root.appendingPathComponent("remote-proxy.sock") }
+    func remoteAgentSocket(launch: String) -> URL { root.appendingPathComponent("remote-agent-\(launch).sock") }
+    func remoteProxySocket(launch: String) -> URL { root.appendingPathComponent("remote-proxy-\(launch).sock") }
+    func removeRemoteSockets() {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        for name in names where (name.hasPrefix("remote-agent") || name.hasPrefix("remote-proxy")) && name.hasSuffix(".sock") {
+            try? FileManager.default.removeItem(at: root.appendingPathComponent(name))
+        }
+    }
+    var remoteTunnelPID: URL { root.appendingPathComponent("remote-tunnel.pid") }
     public var telegramPermissions: URL { root.appendingPathComponent("telegram-permissions.json") }
     public var macPermissions: URL { root.appendingPathComponent("mac-permissions.json") }
     public var dictation: URL { root.appendingPathComponent("dictation.json") }

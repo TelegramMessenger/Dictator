@@ -1672,6 +1672,7 @@
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "El agente %1$@ al que se delegó esta tarea ya no existe. Iníciala con otro agente";
 "diagnostic.backgroundTasks.the.user.s.main.assistant" = "El asistente principal del usuario";
 "diagnostic.backgroundTasks.the.agent.isn.t.running" = "El agente no está en ejecución";
+"diagnostic.memory.review.agent.changed" = "el agente cambió durante la revisión de la memoria; su respuesta se descartó";
 "diagnostic.backgroundTasks.an.agent.can.t.delegate.to.itself.do.the.work.yourself" = "Un agente no puede delegar en sí mismo; haz el trabajo directamente";
 "diagnostic.backgroundTasks.is.the.one.waiting.for.this.job.s.result.finish.and.report.instead.of.handing.work.back.to.it" = "%1$@ está esperando el resultado; termina e informa en lugar de devolverle el trabajo";
 "diagnostic.backgroundTasks.background.tasks.are.already.running.wait.for.one.to.finish" = "Ya hay %1$@ tareas en segundo plano. Espera a que termine una";
@@ -2311,7 +2312,17 @@
 "backend.bootTimeout" = "El agente remoto no respondió a /health a tiempo; revísalo e inicia el agente de nuevo.";
 "backend.invalidBackend" = "Backend debe ser local o remote.";
 "backend.invalidPort" = "El puerto del agente remoto debe ser un número entre 1 y 65535.";
-"backend.notAvailable" = "%1$@ no está disponible en el modo de backend remoto.";
+"backend.notAvailable" = "Esta operación no está disponible en el modo de backend remoto.";
+"backend.notAvailable.vmSetup" = "La configuración de la VM del agente no está disponible en el modo de backend remoto.";
+"backend.notAvailable.guardian" = "El intermediario guardián no está disponible en el modo de backend remoto.";
+"backend.notAvailable.deepMemory" = "La memoria profunda no está disponible en el modo de backend remoto.";
+"backend.notAvailable.voice" = "La transcripción de voz no está disponible en el modo de backend remoto.";
+"backend.notAvailable.tinyAsr" = "TinyASR no está disponible en el modo de backend remoto.";
+"backend.notAvailable.noTunnel" = "La conexión a un agente remoto sin túnel SSH no está disponible en el modo de backend remoto.";
+"backend.notAvailable.plugin" = "La instalación de un complemento no está disponible en el modo de backend remoto.";
+"backend.notAvailable.pluginsDisk" = "La instalación de complementos en el disco del agente no está disponible en el modo de backend remoto.";
+"backend.notAvailable.integration" = "La instalación de una integración no está disponible en el modo de backend remoto.";
+"backend.notAvailable.memoryReview" = "La revisión de la memoria no está disponible en el modo de backend remoto.";
 
 "ssh.invalidMode" = "El modo SSH debe ser profile o manual.";
 "ssh.invalidDestination" = "El host, usuario, perfil o salto SSH no pueden empezar por un guion.";
@@ -2324,3 +2335,6 @@
 "tunnel.exited" = "El proceso del túnel SSH terminó; revisa el registro en el Mac y vuelve a iniciar el agente.";
 "tunnel.dropped" = "El túnel SSH hacia %1$@ se cayó; Dictator está reconectando.";
 "tunnel.reconnecting" = "Reconectando el túnel SSH (intento %1$@, próximo en %2$@ s).";
+"backend.connecting" = "Conectando con el agente remoto";
+"notice.remote.agent.didn.t.answer.for.seconds" = "El agente remoto no respondió a /health durante %1$@ s. Dictator sigue comprobando; los turnos en cola se envían cuando vuelva a responder.";
+"backend.invalidProxyPort" = "El puerto del proxy remoto debe ser un número entre 1 y 65535.";

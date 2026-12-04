@@ -25,6 +25,32 @@ final class SSHTransportTests: XCTestCase {
         journalURL = nil
     }
 
+    func testAStaleTunnelFromACrashIsKilledButOtherProcessesAreLeftAlone() throws {
+        let pidFile = root.appendingPathComponent("remote-tunnel.pid")
+        let stale = Process()
+        stale.executableURL = URL(fileURLWithPath: SSHPath.openSSH)
+        stale.arguments = ["-N", "-F", "/dev/null", "-o", "ProxyCommand=/bin/sleep 30", "--", "stale-host"]
+        stale.standardError = FileHandle.nullDevice
+        try stale.run()
+        defer { stale.terminate() }
+        try Data("\(stale.processIdentifier) 1".utf8).write(to: pidFile)
+        XCTAssertNil(SSHTunnelSupervisor.killStale(pidFile: pidFile), "a reused pid with another start time is never killed")
+        XCTAssertTrue(stale.isRunning)
+        try Data(SSHTunnelSupervisor.pidRecord(stale.processIdentifier).utf8).write(to: pidFile)
+        XCTAssertEqual(SSHTunnelSupervisor.killStale(pidFile: pidFile), stale.processIdentifier)
+        XCTAssertTrue(waitFor(3) { !stale.isRunning }, "the leftover ssh is gone")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: pidFile.path))
+        let other = Process()
+        other.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        other.arguments = ["30"]
+        try other.run()
+        defer { other.terminate() }
+        try Data(SSHTunnelSupervisor.pidRecord(other.processIdentifier).utf8).write(to: pidFile)
+        XCTAssertNil(SSHTunnelSupervisor.killStale(pidFile: pidFile), "a reused pid that isn't ssh is never killed")
+        XCTAssertTrue(other.isRunning)
+        XCTAssertNil(SSHTunnelSupervisor.killStale(pidFile: pidFile), "no pid file, nothing to do")
+    }
+
     func testNestedIncludeDiscovery() throws {
         try write("Host alpha\n  HostName 10.0.0.1\n\nInclude nested.d/*\n", to: sshDirectory.appendingPathComponent("config"))
         try FileManager.default.createDirectory(at: sshDirectory.appendingPathComponent("nested.d"), withIntermediateDirectories: true)
@@ -93,6 +119,7 @@ final class SSHTransportTests: XCTestCase {
         XCTAssertTrue(arguments.contains("jumpy"), "the ALIAS ITSELF is what the tunnel passes to ssh")
         XCTAssertFalse(arguments.contains { $0.contains("bastion") }, "ProxyJump stays opaque: never expanded into our argv")
         XCTAssertFalse(arguments.contains("/usr/bin/nc"), "ProxyCommand stays opaque")
+        XCTAssertTrue(["ControlMaster=no", "ControlPath=none", "ForkAfterAuthentication=no"].allSatisfy(arguments.contains), "the forwards live only in the ssh Dictator supervises, never in a shared master or a forked child")
 
         let manual = SSHTunnelTarget(mode: .manual(host: "10.0.0.9", user: "", port: 22, identityFile: "", jump: "bastion1,bastion2"))
         let manualArguments = SSHTunnelCommand.argv(for: manual, agentSocket: "/tmp/agent.sock", remoteAgentPort: 8642, proxySocket: "/tmp/proxy.sock")
@@ -132,6 +159,21 @@ final class SSHTransportTests: XCTestCase {
         let config = try write("Host pinned\n  HostName 10.3.0.1\n  StrictHostKeyChecking yes\nHost fresh\n  HostName 10.3.0.2\n", to: sshDirectory.appendingPathComponent("config"))
         XCTAssertEqual(try SSHProfileResolver.resolve(alias: "pinned", configFile: config.path).strictHostKeyChecking, "true")
         XCTAssertEqual(try SSHProfileResolver.resolve(alias: "fresh", configFile: config.path).strictHostKeyChecking, "ask")
+    }
+
+    func testHostKeyPolicyIsResolvedWithTheTunnelsOwnArguments() throws {
+        let config = try write("Match sessiontype none\n  StrictHostKeyChecking yes\nHost tunnels\n  HostName 10.3.0.3\n", to: sshDirectory.appendingPathComponent("config"))
+        let target = SSHTunnelTarget(mode: .profile(alias: "tunnels", configFile: config.path))
+        let arguments = SSHTunnelCommand.argv(for: target, agentSocket: "/tmp/agent.sock", remoteAgentPort: 8642, proxySocket: "/tmp/proxy.sock")
+        XCTAssertEqual(try SSHProfileResolver.resolve(arguments: arguments).strictHostKeyChecking, "true", "a Match sessiontype rule for -N tunnels is never replaced by accept-new")
+    }
+
+    func testManualModeResolvesTheHostKeyPolicyWithItsOwnUserAndPort() throws {
+        let config = try write("Match user ops\n  StrictHostKeyChecking yes\n", to: sshDirectory.appendingPathComponent("config"))
+        let options = SSHTunnelCommand.manualOptions(user: "ops", port: 2222, identityFile: "", jump: "")
+        let resolved = try SSHProfileResolver.resolve(alias: "10.3.0.9", configFile: config.path, options: options)
+        XCTAssertEqual(resolved.strictHostKeyChecking, "true", "a stricter Match user rule is never replaced by accept-new")
+        XCTAssertEqual(resolved.port, 2222)
     }
 
     func testDestinationIsAfterTheForwardsBehindDoubleDash() throws {
@@ -219,6 +261,11 @@ final class SSHTransportTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: "/tmp/hssh-marker-x10"), "the shell payload never executed")
     }
 
+    func testTcpNoDelayNoiseNeverBecomesTheFailureDetail() {
+        XCTAssertEqual(SSHTunnelLog.withoutNoise("setsockopt TCP_NODELAY: Operation not supported on socket\nsetsockopt TCP_NODELAY: Operation not supported on socket\n"), "")
+        XCTAssertEqual(SSHTunnelLog.withoutNoise("setsockopt TCP_NODELAY: Operation not supported on socket\nError: remote port forwarding failed for listen port 8080\n"), "Error: remote port forwarding failed for listen port 8080")
+    }
+
     func testCredentialRedaction() throws {
         let marker = "DICTATOR-TEST-PRIVATE-KEY-MARKER"
         try write("-----BEGIN OPENSSH PRIVATE KEY-----\n\(marker)\n-----END OPENSSH PRIVATE KEY-----\n", to: root.appendingPathComponent("dummy.key"))
@@ -260,6 +307,8 @@ final class SSHTransportTests: XCTestCase {
         defer { bridge.terminate() }
         XCTAssertTrue(waitFor(10) { TestTCP.connects(bridgePort) }, "the fake gateway is reachable over TCP on the sshd host")
         config.remoteAgentPort = bridgePort
+        let reversePort = SSHTransportTests.closedPort()
+        config.remoteProxyPort = reversePort
         try install(config)
         let home = root.appendingPathComponent("home", isDirectory: true)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
@@ -269,8 +318,6 @@ final class SSHTransportTests: XCTestCase {
         harness.remoteCredentials = credentials
         let proxyToken = try credentials.load().proxyToken
         let authorizedPing = Data("GET /harness/ping HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer \(proxyToken)\r\nConnection: close\r\n\r\n".utf8)
-        let reversePort = SSHTransportTests.closedPort()
-        harness.remoteBindPortOverride = reversePort
         defer { harness.stop() }
         var outcome: Result<Void, Error>?
         harness.bootRemote(timeout: 40) { result in
@@ -278,7 +325,7 @@ final class SSHTransportTests: XCTestCase {
         }
         XCTAssertTrue(waitFor(45) { harness.phase == .ready && outcome == nil }, "the boot reaches the gateway THROUGH the tunnel, got \(harness.phase)")
         XCTAssertTrue(waitFor(5) { !gateway.requests.isEmpty })
-        let health = try XCTUnwrap(gateway.requests.first { $0.path == "/health" && $0.method == "GET" })
+        let health = try XCTUnwrap(gateway.requests.first { $0.path == AgentLink.authenticatedHealthPath && $0.method == "GET" })
         XCTAssertTrue(health.header("Authorization")?.hasPrefix("Bearer ") == true, "the per-boot key still rides on the probes")
 
         Journal(url: journalURL).log("tunnel-test", "before the hops: tunnel running=\(harness.remoteTunnel?.isRunning ?? false), sshd running=\(sshd.process.isRunning), listener=\(harness.remoteListener != nil)")
@@ -300,7 +347,7 @@ final class SSHTransportTests: XCTestCase {
         XCTAssertEqual(TestTCP.status(port: reversePort, path: "/harness/ping", token: nil), 401, "the remote side cannot use the proxy without the token")
 
         harness.stop()
-        XCTAssertTrue(waitFor(10) { harness.remoteTunnel == nil && harness.remoteListener == nil && sshChildProcesses(matching: "\(paths.remoteAgentSocket.path):") == 0 }, "stop tears the tunnel down with the session; no ssh orphan")
+        XCTAssertTrue(waitFor(10) { harness.remoteTunnel == nil && harness.remoteListener == nil && sshChildProcesses(matching: "\(paths.root.path)/remote-agent-") == 0 }, "stop tears the tunnel down with the session; no ssh orphan")
         if case .success = try XCTUnwrap(outcome) {} else {
             XCTFail("expected the stop to report success through the completion")
         }

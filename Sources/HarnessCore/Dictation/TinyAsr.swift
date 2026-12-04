@@ -167,7 +167,7 @@ public enum TinyAsrClient {
 extension Harness {
     public func connectTinyAsr() throws -> Int32 {
         if let config = try? loadConfig(), config.isRemoteBackend {
-            throw HarnessError.notAvailableRemote("TinyASR")
+            throw HarnessError.notAvailableRemote(.tinyAsr)
         }
         guard plugins.isInstalled(HarnessPlugins.tinyasrId) else {
             throw HarnessFailure(DictationEnginePlan.tinyUnavailable)
