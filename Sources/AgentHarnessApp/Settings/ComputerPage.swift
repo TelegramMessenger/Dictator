@@ -191,7 +191,7 @@ enum ComputerSettingsPage {
         }
         if controller.lockdown {
             entries.gap("lockdownGap", 8)
-            let lines = [L10n.tr("computerPage.turned.on.in.telegram.settings.privacy.and.security")] + LockdownPolicy.localizedDisabledSummary.map { "–  \($0)" }
+            let lines = [L10n.tr("computerPage.turned.on.in.telegram.settings.privacy.and.security")] + LockdownPolicy.localizedDisabledSummary(remote: controller.isRemote).map { "–  \($0)" }
             entries.block([SettingsRowSpec("lockdown", 0, icon: ("lock.shield.fill", SettingsColors.violet), title: L10n.tr("computerPage.lockdown.mode.is.on"), subtitle: lines.joined(separator: "\n"), bold: true)])
         }
         usage(&entries, controller)

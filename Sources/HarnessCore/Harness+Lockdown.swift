@@ -48,6 +48,6 @@ extension Harness {
         stateLock.lock()
         let restarting = pendingRestart != nil
         stateLock.unlock()
-        return ["enabled": on, "restarting": on && restarting, "disabled": on ? LockdownPolicy.disabledSummary : []]
+        return ["enabled": on, "restarting": on && restarting, "disabled": on ? LockdownPolicy.disabledSummary(remote: runsRemoteBackend) : []]
     }
 }

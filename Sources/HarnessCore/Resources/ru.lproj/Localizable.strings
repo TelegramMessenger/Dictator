@@ -1993,6 +1993,7 @@
 "lockdown.disabled.web" = "Поиск и загрузка веб-страниц выключены";
 "lockdown.disabled.telegram" = "Агент может только читать в Telegram; отправка, изменение и удаление недоступны";
 "lockdown.disabled.widgets" = "Виджеты HTML и 3D недоступны";
+"lockdown.disabled.remote" = "Удалённый агент Hermes сохраняет свой интернет, веб-инструменты и терминал; режим блокировки ограничивает только инструменты и расписания Dictator на этом Mac";
 "claude.progress.edited" = "Изменён %1$@";
 "claude.progress.wrote" = "Записан %1$@";
 "claude.progress.read" = "Прочитан %1$@";

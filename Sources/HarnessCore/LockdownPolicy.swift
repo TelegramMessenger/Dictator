@@ -18,8 +18,19 @@ public enum LockdownPolicy {
         "No HTML or 3D widgets"
     ]
 
-    public static var localizedDisabledSummary: [String] {
-        [
+    public static let remoteBackendNote = "The remote Hermes agent keeps its own internet, web and terminal tools; Lockdown covers only Dictator's tools and schedulers on this Mac"
+
+    static let localOnlySummaryIndices: IndexSet = [1, 2, 3, 5]
+
+    public static func disabledSummary(remote: Bool) -> [String] {
+        guard remote else {
+            return disabledSummary
+        }
+        return disabledSummary.enumerated().filter { !localOnlySummaryIndices.contains($0.offset) }.map(\.element) + [remoteBackendNote]
+    }
+
+    public static func localizedDisabledSummary(remote: Bool) -> [String] {
+        let lines = [
             CoreL10n.tr("lockdown.disabled.automations"),
             CoreL10n.tr("lockdown.disabled.internet"),
             CoreL10n.tr("lockdown.disabled.commands"),
@@ -29,6 +40,10 @@ public enum LockdownPolicy {
             CoreL10n.tr("lockdown.disabled.telegram"),
             CoreL10n.tr("lockdown.disabled.widgets"),
         ]
+        guard remote else {
+            return lines
+        }
+        return lines.enumerated().filter { !localOnlySummaryIndices.contains($0.offset) }.map(\.element) + [CoreL10n.tr("lockdown.disabled.remote")]
     }
 
     public static func allows(service: String, tool: String, telegramRule: (String) -> String? = { TelegramCatalog.tool($0)?.rule }) -> Bool {

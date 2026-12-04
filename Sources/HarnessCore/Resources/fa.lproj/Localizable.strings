@@ -1993,6 +1993,7 @@
 "lockdown.disabled.web" = "جستجو و دریافت صفحه‌های وب خاموش‌اند";
 "lockdown.disabled.telegram" = "عامل در Telegram فقط می‌تواند بخواند؛ ارسال، ویرایش و حذف ممکن نیست";
 "lockdown.disabled.widgets" = "ویجت‌های HTML و سه‌بعدی در دسترس نیستند";
+"lockdown.disabled.remote" = "عامل Hermes راه‌دور اینترنت و ابزارهای وب و ترمینال خودش را حفظ می‌کند؛ حالت قفل فقط ابزارها و زمان‌بندی‌های Dictator را روی این مک محدود می‌کند";
 "claude.progress.edited" = "ویرایش شد: %1$@";
 "claude.progress.wrote" = "نوشته شد: %1$@";
 "claude.progress.read" = "خوانده شد: %1$@";
