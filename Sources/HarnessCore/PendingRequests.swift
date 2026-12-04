@@ -16,6 +16,7 @@ public final class PendingRequests {
         public var interruptedLink: String? = nil
         public var memoryText: String? = nil
         public var words: String? = nil
+        public var backend: String? = nil
     }
 
     static let maxAttempts = 3
@@ -30,6 +31,7 @@ public final class PendingRequests {
     private var entries: [Entry] = []
     private var replaying: Set<String> = []
     private var live: Set<String> = []
+    private var currentBackend: String?
     public var onAnswered: ((_ chat: String, _ reply: String) -> Void)?
     public var onDropped: ((_ chat: String) -> Void)?
     public var onStopped: ((_ chat: String) -> Void)?
@@ -42,6 +44,19 @@ public final class PendingRequests {
         }
     }
 
+    public var backend: String? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return currentBackend
+        }
+        set {
+            lock.lock()
+            currentBackend = newValue
+            lock.unlock()
+        }
+    }
+
     public var all: [Entry] {
         lock.lock()
         defer { lock.unlock() }
@@ -50,8 +65,9 @@ public final class PendingRequests {
 
     public func add(chat: String, key: String, text: String, memoryText: String? = nil, words: String? = nil, remember: Bool, history: [ChatTurn] = [], turn: String? = nil, clientTurn: String? = nil, answering: Bool = false) -> String {
         let kept = PendingRequests.kept(history)
-        let entry = Entry(id: UUID().uuidString, chat: chat, key: key, text: text, remember: remember, received: Date(), attempts: 0, history: kept.isEmpty ? nil : kept, clientTurn: clientTurn, turn: turn, retryAt: nil, memoryText: memoryText == text ? nil : memoryText, words: words)
+        var entry = Entry(id: UUID().uuidString, chat: chat, key: key, text: text, remember: remember, received: Date(), attempts: 0, history: kept.isEmpty ? nil : kept, clientTurn: clientTurn, turn: turn, retryAt: nil, memoryText: memoryText == text ? nil : memoryText, words: words)
         lock.lock()
+        entry.backend = currentBackend
         entries.append(entry)
         if answering {
             live.insert(entry.id)
@@ -64,7 +80,7 @@ public final class PendingRequests {
     public var hasWaiting: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return entries.contains(where: isFree)
+        return entries.contains { isFree($0) && $0.backend == currentBackend }
     }
 
     public func entry(turn: String) -> Entry? {
@@ -181,7 +197,7 @@ public final class PendingRequests {
     func claim(now: Date = Date()) -> Entry? {
         lock.lock()
         defer { lock.unlock() }
-        guard let index = entries.firstIndex(where: { isFree($0) && PendingRequests.isDue($0, now: now) }) else {
+        guard let index = entries.firstIndex(where: { isFree($0) && $0.backend == currentBackend && PendingRequests.isDue($0, now: now) }) else {
             return nil
         }
         entries[index].attempts += 1

@@ -84,6 +84,7 @@
 "chatGoals.no.goal.is.set.try.goal.all.tests" = "هدفی نیست. /goal all tests pass یا /goal <نتیجه> --turns 20 --time 2h را امتحان کنید.";
 "chatGoals.ran.out.of.budget" = "بودجه تمام شد";
 "chatGoals.say.what.done.looks.like.e.g.goal" = "نتیجهٔ مطلوب را بگویید، مثلاً /goal all tests in the repo pass.";
+"chatGoals.started.on.another.agent.backend" = "این هدف روی بک‌اند دیگری از عامل شروع شده است، پس اینجا منتظر می‌ماند. برای ادامه روی این یکی /goal resume بفرستید.";
 "chatGoals.stopped.after.an.error" = "پس از خطا متوقف شد";
 "chatGoals.the.agent.answered.times.in.a.row.without" = "عامل %1$@ بار پشت‌سرهم بدون کار تازه پاسخ داد. بگویید چه امتحان کند یا /goal resume بفرستید.";
 "chatGoals.the.agent.kept.failing.to.answer.after.tries" = "عامل پس از %1$@ تلاش نتوانست پاسخ دهد. برای تلاش دوباره /goal resume بفرستید.";

@@ -84,6 +84,7 @@
 "chatGoals.no.goal.is.set.try.goal.all.tests" = "Цель не задана. Попробуйте /goal all tests pass или /goal <результат> --turns 20 --time 2h.";
 "chatGoals.ran.out.of.budget" = "Лимит исчерпан";
 "chatGoals.say.what.done.looks.like.e.g.goal" = "Опишите результат, например /goal all tests in the repo pass.";
+"chatGoals.started.on.another.agent.backend" = "Эта цель была начата на другом бэкенде агента, поэтому она ждёт. Отправьте /goal resume, чтобы продолжить её на этом.";
 "chatGoals.stopped.after.an.error" = "Остановлена из-за ошибки";
 "chatGoals.the.agent.answered.times.in.a.row.without" = "Агент ответил %1$@ раз подряд без новых действий. Подскажите, что попробовать, или отправьте /goal resume.";
 "chatGoals.the.agent.kept.failing.to.answer.after.tries" = "Агент не смог ответить за %1$@ попыток. Для повтора отправьте /goal resume.";

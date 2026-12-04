@@ -83,6 +83,22 @@ final class PendingRequestsTests: XCTestCase {
         XCTAssertNil(pending.all.first { $0.id == plain }?.memoryText, "nothing extra is stored when it's the same text")
     }
 
+    func testAMessageCutOffOnOneBackendIsNeverReplayedOnAnother() {
+        let url = temporaryFile()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pending = PendingRequests(url: url, journal: Journal(url: nil))
+        pending.backend = "me@host-a:22 8643"
+        _ = pending.add(chat: "42", key: "42", text: "deploy the site", remember: true)
+        let reloaded = PendingRequests(url: url, journal: Journal(url: nil))
+        reloaded.backend = "me@host-b:22 8643"
+        XCTAssertNil(reloaded.claim(), "host B never gets host A's message")
+        XCTAssertFalse(reloaded.hasWaiting)
+        reloaded.backend = nil
+        XCTAssertNil(reloaded.claim(), "the VM never gets it either")
+        reloaded.backend = "me@host-a:22 8643"
+        XCTAssertEqual(reloaded.claim()?.text, "deploy the site", "it waits for the host it started on")
+    }
+
     func testAPendingMessageKeepsOnlyTheRecentChat() {
         let long = String(repeating: "a", count: AgentLink.historyLimit / 2 + 1)
         let history = [ChatTurn(role: "summary", text: "earlier"), ChatTurn(role: "user", text: "first " + long), ChatTurn(role: "assistant", text: long), ChatTurn(role: "user", text: "last")]

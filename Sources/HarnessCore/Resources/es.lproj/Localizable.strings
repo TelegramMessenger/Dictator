@@ -84,6 +84,7 @@
 "chatGoals.no.goal.is.set.try.goal.all.tests" = "Sin meta. Prueba /goal all tests pass o /goal <resultado> --turns 20 --time 2h.";
 "chatGoals.ran.out.of.budget" = "Sin presupuesto";
 "chatGoals.say.what.done.looks.like.e.g.goal" = "Di qué significa terminar, p. ej. /goal all tests in the repo pass.";
+"chatGoals.started.on.another.agent.backend" = "Este objetivo se inició en otro backend del agente, así que queda en espera. Envía /goal resume para continuarlo en este.";
 "chatGoals.stopped.after.an.error" = "Detenida por error";
 "chatGoals.the.agent.answered.times.in.a.row.without" = "El agente respondió %1$@ veces sin hacer nada nuevo. Indica qué probar o envía /goal resume.";
 "chatGoals.the.agent.kept.failing.to.answer.after.tries" = "El agente no respondió tras %1$@ intentos. Envía /goal resume para reintentar.";
