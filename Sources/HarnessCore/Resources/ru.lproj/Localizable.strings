@@ -1399,6 +1399,12 @@
 "phone.response" = "Bland AI ответил %1$@: %2$@";
 "phone.balance" = "Аккаунт Bland активен, баланс %.2f";
 "phone.active" = "Аккаунт Bland активен";
+"phone.speko.price" = "Speko списывает звонки с предоплаченного баланса: $0.09 в минуту плюс телефония по направлению, от $0.015 в минуту в США. Гудки и неотвеченные звонки бесплатны (docs.speko.ai/concepts/call-rates).";
+"phone.speko.unreachable" = "Не удалось подключиться к Speko. Проверьте интернет.";
+"phone.speko.keyRejected" = "Speko отклонил ключ API. Вставьте рабочий ключ в Dictator → Плагины → Звонки.";
+"phone.speko.response" = "Speko ответил %1$@: %2$@";
+"phone.speko.balance" = "Аккаунт Speko активен, баланс %.2f";
+"phone.speko.active" = "Аккаунт Speko активен";
 "phone.pasteKey" = "Вставьте ключ API %1$@.";
 "phone.saveKey" = "Не удалось сохранить ключ в Связке ключей: %1$@";
 "phone.connectionChanged" = "Подключение для телефонных звонков изменилось до начала вызова. Чтобы повторить попытку, начните новый звонок.";
@@ -1931,6 +1937,8 @@
 "diagnostic.PhoneCallProvider.bland.ai" = "Bland AI: %1$@";
 "diagnostic.PhoneCallProvider.bland.ai.didn.t.return.a.call.id" = "Bland AI не вернул идентификатор звонка: %1$@";
 "diagnostic.PhoneCallProvider.bad.call.id" = "Некорректный идентификатор звонка";
+"diagnostic.PhoneCallProvider.bad.speko.request" = "Некорректный запрос Speko";
+"diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko не вернул идентификатор сеанса: %1$@";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "Голосовое сообщение пустое или слишком длинное.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper ещё не запущен в ВМ.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "Не удалось отправить аудио в Whisper.";

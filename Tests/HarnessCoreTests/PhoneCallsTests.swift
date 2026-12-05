@@ -398,6 +398,83 @@ final class PhoneCallsTests: XCTestCase {
         XCTAssertTrue(startError.message.contains("Invalid phone number"))
     }
 
+    func testSpekoRequestsAndAnswers() throws {
+        var sent: [URLRequest] = []
+        var answer: (status: Int, body: Data) = (200, Data("{\"sessionId\":\"6f1c2b\",\"callControlId\":\"sip-1\",\"roomName\":\"room\",\"status\":\"dialing\",\"to\":\"+14155550123\",\"from\":\"+14155550199\"}".utf8))
+        let speko = SpekoProvider { request in
+            sent.append(request)
+            return answer
+        }
+        let request = PhoneCallRequest(to: "+14155550123", task: "task", firstSentence: "Hi, this is an AI assistant.", language: "pt_br", voice: "", maxMinutes: 5, from: "+14155550199")
+        XCTAssertEqual(try speko.start(request, key: "sk_live_secret").get(), "6f1c2b")
+        let start = try XCTUnwrap(sent.last)
+        XCTAssertEqual(start.httpMethod, "POST")
+        XCTAssertEqual(start.url?.absoluteString, "https://api.speko.dev/v1/sessions/phone")
+        XCTAssertEqual(start.value(forHTTPHeaderField: "Authorization"), "Bearer sk_live_secret")
+        let body = try XCTUnwrap(start.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        XCTAssertEqual(body["to"] as? String, "+14155550123")
+        XCTAssertEqual(body["systemPrompt"] as? String, "task")
+        XCTAssertEqual(body["firstMessage"] as? String, "Hi, this is an AI assistant.", "Dictator's own disclosure opens the call")
+        XCTAssertEqual((body["intent"] as? [String: Any])?["language"] as? String, "pt-BR")
+        XCTAssertEqual(body["maxDurationSeconds"] as? Int, 6 * 60, "five minutes of talk and one of ringing")
+        XCTAssertEqual(body["from"] as? String, "+14155550199")
+        XCTAssertNil(body["voice"], "an empty voice uses the provider's default")
+        XCTAssertEqual(SpekoProvider.language(nil), "en")
+        XCTAssertEqual(SpekoProvider.language("RU"), "ru")
+
+        answer = (200, Data("""
+        {"id":"6f1c2b","call_id":"6f1c2b","status":"ended","end_reason":"remote_hangup","duration_seconds":144,
+         "report":{"summary":"Table booked","contact":"connected","cost_micro_usd":"342100","voicemail":{"detected":false,"amd_verdict":"human","delivery":null}},
+         "transcript":{"entries":[{"id":"t1","index":0,"source":"agent","text":"Hi, this is an AI assistant."},{"id":"t2","index":1,"source":"user","text":"Hello!"},{"id":"t3","index":2,"source":"system","text":"call ended"}]}}
+        """.utf8))
+        let state = try speko.state(id: "6f1c2b", key: "sk_live_secret").get()
+        XCTAssertEqual(sent.last?.url?.absoluteString, "https://api.speko.dev/v1/calls/6f1c2b")
+        XCTAssertEqual(sent.last?.httpMethod, "GET")
+        XCTAssertTrue(state.isFinal)
+        XCTAssertEqual(state.status, "completed")
+        XCTAssertEqual(state.minutes, 2.4)
+        XCTAssertEqual(state.summary, "Table booked")
+        XCTAssertEqual(state.price ?? 0, 0.3421, accuracy: 0.000001)
+        XCTAssertEqual(state.answeredBy, "human")
+        XCTAssertNil(state.error)
+        XCTAssertEqual(state.lines.count, 2, "system lines aren't part of the conversation")
+        XCTAssertEqual(state.transcript, "AI: Hi, this is an AI assistant.\nThem: Hello!")
+
+        answer = (200, Data("{\"id\":\"6f1c2b\",\"status\":\"connecting\",\"report\":null,\"transcript\":{\"entries\":[]}}".utf8))
+        let ringing = try speko.state(id: "6f1c2b", key: "sk_live_secret").get()
+        XCTAssertEqual(ringing.status, "ringing")
+        XCTAssertFalse(ringing.isFinal)
+        answer = (200, Data("{\"id\":\"6f1c2b\",\"status\":\"ended\",\"duration_seconds\":0,\"report\":{\"contact\":\"no_answer\",\"cost_micro_usd\":\"0\"},\"transcript\":{\"entries\":[]}}".utf8))
+        XCTAssertEqual(try speko.state(id: "6f1c2b", key: "sk_live_secret").get().status, "no-answer")
+        answer = (200, Data("{\"id\":\"6f1c2b\",\"status\":\"failed\",\"end_reason\":\"sip_invalid_number\",\"transcript\":{\"entries\":[]}}".utf8))
+        let failed = try speko.state(id: "6f1c2b", key: "sk_live_secret").get()
+        XCTAssertTrue(failed.isFinal)
+        XCTAssertEqual(failed.error, "sip_invalid_number")
+
+        answer = (202, Data("{\"ok\":true,\"status\":\"ending\"}".utf8))
+        XCTAssertNoThrow(try speko.stop(id: "6f1c2b", key: "sk_live_secret").get())
+        XCTAssertEqual(sent.last?.url?.absoluteString, "https://api.speko.dev/v1/calls/6f1c2b/end")
+        XCTAssertEqual(sent.last?.httpMethod, "POST")
+
+        answer = (200, Data("{\"balanceUsd\":12.5,\"currency\":\"USD\",\"updatedAt\":\"2026-12-05T10:00:00.000Z\"}".utf8))
+        XCTAssertEqual(try speko.validate(key: "sk_live_secret").get(), "Speko account active, balance 12.50")
+        XCTAssertEqual(sent.last?.url?.absoluteString, "https://api.speko.dev/v1/credits/balance")
+
+        answer = (401, Data("{\"error\":\"Invalid API key\",\"code\":\"UNAUTHORIZED\"}".utf8))
+        guard case let .failure(error) = speko.validate(key: "sk_live_wrong") else {
+            return XCTFail("a rejected key is an error")
+        }
+        XCTAssertTrue(error.message.contains("rejected the API key"))
+        XCTAssertFalse(error.message.contains("sk_live_wrong"), "the key never appears in messages")
+
+        answer = (402, Data("{\"error\":\"This call needs one top-up.\",\"code\":\"DESTINATION_REQUIRES_CARD\",\"topUpUrl\":\"https://pay.example/top-up\"}".utf8))
+        guard case let .failure(startError) = speko.start(request, key: "sk_live_secret") else {
+            return XCTFail("a refused call is an error")
+        }
+        XCTAssertTrue(startError.message.contains("DESTINATION_REQUIRES_CARD"))
+        XCTAssertTrue(startError.message.contains("https://pay.example/top-up"), "the model can hand the user the top-up link")
+    }
+
     func testTheToolsRefuseWithoutSetupAndReturnTheCallResult() throws {
         let (unset, _) = make(key: nil)
         let disabled = PhoneToolHandler(calls: unset, sleep: { _ in }) { _ in true }

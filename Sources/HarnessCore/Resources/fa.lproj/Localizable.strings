@@ -1399,6 +1399,12 @@
 "phone.response" = "پاسخ Bland AI برابر %1$@ بود: %2$@";
 "phone.balance" = "حساب Bland فعال است، موجودی %.2f";
 "phone.active" = "حساب Bland فعال است";
+"phone.speko.price" = "Speko هزینهٔ تماس‌ها را از اعتبار پیش‌پرداخت کم می‌کند: $0.09 در دقیقه به‌علاوهٔ هزینهٔ تلفن بر اساس مقصد، از $0.015 در دقیقه در آمریکا. زمان زنگ خوردن و تماس‌های بی‌پاسخ رایگان است (docs.speko.ai/concepts/call-rates).";
+"phone.speko.unreachable" = "اتصال به Speko ممکن نشد. اینترنت را بررسی کنید.";
+"phone.speko.keyRejected" = "Speko کلید API را رد کرد. کلید معتبر را در Dictator ← افزونه‌ها ← تماس‌ها وارد کنید.";
+"phone.speko.response" = "پاسخ Speko برابر %1$@ بود: %2$@";
+"phone.speko.balance" = "حساب Speko فعال است، موجودی %.2f";
+"phone.speko.active" = "حساب Speko فعال است";
 "phone.pasteKey" = "کلید API %1$@ را جای‌گذاری کنید.";
 "phone.saveKey" = "ذخیرهٔ کلید در دسته‌کلید ممکن نشد: %1$@";
 "phone.connectionChanged" = "اتصال تماس‌های تلفنی پیش از شروع تماس تغییر کرد. برای تلاش دوباره، تماس جدیدی آغاز کنید.";
@@ -1931,6 +1937,8 @@
 "diagnostic.PhoneCallProvider.bland.ai" = "Bland AI: %1$@";
 "diagnostic.PhoneCallProvider.bland.ai.didn.t.return.a.call.id" = "Bland AI شناسهٔ تماس برنگرداند: %1$@";
 "diagnostic.PhoneCallProvider.bad.call.id" = "شناسهٔ تماس معتبر نیست";
+"diagnostic.PhoneCallProvider.bad.speko.request" = "درخواست Speko معتبر نیست";
+"diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko شناسهٔ نشست برنگرداند: %1$@";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "پیام صوتی خالی یا بیش از حد طولانی است.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper هنوز در ماشین مجازی اجرا نشده است.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "ارسال صدا به Whisper ممکن نشد.";

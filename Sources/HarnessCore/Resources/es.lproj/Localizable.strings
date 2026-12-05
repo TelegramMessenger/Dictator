@@ -1399,6 +1399,12 @@
 "phone.response" = "Bland AI respondió %1$@: %2$@";
 "phone.balance" = "Cuenta Bland activa, saldo %.2f";
 "phone.active" = "Cuenta Bland activa";
+"phone.speko.price" = "Speko cobra las llamadas del saldo prepago: $0.09 por minuto más la telefonía según el destino, desde $0.015 por minuto en EE. UU. El tono de llamada y las llamadas sin respuesta son gratis (docs.speko.ai/concepts/call-rates).";
+"phone.speko.unreachable" = "No se pudo conectar con Speko. Revisa internet.";
+"phone.speko.keyRejected" = "Speko rechazó la clave API. Pega una válida en Dictator → Plugins → Llamadas.";
+"phone.speko.response" = "Speko respondió %1$@: %2$@";
+"phone.speko.balance" = "Cuenta Speko activa, saldo %.2f";
+"phone.speko.active" = "Cuenta Speko activa";
 "phone.pasteKey" = "Pega la clave API de %1$@.";
 "phone.saveKey" = "No se pudo guardar la clave en el llavero: %1$@";
 "phone.connectionChanged" = "La conexión de Llamadas telefónicas cambió antes de iniciar la llamada. Inicia una nueva llamada para volver a intentarlo.";
@@ -1931,6 +1937,8 @@
 "diagnostic.PhoneCallProvider.bland.ai" = "Bland AI: %1$@";
 "diagnostic.PhoneCallProvider.bland.ai.didn.t.return.a.call.id" = "Bland AI no devolvió un identificador de llamada: %1$@";
 "diagnostic.PhoneCallProvider.bad.call.id" = "Identificador de llamada no válido";
+"diagnostic.PhoneCallProvider.bad.speko.request" = "Solicitud de Speko no válida";
+"diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko no devolvió un identificador de sesión: %1$@";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "El mensaje de voz está vacío o es demasiado largo.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper aún no está en ejecución en la MV.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "No se pudo enviar el audio a Whisper.";

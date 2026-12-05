@@ -215,3 +215,179 @@ public struct BlandProvider: PhoneCallProvider {
         return send(request("POST", "/calls/\(encoded)/stop", key: key)).map { _ in () }
     }
 }
+
+public struct SpekoProvider: PhoneCallProvider {
+    public typealias Fetch = (URLRequest) -> (status: Int, body: Data)?
+
+    public let id = "speko"
+    public let title = "Speko"
+    public let keyPage = "https://platform.speko.ai/agents/keys"
+    public let numbersPage = "https://platform.speko.ai/agents/phone-numbers"
+    public var priceNote: String { CoreL10n.tr("phone.speko.price") }
+
+    static let base = "https://api.speko.dev/v1"
+
+    private let fetch: Fetch
+
+    public init(fetch: Fetch? = nil) {
+        self.fetch = fetch ?? LLMKeyValidator.urlSessionFetch
+    }
+
+    func request(_ method: String, _ path: String, key: String, body: [String: Any]? = nil) -> URLRequest? {
+        guard let url = URL(string: SpekoProvider.base + path) else {
+            return nil
+        }
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.httpMethod = method
+        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        }
+        return request
+    }
+
+    static func language(_ raw: String?) -> String {
+        let text = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = text.split(whereSeparator: { $0 == "-" || $0 == "_" })
+        guard let first = parts.first, first.count == 2, first.allSatisfy(\.isLetter) else {
+            return text.isEmpty ? "en" : text
+        }
+        guard parts.count == 2, parts[1].count == 2, parts[1].allSatisfy(\.isLetter) else {
+            return first.lowercased()
+        }
+        return first.lowercased() + "-" + parts[1].uppercased()
+    }
+
+    static func startBody(_ request: PhoneCallRequest) -> [String: Any] {
+        var body: [String: Any] = [
+            "to": request.to,
+            "systemPrompt": request.task,
+            "firstMessage": request.firstSentence,
+            "intent": ["language": SpekoProvider.language(request.language)],
+            // Speko's cap counts from dialing, so ringing gets a minute on top of the talk time.
+            "maxDurationSeconds": request.maxMinutes * 60 + 60,
+            "metadata": ["source": "dictator"]
+        ]
+        if let voice = request.voice, !voice.isEmpty {
+            body["voice"] = voice
+        }
+        if let from = request.from, !from.isEmpty {
+            body["from"] = from
+        }
+        return body
+    }
+
+    private func send(_ request: URLRequest?) -> Result<[String: Any], HarnessFailure> {
+        guard let request else {
+            return .failure(HarnessFailure("bad Speko request"))
+        }
+        guard let response = fetch(request) else {
+            return .failure(HarnessFailure(CoreL10n.message("phone.speko.unreachable")))
+        }
+        let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any] ?? [:]
+        guard (200 ..< 300).contains(response.status) else {
+            if response.status == 401 {
+                return .failure(HarnessFailure(CoreL10n.message("phone.speko.keyRejected")))
+            }
+            return .failure(HarnessFailure(CoreL10n.message("phone.speko.response", response.status, SpekoProvider.errorText(object))))
+        }
+        return .success(object)
+    }
+
+    static func errorText(_ object: [String: Any]) -> String {
+        let nested = object["error"] as? [String: Any]
+        var text = (object["error"] as? String) ?? (nested?["message"] as? String) ?? (object["message"] as? String) ?? ""
+        if text.isEmpty {
+            text = "unknown error"
+        }
+        if let code = (object["code"] as? String) ?? (nested?["code"] as? String), !code.isEmpty {
+            text += " (\(code))"
+        }
+        if let link = object["topUpUrl"] as? String, !link.isEmpty {
+            text += " " + link
+        }
+        return text
+    }
+
+    public func validate(key: String) -> Result<String, HarnessFailure> {
+        return send(request("GET", "/credits/balance", key: key)).map { object in
+            let balance = (object["balanceUsd"] as? NSNumber)?.doubleValue
+            return balance.map { CoreL10n.tr("phone.speko.balance", $0) } ?? CoreL10n.tr("phone.speko.active")
+        }
+    }
+
+    public func start(_ call: PhoneCallRequest, key: String) -> Result<String, HarnessFailure> {
+        return send(request("POST", "/sessions/phone", key: key, body: SpekoProvider.startBody(call))).flatMap { object in
+            guard let id = object["sessionId"] as? String, !id.isEmpty else {
+                return .failure(HarnessFailure("Speko didn't return a session id: \(SpekoProvider.errorText(object))"))
+            }
+            return .success(id)
+        }
+    }
+
+    public func state(id: String, key: String) -> Result<PhoneCallState, HarnessFailure> {
+        guard let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            return .failure(HarnessFailure("bad call id"))
+        }
+        return send(request("GET", "/calls/" + encoded, key: key)).map { SpekoProvider.parseState($0, id: id) }
+    }
+
+    static func status(_ raw: String, report: [String: Any]?) -> String {
+        switch raw {
+        case "created":
+            return "queued"
+        case "connecting":
+            return "ringing"
+        case "active":
+            return "in-progress"
+        case "ended":
+            if (report?["sip_code"] as? NSNumber)?.intValue == 486 {
+                return "busy"
+            }
+            return report?["contact"] as? String == "no_answer" ? "no-answer" : "completed"
+        default:
+            return raw
+        }
+    }
+
+    static func parseState(_ object: [String: Any], id: String) -> PhoneCallState {
+        let report = object["report"] as? [String: Any]
+        let entries = (object["transcript"] as? [String: Any])?["entries"] as? [[String: Any]] ?? []
+        let lines = entries.compactMap { entry -> PhoneCallLine? in
+            guard let text = (entry["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+                return nil
+            }
+            switch entry["source"] as? String {
+            case "agent":
+                return PhoneCallLine(speaker: CoreL10n.tr("phone.speaker.ai"), text: text)
+            case "user":
+                return PhoneCallLine(speaker: CoreL10n.tr("phone.speaker.other"), text: text)
+            default:
+                return nil
+            }
+        }
+        let raw = (object["status"] as? String) ?? "unknown"
+        let voicemail = report?["voicemail"] as? [String: Any]
+        let cost = (report?["cost_micro_usd"] as? String).flatMap(Double.init) ?? (report?["cost_micro_usd"] as? NSNumber)?.doubleValue
+        return PhoneCallState(
+            id: object["id"] as? String ?? id,
+            status: SpekoProvider.status(raw, report: report),
+            completed: raw == "ended" || raw == "failed",
+            minutes: (object["duration_seconds"] as? NSNumber).map { $0.doubleValue / 60 },
+            lines: lines,
+            transcript: lines.map { "\($0.speaker): \($0.text)" }.joined(separator: "\n"),
+            summary: (report?["summary"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+            price: cost.map { $0 / 1_000_000 },
+            answeredBy: voicemail?["detected"] as? Bool == true ? "voicemail" : voicemail?["amd_verdict"] as? String,
+            error: raw == "failed" ? (object["end_reason"] as? String).flatMap { $0.isEmpty ? nil : $0 } : nil
+        )
+    }
+
+    public func stop(id: String, key: String) -> Result<Void, HarnessFailure> {
+        guard let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            return .failure(HarnessFailure("bad call id"))
+        }
+        return send(request("POST", "/calls/\(encoded)/end", key: key)).map { _ in () }
+    }
+}
