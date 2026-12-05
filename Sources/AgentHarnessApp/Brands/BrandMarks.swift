@@ -42,6 +42,7 @@ enum BrandMarks {
         "reddit": "reddit",
         "render": "render",
         "sentry": "sentry",
+        "speko": "speko",
         "stripe": "stripe",
         "supabase": "supabase",
         "todoist": "todoist",
@@ -55,7 +56,7 @@ enum BrandMarks {
 
     static let fallbacks = Set([
         "monday", "granola", "canva", "slack", "playwright", "files", "mac-apps", "weather", "pdf", "calendar",
-        "toolbox", "memory", "whisper", "tinyasr", "speech", "devkit", "browser", "search", "desktop", "telegram-miniapp", "speko"
+        "toolbox", "memory", "whisper", "tinyasr", "speech", "devkit", "browser", "search", "desktop", "telegram-miniapp"
     ] + MacAppPlugin.allCases.map(\.rawValue))
 
     static func logo(for id: String) -> BrandLogo? {
