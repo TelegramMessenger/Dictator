@@ -988,6 +988,7 @@ struct AppStyle {
         case "cloudflare": return AppStyle(symbol: "cloud.fill", color: NSColor(red: 0.96, green: 0.51, blue: 0.13, alpha: 1))
         case "webflow": return AppStyle(symbol: "globe", color: NSColor(red: 0.26, green: 0.33, blue: 0.98, alpha: 1))
         case "huggingface": return AppStyle(symbol: "face.smiling.inverse", color: NSColor(red: 1.0, green: 0.76, blue: 0.0, alpha: 1))
+        case "speko": return AppStyle(symbol: "phone.and.waveform.fill", color: NSColor(white: 0.12, alpha: 1))
         case "blender": return AppStyle(symbol: "cube.transparent.fill", color: NSColor(red: 0.92, green: 0.46, blue: 0.0, alpha: 1))
         case "files": return AppStyle(symbol: "folder.fill", color: NSColor(red: 0.25, green: 0.60, blue: 0.98, alpha: 1))
         case "playwright": return AppStyle(symbol: "safari.fill", color: NSColor(red: 0.18, green: 0.68, blue: 0.40, alpha: 1))

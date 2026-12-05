@@ -1218,6 +1218,7 @@
 "mcp.cloudflare.summary" = "Workers, DNS and account settings.";
 "mcp.webflow.summary" = "Sites, pages and CMS collections.";
 "mcp.huggingface.summary" = "Search models, datasets and Spaces.";
+"mcp.speko.summary" = "Phone calls from your own number, an AI receptionist, voices and call transcripts.";
 "setup.retry" = "Retrying, attempt %1$@ of %2$@";
 "setup.checkImage" = "Checking for the latest Debian image";
 "setup.cachedImage" = "The saved copy is current";
