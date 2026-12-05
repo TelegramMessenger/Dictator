@@ -365,6 +365,15 @@ final class PhoneCallsTests: XCTestCase {
         XCTAssertEqual(try place(calls).get().provider, "other")
         XCTAssertEqual(second.started.count, 1)
         XCTAssertEqual(make().provider.id, "other", "the choice survives a restart")
+        XCTAssertNoThrow(try calls.choose(provider: "fake").get())
+        XCTAssertEqual(try calls.setFrom("+14155550199").get(), "+14155550199")
+        XCTAssertNoThrow(try calls.choose(provider: "other").get())
+        XCTAssertNil(calls.from, "a caller number belongs to one provider's account")
+        XCTAssertEqual(try calls.setFrom("+14155550188").get(), "+14155550188")
+        XCTAssertNoThrow(try calls.choose(provider: "fake").get())
+        XCTAssertEqual(make().from, "+14155550199", "each provider keeps its own caller number")
+        XCTAssertNoThrow(try calls.choose(provider: "other").get())
+        XCTAssertEqual(calls.from, "+14155550188")
         guard case .failure = calls.choose(provider: "nobody") else {
             return XCTFail("an unknown provider can't be chosen")
         }

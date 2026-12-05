@@ -15,6 +15,7 @@ public struct PhoneCallRecord: Codable, Equatable {
 public struct PhoneCallSettings: Codable, Equatable {
     public var provider: String?
     public var from: String?
+    public var fromByProvider: [String: String]?
     public var dailyLimit: Int?
     public var concurrentLimit: Int?
     public var askFirst: Bool?
@@ -110,7 +111,13 @@ public final class PhoneCalls {
     public var from: String? {
         lock.lock()
         defer { lock.unlock() }
-        return settings.from
+        return fromLocked
+    }
+
+    /// A caller number belongs to the provider's account. `from` is the one saved before there was a choice, so it is the first provider's.
+    private var fromLocked: String? {
+        let id = providerLocked.id
+        return settings.fromByProvider?[id] ?? (id == providers[0].id ? settings.from : nil)
     }
 
     public var dailyLimit: Int {
@@ -215,7 +222,13 @@ public final class PhoneCalls {
             }
         }
         lock.lock()
-        settings.from = value
+        let id = providerLocked.id
+        var numbers = settings.fromByProvider ?? [:]
+        numbers[id] = value
+        settings.fromByProvider = numbers.isEmpty ? nil : numbers
+        if id == providers[0].id {
+            settings.from = nil
+        }
         saveLocked()
         lock.unlock()
         return .success(value)
@@ -294,7 +307,7 @@ public final class PhoneCalls {
         let limit = PhoneCalls.daily(settings)
         let concurrent = PhoneCalls.concurrent(settings)
         let ask = settings.askFirst ?? true
-        let from = settings.from
+        let from = fromLocked
         guard limit == 0 || today < limit else {
             lock.unlock()
             return .failure(HarnessFailure(CoreL10n.message("phone.dailyLimit", limit)))
