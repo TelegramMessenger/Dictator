@@ -42,6 +42,7 @@ enum BrandMarks {
         "reddit": "reddit",
         "render": "render",
         "sentry": "sentry",
+        "speko": "speko",
         "stripe": "stripe",
         "supabase": "supabase",
         "todoist": "todoist",

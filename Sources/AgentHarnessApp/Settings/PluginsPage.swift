@@ -761,21 +761,28 @@ enum PluginsSettingsPage {
     }
 
     @MainActor
+    private static func phoneProviderRow(_ controller: HarnessController) -> [SettingsRowSpec] {
+        guard let providers = controller.harness?.phoneCalls.providers, providers.count > 1 else { return [] }
+        let selected = providers.firstIndex { $0.id == controller.phoneProvider } ?? 0
+        return [SettingsRowSpec("phone.provider", [controller.phoneProvider, controller.phoneBusy] as [AnyHashable], title: L10n.tr("common.provider"), accessory: .menu(providers.map(\.title), selected: selected, { controller.choosePhoneProvider(providers[$0].id) }))]
+    }
+
+    @MainActor
     private static func phoneRows(_ controller: HarnessController, _ state: PluginsPageState) -> [SettingsRowSpec] {
         let provider = controller.harness?.phoneCalls.provider
         let style = ServiceStyle.of(PhoneService.integration)
         let image = SettingsTheme.brand(PhoneService.id, style.symbol, style.color)
         let price = provider.map { "\n" + $0.priceNote } ?? ""
         let busy = controller.phoneBusy
+        let choice = phoneProviderRow(controller)
         guard controller.phoneConnected else {
-            var rows = [
-                SettingsRowSpec("phone", price, image: image, title: PhoneService.integration.name, subtitle: PhoneService.integration.summary + price),
-                SettingsRowSpec("phone.key", busy, title: "", accessory: .input([SettingsField(placeholder: L10n.tr("pluginsPage.api.key", L10n.argument(provider?.title ?? L10n.tr("common.provider"))), secure: true)], [SettingsInputButton(title: busy ? L10n.tr("dictationOnboardingView.checking") : L10n.tr("homePage.connect")) { values in
-                    guard !controller.phoneBusy, let key = values.first, !key.isEmpty else { return false }
-                    controller.connectPhone(key: key)
-                    return true
-                }]))
-            ]
+            var rows = [SettingsRowSpec("phone", price, image: image, title: PhoneService.integration.name, subtitle: PhoneService.integration.summary + price)]
+            rows += choice
+            rows.append(SettingsRowSpec("phone.key", busy, title: "", accessory: .input([SettingsField(placeholder: L10n.tr("pluginsPage.api.key", L10n.argument(provider?.title ?? L10n.tr("common.provider"))), secure: true)], [SettingsInputButton(title: busy ? L10n.tr("dictationOnboardingView.checking") : L10n.tr("homePage.connect")) { values in
+                guard !controller.phoneBusy, let key = values.first, !key.isEmpty else { return false }
+                controller.connectPhone(key: key)
+                return true
+            }])))
             if let provider, let url = URL(string: provider.keyPage) {
                 rows.append(SettingsRowSpec("phone.keyPage", provider.title, title: L10n.tr("pluginsPage.get.a.api.key", L10n.argument(provider.title)), accessory: .chevron, action: { NSWorkspace.shared.open(url) }))
             }
@@ -790,12 +797,13 @@ enum PluginsSettingsPage {
         var rows = [
             SettingsRowSpec("phone", status + price, image: image, title: PhoneService.integration.name, subtitle: status + price, accessory: .group([.mark("checkmark.circle.fill", SettingsColors.mint), .button(L10n.tr("homePage.disconnect"), destructive: true, enabled: true, {
                 SettingsAlert.confirm(L10n.tr("pluginsPage.disconnect.phone.calls"), L10n.tr("pluginsPage.the.agent.can.no.longer.place.calls.until"), ok: L10n.tr("homePage.disconnect"), destructive: true) { controller.disconnectPhone() }
-            })])),
-            SettingsRowSpec("phone.from", controller.phoneFrom ?? "", title: "", accessory: .input([SettingsField(placeholder: L10n.tr("pluginsPage.caller.id.optional.like.14155550199"), text: controller.phoneFrom ?? "")], [SettingsInputButton(title: L10n.tr("hUDLabView.save")) { values in
-                controller.setPhoneFrom(values.first ?? "")
-                return false
-            }]))
+            })]))
         ]
+        rows += choice
+        rows.append(SettingsRowSpec("phone.from", controller.phoneFrom ?? "", title: "", accessory: .input([SettingsField(placeholder: L10n.tr("pluginsPage.caller.id.optional.like.14155550199"), text: controller.phoneFrom ?? "")], [SettingsInputButton(title: L10n.tr("hUDLabView.save")) { values in
+            controller.setPhoneFrom(values.first ?? "")
+            return false
+        }])))
         if let provider, let url = URL(string: provider.numbersPage) {
             rows.append(SettingsRowSpec("phone.numbers", provider.title, title: L10n.tr("pluginsPage.get.a.number"), accessory: .chevron, action: { NSWorkspace.shared.open(url) }))
         }
@@ -980,6 +988,7 @@ struct AppStyle {
         case "cloudflare": return AppStyle(symbol: "cloud.fill", color: NSColor(red: 0.96, green: 0.51, blue: 0.13, alpha: 1))
         case "webflow": return AppStyle(symbol: "globe", color: NSColor(red: 0.26, green: 0.33, blue: 0.98, alpha: 1))
         case "huggingface": return AppStyle(symbol: "face.smiling.inverse", color: NSColor(red: 1.0, green: 0.76, blue: 0.0, alpha: 1))
+        case "speko": return AppStyle(symbol: "phone.and.waveform.fill", color: NSColor(white: 0.12, alpha: 1))
         case "blender": return AppStyle(symbol: "cube.transparent.fill", color: NSColor(red: 0.92, green: 0.46, blue: 0.0, alpha: 1))
         case "files": return AppStyle(symbol: "folder.fill", color: NSColor(red: 0.25, green: 0.60, blue: 0.98, alpha: 1))
         case "playwright": return AppStyle(symbol: "safari.fill", color: NSColor(red: 0.18, green: 0.68, blue: 0.40, alpha: 1))

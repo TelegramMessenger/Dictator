@@ -1212,6 +1212,7 @@
 "mcp.cloudflare.summary" = "Workers, DNS e impostazioni account.";
 "mcp.webflow.summary" = "Siti, pagine e raccolte CMS.";
 "mcp.huggingface.summary" = "Cerca modelli, dataset e Spaces.";
+"mcp.speko.summary" = "Narrazione con voci naturali in molte lingue, trascrizione, chiamate dal tuo numero e receptionist IA.";
 "setup.retry" = "Nuovo tentativo, %1$@ di %2$@";
 "setup.checkImage" = "Ricerca dell’ultima immagine Debian";
 "setup.cachedImage" = "La copia salvata è aggiornata";
@@ -1402,6 +1403,12 @@
 "phone.response" = "Bland AI ha risposto %1$@: %2$@";
 "phone.balance" = "Account Bland attivo, saldo %.2f";
 "phone.active" = "Account Bland attivo";
+"phone.speko.price" = "Speko addebita le chiamate sul credito prepagato: $0.09 al minuto più la telefonia in base alla destinazione, da $0.015 al minuto negli USA. Lo squillo e le chiamate senza risposta sono gratuiti (docs.speko.ai/concepts/call-rates).";
+"phone.speko.unreachable" = "Impossibile raggiungere Speko. Controlla internet.";
+"phone.speko.keyRejected" = "Speko ha rifiutato la chiave API. Incollane una valida in Dictator → Plugin → Chiamate.";
+"phone.speko.response" = "Speko ha risposto %1$@: %2$@";
+"phone.speko.balance" = "Account Speko attivo, saldo %.2f";
+"phone.speko.active" = "Account Speko attivo";
 "phone.pasteKey" = "Incolla la chiave API %1$@.";
 "phone.saveKey" = "Impossibile salvare la chiave nel Portachiavi: %1$@";
 "phone.connectionChanged" = "La connessione per le chiamate è cambiata prima dell’avvio. Avvia una nuova chiamata per riprovare.";
@@ -1934,6 +1941,9 @@
 "diagnostic.PhoneCallProvider.bland.ai" = "Bland AI: %1$@";
 "diagnostic.PhoneCallProvider.bland.ai.didn.t.return.a.call.id" = "Bland AI non ha restituito un identificativo di chiamata: %1$@";
 "diagnostic.PhoneCallProvider.bad.call.id" = "Identificativo di chiamata non valido";
+"diagnostic.PhoneCalls.unknown.phone.call.provider" = "Fornitore di chiamate sconosciuto %1$@";
+"diagnostic.PhoneCallProvider.bad.speko.request" = "Richiesta Speko non valida";
+"diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko non ha restituito un identificativo di sessione: %1$@";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "Il messaggio vocale è vuoto o troppo lungo.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper non è ancora in esecuzione nella VM.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "Impossibile inviare l’audio a Whisper.";
