@@ -37,7 +37,7 @@ extension ToolCatalog {
         tool("list_mac_tools", "MCP servers the user connected on their Mac in Dictator (for example Blender, a shared folder, a browser), each with its tools, their input schemas and the user's rule: allow runs, confirm asks the user first. Call it before call_mac_tool; servers can be added at any time.", [:]),
         tool("call_mac_tool", "Call a tool of an MCP server running on the user's Mac. It runs outside your VM, on the real Mac, under the user's rules.",
              ["server": ["type": "string", "description": "Server id from list_mac_tools."], "tool": ["type": "string", "description": "Tool name from list_mac_tools."], "arguments": ["type": "object", "description": "Arguments matching the tool's inputSchema."]], required: ["server", "tool"]),
-        tool("get_mac_file", "Copy a file from the user's Mac into your VM (~/mac-files), for example a render, export or screenshot a Mac tool just made, so you can send it to the user with mcp__widgets__send_file, read or edit it. Files a Mac tool created or mentioned come right away; any other file needs the user's approval on the Mac. Up to 40 MB; ~/Library and key folders are never available.",
+        tool("get_mac_file", "Copy a file from the user's Mac into your VM (~/mac-files), for example a render, export or screenshot a Mac tool just made, so you can send it to the user with mcp__widgets__send_file, read or edit it. Every file needs the user's approval on the Mac, even one a Mac tool just made or named. Up to 40 MB; ~/Library and key folders are never available.",
              ["path": ["type": "string", "description": "Full path on the Mac, e.g. /Users/name/blender-output/cat.png."]], required: ["path"]),
         tool("render_on_mac", "Render a Blender scene on the user's Mac with its GPU (Metal) instead of in your VM, which has no GPU and renders slowly on the CPU. Give a .blend saved in your VM, or a .py script that builds the scene with bpy (a script asks the user on the Mac before it runs; a .blend runs with its scripts disabled). Waits up to 4.5 minutes and returns the image in ~/mac-files; longer renders return a job to wait for with mac_render_status. Prefer it over rendering in the VM for anything beyond a quick preview. Send the image with mcp__widgets__send_file.",
              ["path": ["type": "string", "description": "The .blend or .py file in your VM, e.g. ~/work/fly.blend."], "engine": ["type": "string", "enum": ["cycles", "eevee", "workbench"], "description": "Defaults to cycles on the GPU."], "samples": ["type": "integer", "description": "Render samples; the scene's own setting if omitted."], "width": ["type": "integer", "description": "Pixels; the scene's own size if omitted."], "height": ["type": "integer"], "frame": ["type": "integer", "description": "Frame to render."], "camera": ["type": "string", "description": "Camera object name; the scene camera if omitted."], "format": ["type": "string", "enum": ["png", "jpg", "exr"], "description": "Defaults to png."]], required: ["path"]),
@@ -484,6 +484,10 @@ final class MacMCPToolHandler: ToolHandler {
         self.calendar = calendar
     }
 
+    static func hostTrust(_ arguments: ToolArguments) -> ClaudeCodeTrust {
+        return arguments.optionalString(InjectionGuard.hostRunParameter).flatMap(ClaudeCodeTrust.init(rawValue:)) ?? .filesOnly
+    }
+
     private func waitReporting(_ job: MacRenderer.Job) -> MacRenderer.Job {
         let renderer = servers.renderer
         let stop = ToolProgress.poll(MacRenderer.progressTools) { renderer.progress(job.id) }
@@ -529,7 +533,7 @@ final class MacMCPToolHandler: ToolHandler {
             if server == GoogleCalendarTools.serverID {
                 return calendar()?.call(name, ToolArguments(input)) ?? .fail("Open Dictator → Plugins → Calendar → Connect.")
             }
-            switch servers.call(server: server, tool: name, arguments: input) {
+            switch servers.call(server: server, tool: name, arguments: input, askAllowed: MacMCPToolHandler.hostTrust(arguments).forcesAsking) {
             case let .success(text):
                 return .ok(text)
             case let .failure(error):
@@ -553,7 +557,7 @@ final class MacMCPToolHandler: ToolHandler {
         case "claude_code":
             let runner = servers.claudeCode
             ToolProgress.report(ClaudeCodeRunner.progressTools, ToolProgressUpdate(text: CoreL10n.tr("plugin.mac.starting"), title: ClaudeCodeRunner.progressTitle))
-            switch runner.start(task: arguments.string("task"), folder: arguments.string("folder"), session: arguments.optionalString("session")) {
+            switch runner.start(task: arguments.string("task"), folder: arguments.string("folder"), session: arguments.optionalString("session"), trust: MacMCPToolHandler.hostTrust(arguments)) {
             case let .success(job):
                 return .ok(runner.result(runner.wait(job.id) ?? job))
             case let .failure(error):

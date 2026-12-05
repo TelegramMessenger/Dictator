@@ -386,6 +386,13 @@ public final class ProxyServer {
         let reader = HTTPRequestReader(source: FileDescriptorSource(fd: fd))
         let writer = SocketWriter(fd: fd)
         do {
+            var origin: EgressProcess?
+            var bridged = false
+            if privileged, let line = try reader.readPrefixedLine(prefix: ProxyServer.originPrefix) {
+                bridged = true
+                origin = (try? JSONSerialization.jsonObject(with: Data(line.utf8))).flatMap(ProxyServer.egressProcess) ?? EgressProcess(known: false, live: true)
+                noteIdentifyingBridge()
+            }
             var admitted = true
             guard var request = try reader.readRequest(admitting: { head in
                 if let remoteToken {
@@ -394,7 +401,8 @@ public final class ProxyServer {
                 return admitted
             }) else { return }
             guard admitted else { return }
-            request.privileged = privileged
+            request.privileged = privileged && !bridged
+            request.origin = origin
             handle(request, writer: writer)
         } catch {
             journal.log("proxy", "bad request: \(error)")
@@ -495,6 +503,43 @@ public final class ProxyServer {
             journal.log("proxy", "blocked unknown route \(request.method) \(path)")
             writer.respondJSON(status: 404, ["error": "unknown route"])
         }
+    }
+
+    public static let originPrefix = "HARNESS-ORIGIN "
+    public static let unidentifiedCaller = "hook-unidentified-call"
+    private var identifyingBridgeSeen = false
+
+    private func noteIdentifyingBridge() {
+        harnessLock.lock()
+        let first = !identifyingBridgeSeen
+        identifyingBridgeSeen = true
+        harnessLock.unlock()
+        if first {
+            journal.log("guard", "the root caller bridge reached Dictator: tool calls are now attributed by the program that made them")
+        }
+    }
+
+    func callerPin(for request: HTTPRequest) -> String? {
+        guard let guardian = tools.guardian else {
+            return nil
+        }
+        harnessLock.lock()
+        let identifying = identifyingBridgeSeen
+        harnessLock.unlock()
+        guard let origin = request.origin else {
+            return identifying && !request.privileged ? ProxyServer.unidentifiedCaller : nil
+        }
+        if origin.known, origin.window.isEmpty {
+            return nil
+        }
+        if origin.known, origin.window != InjectionGuard.ambiguousWindow, let window = guardian.window(id: origin.window) {
+            return window.session
+        }
+        let candidates = tools.running() + [guardian.latestWindow()?.session].compactMap { $0 }
+        guard let strictest = guardian.strictest(candidates), guardian.isTainted(strictest) else {
+            return ProxyServer.unidentifiedCaller
+        }
+        return strictest
     }
 
     static let rootOnly: Set<String> = ["/harness/egress", "/harness/guardian/next", "/harness/guardian/result", "/harness/guardian/claim"]
@@ -707,7 +752,8 @@ public final class ProxyServer {
             writer.respond(status: 200, contentType: "text/plain", body: Data("pong\n".utf8))
         case ("POST", let path) where path.hasPrefix("/harness/"):
             let parts = path.dropFirst("/harness/".count).split(separator: "/", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let reply = ToolCallScope.run({ tools.call(service: parts[0], tool: parts[1], body: request.body) }) else {
+            let pin = callerPin(for: request)
+            guard parts.count == 2, let reply = ToolCallScope.run(pinned: pin, { tools.call(service: parts[0], tool: parts[1], body: request.body) }) else {
                 writer.respondJSON(status: 404, ["error": "unknown harness route"])
                 return
             }
@@ -841,7 +887,8 @@ public final class ProxyServer {
                 forwardToChatGPT(request, upstreamPath: upstreamPath, body: body, isCompletion: isCompletion, writer: writer)
                 return
             }
-            if isCompletion, let chat = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], LLMPolicy.wantsResponses(provider: config.provider, model: chat["model"] as? String ?? "") {
+            if isCompletion, request.method == "POST", let chat = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+               LLMPolicy.wantsResponses(provider: provider, model: chat["model"] as? String ?? "", api: config.customEndpoint(provider)?.api ?? .auto) {
                 forwardAsResponses(chat: chat, key: key, session: openCodeSession, writer: writer)
                 return
             }
@@ -849,7 +896,11 @@ public final class ProxyServer {
                 writer.respondJSON(status: 500, ["error": ["message": "bad upstream url"]])
                 return
             }
-            if let query = request.query, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            if let query = request.query {
+                guard LLMPolicy.isForwardableQuery(query), var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+                    writer.respondJSON(status: 400, ["error": ["message": "bad query"]])
+                    return
+                }
                 components.percentEncodedQuery = query
                 url = components.url ?? url
             }

@@ -411,8 +411,8 @@ extension Harness {
                 journal.log("run", "the last run did not stop cleanly; keeping the agent's disk, memory and plugins")
             }
             if recovery == .cleanSnapshot && !fresh && Harness.bootedKeptDisk(marker) && FileManager.default.fileExists(atPath: paths.disk.path) {
-                try Harness.keepAsResetCopy(paths)
-                journal.log("run", "the last boot never got ready; starting from the clean snapshot (the old disk is kept at \(paths.diskBackup.lastPathComponent) for a week)")
+                let copy = try Harness.keepAsResetCopy(paths)
+                journal.log("run", "the last boot never got ready; starting from the clean snapshot (the old disk is kept at \(copy.lastPathComponent) for a week)")
             }
             let resetsDisk = fresh || recovery == .cleanSnapshot || !FileManager.default.fileExists(atPath: paths.disk.path)
             if resetsDisk {
@@ -738,9 +738,14 @@ extension Harness {
             link.memoryLost = { chat in
                 memory.forgetShown(chat: chat)
             }
-            link.onTurn = { [weak self] chat, user, reply in
+            link.onTurn = { [weak self, weak guardian] chat, user, reply in
                 self?.settleUpdateRestorePoint(realTurn: true)
-                memory.record(chat: chat, user: user, reply: reply)
+                let session = self?.tasks?.guardSession(forRunKey: chat) ?? chat
+                let seen = guardian?.exposure(session)
+                let exposed = guardian?.isTainted(session) == true || guardian?.isRestricted(session) == true || seen?.readOutside == true || seen?.untrusted == true
+                if guardian?.isGuest(session) != true && !InjectionGuard.triggeredByOthers(session) {
+                    memory.record(chat: chat, user: user, reply: reply, tainted: exposed)
+                }
                 deep.scheduleSync(memory: memory, usage: appUsage)
             }
             stateLock.lock()
