@@ -22,6 +22,7 @@ extension Harness {
         snapshot.phase = phase
         snapshot.phaseDetail = phaseDetail
         snapshot.provisioned = paths.isProvisioned
+        snapshot.remote = config.isRemoteBackend
         if let setup = setupProgress {
             snapshot.setupFailure = setup.failure
             snapshot.setupStep = setup.active.first?.title

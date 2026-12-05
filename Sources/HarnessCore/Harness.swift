@@ -62,6 +62,11 @@ public final class Harness {
     var pendingDiskPlugins = PendingDiskPlugins(url: nil)
     var defaultBatchFailed = false
     var currentProxy: ProxyServer?
+    var remoteListener: RemoteProxyListener?
+    var remoteTunnel: SSHTunnelSupervisor?
+    var remoteAgentSocketOverride: String?
+    var remoteStopCompletion: ((Result<Void, Error>) -> Void)?
+    var remoteBooted = false
     var phaseValue: HarnessPhase
     private var detailValue = ""
     private var progressValue: Double?
@@ -94,6 +99,7 @@ public final class Harness {
     public var onRestartRequested: (() -> Void)?
     public var keyValidator = LLMKeyValidator()
     public let modelEffortStore = ModelEffortStore()
+    public lazy var remoteCredentials = RemoteCredentials(secrets: secrets)
     public let designModels = DesignModelChoice()
     public let designChanges = DesignChanges()
     public lazy var designSheets = DesignCheatSheets(url: paths.root.appendingPathComponent("design-cheatsheet.json"))
@@ -194,7 +200,7 @@ public final class Harness {
         self.guardianRunner = ActionBroker(journal: journal, timeouts: [:])
         broker.transfer = FileTransfer.standard(paths: paths)
         broker.transfer?.startSweeping(journal: journal)
-        self.phaseValue = paths.isProvisioned ? .stopped : .notProvisioned
+        self.phaseValue = paths.isProvisioned || ((try? HarnessConfig.load(from: paths.config)) ?? .default).isRemoteBackend ? .stopped : .notProvisioned
         let permissionsURL = paths.telegramPermissions
         broker.policy = { TelegramPermissions.policy(from: permissionsURL) }
         pending = PendingRequests(url: paths.pendingRequests, journal: journal)
@@ -280,6 +286,9 @@ public final class Harness {
         appUsage = UsageLog(url: paths.root.appendingPathComponent("app-usage.json"), journal: journal)
         deepMemory = DeepMemory(stateURL: paths.root.appendingPathComponent("deep-memory.json"), journal: journal) { [weak self] in
             guard let self else { throw AgentLinkError.notConnected }
+            if let config = try? self.loadConfig(), config.isRemoteBackend {
+                throw HarnessError.notAvailableRemote(.deepMemory)
+            }
             self.stateLock.lock()
             let machine = self.currentMachine
             self.stateLock.unlock()
@@ -873,7 +882,7 @@ public final class Harness {
     }
 
     var idlePhase: HarnessPhase {
-        paths.isProvisioned ? .stopped : .notProvisioned
+        paths.isProvisioned || runsRemoteBackend ? .stopped : .notProvisioned
     }
 
     public var pairingRequested: Bool {
@@ -906,7 +915,11 @@ public final class Harness {
         }
     }
 
-    public var isRunning: Bool { machine != nil }
+    public var isRunning: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return machine != nil || remoteListener != nil
+    }
 
     public var isStopping: Bool { machine?.stopRequested ?? false }
 
@@ -964,7 +977,16 @@ public final class Harness {
             }
             return
         }
-        guard let machine else { return }
+        guard let machine else {
+            if stopRemoteBackend() {
+                if let reason {
+                    setPhase(.failed, reason)
+                } else if phase != .failed {
+                    setPhase(.stopped)
+                }
+            }
+            return
+        }
         machine.stopRequested = true
         if let reason {
             machine.stopFailure = reason
@@ -1259,6 +1281,9 @@ public final class Harness {
     }
 
     public func installIntegration(id: String) -> Result<Void, HarnessFailure> {
+        if runsRemoteBackend {
+            return .failure(HarnessFailure(HarnessError.notAvailableRemote(.integration(id))))
+        }
         guard let plugin = integrations.find(id) else {
             return .failure(HarnessFailure("no plugin \(id)"))
         }
@@ -1305,6 +1330,7 @@ public final class Harness {
     }
 
     public func stopChildren() {
+        stopRemoteBackend()
         macMCP?.shutdown()
         telegramBot?.shutdown()
         memory?.flush()
@@ -1332,6 +1358,7 @@ public final class Harness {
         let config = (try? loadConfig()) ?? .default
         let pairing = pairingState(config)
         let store = plugins
+        let remote = config.isRemoteBackend
         var status: [String: Any] = [
             "phase": phase.rawValue,
             "detail": phaseDetail,
@@ -1346,10 +1373,10 @@ public final class Harness {
             "provisioned": paths.isProvisioned,
             "hasKey": hasModelKey,
             "signInEnded": modelSignInEnded,
-            "plugins": HarnessPlugins.all.filter { store.isInstalled($0.id) }.map(\.id),
-            "voice": store.capabilities.contains("voice"),
+            "plugins": HarnessPlugins.all.filter { !remote && store.isInstalled($0.id) }.map(\.id),
+            "voice": !remote && store.capabilities.contains("voice"),
             "learnUsage": appUsage?.isEnabled ?? false,
-            "deepMemory": store.isInstalled(HarnessPlugins.memoryId) && deepMemory?.isPaused == false,
+            "deepMemory": !remote && store.isInstalled(HarnessPlugins.memoryId) && deepMemory?.isPaused == false,
             "answering": currentLink?.runningCount ?? 0,
             "agentVersion": agentInstall?.label ?? ""
         ]
@@ -1383,6 +1410,9 @@ public final class Harness {
     var diskFailureReported = false
 
     public func transcribe(_ audio: Data, languages: [String] = [], timeout: TimeInterval = 180) -> Result<HarnessTranscript, HarnessFailure> {
+        if let config = try? loadConfig(), config.isRemoteBackend {
+            return .failure(HarnessFailure(HarnessError.notAvailableRemote(.voice)))
+        }
         guard plugins.isInstalled("whisper") else {
             return .failure(HarnessFailure("Voice messages need the Whisper plugin. Install it in Dictator → Plugins."))
         }
@@ -1432,6 +1462,18 @@ public final class Harness {
     }
 
     public func reset() throws {
+        if let config = try? loadConfig(), config.isRemoteBackend {
+            stateLock.lock()
+            let link = remoteListener == nil ? nil : currentLink
+            stateLock.unlock()
+            let live = link?.sessionsURL
+            var queued = link?.forgetAllSessions() ?? 0
+            for url in paths.allRemoteSessions where url != live {
+                queued += AgentSessions(url: url).forgetAll()
+            }
+            journal.log("reset", "chat sessions removed locally; \(queued) Hermes session deletion(s) queued, each sent when its own remote gateway answers; there is no agent disk to reset in remote mode")
+            return
+        }
         try resetDisk()
         journal.log("reset", "agent disk and chat sessions removed; the next run starts from the clean snapshot")
     }
@@ -1472,6 +1514,7 @@ public final class Harness {
             source.setEventHandler { [weak self] in
                 self?.journal.log("app", "received signal \(value) from outside; \(self?.machine == nil ? "quitting" : "stopping the VM")")
                 guard let self, self.machine != nil else {
+                    _ = self?.stopRemoteBackend()
                     self?.journal.flush()
                     exit(130)
                 }

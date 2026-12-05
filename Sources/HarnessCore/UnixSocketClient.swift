@@ -1,13 +1,13 @@
 import Foundation
 
 public enum UnixSocketClient {
-    public static func request(socket path: String, method: String, path target: String, json: [String: Any]?, timeout: Int = 600, onBody: ((Data) -> Void)? = nil) throws -> HTTPResponse {
+    public static func connect(path: String) throws -> Int32 {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw AgentLinkError.transport("socket() failed") }
-        defer { close(fd) }
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         guard path.utf8.count < MemoryLayout.size(ofValue: address.sun_path) else {
+            close(fd)
             throw AgentLinkError.transport("socket path is too long")
         }
         withUnsafeMutableBytes(of: &address.sun_path) { raw in
@@ -15,11 +15,18 @@ public enum UnixSocketClient {
             raw[path.utf8.count] = 0
         }
         let connected = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
         guard connected == 0 else {
+            close(fd)
             throw AgentLinkError.notConnected
         }
+        return fd
+    }
+
+    public static func request(socket path: String, method: String, path target: String, json: [String: Any]?, timeout: Int = 600, onBody: ((Data) -> Void)? = nil) throws -> HTTPResponse {
+        let fd = try connect(path: path)
+        defer { close(fd) }
         var readTimeout = timeval(tv_sec: timeout, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &readTimeout, socklen_t(MemoryLayout<timeval>.size))
         let body = try json.map { try JSONSerialization.data(withJSONObject: $0) }

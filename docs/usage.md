@@ -65,7 +65,76 @@ Settings: `model` (default `anthropic/claude-sonnet-5.5`), `allowedModels`, `dai
 the VM; Hermes' own `memory` is always left out because the shared memory service replaces it), `llmBaseURL` (any OpenAI-compatible endpoint), `cpus`, `memoryMB`, `diskGB`, `hermesChannel`, `embeddingModel`,
 `autoSpeed` and `fastModel` (quick messages and agents set to fast), `effort`, and for the ChatGPT plan
 `serviceTier priority` (faster steps that use the plan's limits faster; it turns itself off if the plan refuses it)
-and `verbosity`.
+and `verbosity`. `backend` picks where the agent runs: `local` (the default, inside the VM on this Mac) or `remote`
+(the agent's gateway lives on another machine reached over SSH — set `remoteAgentPort`, the gateway's API port on
+that machine, default 8642). In remote mode nothing is provisioned and no VM is started; VM-only features (voice transcription,
+plugins, Deep Memory, the Computer page, agent updates) are off until the backend is switched back to `local`.
+In remote mode the SSH transport carries both channels in one outbound connection from the Mac, driven by the
+system `ssh`; set `sshMode` to choose how the tunnel reaches the remote host:
+
+| Key | Effect |
+|---|---|
+| `sshMode` | `profile` (the default) reuses a named profile from your SSH config; `manual` carries an explicit target |
+| `sshProfile` | Mode A: the alias passed straight to `ssh` (any alias not in the discovered list works too; `ssh -G` resolves it) |
+| `sshConfigFile` | Mode A: an alternative SSH config file instead of `~/.ssh/config` (`default` clears it); the profile list follows its `Include`s recursively and never lists wildcard patterns |
+| `sshHost` | Mode B: hostname or IP address |
+| `sshUser` | Mode B: SSH username |
+| `sshPort` | Mode B: SSH port (default 22) |
+| `sshIdentityFile` | Mode B: identity file path (`default` clears it) |
+| `sshJump` | Mode B: optional jump host, passed to `ssh -J` verbatim |
+
+The alias or the manual fields are handed to `ssh` as an argument array — never a shell string — so native
+OpenSSH semantics (ProxyJump, ProxyCommand, Match, the agent, the Keychain, known_hosts) apply unchanged, and
+host key verification is never disabled. If the SSH config leaves `StrictHostKeyChecking` at `ask` (the default),
+Dictator passes `StrictHostKeyChecking=accept-new`: first contact is trust-on-first-use, and a changed key is always refused.
+Authentication stays entirely inside OpenSSH, so keys and passphrases are never copied into the config. Remote mode
+always runs through this tunnel. On the Mac both ends are owner-only Unix sockets in Dictator's folder
+(`remote-agent-<launch>.sock`, `remote-proxy-<launch>.sock`, new names on every launch), so no TCP port is opened on the Mac. The reverse forward asks the remote
+sshd to bind `127.0.0.1:<remoteProxyPort>` (8080 by default); sshd honours that only when its `GatewayPorts` is `no` (the default) or
+`clientspecified`, so keep it that way on the remote host.
+
+### What remote mode gives up
+
+Remote mode is weaker than the local VM. Read this before you turn it on.
+
+- The remote agent reaches only `POST /llm/v1/chat/completions` and `GET /llm/v1/models` on the Mac's proxy, without a
+  query string; every other method and path is refused, so it can't spend the provider key on embeddings or call
+  provider admin endpoints. No Dictator tools reach it: not Telegram actions, memory,
+  tasks, widgets, Mac scripts or the rest.
+- None of the Dictator guards apply on the remote host: the injection guard, the guardian, the egress relay, the
+  internet switch, Lockdown and approvals. Hermes' own terminal and web tools run with the remote user's rights.
+- Dictator still sends the chat history, the memory card and the memory context to the remote host. The daily memory
+  review stays off in remote mode, so the remote agent never rewrites the Mac's memory.
+- Use a single-user host that you trust. Any local user on that host can connect to the forwarded port.
+- The remote agent key and the proxy token are kept in the Mac Keychain, and they are also stored on the remote host
+  in the `dictator` Hermes profile. `remote-credentials` prints them.
+- If the tunnel drops in the middle of a turn, Dictator replays the turn, so remote side effects can run twice.
+
+The gateway's port on the remote host is `remoteAgentPort` (8642 by default), and the proxy port the tunnel binds there
+is `remoteProxyPort` (8080 by default); change it if 8080 is taken. Set up the remote profile with
+`agent-harness remote-credentials --script | ssh <host> 'sh -s'`, so the tokens don't land in the remote shell history.
+When Hermes runs in a container, pipe it into the container instead: `ssh <host> 'docker exec -i -u <user> <container> sh -s'`.
+`remote-credentials --rotate` makes new tokens; quit Dictator first (it refuses while Dictator runs, because the running
+proxy would keep accepting the old token), then run the setup again and start the agent. Stored tokens that aren't
+64 hex digits, or Keychain items another app created, are never used: Dictator makes its own.
+Until the remote profile has the new agent key, the agent stays at Connecting: readiness is checked on the gateway's
+authenticated `/v1/models`, not on its open `/health`.
+The tunnel always runs its own SSH connection (`ControlMaster=no`, `ControlPath=none`, `ForkAfterAuthentication=no`),
+whatever the profile says, so Quit closes its forwards even when the profile uses connection sharing.
+The setup writes both tokens into the profile's `.env` (mode 600) with the shell's own `printf`, so no command line on
+the host carries them; `config.yaml` only holds the `${DICTATOR_PROXY_TOKEN}` reference. The setup always sets `approvals.mode manual`,
+`approvals.unattended_mode deny` and `approvals.timeout 15` on the remote profile, whatever `autoApprove` says for the
+VM. Dictator doesn't answer approval cards, so a dangerous command is refused instead of waiting. The setup restarts the
+gateway with `gateway restart --interrupt --detach`, which returns even without a system service; older Hermes without
+`--detach` falls back to a background `gateway run --replace`.
+Remote chat sessions live in `sessions-remote-<gateway>.json`, one file per SSH host or profile and `remoteAgentPort`,
+apart from the VM's. Switching the gateway starts fresh sessions and switching back resumes the old ones. Reset in remote
+mode clears every gateway's sessions and queues their Hermes deletions in that gateway's own file; each queue is sent
+only when its own gateway next answers. While Dictator runs it owns these files, so `agent-harness reset` asks you to
+quit it or reset in the app. The setup also pins `api_key` on the `harness-fast` and `harness-deep` routes to the proxy
+token, so a rotation reaches routes that had their own key; Hermes stores those in `config.yaml`, so the setup makes it
+readable only by the remote user. Remote turns don't feed tool lessons or shortcuts, which
+come from VM runs, and a memory review runs only against the local VM.
 
 While the agent is running, Settings and status show today's request count from the running limit counter.
 When the agent is stopped, they read the last saved count.

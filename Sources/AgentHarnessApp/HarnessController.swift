@@ -29,6 +29,7 @@ final class HarnessController {
     private(set) var providerTitle = ""
     private(set) var model = ""
     private(set) var isLocalModel = false
+    private(set) var isRemote = false
     private(set) var usesChatGPTPlan = false
     private(set) var chatGPTAccount: String?
     private(set) var macAppStatuses: [MacAppPlugin: MacAppStatus] = [:]
@@ -485,7 +486,7 @@ final class HarnessController {
     }
 
     var paths: HarnessPaths? { harness?.paths }
-    var isProvisioned: Bool { harness?.paths.isProvisioned ?? previewProvisioned }
+    var isProvisioned: Bool { isRemote || (harness?.paths.isProvisioned ?? previewProvisioned) }
     private var previewProvisioned = false
     private var previewRunning = false
     var isRunning: Bool { harness?.isRunning ?? previewRunning }
@@ -494,16 +495,16 @@ final class HarnessController {
     var canStart: Bool {
         guard harness != nil || rehearsal != nil else { return false }
         let holding = HarnessController.holdsVM(movingStorage: storageProgress != nil, updateStep: agentUpdateStep, startingForUpdate: startingForUpdate)
-        return HarnessController.mayStart(hasModelKey: hasModelKey, isProvisioned: isProvisioned, isRunning: isRunning, movingStorage: holding, phase: phase)
+        return HarnessController.mayStart(hasModelKey: hasModelKey, isProvisioned: isProvisioned, isRunning: isRunning, movingStorage: holding, phase: phase, remote: isRemote)
     }
 
     nonisolated static func holdsVM(movingStorage: Bool, updateStep: AgentUpdateStep?, startingForUpdate: Bool) -> Bool {
         return movingStorage || (updateStep == .restorePoint && !startingForUpdate)
     }
 
-    nonisolated static func mayStart(hasModelKey: Bool, isProvisioned: Bool, isRunning: Bool, movingStorage: Bool, phase: HarnessPhase) -> Bool {
+    nonisolated static func mayStart(hasModelKey: Bool, isProvisioned: Bool, isRunning: Bool, movingStorage: Bool, phase: HarnessPhase, remote: Bool = false) -> Bool {
         guard hasModelKey, isProvisioned, !isRunning, !movingStorage else { return false }
-        return phase == .stopped || phase == .failed
+        return phase == .stopped || phase == .failed || (remote && phase == .notProvisioned)
     }
 
     nonisolated static func restartsWhenAsked(phase: HarnessPhase, movingStorage: Bool) -> Bool {
@@ -562,6 +563,7 @@ final class HarnessController {
         update(\.providerTitle, config.llmProvider?.title ?? config.provider)
         update(\.model, config.model)
         update(\.isLocalModel, config.llmProvider?.isLocal == true)
+        update(\.isRemote, config.isRemoteBackend)
         update(\.usesChatGPTPlan, config.llmProvider?.signIn == true)
         update(\.baseURL, config.llmBaseURL)
         update(\.resources, HarnessResources(config))
@@ -742,8 +744,9 @@ final class HarnessController {
 
     func ensureRunning(restart: Bool = false) {
         guard let harness, hasModelKey, !quitting else { return }
+        update(\.isRemote, harness.runsRemoteBackend)
         let outdated = isProvisioned && harness.paths.imageVersion < GuestScripts.imageVersion
-        if !isProvisioned || (outdated && !harness.isRunning) {
+        if !isRemote && (!isProvisioned || (outdated && !harness.isRunning)) {
             guard phase != .provisioning else { return }
             provision(thenStart: true)
         } else if harness.isRunning {
@@ -1297,7 +1300,7 @@ final class HarnessController {
         let volume: (Notification) -> URL? = { $0.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL }
         volumeObservers.append(center.addObserver(forName: NSWorkspace.willUnmountNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self, let harness = self.harness, let url = volume(note), VMStorage.matches(volume: url, location: harness.paths.externalStorage), harness.isRunning else { return }
+                guard let self, let harness = self.harness, let url = volume(note), VMStorage.matches(volume: url, location: harness.paths.externalStorage), harness.isRunning, !harness.runsRemoteBackend else { return }
                 harness.journal.log("storage", "\(url.lastPathComponent) is being ejected; stopping the VM first")
                 self.resumeAfterMount = true
                 self.stop()
@@ -1317,7 +1320,7 @@ final class HarnessController {
                 harness.noteStorageChanged()
                 self.refresh()
                 self.refreshStorage()
-                if self.resumeAfterMount || (!harness.isRunning && self.hasModelKey) {
+                if !harness.runsRemoteBackend, self.resumeAfterMount || (!harness.isRunning && self.hasModelKey) {
                     self.resumeAfterMount = false
                     self.ensureRunning()
                 }

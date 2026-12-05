@@ -79,6 +79,7 @@ public final class ProxyServer {
     private let connectionQueue = DispatchQueue(label: "agent-harness.proxy", attributes: .concurrent)
     private let harnessLock = NSLock()
     private var harnessCalls = 0
+    private var remoteConnections = 0
     public var onGuestEvent: ((String) -> Void)?
     public var serverless: ServerlessDeployProxy?
     public var maintenanceScript: String?
@@ -356,14 +357,24 @@ public final class ProxyServer {
     static let replyWait = 60
     static let apiIdleTimeout: TimeInterval = 300
 
-    public func accept(fd: Int32, privileged: Bool = false) {
+    public func accept(fd: Int32, privileged: Bool = false, remoteToken: String? = nil) {
+        if remoteToken != nil {
+            guard enterRemote() else {
+                journal.log("proxy", "refused a remote connection: \(ProxyServer.maxRemoteConnections) are already open")
+                close(fd)
+                return
+            }
+        }
         var receive = timeval(tv_sec: ProxyServer.requestWait, tv_usec: 0)
         var send = timeval(tv_sec: ProxyServer.replyWait, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &receive, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &send, socklen_t(MemoryLayout<timeval>.size))
         connectionQueue.async { [self] in
-            serve(fd: fd, privileged: privileged)
+            serve(fd: fd, privileged: privileged, remoteToken: remoteToken)
             close(fd)
+            if remoteToken != nil {
+                leaveRemote()
+            }
         }
     }
 
@@ -371,7 +382,7 @@ public final class ProxyServer {
         serve(fd: fd, privileged: false)
     }
 
-    func serve(fd: Int32, privileged: Bool) {
+    func serve(fd: Int32, privileged: Bool, remoteToken: String? = nil) {
         let reader = HTTPRequestReader(source: FileDescriptorSource(fd: fd))
         let writer = SocketWriter(fd: fd)
         do {
@@ -382,7 +393,14 @@ public final class ProxyServer {
                 origin = (try? JSONSerialization.jsonObject(with: Data(line.utf8))).flatMap(ProxyServer.egressProcess) ?? EgressProcess(known: false, live: true)
                 noteIdentifyingBridge()
             }
-            guard var request = try reader.readRequest() else { return }
+            var admitted = true
+            guard var request = try reader.readRequest(admitting: { head in
+                if let remoteToken {
+                    admitted = admitRemote(head, token: remoteToken, writer: writer)
+                }
+                return admitted
+            }) else { return }
+            guard admitted else { return }
             request.privileged = privileged && !bridged
             request.origin = origin
             handle(request, writer: writer)
@@ -393,6 +411,23 @@ public final class ProxyServer {
     }
 
     static var maxHarnessCalls = 32
+    static var maxRemoteConnections = 16
+
+    private func enterRemote() -> Bool {
+        harnessLock.lock()
+        defer { harnessLock.unlock() }
+        guard remoteConnections < ProxyServer.maxRemoteConnections else {
+            return false
+        }
+        remoteConnections += 1
+        return true
+    }
+
+    private func leaveRemote() {
+        harnessLock.lock()
+        remoteConnections -= 1
+        harnessLock.unlock()
+    }
 
     private func enterHarness() -> Bool {
         harnessLock.lock()
@@ -408,6 +443,34 @@ public final class ProxyServer {
         harnessLock.lock()
         harnessCalls -= 1
         harnessLock.unlock()
+    }
+
+    func admitRemote(_ head: HTTPRequest, token: String, writer: SocketWriter) -> Bool {
+        guard ProxyServer.bearerMatches(head.header("Authorization"), token: token) else {
+            journal.log("proxy", "refused \(head.method) \(head.path) from the remote agent: missing or wrong proxy token")
+            writer.respondJSON(status: 401, ["error": ["message": "unauthorized", "type": "harness_policy"]])
+            return false
+        }
+        guard head.query == nil, ProxyServer.remoteRoutes.contains(where: { $0 == (head.method, head.path) }) else {
+            journal.log("proxy", "blocked \(head.method) \(head.target) from the remote agent: remote mode serves only POST chat/completions and GET models, without a query")
+            writer.respondJSON(status: 404, ["error": "unknown route"])
+            return false
+        }
+        return true
+    }
+
+    static let remoteRoutes = [("POST", "/llm/v1/chat/completions"), ("GET", "/llm/v1/models")]
+
+    static func bearerMatches(_ header: String?, token: String) -> Bool {
+        guard !token.isEmpty, let header, header.hasPrefix("Bearer ") else {
+            return false
+        }
+        let presented = Array(header.dropFirst("Bearer ".count).utf8)
+        let expected = Array(token.utf8)
+        guard presented.count == expected.count else {
+            return false
+        }
+        return zip(presented, expected).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
     }
 
     public func handle(_ request: HTTPRequest, writer: SocketWriter) {

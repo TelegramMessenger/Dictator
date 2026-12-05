@@ -21,6 +21,32 @@ final class SetupReportTests: XCTestCase {
         return SetupReport.build(snapshot).step(id)?.state
     }
 
+    func testRemoteBackendNeedsNoVmAndNeverAdvisesProvision() {
+        var snapshot = ready()
+        snapshot.provisioned = false
+        snapshot.remote = true
+        let report = SetupReport.build(snapshot)
+        XCTAssertTrue(report.ready)
+        XCTAssertEqual(report.step("vm")?.state, .notApplicable)
+        snapshot.agentReady = false
+        let stopped = SetupReport.build(snapshot)
+        XCTAssertFalse(stopped.steps.contains { $0.nextAction?.value == "dictator setup provision" })
+    }
+
+    func testRemoteLockdownNeverClaimsTheAgentIsOffline() {
+        var snapshot = ready()
+        snapshot.remote = true
+        snapshot.lockdown = true
+        let detail = SetupReport.build(snapshot).step("lockdown")?.detail ?? ""
+        XCTAssertFalse(detail.contains("no internet"))
+        XCTAssertTrue(detail.contains("remote Hermes agent"))
+        let summary = LockdownPolicy.disabledSummary(remote: true)
+        XCTAssertFalse(summary.contains { $0.contains("no internet") || $0.contains("Web search") || $0.contains("VM") })
+        XCTAssertTrue(summary.contains(LockdownPolicy.remoteBackendNote))
+        XCTAssertEqual(LockdownPolicy.disabledSummary(remote: false), LockdownPolicy.disabledSummary)
+        XCTAssertEqual(LockdownPolicy.localizedDisabledSummary(remote: true).count, summary.count)
+    }
+
     func testAFreshInstallStartsWithTheComputerAndAsksTheUserForAModel() {
         let report = SetupReport.build(SetupSnapshot())
         XCTAssertFalse(report.ready)
