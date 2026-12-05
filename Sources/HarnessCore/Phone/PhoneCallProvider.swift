@@ -227,10 +227,15 @@ public struct SpekoProvider: PhoneCallProvider {
 
     static let base = "https://api.speko.dev/v1"
 
-    private let fetch: Fetch
+    /// Speko writes the report (summary, cost, who answered) a few seconds after the call ends.
+    static let reportWait: TimeInterval = 45
 
-    public init(fetch: Fetch? = nil) {
+    private let fetch: Fetch
+    private let now: () -> Date
+
+    public init(fetch: Fetch? = nil, now: @escaping () -> Date = Date.init) {
         self.fetch = fetch ?? LLMKeyValidator.urlSessionFetch
+        self.now = now
     }
 
     func request(_ method: String, _ path: String, key: String, body: [String: Any]? = nil) -> URLRequest? {
@@ -282,7 +287,11 @@ public struct SpekoProvider: PhoneCallProvider {
         guard let request else {
             return .failure(HarnessFailure("bad Speko request"))
         }
-        guard let response = fetch(request) else {
+        return read(fetch(request))
+    }
+
+    private func read(_ response: (status: Int, body: Data)?) -> Result<[String: Any], HarnessFailure> {
+        guard let response else {
             return .failure(HarnessFailure(CoreL10n.message("phone.speko.unreachable")))
         }
         let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any] ?? [:]
@@ -318,7 +327,14 @@ public struct SpekoProvider: PhoneCallProvider {
     }
 
     public func start(_ call: PhoneCallRequest, key: String) -> Result<String, HarnessFailure> {
-        return send(request("POST", "/sessions/phone", key: key, body: SpekoProvider.startBody(call))).flatMap { object in
+        // One key for both tries: a retry after a lost answer returns the call already placed instead of dialing twice.
+        var start = request("POST", "/sessions/phone", key: key, body: SpekoProvider.startBody(call))
+        start?.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
+        var answer = start.flatMap(fetch)
+        if start != nil, answer == nil {
+            answer = start.flatMap(fetch)
+        }
+        return read(answer).flatMap { object in
             guard let id = object["sessionId"] as? String, !id.isEmpty else {
                 return .failure(HarnessFailure("Speko didn't return a session id: \(SpekoProvider.errorText(object))"))
             }
@@ -330,10 +346,10 @@ public struct SpekoProvider: PhoneCallProvider {
         guard let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
             return .failure(HarnessFailure("bad call id"))
         }
-        return send(request("GET", "/calls/" + encoded, key: key)).map { SpekoProvider.parseState($0, id: id) }
+        return send(request("GET", "/calls/" + encoded, key: key)).map { SpekoProvider.parseState($0, id: id, now: now()) }
     }
 
-    static func status(_ raw: String, report: [String: Any]?) -> String {
+    static func status(_ raw: String, reason: String?, report: [String: Any]?) -> String {
         switch raw {
         case "created":
             return "queued"
@@ -341,17 +357,40 @@ public struct SpekoProvider: PhoneCallProvider {
             return "ringing"
         case "active":
             return "in-progress"
-        case "ended":
-            if (report?["sip_code"] as? NSNumber)?.intValue == 486 {
+        case "ended", "failed":
+            // A busy or declined line closes as failed, a ring-out as ended; the reason and the SIP code say which.
+            let code = (report?["sip_code"] as? NSNumber)?.intValue
+            if reason == "sip_busy" || code == 486 || code == 600 {
                 return "busy"
             }
-            return report?["contact"] as? String == "no_answer" ? "no-answer" : "completed"
+            if raw == "failed" {
+                return raw
+            }
+            let unreached = ["no_answer", "not_connected", "no_response"].contains(report?["contact"] as? String ?? "")
+            return reason == "sip_no_answer" || unreached ? "no-answer" : "completed"
         default:
             return raw
         }
     }
 
-    static func parseState(_ object: [String: Any], id: String) -> PhoneCallState {
+    private static let stamps: [ISO8601DateFormatter] = ([[.withInternetDateTime, .withFractionalSeconds], [.withInternetDateTime]] as [ISO8601DateFormatter.Options]).map { options in
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = options
+        return formatter
+    }
+
+    /// The call is over for Dictator once the report is there, or once Speko had `reportWait` to write it.
+    static func settled(_ object: [String: Any], now: Date) -> Bool {
+        if object["report"] is [String: Any] {
+            return true
+        }
+        guard let text = object["ended_at"] as? String, let ended = stamps.lazy.compactMap({ $0.date(from: text) }).first else {
+            return true
+        }
+        return now.timeIntervalSince(ended) >= reportWait
+    }
+
+    static func parseState(_ object: [String: Any], id: String, now: Date = Date()) -> PhoneCallState {
         let report = object["report"] as? [String: Any]
         let entries = (object["transcript"] as? [String: Any])?["entries"] as? [[String: Any]] ?? []
         let lines = entries.compactMap { entry -> PhoneCallLine? in
@@ -370,17 +409,22 @@ public struct SpekoProvider: PhoneCallProvider {
         let raw = (object["status"] as? String) ?? "unknown"
         let voicemail = report?["voicemail"] as? [String: Any]
         let cost = (report?["cost_micro_usd"] as? String).flatMap(Double.init) ?? (report?["cost_micro_usd"] as? NSNumber)?.doubleValue
+        let reason = (object["end_reason"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let settled = SpekoProvider.settled(object, now: now)
+        // A final status ends the wait, so an answered call stays in progress until its report is there.
+        let outcome = SpekoProvider.status(raw, reason: reason, report: report)
+        let status = outcome == "completed" && !settled ? "in-progress" : outcome
         return PhoneCallState(
             id: object["id"] as? String ?? id,
-            status: SpekoProvider.status(raw, report: report),
-            completed: raw == "ended" || raw == "failed",
+            status: status,
+            completed: raw == "failed" || (raw == "ended" && settled),
             minutes: (object["duration_seconds"] as? NSNumber).map { $0.doubleValue / 60 },
             lines: lines,
             transcript: lines.map { "\($0.speaker): \($0.text)" }.joined(separator: "\n"),
             summary: (report?["summary"] as? String).flatMap { $0.isEmpty ? nil : $0 },
             price: cost.map { $0 / 1_000_000 },
             answeredBy: voicemail?["detected"] as? Bool == true ? "voicemail" : voicemail?["amd_verdict"] as? String,
-            error: raw == "failed" ? (object["end_reason"] as? String).flatMap { $0.isEmpty ? nil : $0 } : nil
+            error: status == "failed" ? reason : nil
         )
     }
 
