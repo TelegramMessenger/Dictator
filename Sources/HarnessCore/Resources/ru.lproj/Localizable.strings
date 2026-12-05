@@ -1937,6 +1937,7 @@
 "diagnostic.PhoneCallProvider.bland.ai" = "Bland AI: %1$@";
 "diagnostic.PhoneCallProvider.bland.ai.didn.t.return.a.call.id" = "Bland AI не вернул идентификатор звонка: %1$@";
 "diagnostic.PhoneCallProvider.bad.call.id" = "Некорректный идентификатор звонка";
+"diagnostic.PhoneCalls.unknown.phone.call.provider" = "Неизвестный провайдер звонков %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "Некорректный запрос Speko";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko не вернул идентификатор сеанса: %1$@";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "Голосовое сообщение пустое или слишком длинное.";

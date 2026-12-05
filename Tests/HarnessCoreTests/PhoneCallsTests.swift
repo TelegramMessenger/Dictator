@@ -2,7 +2,7 @@ import XCTest
 @testable import HarnessCore
 
 final class FakePhoneProvider: PhoneCallProvider {
-    let id = "fake"
+    let id: String
     let title = "Fake Calls"
     let keyPage = "https://example.com/key"
     let numbersPage = "https://example.com/numbers"
@@ -11,6 +11,10 @@ final class FakePhoneProvider: PhoneCallProvider {
     var states: [String: [PhoneCallState]] = [:]
     var stopped: [String] = []
     var validKey = "good"
+
+    init(id: String = "fake") {
+        self.id = id
+    }
 
     func validate(key: String) -> Result<String, HarnessFailure> {
         return key == validKey ? .success("ok") : .failure(HarnessFailure("rejected"))
@@ -336,6 +340,44 @@ final class PhoneCallsTests: XCTestCase {
         }
         XCTAssertEqual(try calls.setFrom("").get(), nil)
         XCTAssertNil(calls.from)
+    }
+
+    func testTheUserChoosesTheProviderAndEachKeepsItsKey() throws {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("phone-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let first = FakePhoneProvider()
+        let second = FakePhoneProvider(id: "other")
+        var keys: [String: String] = ["fake": "good"]
+        let make = { PhoneCalls(providers: [first, second], readKey: { keys[$0] }, writeKey: { keys[$0] = $1 }, url: url, journal: nil) }
+        let calls = make()
+        XCTAssertEqual(calls.provider.id, "fake", "the first provider is the default")
+        let placed = try place(calls).get()
+        XCTAssertEqual(placed.provider, "fake")
+
+        XCTAssertEqual(try calls.choose(provider: "other").get().id, "other")
+        XCTAssertFalse(calls.isConnected, "each provider has its own key")
+        XCTAssertNoThrow(try calls.connect(key: "good").get())
+        XCTAssertEqual(keys["other"], "good")
+        XCTAssertEqual(keys["fake"], "good", "the first provider keeps its key")
+        XCTAssertNoThrow(try calls.hangUp(id: placed.id).get())
+        XCTAssertEqual(first.stopped, [placed.id], "a call is controlled through the provider that placed it")
+        XCTAssertTrue(second.stopped.isEmpty)
+        XCTAssertEqual(try place(calls).get().provider, "other")
+        XCTAssertEqual(second.started.count, 1)
+        XCTAssertEqual(make().provider.id, "other", "the choice survives a restart")
+        guard case .failure = calls.choose(provider: "nobody") else {
+            return XCTFail("an unknown provider can't be chosen")
+        }
+
+        let switched = place(calls) { _ in
+            _ = calls.choose(provider: "fake")
+            return true
+        }
+        XCTAssertThrowsError(try switched.get(), "a call waiting for the user's OK doesn't go out through a provider the user just left")
+        XCTAssertEqual(first.started.count, 1)
+        calls.disconnect()
+        XCTAssertNil(keys["fake"])
+        XCTAssertEqual(keys["other"], "good", "disconnecting one provider leaves the other's key")
     }
 
     func testBlandRequestsAndAnswers() throws {

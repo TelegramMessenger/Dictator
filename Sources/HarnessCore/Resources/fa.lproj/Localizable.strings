@@ -1937,6 +1937,7 @@
 "diagnostic.PhoneCallProvider.bland.ai" = "Bland AI: %1$@";
 "diagnostic.PhoneCallProvider.bland.ai.didn.t.return.a.call.id" = "Bland AI شناسهٔ تماس برنگرداند: %1$@";
 "diagnostic.PhoneCallProvider.bad.call.id" = "شناسهٔ تماس معتبر نیست";
+"diagnostic.PhoneCalls.unknown.phone.call.provider" = "ارائه‌دهندهٔ تماس ناشناخته %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "درخواست Speko معتبر نیست";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko شناسهٔ نشست برنگرداند: %1$@";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "پیام صوتی خالی یا بیش از حد طولانی است.";

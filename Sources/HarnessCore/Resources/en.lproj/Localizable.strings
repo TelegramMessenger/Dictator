@@ -1947,6 +1947,7 @@
 "diagnostic.PhoneCallProvider.bland.ai" = "Bland AI: %1$@";
 "diagnostic.PhoneCallProvider.bland.ai.didn.t.return.a.call.id" = "Bland AI didn't return a call id: %1$@";
 "diagnostic.PhoneCallProvider.bad.call.id" = "bad call id";
+"diagnostic.PhoneCalls.unknown.phone.call.provider" = "unknown phone-call provider %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "bad Speko request";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko didn't return a session id: %1$@";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "The voice message is empty or too long.";
