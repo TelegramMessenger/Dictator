@@ -1209,7 +1209,7 @@
 "mcp.cloudflare.summary" = "Workers، DNS و تنظیمات حساب.";
 "mcp.webflow.summary" = "سایت‌ها، صفحه‌ها و مجموعه‌های CMS.";
 "mcp.huggingface.summary" = "جستجوی مدل‌ها، مجموعه‌داده‌ها و Spaces.";
-"mcp.speko.summary" = "تماس از شمارهٔ خودتان، منشی هوش مصنوعی، صداها و متن تماس‌ها.";
+"mcp.speko.summary" = "خوانش متن با صداهای طبیعی به زبان‌های گوناگون، رونویسی صدا، تماس از شمارهٔ خودتان و منشی هوش مصنوعی.";
 "setup.retry" = "تلاش دوباره، %1$@ از %2$@";
 "setup.checkImage" = "بررسی تازه‌ترین تصویر Debian";
 "setup.cachedImage" = "نسخهٔ ذخیره‌شده به‌روز است";
