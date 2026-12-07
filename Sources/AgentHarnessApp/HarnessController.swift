@@ -2240,7 +2240,6 @@ extension HarnessController {
             case .upToDate, .aborted:
                 break
             }
-            harness.updateSettled()
             _ = harness.probeAgent()
             harness.endUpdate()
             harness.journal.log("update", outcome.englishMessage)
