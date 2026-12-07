@@ -1040,7 +1040,7 @@ public final class ProxyServer {
         upstream.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let conversation = upstream.value(forHTTPHeaderField: "session_id")
         // The Responses body is the same for streaming and non-streaming retries.
-        let retryKey = upstream.httpBody.map(LoopCuts.fingerprint)
+        let retryKey = isCompletion ? upstream.httpBody.map(LoopCuts.fingerprint) : nil
         if let retryKey, chatGPTGiveUps.justGaveUp(retryKey) {
             journal.log("llm", "← ChatGPT gave up on this request \(Int(ChatGPTGiveUps.window))s ago or less; answered the repeat with the same error instead of waiting again")
             ProxyServer.respondNotAnswering(writer)
