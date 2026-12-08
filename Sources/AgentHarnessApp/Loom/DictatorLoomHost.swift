@@ -13,7 +13,7 @@ enum DictatorLoomCatalog {
         if let cachedPrelude {
             return cachedPrelude
         }
-        guard let url = Bundle.module.url(forResource: "prelude", withExtension: "loom", subdirectory: "LoomScreens") else {
+        guard let url = L10n.bundle.url(forResource: "prelude", withExtension: "loom", subdirectory: "LoomScreens") else {
             throw DictatorLoomError.missingResource("prelude.loom")
         }
         let source = try String(contentsOf: url, encoding: .utf8)
@@ -22,7 +22,7 @@ enum DictatorLoomCatalog {
     }
 
     static func screenSource(id: String) throws -> String {
-        guard let url = Bundle.module.url(forResource: id, withExtension: "loom", subdirectory: "LoomScreens") else {
+        guard let url = L10n.bundle.url(forResource: id, withExtension: "loom", subdirectory: "LoomScreens") else {
             throw DictatorLoomError.missingResource("\(id).loom")
         }
         return try String(contentsOf: url, encoding: .utf8)
