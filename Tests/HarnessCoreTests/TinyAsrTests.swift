@@ -484,7 +484,7 @@ final class TinyAsrTests: XCTestCase {
         let unpacked = try XCTUnwrap(script.range(of: "tar -xJf \"$archive\""))
         XCTAssertLessThan(download.lowerBound, checked.lowerBound)
         XCTAssertLessThan(checked.lowerBound, unpacked.lowerBound, "nothing from the download runs before its checksum matches")
-        XCTAssertTrue(script.contains("RUSTC=\"$TOOLCHAIN/bin/rustc\" \"$TOOLCHAIN/bin/cargo\" \"$@\""))
+        XCTAssertTrue(script.contains("RUSTC=\"$TOOLCHAIN/bin/rustc\" RUSTFLAGS=\"$RUSTFLAGS\" \"$TOOLCHAIN/bin/cargo\" \"$@\""))
         XCTAssertTrue(script.contains("grep -q 'error\\[E0658\\]' \"$STAGE/build.log\" && fail \"this version needs a newer Rust than $RUST_VERSION\""))
     }
 
@@ -514,6 +514,36 @@ final class TinyAsrTests: XCTestCase {
         XCTAssertEqual(try check(package + "rust-version = \"\(HarnessPlugins.tinyasrRust)\"\n").1, "ok")
         XCTAssertEqual(try check(package).1, "ok", "a commit without rust-version builds and a too-new feature is named by the build failure instead")
         XCTAssertEqual(try check(package + "rust-version = \"1.120; rm -rf /\"\n").1, "ok", "only digits and dots are read")
+    }
+
+    func testTheServiceHandlesReplaceOnlyWhenUpstreamHasIt() throws {
+        func flags(_ library: String) throws -> String {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinyasr-events-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder.appendingPathComponent("src"), withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try library.write(to: folder.appendingPathComponent("src/lib.rs"), atomically: true, encoding: .utf8)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/bash")
+            process.currentDirectoryURL = folder
+            process.arguments = ["-c", HarnessPlugins.tinyasrEventFlags + "\nprintf '%s' \"$RUSTFLAGS\""]
+            let output = Pipe()
+            process.standardOutput = output
+            try process.run()
+            process.waitUntilExit()
+            return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        }
+        let pinned = "pub enum Event {\n    Commit(Vec<Word>),\n    Partial { open: Vec<Word>, tail: Vec<Word> },\n}\n"
+        let latest = "pub enum Event {\n    Commit(Vec<Word>),\n    Replace(Vec<Word>),\n    Partial { open: Vec<Word>, tail: Vec<Word> },\n}\n"
+        XCTAssertEqual(try flags(pinned), "--check-cfg=cfg(tinyasr_replace)")
+        XCTAssertEqual(try flags(latest), "--check-cfg=cfg(tinyasr_replace) --cfg tinyasr_replace")
+        XCTAssertEqual(try flags("/// Replaces all committed words\n" + pinned), "--check-cfg=cfg(tinyasr_replace)")
+        let script = HarnessPlugins.tinyasr(latest: true).installScript
+        let detected = try XCTUnwrap(script.range(of: HarnessPlugins.tinyasrEventFlags))
+        let built = try XCTUnwrap(script.range(of: "build build --release"))
+        XCTAssertLessThan(detected.lowerBound, built.lowerBound)
+        let service = HarnessPlugins.tinyasrService
+        XCTAssertNotNil(service.range(of: #"#\[cfg\(tinyasr_replace\)\]\s+Event::Replace\(words\) => \{\s+self\.committed\.clear\(\);"#, options: .regularExpression))
+        XCTAssertFalse(service.contains("_ => {}"), "an event upstream adds must fail the build, not be dropped")
     }
 
     func testThePluginPinsItsCommitUnlessTheLatestIsAsked() throws {

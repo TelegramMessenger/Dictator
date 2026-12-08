@@ -30,6 +30,10 @@ service symbolicates these reports like other builds; `dry_run=1` prints the fil
 swift test                                   # this package: HTTP, policies, proxy, sockets, MCP, Mac scripts (real osascript)
 cd Packages/LocalAgent && swift test   # client, signature check, permissions, dispatcher, action service
 
+# the tinyasr service embedded in TinyAsrPlugin.swift, built against a local tinyasr checkout with Rust on PATH; run it
+# at HarnessPlugins.tinyasrCommit and at upstream's latest commit (no models, VM or network needed)
+python3 Tests/tinyasr_service_test.py /path/to/tinyasr
+
 # end-to-end against the real VM and model, with a fake Telegram account.
 # The agent must be running (app or CLI). Quit Telegram first so it doesn't pick up the test's actions.
 LOCAL_AGENT_E2E=1 swift test --filter LocalAgentEndToEndTests
