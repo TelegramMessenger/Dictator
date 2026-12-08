@@ -12,8 +12,9 @@ public struct ChatGPTCredentials: Codable, Equatable {
     public var refreshToken: String?
     public var expiresAt: Date?
     public var scopes: [String]
+    public var signInEnded: Bool?
 
-    public init(clientId: String = "", hostId: String = ChatGPTCredentials.newHostId(), email: String? = nil, subject: String? = nil, idToken: String? = nil, accessToken: String? = nil, refreshToken: String? = nil, expiresAt: Date? = nil, scopes: [String] = []) {
+    public init(clientId: String = "", hostId: String = ChatGPTCredentials.newHostId(), email: String? = nil, subject: String? = nil, idToken: String? = nil, accessToken: String? = nil, refreshToken: String? = nil, expiresAt: Date? = nil, scopes: [String] = [], signInEnded: Bool? = nil) {
         self.clientId = clientId
         self.hostId = hostId
         self.email = email
@@ -23,6 +24,7 @@ public struct ChatGPTCredentials: Codable, Equatable {
         self.refreshToken = refreshToken
         self.expiresAt = expiresAt
         self.scopes = scopes
+        self.signInEnded = signInEnded
     }
 
     public static func newHostId() -> String {
@@ -44,6 +46,16 @@ public struct ChatGPTCredentials: Codable, Equatable {
         copy.expiresAt = nil
         copy.scopes = []
         return copy
+    }
+
+    public var ended: ChatGPTCredentials {
+        var copy = signedOut
+        copy.signInEnded = true
+        return copy
+    }
+
+    public var reauthorizesSameAccount: Bool {
+        return !clientId.isEmpty && (isSignedIn || signInEnded == true)
     }
 }
 
@@ -320,7 +332,7 @@ public final class ChatGPTAccount {
                     return token(margin: margin, retried: true)
                 }
                 if let current, current.refreshToken == refreshToken {
-                    try? store.save(current.signedOut)
+                    try? store.save(current.ended)
                 }
                 renewalFailedAt = nil
                 lock.unlock()
@@ -367,10 +379,10 @@ public final class ChatGPTAccount {
     public func signOut() {
         lock.lock()
         defer { lock.unlock() }
-        if let credentials = store.load() {
-            try? store.save(credentials.signedOut)
+        if store.load() != nil {
+            try? store.save(ChatGPTCredentials())
         }
-        journal?.log("chatgpt", "signed out")
+        journal?.log("chatgpt", "signed out; the next sign-in registers Dictator again and can pick any ChatGPT account")
     }
 
     public struct Authorization {
@@ -384,11 +396,12 @@ public final class ChatGPTAccount {
 
     public func beginSignIn(redirectURI: String) -> Authorization {
         lock.lock()
-        var credentials = store.load() ?? ChatGPTCredentials()
+        let stored = store.load()
+        lock.unlock()
+        var credentials = stored.flatMap { $0.reauthorizesSameAccount ? $0 : nil } ?? ChatGPTCredentials()
         if credentials.hostId.isEmpty {
             credentials.hostId = ChatGPTCredentials.newHostId()
         }
-        lock.unlock()
         let state = ChatGPTAccount.randomToken()
         let nonce = ChatGPTAccount.randomToken()
         let verifier = ChatGPTAccount.randomToken(bytes: 48)
@@ -470,6 +483,7 @@ public final class ChatGPTAccount {
         credentials.refreshToken = refresh
         credentials.expiresAt = now().addingTimeInterval(TimeInterval((object["expires_in"] as? NSNumber)?.intValue ?? 3600))
         credentials.scopes = scopes
+        credentials.signInEnded = nil
         lock.lock()
         defer { lock.unlock() }
         do {
