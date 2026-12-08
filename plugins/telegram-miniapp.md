@@ -422,6 +422,13 @@ const tokenShapes = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a private key']
 ];
 
+const literalInterpolation = /\$\{\s*(['"`])([^'"`\\]*)\1\s*\}/g;
+const literalJoin = /['"`]\s*\+\s*['"`]/g;
+
+function foldLiterals(text) {
+  return text.replace(literalInterpolation, '$2').replace(literalJoin, '');
+}
+
 function die(text, code = 1) {
   process.stderr.write('tgapp: ' + text + '\n');
   process.exit(code);
@@ -611,11 +618,12 @@ function checkProject(dir, secrets) {
   const scan = (file, relative) => {
     if (fs.statSync(file).size > fileLimit) die(relative + ' is larger than 2 MB; keep the Mini App\'s files small so they can be checked');
     const text = fs.readFileSync(file).toString('latin1');
+    const scanned = [text, foldLiterals(text)];
     for (const [name, value] of needles) {
-      if (text.includes(value)) die(relative + ' contains the secret ' + name + '. The page and the endpoints are published: never put secrets in them.');
+      if (scanned.some((candidate) => candidate.includes(value))) die(relative + ' contains the secret ' + name + '. The page and the endpoints are published: never put secrets in them.');
     }
     for (const [shape, what] of tokenShapes) {
-      if (shape.test(text)) die(relative + ' contains what looks like ' + what + '. The page and the endpoints are published: never put secrets in them.');
+      if (scanned.some((candidate) => shape.test(candidate))) die(relative + ' contains what looks like ' + what + '. The page and the endpoints are published: never put secrets in them.');
     }
   };
   for (const file of configFiles(dir).concat([path.join(dir, specFile)])) {

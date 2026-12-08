@@ -111,8 +111,22 @@ enum GuestHealth {
     systemctl enable --now harness-disk-guard.timer >/dev/null 2>&1 || true
     systemctl stop harness-oom-adjust.service >/dev/null 2>&1 || true
     systemd-run --unit=harness-oom-adjust --quiet /bin/bash -c 'while true; do main=$(systemctl show -p MainPID --value hermes-gateway.service); procs=/sys/fs/cgroup/system.slice/hermes-gateway.service/cgroup.procs; if [ -r "$procs" ]; then while read -r pid; do [ "$pid" = "$main" ] && continue; cmd=$(tr "\0" " " < /proc/$pid/cmdline 2>/dev/null); case "$cmd" in *harness_mcp.py*|*harness_widgets.py*) continue;; esac; [ "$(cat /proc/$pid/oom_score_adj 2>/dev/null)" = "500" ] || echo 500 > /proc/$pid/oom_score_adj 2>/dev/null; done < "$procs"; fi; sleep 3; done' || true
-
+    \#(bootstrapLauncherRefresh)
     """#
+
+    static let bootstrapLauncherRefresh = """
+    cat > /usr/local/bin/harness-bootstrap.new <<'HARNESS_BOOTSTRAP_LAUNCHER'
+    \(GuestScripts.bootstrapLauncher)
+    HARNESS_BOOTSTRAP_LAUNCHER
+    chmod 755 /usr/local/bin/harness-bootstrap.new
+    if cmp -s /usr/local/bin/harness-bootstrap.new /usr/local/bin/harness-bootstrap; then
+      rm -f /usr/local/bin/harness-bootstrap.new
+    else
+      mv /usr/local/bin/harness-bootstrap.new /usr/local/bin/harness-bootstrap
+    fi
+    rm -f /tmp/harness-bootstrap.sh
+
+    """
 
     static var repairSkills: String {
         return repairSkillsScript.replacingOccurrences(of: "{{RETIRED}}", with: GuestSkills.retiredFiles)

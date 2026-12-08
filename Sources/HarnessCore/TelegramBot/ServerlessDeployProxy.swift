@@ -78,13 +78,23 @@ public enum MiniAppTemplate {
         (#"-----BEGIN [A-Z ]*PRIVATE KEY-----"#, "a private key")
     ].map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
 
+    static let literalInterpolation = try! NSRegularExpression(pattern: #"\$\{\s*(['"`])([^'"`\\]*)\1\s*\}"#)
+    static let literalJoin = try! NSRegularExpression(pattern: #"['"`]\s*\+\s*['"`]"#)
+
+    static func foldingLiterals(_ text: String) -> String {
+        let whole = { (value: String) in NSRange(location: 0, length: (value as NSString).length) }
+        let interpolated = literalInterpolation.stringByReplacingMatches(in: text, range: whole(text), withTemplate: "$2")
+        return literalJoin.stringByReplacingMatches(in: interpolated, range: whole(interpolated), withTemplate: "")
+    }
+
     public static func secretProblem(_ name: String, _ text: String, secrets: [String: String]) -> String? {
+        let scanned = [text, foldingLiterals(text)]
         for (secret, value) in secrets where value.utf8.count >= SecretVault.minimumRedactedLength {
-            if text.contains(value) {
+            if scanned.contains(where: { $0.contains(value) }) {
                 return "\(name) contains the secret \(secret)"
             }
         }
-        for (shape, what) in tokenShapes where count(shape, text) > 0 {
+        for (shape, what) in tokenShapes where scanned.contains(where: { count(shape, $0) > 0 }) {
             return "\(name) contains what looks like \(what)"
         }
         return nil

@@ -17,6 +17,30 @@ public enum GuestScripts {
         "Environment=OPENCODE_DISABLE_MODELS_FETCH=1"
     ]
 
+    static let bootstrapLauncher = """
+    #!/bin/bash
+    set -euo pipefail
+    script=$(mktemp)
+    trap 'rm -f "$script"' EXIT
+    for attempt in $(seq 1 60); do
+      curl -fsS --max-time 2 \(guestProxyURL)/harness/ping >/dev/null 2>&1 && break
+      sleep 1
+    done
+    curl -fsS \(guestProxyURL)/harness/bootstrap.sh -o "$script"
+    bash "$script"
+    """
+
+    static let goldenBootstrapLauncher = """
+    #!/bin/bash
+    set -euo pipefail
+    for attempt in $(seq 1 60); do
+      curl -fsS --max-time 2 \(guestProxyURL)/harness/ping >/dev/null 2>&1 && break
+      sleep 1
+    done
+    curl -fsS \(guestProxyURL)/harness/bootstrap.sh -o /tmp/harness-bootstrap.sh
+    bash /tmp/harness-bootstrap.sh
+    """
+
     static let nonDumpablePython = #"""
 import sys
 
@@ -49,6 +73,7 @@ if sys.platform.startswith("linux"):
         let installerFile = golden ? "/tmp/hermes-install.sh" : "\"$installer/hermes-install.sh\""
         let installerCommand = golden ? "'bash /tmp/hermes-install.sh \(installArgs)'" : "\"bash $installer/hermes-install.sh \(installArgs)\""
         let installerURL = HermesInstaller.scriptURL(hermes)
+        let launcher = golden ? goldenBootstrapLauncher : bootstrapLauncher
         return """
         #cloud-config
         hostname: hermes-vm
@@ -165,14 +190,7 @@ if sys.platform.startswith("linux"):
           - path: /usr/local/bin/harness-bootstrap
             permissions: '0755'
             content: |
-              #!/bin/bash
-              set -euo pipefail
-              for attempt in $(seq 1 60); do
-                curl -fsS --max-time 2 \(guestProxyURL)/harness/ping >/dev/null 2>&1 && break
-                sleep 1
-              done
-              curl -fsS \(guestProxyURL)/harness/bootstrap.sh -o /tmp/harness-bootstrap.sh
-              bash /tmp/harness-bootstrap.sh
+              \(launcher.replacingOccurrences(of: "\n", with: "\n      "))
           - path: /usr/local/bin/harness-provision
             permissions: '0755'
             content: |

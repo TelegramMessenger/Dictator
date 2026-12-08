@@ -66,6 +66,17 @@ final class MacFilesTests: XCTestCase {
         XCTAssertEqual(MacFileGate.mimeType(URL(fileURLWithPath: "/a/cat.png")), "image/png")
     }
 
+    func testAMissingFileErrorEchoesTheGivenPathWithoutTheHomeFolder() throws {
+        let gate = MacFileGate(home: home.path)
+        let name = "definitely-missing-\(UUID().uuidString)"
+        guard case let .failure(failure) = gate.check("~/\(name)") else {
+            return XCTFail("a missing file must be refused")
+        }
+        XCTAssertTrue(failure.message.contains("~/definitely-missing"))
+        XCTAssertTrue(failure.message.contains(name))
+        XCTAssertFalse(failure.message.contains(home.path))
+    }
+
     private func makeSharedFolder() throws -> URL {
         let folder = URL(fileURLWithPath: "/tmp/macfiles-\(UUID().uuidString)").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("nested"), withIntermediateDirectories: true)

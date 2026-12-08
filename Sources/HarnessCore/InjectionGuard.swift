@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Network
 
 public struct GuardApproval: Equatable {
     public var kind: String
@@ -1831,6 +1832,47 @@ public final class InjectionGuard: @unchecked Sendable {
         return UInt32(bigEndian: address.s_addr) >> 24 == 127
     }
 
+    public static func isLocalNetworkAddress(_ host: String) -> Bool {
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        if parts.count == 4, parts.allSatisfy({ (1...3).contains($0.count) && $0.allSatisfy { $0.isASCII && $0.isNumber } }) {
+            let octets = parts.compactMap { Int($0) }
+            return octets.count == 4 && octets.allSatisfy { $0 <= 255 } && isLocalIPv4(octets)
+        }
+        guard host.contains(":"), let address = IPv6Address(host) else {
+            return false
+        }
+        let bytes = [UInt8](address.rawValue)
+        guard bytes.count == 16 else {
+            return false
+        }
+        if bytes.allSatisfy({ $0 == 0 }) || bytes[0] & 0xFE == 0xFC || bytes[0] == 0xFF || (bytes[0] == 0xFE && bytes[1] & 0xC0 == 0x80) {
+            return true
+        }
+        if bytes[0..<10].allSatisfy({ $0 == 0 }), bytes[10] == 0xFF, bytes[11] == 0xFF {
+            return isLocalIPv4(bytes[12..<16].map { Int($0) })
+        }
+        return bytes[0..<15].allSatisfy { $0 == 0 } && bytes[15] == 1
+    }
+
+    private static func isLocalIPv4(_ octets: [Int]) -> Bool {
+        switch octets[0] {
+        case 0, 10, 127, 224...255:
+            return true
+        case 100:
+            return octets[1] & 0xC0 == 64
+        case 169:
+            return octets[1] == 254
+        case 172:
+            return octets[1] & 0xF0 == 16
+        case 192:
+            return octets[1] == 168 || (octets[1] == 0 && octets[2] == 0)
+        case 198:
+            return octets[1] & 0xFE == 18
+        default:
+            return false
+        }
+    }
+
     public static let gitHosts = ["github.com", "gitlab.com", "bitbucket.org", "codeberg.org"]
     public static let developerHosts = ["github.com", "githubusercontent.com", "codeload.github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "pypi.org", "pythonhosted.org", "registry.npmjs.org", "registry.yarnpkg.com", "crates.io", "static.rust-lang.org", "proxy.golang.org", "sum.golang.org", "deb.debian.org", "security.debian.org", "deb.nodesource.com", "dl.google.com"]
     public static let developerUploads = ["gist.github.com", "api.github.com", "uploads.github.com", "gist.githubusercontent.com", "upload.pypi.org"]
@@ -1882,20 +1924,21 @@ public final class InjectionGuard: @unchecked Sendable {
         guard !host.isEmpty else {
             return true
         }
+        let local = InjectionGuard.isLocalNetworkAddress(host)
         let process = origin.map(resolveOutsideCaller)
-        if let process, process.known, process.outside, process.window.isEmpty {
+        if !local, let process, process.known, process.outside, process.window.isEmpty {
             return true
         }
         let tainted = running.filter { isTainted($0) }
         let unclaimed = tainted.isEmpty && running.isEmpty && (outsideRecently() || taintedAnywhere())
         let window = process.flatMap { programWindow($0, running: running) }
-        if window == nil, maintenanceHosts().contains(where: { InjectionGuard.covers($0, host) }) {
+        if !local, window == nil, maintenanceHosts().contains(where: { InjectionGuard.covers($0, host) }) {
             log("Dictator's own update reached \(host):\(port) without asking")
             return true
         }
         let fetchingFromGitHost = process?.fetchOnly == true && InjectionGuard.gitHosts.contains(where: { InjectionGuard.covers($0, host) })
         let taintedContext = !tainted.isEmpty || unclaimed || window != nil
-        if fetchingFromGitHost || (!taintedContext && InjectionGuard.isDeveloperHost(host)) {
+        if !local, fetchingFromGitHost || (!taintedContext && InjectionGuard.isDeveloperHost(host)) {
             lock.lock()
             let now = clock()
             let shouldLog = backgroundLoggedAt["dev:" + host].map { now.timeIntervalSince($0) >= 300 } ?? true
@@ -1915,6 +1958,8 @@ public final class InjectionGuard: @unchecked Sendable {
             program = process.label.isEmpty ? "?" : String(process.label.prefix(120))
         } else if let chosen = tainted.first(where: InjectionGuard.triggeredByOthers) ?? tainted.first(where: { !isGuest($0) }) ?? tainted.first ?? (unclaimed ? InjectionGuard.unattributed : nil) {
             session = chosen
+        } else if local {
+            session = running.count == 1 ? running[0] : InjectionGuard.unattributed
         } else {
             if running.count == 1, let only = running.first, !InjectionGuard.isLoopback(host), !InjectionGuard.downloadOnly.contains(host), exposure(only)?.readOutside != true {
                 noteOutside(only, privateData: false, untrusted: false, because: "vm/egress to \(host)")

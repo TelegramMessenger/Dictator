@@ -310,6 +310,32 @@ final class RootScriptTemporaryPathTests: XCTestCase {
         }
     }
 
+    func testTheBootstrapLauncherDownloadsIntoAPrivateTemporaryFileAndRemovesIt() throws {
+        let userData = GuestScripts.userData(config: .default)
+        let boot = try XCTUnwrap(HarnessPlugins.bootScript(internet: true, whisper: false))
+        for script in [userData, boot] {
+            XCTAssertTrue(script.contains("script=$(mktemp)\n"))
+            XCTAssertTrue(script.contains("trap 'rm -f \"$script\"' EXIT\n"))
+            XCTAssertTrue(script.contains("/harness/bootstrap.sh -o \"$script\"\n"))
+            XCTAssertTrue(script.contains("bash \"$script\"\n"))
+            XCTAssertFalse(script.contains("-o /tmp/harness-bootstrap.sh"))
+            XCTAssertFalse(script.contains("bash /tmp/harness-bootstrap.sh"))
+        }
+        XCTAssertTrue(boot.contains("rm -f /tmp/harness-bootstrap.sh\n"))
+        XCTAssertFalse(GuestScripts.bootstrapLauncher.contains("umask"), "the served script must keep the gateway's default umask")
+        XCTAssertTrue(boot.contains("cmp -s /usr/local/bin/harness-bootstrap.new /usr/local/bin/harness-bootstrap"))
+        XCTAssertTrue(boot.contains("mv /usr/local/bin/harness-bootstrap.new /usr/local/bin/harness-bootstrap"))
+    }
+
+    func testTheBootstrapLauncherSitsAtTheIndentOfItsCloudInitFile() throws {
+        let lines = GuestScripts.userData(config: .default).components(separatedBy: "\n")
+        let header = try XCTUnwrap(lines.firstIndex { $0.hasSuffix("- path: /usr/local/bin/harness-bootstrap") })
+        let launcher = GuestScripts.bootstrapLauncher.components(separatedBy: "\n")
+        let body = Array(lines[(header + 3) ..< (header + 3 + launcher.count)])
+        XCTAssertEqual(body, launcher.map { "      " + $0 })
+        XCTAssertTrue(lines[header + 3 + launcher.count].hasPrefix("  - path: "))
+    }
+
     func testMemoryInstallWorksInARootOnlyFolder() {
         let script = HarnessPlugins.memory.installScript
         XCTAssertTrue(script.contains("uvwork=/var/lib/harness/hindsight-install"))

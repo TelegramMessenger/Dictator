@@ -37,8 +37,10 @@ public final class MacFileGate {
         return URL(fileURLWithPath: normalize(path, home: home)).resolvingSymlinksInPath().path
     }
 
+    private static let trimmedCharacters = CharacterSet(charactersIn: " \t\n\"'`()[]{}<>,;")
+
     static func normalize(_ path: String, home: String) -> String {
-        var value = path.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n\"'`()[]{}<>,;"))
+        var value = path.trimmingCharacters(in: trimmedCharacters)
         if value.hasPrefix("~/") {
             value = home + String(value.dropFirst())
         }
@@ -63,7 +65,7 @@ public final class MacFileGate {
         }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: resolved, isDirectory: &isDirectory), !isDirectory.boolValue else {
-            return .failure(HarnessFailure("no file at \(normalized) on the Mac"))
+            return .failure(HarnessFailure("no file at \(path.trimmingCharacters(in: MacFileGate.trimmedCharacters)) on the Mac"))
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: resolved)[.size] as? NSNumber)?.intValue ?? 0
         guard size <= MacFileGate.sizeLimit else {

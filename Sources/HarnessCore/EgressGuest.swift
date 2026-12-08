@@ -312,11 +312,24 @@ def inside(text, local):
     return address.is_loopback or address.is_unspecified or address in local
 
 
+def public(text):
+    try:
+        address = numeric_address(text)
+    except ValueError:
+        return False
+    return address.is_global and not address.is_multicast
+
+
 def dial(host, port):
     found = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM, socket.IPPROTO_TCP)
     local = interface_addresses()
     if not found or any(inside(entry[4][0], local) for entry in found):
         return None
+    if not is_address(host):
+        private = [entry[4][0] for entry in found if not public(entry[4][0])]
+        if private:
+            log("blocked %s:%d: it resolves to a local network address %s" % (host, port, private[0]))
+            return None
     failure = None
     for family, sort, protocol, _, address in found:
         sock = socket.socket(family, sort, protocol)

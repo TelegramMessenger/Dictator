@@ -1062,12 +1062,12 @@ def connection(*args):
 
 socket.socket = connection
 for local in ("192.0.2.8", "::ffff:192.0.2.8", "fe80::7%eth0", "127.0.0.1", "::"):
-    socket.getaddrinfo = lambda *_: [result("192.0.2.9"), result(local)]
+    socket.getaddrinfo = lambda *_: [result("93.184.216.34"), result(local)]
     assert dial("fixture.example", 8080) is None, local
 assert not calls, calls
-socket.getaddrinfo = lambda *_: [result("192.0.2.9")]
+socket.getaddrinfo = lambda *_: [result("93.184.216.34")]
 assert dial("fixture.example", 8080) is not None
-assert calls == [("192.0.2.9", 8080)], calls
+assert calls == [("93.184.216.34", 8080)], calls
 assert reads == ["/proc/net/fib_trie", "/proc/net/if_inet6"], reads
 
 read_fixture = open
@@ -1085,9 +1085,9 @@ now[0] = 8
 for address in ("127.0.0.1", "0.0.0.0", "::1", "::"):
     socket.getaddrinfo = lambda *_: [result(address)]
     assert dial("fixture.example", 8080) is None
-socket.getaddrinfo = lambda *_: [result("192.0.2.9")]
+socket.getaddrinfo = lambda *_: [result("93.184.216.34")]
 assert dial("fixture.example", 8080) is not None
-assert calls == [("192.0.2.9", 8080)] * 2, calls
+assert calls == [("93.184.216.34", 8080)] * 2, calls
 print("local interfaces blocked")
 """#)
         XCTAssertTrue(output.contains("local interfaces blocked"), output)

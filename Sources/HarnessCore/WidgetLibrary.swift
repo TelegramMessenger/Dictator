@@ -1,3 +1,4 @@
+import CoreServices
 import Foundation
 
 public final class WidgetLibrary {
@@ -37,10 +38,26 @@ public final class WidgetLibrary {
         defer { lock.unlock() }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try bundle.write(to: directory.appendingPathComponent("\(name).tar.gz"), options: .atomic)
+            var file = directory.appendingPathComponent("\(name).tar.gz")
+            try bundle.write(to: file, options: .atomic)
+            do {
+                try WidgetLibrary.quarantine(&file)
+            } catch {
+                try? FileManager.default.removeItem(at: file)
+                return false
+            }
             return true
         } catch {
             return false
         }
+    }
+
+    private static func quarantine(_ file: inout URL) throws {
+        var values = URLResourceValues()
+        values.quarantineProperties = [
+            kLSQuarantineAgentNameKey as String: "Dictator",
+            kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String
+        ]
+        try file.setResourceValues(values)
     }
 }
