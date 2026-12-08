@@ -169,7 +169,7 @@ extension TelegramAgentEnvironment {
     }
 
     func setNewsInterests(_ ids: [Int32]) -> String? {
-        guard wait(context.engine.feed.setInterestCategories(ids: ids) |> map { _ -> Bool in false } |> then(.single(true)) |> take(1), timeout: 20) == true else {
+        guard wait(context.engine.feed.setInterestCategories(ids: ids) |> map { _ -> Bool in false } |> then(.single(true)) |> `catch` { _ -> Signal<Bool, NoError> in .single(false) } |> take(1), timeout: 20) == true else {
             return L.newsFeedbackActions.requestFailed
         }
         return nil
