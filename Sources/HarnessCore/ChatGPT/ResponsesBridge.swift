@@ -4,7 +4,7 @@ import Foundation
 public enum ResponsesBridge {
     public static let toolNamespace = "harness"
 
-    public static func request(fromChat chat: [String: Any], options: [String: Any] = [:], chatGPTSignIn: Bool = false) -> [String: Any] {
+    public static func request(fromChat chat: [String: Any], options: [String: Any] = [:], chatGPTSignIn: Bool = false, conversation: String? = nil) -> [String: Any] {
         var instructions: String?
         var input: [[String: Any]] = []
         for message in chat["messages"] as? [[String: Any]] ?? [] {
@@ -51,7 +51,7 @@ public enum ResponsesBridge {
         if let instructions {
             request["instructions"] = instructions
         }
-        request["prompt_cache_key"] = chat["prompt_cache_key"] as? String ?? cacheKey(model: chat["model"] as? String ?? "", instructions: instructions ?? "")
+        request["prompt_cache_key"] = chat["prompt_cache_key"] as? String ?? cacheKey(model: chat["model"] as? String ?? "", instructions: instructions ?? "", conversation: conversation)
         let functions: [[String: Any]] = (chat["tools"] as? [[String: Any]] ?? []).compactMap { tool in
             guard let function = tool["function"] as? [String: Any], let name = function["name"] as? String else {
                 return nil
@@ -119,8 +119,12 @@ public enum ResponsesBridge {
         return "cache key \(source) \(key.suffix(8)), tools \(digest(translated["tools"])) (\(tools), \(size(translated["tools"])) B), instructions \(digest(translated["instructions"])) (\(size(translated["instructions"])) B), input \(size(translated["input"])) B"
     }
 
-    static func cacheKey(model: String, instructions: String) -> String {
+    static func cacheKey(model: String, instructions: String, conversation: String? = nil) -> String {
         var hasher = SHA256()
+        if let conversation, !conversation.isEmpty {
+            hasher.update(data: Data(conversation.utf8))
+            hasher.update(data: Data([0]))
+        }
         hasher.update(data: Data(model.utf8))
         hasher.update(data: Data(instructions.utf8))
         return "harness-" + hasher.finalize().prefix(12).map { String(format: "%02x", $0) }.joined()

@@ -467,7 +467,7 @@ if sys.platform.startswith("linux"):
         if runtime {
             lines.insert("if grep -q '/hermes-gateway.service' /proc/self/cgroup 2>/dev/null && [ ! -r \(GuestAgentAccess.gatewayUnitPath) ]; then echo \"gateway: host-only agent API access hasn't been installed\" | /usr/local/bin/harness-log; exit 1; fi", at: 2)
         }
-        if OpenCodeGo.matches(URL(string: config.llmBaseURL)) {
+        if config.provider == "chatgpt" || OpenCodeGo.matches(URL(string: config.llmBaseURL)) {
             lines.append("hermes config set providers.dictator.base_url \(shellQuote(guestProxyURL + "/llm/v1"))")
             lines.append("hermes config set providers.dictator.session_affinity_header \(OpenCodeGo.sessionHeader)")
         }

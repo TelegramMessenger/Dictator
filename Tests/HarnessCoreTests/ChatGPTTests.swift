@@ -1108,6 +1108,33 @@ final class ChatGPTProxyTests: XCTestCase {
         XCTAssertEqual(upstream.value(forHTTPHeaderField: "conversation_id"), key)
     }
 
+    func testEachAgentConversationKeepsItsOwnCacheKeyOnTheChatGPTRoute() throws {
+        StubProtocol.respond = { _ in (200, ["Content-Type": "text/event-stream"], ResponsesBridgeTests.toolCallStream) }
+        let body = "{\"model\":\"gpt-6.1-sol\",\"stream\":true,\"messages\":[{\"role\":\"system\",\"content\":\"be brief\"},{\"role\":\"user\",\"content\":\"hi\"}]}"
+        let proxy = makeProxy()
+        func send(_ conversation: String?) throws -> (key: String, session: String?) {
+            let header = conversation.map { "\(OpenCodeGo.sessionHeader): \($0)\r\n" } ?? ""
+            let result = exchange("POST /llm/v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer vm-placeholder\r\n\(header)Content-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)", serve: proxy.serve)
+            XCTAssertTrue(result.head.hasPrefix("HTTP/1.1 200"), result.head)
+            let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(StubProtocol.bodies.last)) as? [String: Any])
+            return (try XCTUnwrap(sent["prompt_cache_key"] as? String), StubProtocol.requests.last?.value(forHTTPHeaderField: "session_id"))
+        }
+        let first = try send("chat-a")
+        let again = try send("chat-a")
+        let other = try send("chat-b")
+        let shared = try send(nil)
+        XCTAssertEqual(first.key, again.key, "every step of one conversation reuses its cached prefix")
+        XCTAssertNotEqual(first.key, other.key, "two conversations with the same instructions don't crowd one cache bucket or share turn state")
+        XCTAssertNotEqual(first.key, shared.key)
+        XCTAssertEqual(shared.key, ResponsesBridge.cacheKey(model: "gpt-6.1-sol", instructions: "be brief"))
+        XCTAssertEqual(first.session, first.key)
+        XCTAssertEqual(other.session, other.key)
+        XCTAssertFalse(first.key.contains("chat-a"))
+        var config = HarnessConfig.default
+        config.use(LLMProviders.provider(id: "chatgpt")!, model: "gpt-6.1-sol")
+        XCTAssertTrue(GuestScripts.bootstrap(config: config, agentAPIKey: "vm-test-key").contains("providers.dictator.session_affinity_header \(OpenCodeGo.sessionHeader)"))
+    }
+
     func testChatGPTSignInDoesNotSendInlineSystemRolesOverHTTP() throws {
         StubProtocol.respond = { _ in
             let body = StubProtocol.bodies.last ?? Data()
