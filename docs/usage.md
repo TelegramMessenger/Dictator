@@ -85,8 +85,10 @@ system `ssh`; set `sshMode` to choose how the tunnel reaches the remote host:
 
 The alias or the manual fields are handed to `ssh` as an argument array — never a shell string — so native
 OpenSSH semantics (ProxyJump, ProxyCommand, Match, the agent, the Keychain, known_hosts) apply unchanged, and
-host key verification is never disabled. If the SSH config leaves `StrictHostKeyChecking` at `ask` (the default),
-Dictator passes `StrictHostKeyChecking=accept-new`: first contact is trust-on-first-use, and a changed key is always refused.
+host key verification is never disabled. The tunnel runs in batch mode, so Dictator never accepts a host key on the
+user's behalf: connect to the host once with `ssh` in Terminal (the setup below does) to check and save its key, and
+a changed or unknown key is refused. The tunnel never forwards the SSH agent or X11 and never runs a `LocalCommand`,
+so the remote agent can't use the Mac's SSH keys.
 Authentication stays entirely inside OpenSSH, so keys and passphrases are never copied into the config. Remote mode
 always runs through this tunnel. On the Mac both ends are owner-only Unix sockets in Dictator's folder
 (`remote-agent-<launch>.sock`, `remote-proxy-<launch>.sock`, new names on every launch), so no TCP port is opened on the Mac. The reverse forward asks the remote

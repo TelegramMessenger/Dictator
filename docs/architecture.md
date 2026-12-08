@@ -223,7 +223,8 @@ With `backend remote` the agent runs on another host reached over SSH, and the V
 - The host must be single-user and trusted. Any local user on it can connect to the forwarded port.
 - The remote agent key and proxy token are kept in the Mac Keychain and stored on the remote host, where they are
   readable by the remote user. `remote-credentials` prints them.
-- SSH host keys use trust-on-first-use (`StrictHostKeyChecking=accept-new` when the config leaves it at `ask`).
+- SSH runs in batch mode: an unknown or changed host key is refused, never accepted on the user's behalf, and the
+  tunnel never forwards the SSH agent or X11.
 - A dropped tunnel in the middle of a turn makes Dictator replay that turn, so remote side effects can run twice.
 - If a run doesn't stop cleanly, the next one starts from the clean snapshot instead of reusing a possibly damaged
   disk.

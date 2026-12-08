@@ -260,13 +260,14 @@ enum SSHTunnelCommand {
         "-o", "ControlMaster=no",
         "-o", "ControlPath=none",
         "-o", "ForkAfterAuthentication=no",
+        "-o", "BatchMode=yes",
+        "-o", "ForwardAgent=no",
+        "-o", "ForwardX11=no",
+        "-o", "PermitLocalCommand=no",
     ]
 
-    static func argv(for target: SSHTunnelTarget, agentSocket: String, remoteAgentPort: Int, proxySocket: String, remoteBindPort: Int = Int(GuestScripts.proxyPort), hostKeyPolicy: String? = nil) -> [String] {
+    static func argv(for target: SSHTunnelTarget, agentSocket: String, remoteAgentPort: Int, proxySocket: String, remoteBindPort: Int = Int(GuestScripts.proxyPort)) -> [String] {
         var arguments = ["-N"] + hardening
-        if let hostKeyPolicy {
-            arguments += ["-o", "StrictHostKeyChecking=\(hostKeyPolicy)"]
-        }
         arguments += [
             "-o", "StreamLocalBindUnlink=yes",
             "-o", "StreamLocalBindMask=0177",
@@ -428,7 +429,6 @@ final class SSHTunnelSupervisor {
     private var stopRequested = false
     private var attempt = 0
     private var startedAt: Date?
-    private var hostKeyPolicy: String?
     private var writtenPIDRecord: String?
 
     init(target: SSHTunnelTarget, remoteAgentPort: Int, remoteBindPort: Int = Int(GuestScripts.proxyPort), agentSocket: String, proxySocket: String, pidFile: URL? = nil, journal: Journal) {
@@ -453,11 +453,6 @@ final class SSHTunnelSupervisor {
             lock.unlock()
             throw SupervisorError.duplicate
         }
-        lock.unlock()
-        let tunnelArguments = SSHTunnelCommand.argv(for: target, agentSocket: agentSocket, remoteAgentPort: remoteAgentPort, proxySocket: proxySocket, remoteBindPort: remoteBindPort)
-        let policy = try? SSHProfileResolver.resolve(arguments: tunnelArguments).strictHostKeyChecking
-        lock.lock()
-        hostKeyPolicy = policy == "ask" ? "accept-new" : nil
         lock.unlock()
         journal.log("tunnel", "the SSH tunnel forwards the agent API to \(agentSocket) and the Mac's proxy on the remote side 127.0.0.1:\(remoteBindPort)")
         try spawn()
@@ -490,7 +485,7 @@ final class SSHTunnelSupervisor {
             return
         }
         stderrBuffer = Data()
-        let arguments = SSHTunnelCommand.argv(for: target, agentSocket: agentSocket, remoteAgentPort: remoteAgentPort, proxySocket: proxySocket, remoteBindPort: remoteBindPort, hostKeyPolicy: hostKeyPolicy)
+        let arguments = SSHTunnelCommand.argv(for: target, agentSocket: agentSocket, remoteAgentPort: remoteAgentPort, proxySocket: proxySocket, remoteBindPort: remoteBindPort)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: SSHPath.openSSH)
         process.arguments = arguments

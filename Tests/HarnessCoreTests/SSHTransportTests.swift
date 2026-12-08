@@ -145,14 +145,13 @@ final class SSHTransportTests: XCTestCase {
     func testHostKeyVerificationContractInArgv() throws {
         let config = try write("Host contract\n  HostName 10.3.0.1\n", to: sshDirectory.appendingPathComponent("config"))
         let profile = SSHTunnelTarget(mode: .profile(alias: "contract", configFile: config.path))
-        let arguments = SSHTunnelCommand.argv(for: profile, agentSocket: "/tmp/agent.sock", remoteAgentPort: 8642, proxySocket: "/tmp/proxy.sock", hostKeyPolicy: "accept-new")
+        let arguments = SSHTunnelCommand.argv(for: profile, agentSocket: "/tmp/agent.sock", remoteAgentPort: 8642, proxySocket: "/tmp/proxy.sock")
         let optionPairs = stride(from: 0, to: arguments.count - 1, by: 1).map { (arguments[$0], arguments[$0 + 1]) }
-        XCTAssertTrue(optionPairs.contains { $0.0 == "-o" && $0.1 == "StrictHostKeyChecking=accept-new" }, "first contact is trust-on-first-use")
-        XCTAssertFalse(arguments.contains("StrictHostKeyChecking=no"), "host key verification is never disabled")
+        for option in ["BatchMode=yes", "ForwardAgent=no", "ForwardX11=no", "PermitLocalCommand=no"] {
+            XCTAssertTrue(optionPairs.contains { $0.0 == "-o" && $0.1 == option }, option)
+        }
+        XCTAssertFalse(arguments.contains { $0.hasPrefix("StrictHostKeyChecking") }, "an unknown host key is never accepted on the user's behalf; ssh keeps the user's own setting and batch mode refuses to ask")
         XCTAssertFalse(arguments.contains { $0.contains("UserKnownHostsFile") }, "the user's own known_hosts pins are never redirected")
-
-        let plain = SSHTunnelCommand.argv(for: profile, agentSocket: "/tmp/agent.sock", remoteAgentPort: 8642, proxySocket: "/tmp/proxy.sock")
-        XCTAssertFalse(plain.contains { $0.hasPrefix("StrictHostKeyChecking") }, "without a policy ssh keeps the user's own setting")
     }
 
     func testStrictHostKeyCheckingFollowsTheResolvedSetting() throws {
@@ -436,6 +435,7 @@ final class SSHTransportTests: XCTestCase {
           IdentityFile \(root.appendingPathComponent("ssh", isDirectory: true).appendingPathComponent("client").path)
           IdentitiesOnly yes
           UserKnownHostsFile \(sshDirectory.appendingPathComponent("known_hosts").path)
+          StrictHostKeyChecking accept-new
         """
         try fixture.write(to: URL(fileURLWithPath: config.sshConfigFile), atomically: true, encoding: .utf8)
         return config
