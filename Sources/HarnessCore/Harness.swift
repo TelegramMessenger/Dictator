@@ -172,7 +172,7 @@ public final class Harness {
     var storageMoving = false
     public var onAgentBehind: ((HermesRelease) -> Void)?
     public var onGoogleChanged: (() -> Void)?
-    public lazy var phoneCalls = PhoneCalls(provider: BlandProvider(), secrets: secrets, url: paths.root.appendingPathComponent("phone.json"), journal: journal)
+    public lazy var phoneCalls = PhoneCalls(providers: [BlandProvider(), SpekoProvider()], secrets: secrets, url: paths.root.appendingPathComponent("phone.json"), journal: journal)
 
     public static let provisionStallTimeout: TimeInterval = 600
     public static let provisionAttempts = 3

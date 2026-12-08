@@ -4,7 +4,7 @@ import re
 import sys
 import tempfile
 
-BRANDS = set("Dictator|Mac|Telegram|ChatGPT|Claude|Claude Code|Gmail|Whisper|MCP|Hermes|Blender|macOS|Airtable|Atlassian|Bluesky|Cloudflare|Discord|Figma|Fly.io|GitHub|Google Calendar|Hugging Face|Intercom|LibreOffice|Linear|Mastodon|Notion|PayPal|Railway|Reddit|Render|Sentry|Stripe|Supabase|Todoist|Vercel|Webflow|X|Xcode|Y Combinator|YouTube|OpenRouter|Claude (Anthropic)|Grok (xAI)|Ollama Cloud|tinyasr|CPU|CPUs".split("|"))
+BRANDS = set("Dictator|Mac|Telegram|ChatGPT|Claude|Claude Code|Gmail|Whisper|MCP|Hermes|Blender|macOS|Airtable|Atlassian|Bluesky|Cloudflare|Discord|Figma|Fly.io|GitHub|Google Calendar|Hugging Face|Intercom|LibreOffice|Linear|Mastodon|Notion|PayPal|Railway|Reddit|Render|Sentry|Speko|Stripe|Supabase|Todoist|Vercel|Webflow|X|Xcode|Y Combinator|YouTube|OpenRouter|Claude (Anthropic)|Grok (xAI)|Ollama Cloud|tinyasr|CPU|CPUs".split("|"))
 UI_CALLS = set("Text button Button Label Toggle Picker LabeledContent FormNote SettingRow NSMenuItem MenuBarExtra TextField SecureField TextEditor ProgressView GroupBox Section alert confirmationDialog help accessibilityLabel accessibilityHint accessibilityValue setAccessibilityLabel setAccessibilityHelp setAccessibilityValue addButton titleLabelWithString labelWithString wrappingLabelWithString".split())
 UI_PARAMETERS = set("title label subtitle caption labelWithString wrappingLabelWithString placeholder withTitle accessibilityDescription messageText informativeText toolTip placeholderString".split())
 UI_PROPERTIES = UI_PARAMETERS | {"stringValue", "accessibilityLabel", "accessibilityHint", "body"}

@@ -46,6 +46,7 @@ final class HarnessController {
     private(set) var gmailSigningIn = false
     private(set) var googleConfigured = false
     private(set) var phoneConnected = false
+    private(set) var phoneProvider = ""
     private(set) var phoneFrom: String?
     private(set) var phoneCallsToday = 0
     private(set) var phoneBusy = false
@@ -1552,6 +1553,7 @@ final class HarnessController {
         guard let harness else { return }
         DispatchQueue.global().async {
             let calls = harness.phoneCalls
+            let provider = calls.provider.id
             let connected = calls.isConnected
             let from = calls.from
             let today = calls.history.filter { Calendar.current.isDateInToday($0.started) }.count
@@ -1559,6 +1561,7 @@ final class HarnessController {
             let daily = calls.dailyLimit
             let concurrent = calls.concurrentLimit
             DispatchQueue.main.async {
+                if self.phoneProvider != provider { self.phoneProvider = provider }
                 if self.phoneConnected != connected { self.phoneConnected = connected }
                 if self.phoneFrom != from { self.phoneFrom = from }
                 if self.phoneCallsToday != today { self.phoneCallsToday = today }
@@ -1585,6 +1588,14 @@ final class HarnessController {
                 self.refreshPhone()
             }
         }
+    }
+
+    func choosePhoneProvider(_ id: String) {
+        guard let harness, !phoneBusy else { return }
+        if case let .failure(error) = harness.phoneCalls.choose(provider: id) {
+            message = error.localizedMessage
+        }
+        refreshPhone()
     }
 
     func setPhoneOptions(askFirst: Bool? = nil, dailyLimit: Int? = nil, concurrentLimit: Int? = nil, confirmed: Bool = false) {

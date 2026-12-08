@@ -1414,6 +1414,12 @@
 "phone.response" = "Bland AI answered %1$@: %2$@";
 "phone.balance" = "Bland account active, balance %.2f";
 "phone.active" = "Bland account active";
+"phone.speko.price" = "Speko bills the calls from prepaid credit: $0.09 a minute plus telephony by destination, from $0.015 a minute in the US. Ringing and unanswered calls are free (docs.speko.ai/concepts/call-rates).";
+"phone.speko.unreachable" = "Couldn't reach Speko. Check the internet connection.";
+"phone.speko.keyRejected" = "Speko rejected the API key. Paste a working key in Dictator → Plugins → Phone Calls.";
+"phone.speko.response" = "Speko answered %1$@: %2$@";
+"phone.speko.balance" = "Speko account active, balance %.2f";
+"phone.speko.active" = "Speko account active";
 "phone.pasteKey" = "Paste the %1$@ API key.";
 "phone.saveKey" = "The key couldn't be saved in the Keychain: %1$@";
 "phone.connectionChanged" = "The Phone Calls connection changed before the call started. Start a new call to try again.";
@@ -1952,6 +1958,9 @@
 "diagnostic.PhoneCallProvider.bland.ai" = "Bland AI: %1$@";
 "diagnostic.PhoneCallProvider.bland.ai.didn.t.return.a.call.id" = "Bland AI didn't return a call id: %1$@";
 "diagnostic.PhoneCallProvider.bad.call.id" = "bad call id";
+"diagnostic.PhoneCalls.unknown.phone.call.provider" = "unknown phone-call provider %1$@";
+"diagnostic.PhoneCallProvider.bad.speko.request" = "bad Speko request";
+"diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko didn't return a session id: %1$@";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "The voice message is empty or too long.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper isn't running in the VM yet.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "Couldn't send the audio to Whisper.";
