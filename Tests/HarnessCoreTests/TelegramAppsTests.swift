@@ -14,7 +14,7 @@ final class TelegramAppsTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    private func makeApp(_ name: String, identifier: String = TelegramApps.bundleIdentifier, build: String, version: String = "12.10", localAgent: Bool = false) throws -> URL {
+    private func makeApp(_ name: String, identifier: String = TelegramApps.bundleIdentifier, build: String, version: String = "12.10", localAgent: Bool = false, appStore: Bool = false) throws -> URL {
         let url = root.appendingPathComponent("\(name).app")
         let contents = url.appendingPathComponent("Contents")
         try FileManager.default.createDirectory(at: contents.appendingPathComponent("Resources"), withIntermediateDirectories: true)
@@ -22,6 +22,9 @@ final class TelegramAppsTests: XCTestCase {
         XCTAssertTrue(NSDictionary(dictionary: info).write(to: contents.appendingPathComponent("Info.plist"), atomically: true))
         if localAgent {
             try FileManager.default.createDirectory(at: url.appendingPathComponent(TelegramApps.harnessMarker), withIntermediateDirectories: true)
+        }
+        if appStore {
+            try FileManager.default.createDirectory(at: url.appendingPathComponent(TelegramApps.appStoreReceipt), withIntermediateDirectories: true)
         }
         return url
     }
@@ -49,6 +52,23 @@ final class TelegramAppsTests: XCTestCase {
         XCTAssertFalse(desktop.isHarness)
         XCTAssertEqual(desktop.title, "Telegram Desktop")
         XCTAssertNil(TelegramApps.app(at: root.appendingPathComponent("Missing.app")))
+    }
+
+    func testReadsAppStoreReceipt() throws {
+        let store = try XCTUnwrap(TelegramApps.app(at: makeApp("Store", build: "283611", localAgent: true, appStore: true)))
+        XCTAssertTrue(store.isHarness)
+        XCTAssertTrue(store.isAppStore)
+        XCTAssertFalse(try XCTUnwrap(TelegramApps.app(at: makeApp("Direct", build: "283611", localAgent: true))).isAppStore)
+    }
+
+    func testAppStoreBuildIsWrongWhenItsSocketCantOpen() {
+        let store = TelegramApp(url: URL(fileURLWithPath: "/Applications/Telegram.app"), bundleIdentifier: TelegramApps.bundleIdentifier, version: "13.3.0", build: "283611", isHarness: true, isAppStore: true)
+        let direct = app("Telegram Beta", harness: true)
+        XCTAssertNil(TelegramApps.problem(installed: [store], running: [store], refused: [], connected: false))
+        XCTAssertEqual(TelegramApps.problem(installed: [store], running: [store], refused: [], connected: false, appStoreReachable: false), .wrongBuildRunning(store, harness: nil))
+        XCTAssertEqual(TelegramApps.problem(installed: [store, direct], running: [store], refused: [], connected: false, appStoreReachable: false), .wrongBuildRunning(store, harness: direct))
+        XCTAssertEqual(TelegramApps.problem(installed: [store], running: [], refused: [], connected: false, appStoreReachable: false), .notInstalled(others: [store]))
+        XCTAssertNil(TelegramApps.problem(installed: [store, direct], running: [direct], refused: [], connected: false, appStoreReachable: false))
     }
 
     func testNoProblemWhenConnected() {

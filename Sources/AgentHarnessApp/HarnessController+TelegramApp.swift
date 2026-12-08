@@ -22,8 +22,9 @@ extension HarnessController {
         let identifiers = TelegramApps.allBundleIdentifiers
         let running = identifiers.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }.filter { !$0.isTerminated }.compactMap(\.bundleURL)
         let refused = ClientPeer.refusedRecently().compactMap { NSRunningApplication(processIdentifier: $0) }.filter { identifiers.contains($0.bundleIdentifier ?? "") }.compactMap(\.bundleURL)
+        let appStoreReachable = harness?.reachesSandboxedTelegram ?? true
         scanTelegramApp {
-            TelegramApps.problem(installed: TelegramApps.installed(), running: running.compactMap { TelegramApps.app(at: $0) }, refused: refused.compactMap { TelegramApps.app(at: $0) }, connected: false)
+            TelegramApps.problem(installed: TelegramApps.installed(), running: running.compactMap { TelegramApps.app(at: $0) }, refused: refused.compactMap { TelegramApps.app(at: $0) }, connected: false, appStoreReachable: appStoreReachable)
         }
     }
 

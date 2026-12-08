@@ -7,13 +7,15 @@ public struct TelegramApp: Equatable {
     public let version: String
     public let build: String
     public let isHarness: Bool
+    public let isAppStore: Bool
 
-    public init(url: URL, bundleIdentifier: String, version: String, build: String, isHarness: Bool) {
+    public init(url: URL, bundleIdentifier: String, version: String, build: String, isHarness: Bool, isAppStore: Bool = false) {
         self.url = url
         self.bundleIdentifier = bundleIdentifier
         self.version = version
         self.build = build
         self.isHarness = isHarness
+        self.isAppStore = isAppStore
     }
 
     public var title: String {
@@ -37,6 +39,7 @@ public enum TelegramApps {
     public static let bundleIdentifier = "ru.keepcoder.Telegram"
     public static let otherBundleIdentifiers = ["com.tdesktop.Telegram", "org.telegram.desktop"]
     public static let harnessMarker = "Contents/Resources/LocalAgent_LocalAgent.bundle"
+    public static let appStoreReceipt = "Contents/_MASReceipt"
 
     public static var allBundleIdentifiers: [String] {
         return [bundleIdentifier] + otherBundleIdentifiers
@@ -53,7 +56,8 @@ public enum TelegramApps {
         let build = info["CFBundleVersion"] as? String ?? ""
         let version = info["CFBundleShortVersionString"] as? String ?? ""
         let harness = identifier == bundleIdentifier && (fileManager.fileExists(atPath: url.appendingPathComponent(harnessMarker).path) || isHarnessBuildNumber(build))
-        return TelegramApp(url: url.standardizedFileURL, bundleIdentifier: identifier, version: version, build: build, isHarness: harness)
+        let appStore = fileManager.fileExists(atPath: url.appendingPathComponent(appStoreReceipt).path)
+        return TelegramApp(url: url.standardizedFileURL, bundleIdentifier: identifier, version: version, build: build, isHarness: harness, isAppStore: appStore)
     }
 
     public static func isHarnessBuildNumber(_ build: String) -> Bool {
@@ -83,19 +87,20 @@ public enum TelegramApps {
         return !path.contains("/.Trash/") && !path.contains("/.Trashes/")
     }
 
-    public static func problem(installed: [TelegramApp], running: [TelegramApp], refused: [TelegramApp], connected: Bool) -> TelegramAppProblem? {
+    public static func problem(installed: [TelegramApp], running: [TelegramApp], refused: [TelegramApp], connected: Bool, appStoreReachable: Bool = true) -> TelegramAppProblem? {
         guard !connected else {
             return nil
         }
-        let harness = installed.first { $0.isHarness }
+        let works: (TelegramApp) -> Bool = { $0.isHarness && (appStoreReachable || !$0.isAppStore) }
+        let harness = installed.first(where: works)
         if let refusedApp = refused.first(where: { $0.bundleIdentifier == bundleIdentifier }) {
-            return refusedApp.isHarness ? .refused(refusedApp) : .wrongBuildRunning(refusedApp, harness: harness)
+            return works(refusedApp) ? .refused(refusedApp) : .wrongBuildRunning(refusedApp, harness: harness)
         }
         let runningTelegram = running.filter { $0.bundleIdentifier == bundleIdentifier }
-        if !runningTelegram.isEmpty, !runningTelegram.contains(where: { $0.isHarness }) {
+        if !runningTelegram.isEmpty, !runningTelegram.contains(where: works) {
             return .wrongBuildRunning(runningTelegram[0], harness: harness)
         }
-        if harness == nil, !running.contains(where: { $0.isHarness }) {
+        if harness == nil, !running.contains(where: works) {
             return .notInstalled(others: installed)
         }
         return nil
