@@ -227,7 +227,6 @@ public struct SpekoProvider: PhoneCallProvider {
 
     static let base = "https://api.speko.dev/v1"
 
-    /// Speko writes the report (summary, cost, who answered) a few seconds after the call ends.
     static let reportWait: TimeInterval = 45
 
     private let fetch: Fetch
@@ -270,7 +269,6 @@ public struct SpekoProvider: PhoneCallProvider {
             "systemPrompt": request.task,
             "firstMessage": request.firstSentence,
             "intent": ["language": SpekoProvider.language(request.language)],
-            // Speko's cap counts from dialing, so ringing gets a minute on top of the talk time.
             "maxDurationSeconds": request.maxMinutes * 60 + 60,
             "metadata": ["source": "dictator"]
         ]
@@ -327,7 +325,6 @@ public struct SpekoProvider: PhoneCallProvider {
     }
 
     public func start(_ call: PhoneCallRequest, key: String) -> Result<String, HarnessFailure> {
-        // One key for both tries: a retry after a lost answer returns the call already placed instead of dialing twice.
         var start = request("POST", "/sessions/phone", key: key, body: SpekoProvider.startBody(call))
         start?.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
         var answer = start.flatMap(fetch)
@@ -358,7 +355,6 @@ public struct SpekoProvider: PhoneCallProvider {
         case "active":
             return "in-progress"
         case "ended", "failed":
-            // A busy or declined line closes as failed, a ring-out as ended; the reason and the SIP code say which.
             let code = (report?["sip_code"] as? NSNumber)?.intValue
             if reason == "sip_busy" || code == 486 || code == 600 {
                 return "busy"
@@ -379,7 +375,6 @@ public struct SpekoProvider: PhoneCallProvider {
         return formatter
     }
 
-    /// The call is over for Dictator once the report is there, or once Speko had `reportWait` to write it.
     static func settled(_ object: [String: Any], now: Date) -> Bool {
         if object["report"] is [String: Any] {
             return true
@@ -411,7 +406,6 @@ public struct SpekoProvider: PhoneCallProvider {
         let cost = (report?["cost_micro_usd"] as? String).flatMap(Double.init) ?? (report?["cost_micro_usd"] as? NSNumber)?.doubleValue
         let reason = (object["end_reason"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         let settled = SpekoProvider.settled(object, now: now)
-        // A final status ends the wait, so an answered call stays in progress until its report is there.
         let outcome = SpekoProvider.status(raw, reason: reason, report: report)
         let status = outcome == "completed" && !settled ? "in-progress" : outcome
         return PhoneCallState(

@@ -742,6 +742,16 @@ SettingsPage {
                             } else if item.kind == "phone" {
                                 if !item.phoneConnected {
                                     SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle).id("service-phone")
+                                    if item.phoneHasProviderChoice {
+                                        RowDivider(inset: 52)
+                                        SettingsRow(title: l10n("common.provider"), indented: true) {
+                                            MenuButton(title: item.phoneProviderTitle)
+                                                .onTap { emit("openPhoneProviderMenu") }
+                                                .accessibilityLabel(l10n("common.provider"))
+                                                .accessibilityValue(item.phoneProviderTitle)
+                                                .id("phone-provider")
+                                        }
+                                    }
                                     RowDivider(inset: 52)
                                     HStack(spacing: 8, alignment: .center) {
                                         TextField(phoneKeyPlaceholder, text: $phoneKeyDraft)
@@ -776,6 +786,16 @@ SettingsPage {
                                                 .id("phone-disconnect")
                                         }
                                     }.id("service-phone")
+                                    if item.phoneHasProviderChoice {
+                                        RowDivider(inset: 52)
+                                        SettingsRow(title: l10n("common.provider"), indented: true) {
+                                            MenuButton(title: item.phoneProviderTitle)
+                                                .onTap { emit("openPhoneProviderMenu") }
+                                                .accessibilityLabel(l10n("common.provider"))
+                                                .accessibilityValue(item.phoneProviderTitle)
+                                                .id("phone-provider")
+                                        }
+                                    }
 
                                     RowDivider(inset: 52)
                                     HStack(spacing: 8, alignment: .center) {

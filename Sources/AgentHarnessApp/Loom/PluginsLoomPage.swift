@@ -559,6 +559,16 @@ final class PluginsLoomPage: DictatorLoomPage {
             guard let value = args.first?.asBool else { return }
             controller.setPhoneOptions(askFirst: value)
 
+        case "openPhoneProviderMenu":
+            guard !controller.phoneBusy, let providers = controller.harness?.phoneCalls.providers else { return }
+            let current = controller.phoneProvider
+            let items = providers.map { provider in
+                DictatorLoomMenuItem(provider.title, selected: provider.id == current) { [weak self] in
+                    self?.controller.choosePhoneProvider(provider.id)
+                }
+            }
+            presentMenu(items)
+
         case "openPhoneDailyLimitMenu":
             let limit = controller.phoneDailyLimit
             let choices = Array(Set(Self.dailyCalls + [limit]).filter { $0 > 0 }).sorted() + [0]
@@ -1138,6 +1148,8 @@ final class PluginsLoomPage: DictatorLoomPage {
         let busy = controller.phoneBusy
         let connected = controller.phoneConnected
         let icon = Self.serviceIconName(PhoneService.integration)
+        let providerTitle = provider?.title ?? ""
+        let hasProviderChoice = (controller.harness?.phoneCalls.providers.count ?? 0) > 1
 
         if !connected {
             let keyPageTitle: String
@@ -1155,6 +1167,8 @@ final class PluginsLoomPage: DictatorLoomPage {
                 "subtitle": .string(PhoneService.integration.summary + price),
                 "phoneConnected": .bool(false),
                 "phoneBusy": .bool(busy),
+                "phoneProviderTitle": .string(providerTitle),
+                "phoneHasProviderChoice": .bool(hasProviderChoice),
                 "phoneKeyPageTitle": .string(keyPageTitle),
                 "phoneHasNumbersPage": .bool(false),
                 "phoneAskFirst": .bool(controller.phoneAskFirst),
@@ -1188,6 +1202,8 @@ final class PluginsLoomPage: DictatorLoomPage {
             "subtitle": .string(status + price),
             "phoneConnected": .bool(true),
             "phoneBusy": .bool(busy),
+            "phoneProviderTitle": .string(providerTitle),
+            "phoneHasProviderChoice": .bool(hasProviderChoice),
             "phoneKeyPageTitle": .string(""),
             "phoneHasNumbersPage": .bool(hasNumbersPage),
             "phoneAskFirst": .bool(controller.phoneAskFirst),

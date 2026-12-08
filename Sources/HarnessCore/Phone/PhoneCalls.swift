@@ -114,7 +114,6 @@ public final class PhoneCalls {
         return fromLocked
     }
 
-    /// A caller number belongs to the provider's account. `from` is the one saved before there was a choice, so it is the first provider's.
     private var fromLocked: String? {
         let id = providerLocked.id
         return settings.fromByProvider?[id] ?? (id == providers[0].id ? settings.from : nil)
