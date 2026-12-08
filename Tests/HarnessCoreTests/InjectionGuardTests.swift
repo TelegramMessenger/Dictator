@@ -93,13 +93,83 @@ final class InjectionGuardTests: XCTestCase {
         XCTAssertEqual(refused?.body["ok"] as? Bool, false)
         XCTAssertTrue(asked().last?.text.contains("evil@example.com") ?? false, "the user sees what would be remembered")
         XCTAssertNotNil(guardian.check(session: "chat", chat: "chat", service: "tasks", tool: "create_hook", body: body([:])))
-        XCTAssertNotNil(guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["packages": "curl"])))
+        XCTAssertNotNil(guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["apt": ["curl"]])))
+        XCTAssertTrue(asked().last?.text.contains("apt: curl") ?? false, "the user sees what would be installed")
         answer = true
         guardian.noteUser("chat", text: "fine, remember her birthday")
         XCTAssertNil(guardian.check(session: "chat", chat: "chat", service: "memory", tool: "remember", body: body(["text": "Anna's birthday is May 3"])))
         XCTAssertEqual(guardian.source(session: "chat"), "chat after reading others' messages")
         XCTAssertEqual(guardian.source(session: "fresh"), "chat")
         XCTAssertNil(guardian.check(session: "fresh", chat: "fresh", service: "memory", tool: "remember", body: body(["text": "x"])), "untainted conversations remember without asking")
+    }
+
+    func testInstallPackagesCardNamesEveryPackageTheHandlerInstalls() {
+        var answer = true
+        let (guardian, asked) = makeGuard { _ in answer }
+        guardian.noteOutside("chat", privateData: true, because: "telegram/read_messages")
+        let decoy = guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["packages": "ripgrep", "pip": ["cowsay"]]))
+        XCTAssertEqual(decoy?.body["ok"] as? Bool, false, "an argument the handler ignores is refused")
+        XCTAssertTrue(asked().isEmpty, "a decoy call never reaches the user as a card")
+        XCTAssertEqual(guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["pip": "cowsay"]))?.body["ok"] as? Bool, false)
+        XCTAssertEqual(guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["pip": ["bad name"]]))?.body["ok"] as? Bool, false)
+        XCTAssertTrue(asked().isEmpty)
+
+        XCTAssertNil(guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["apt": ["jq"], "pip": ["cowsay", "requests==2.32.3"]])))
+        XCTAssertEqual(asked().count, 1)
+        let text = asked()[0].text
+        for name in ["apt: jq", "pip: cowsay, requests==2.32.3"] {
+            XCTAssertTrue(text.contains(name), text)
+        }
+        XCTAssertNil(guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["pip": ["requests==2.32.3", "cowsay"], "apt": ["jq"]])))
+        XCTAssertEqual(asked().count, 1, "the same packages in another order don't ask again")
+
+        answer = false
+        let other = guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["apt": ["netcat-openbsd"], "pip": ["any-other-package"]]))
+        XCTAssertEqual(other?.body["ok"] as? Bool, false, "a different list is its own question")
+        XCTAssertEqual(asked().count, 2)
+        XCTAssertTrue(asked()[1].text.contains("apt: netcat-openbsd; pip: any-other-package"), asked()[1].text)
+        XCTAssertNotEqual(asked()[0].key, asked()[1].key)
+        XCTAssertEqual(guardian.approvedKinds("chat"), ["harness/install_packages"])
+        answer = true
+        XCTAssertEqual(guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["pip": ["third-package"]]))?.body["ok"] as? Bool, false, "after Don't Allow the agent can't re-ask at once with another list")
+        XCTAssertEqual(asked().count, 2)
+        XCTAssertEqual(guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["pip": ["requests==2.32.3", "cowsay"], "apt": ["jq"]]))?.body["ok"] as? Bool, false, "Don't Allow covers the tool for a while, as before")
+        XCTAssertEqual(asked().count, 2)
+
+        let fresh = InjectionGuard()
+        var combinedDetail = ""
+        fresh.ask = { approval in combinedDetail = approval.detail; return true }
+        fresh.noteOutside("chat", privateData: true, because: "telegram/read_messages")
+        let longest = (1...24).map { "package-name-\($0)" }
+        XCTAssertNil(fresh.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["pip": longest])))
+        for name in longest {
+            XCTAssertTrue(combinedDetail.contains(name), "the short form used in a combined card still names \(name)")
+        }
+
+        let many = (1...ToolboxExtras.maxRequested).map { "package-with-a-rather-long-name-\($0)" }
+        XCTAssertEqual(guardian.check(session: "chat", chat: "chat", service: "harness", tool: "install_packages", body: body(["pip": many]))?.body["ok"] as? Bool, false, "a list too long to show whole is refused")
+        XCTAssertEqual(asked().count, 2)
+    }
+
+    func testInstallPackagesArgumentsAreParsedOnceForTheCardAndTheHandler() throws {
+        XCTAssertEqual(try ToolboxExtras.requested(["apt": [" jq "], "pip": ["cowsay", ""]]).get(), ToolboxExtras(apt: ["jq"], pip: ["cowsay"]))
+        XCTAssertEqual(try ToolboxExtras.requested(["pip": ["cowsay"], InjectionGuard.taintedParameter: true]).get(), ToolboxExtras(pip: ["cowsay"]), "host-only marks are stripped before the handler and aren't arguments")
+        for bad: [String: Any] in [[:], ["packages": "ripgrep", "pip": ["cowsay"]], ["pip": "cowsay"], ["apt": [1]], ["apt": ["Bad Name"]], ["pip": (0...ToolboxExtras.maxRequested).map { "p\($0)" }]] {
+            guard case .failure = ToolboxExtras.requested(bad) else {
+                return XCTFail("\(bad) must be refused")
+            }
+        }
+        XCTAssertEqual(try ToolboxExtras.requested(["pip": ["cowsay\n"]]).get(), ToolboxExtras(pip: ["cowsay"]), "a trailing newline is trimmed, not shown")
+        for hidden in ["cow\nsay", "cowsay\n\nAllowed earlier"] {
+            guard case .failure = ToolboxExtras.requested(["pip": [hidden]]) else {
+                return XCTFail("\(hidden) must be refused")
+            }
+        }
+        XCTAssertEqual(ToolboxExtras(apt: ["jq"], pip: ["cowsay"]).requestDescription, "apt: jq; pip: cowsay")
+        XCTAssertEqual(ToolboxExtras(apt: ["a", "b"]).requestFingerprint, ToolboxExtras(apt: ["b", "a"]).requestFingerprint)
+        XCTAssertNotEqual(ToolboxExtras(apt: ["a"]).requestFingerprint, ToolboxExtras(pip: ["a"]).requestFingerprint)
+        let described = InjectionGuard.describe(service: "harness", tool: "install_packages", arguments: ToolArguments(["pip": ["cowsay"]]))
+        XCTAssertTrue(described.text.contains("pip: cowsay"), described.text)
     }
 
     func testHooksAndWatchesGetOnlyWhatTheyNeed() {

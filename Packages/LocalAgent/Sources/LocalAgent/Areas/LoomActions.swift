@@ -68,6 +68,17 @@ extension LocalAgentActionDispatcher {
 
     static let maxConfirmationDiff = 3000
 
+    static func confirmationDiffFits(_ report: [String: Any]) -> Bool {
+        guard let diff = report["diff"] as? String else {
+            return true
+        }
+        guard diff.count <= maxConfirmationDiff, diff != "the change is too large to diff" else {
+            return false
+        }
+        let last = diff.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+        return !(last.hasPrefix("… ") && last.hasSuffix(" more diff lines"))
+    }
+
     static func confirmationDiff(_ report: [String: Any]) -> String {
         guard let diff = report["diff"] as? String, !diff.isEmpty else {
             return "-"
@@ -81,7 +92,7 @@ extension LocalAgentActionDispatcher {
     public static var draftsScreen: ((String) -> Bool)?
 
     public static func isLockedScreen(_ id: String) -> Bool {
-        let prefixes = ["auth.", "passcode.", "proxy.", "recovery.", "settings.appupdate", "settings.privacy", "settings.security", "settings.sessions", "settings.twostep", "settings.passcode", "payments.", "stars.purchase", "wallet.", "ai.shortcut."]
+        let prefixes = ["auth.", "passcode.", "proxy.", "recovery.", "settings.appupdate", "settings.privacy", "settings.security", "settings.sessions", "settings.twostep", "settings.passcode", "payments.", "stars.purchase", "wallet.", "ai.shortcut.", "alerts.", "input.password", "plugin.consent", "plugin.writeConfirm", "plugin.install", "stars.gifting.confirm", "stars.gift.transfer.confirm", "developer.loomconsent", "ai.access", "ai.settings", "ai.connect", "ai.agent.edit", "ai.agent.instructions"]
         return prefixes.contains { id.hasPrefix($0) }
     }
 
@@ -133,7 +144,7 @@ extension LocalAgentActionDispatcher {
                 check["source"] = source
             }
             if LocalAgentActionDispatcher.isLockedScreen(id) {
-                return .failure(.invalid("\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments and privacy screens can't be changed"))
+                return .failure(.invalid("\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments, privacy, confirmation and assistant settings screens can't be changed"))
             }
             if edits, params["dry_run"] as? Bool == true {
                 return run()
@@ -159,6 +170,9 @@ extension LocalAgentActionDispatcher {
                 return .failure(.wouldAsk)
             }
             let tainted = params[LocalAgentActionDispatcher.taintedParameter] as? Bool == true
+            if tainted, !LocalAgentActionDispatcher.confirmationDiffFits(report) {
+                return .failure(.invalid("the change is too long to show the user in full (over \(LocalAgentActionDispatcher.maxConfirmationDiff) characters of diff); make it in smaller edits"))
+            }
             let text = tainted ? L.loomActions.changeScreenOutsideInfo(id, LocalAgentActionDispatcher.confirmationDiff(report)) : L.loomActions.changeScreenInfo(id)
             var card = LocalAgentConfirmation(title: L.loomActions.changeInterface, text: text, actionTitle: L.loomActions.apply)
             card.oneTime = tainted ? .outsideContent : nil
@@ -168,7 +182,7 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("pass id"))
             }
             if LocalAgentActionDispatcher.isLockedScreen(id) {
-                return .failure(.invalid("\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments and privacy screens can't be changed"))
+                return .failure(.invalid("\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments, privacy, confirmation and assistant settings screens can't be changed"))
             }
             let note = noteLoomChange(action, id: id, params: params)
             if appliesLoomChangeAtOnce(params, permissions: permissions) {
@@ -182,7 +196,7 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("pass id: a screen id, or components"))
             }
             if LocalAgentActionDispatcher.isLockedScreen(id) {
-                return .failure(.invalid("\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments and privacy screens can't be changed"))
+                return .failure(.invalid("\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments, privacy, confirmation and assistant settings screens can't be changed"))
             }
             let note = noteLoomChange(action, id: id, params: params)
             if appliesLoomChangeAtOnce(params, permissions: permissions) {

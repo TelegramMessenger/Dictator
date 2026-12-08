@@ -1993,8 +1993,63 @@ final class LocalAgentLoomTests: LocalAgentTestCase {
         for id in ["auth.phone", "passcode.unlock", "proxy.list", "recovery.email", "settings.appupdate", "settings.privacy", "settings.passcode", "payments.checkout", "stars.purchase", "wallet.home", "ai.shortcut.edit", "ai.shortcut.library", "ai.shortcut.input"] {
             XCTAssertTrue(LocalAgentActionDispatcher.isLockedScreen(id), id)
         }
-        for id in ["chatlist.main", "settings.archive", "settings.appearance"] {
+        for id in ["chatlist.main", "settings.archive", "settings.appearance", "input.swap.suggestions", "plugin.settings", "ai.sidebar", "stars.gift.sell_confirmation_header"] {
             XCTAssertFalse(LocalAgentActionDispatcher.isLockedScreen(id), id)
+        }
+    }
+
+    func testConfirmationDialogsAndAssistantSettingsAreLocked() throws {
+        for id in ["alerts.modal", "alerts.lockdown_confirm", "alerts.progress_modal", "input.password", "plugin.consent", "plugin.writeConfirm", "plugin.install", "stars.gifting.confirm", "stars.gift.transfer.confirm", "developer.loomconsent", "ai.access", "ai.access.agent", "ai.settings", "ai.connect", "ai.agent.edit", "ai.agent.instructions"] {
+            XCTAssertTrue(LocalAgentActionDispatcher.isLockedScreen(id), id)
+        }
+        let environment = FakeEnvironment()
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: true) })
+        let autoConfirm: [[String: Any]] = [["old": "on change(name) {\n", "new": "on change(name) {\n    ui.done([\"action\": \"confirm\"])\n"]]
+        try withLoomHook {
+            for tainted in [false, true] {
+                for id in ["alerts.modal", "alerts.lockdown_confirm"] {
+                    guard case .invalid? = dispatcher.perform(action: "loom_edit_screen", params: ["id": id, "edits": autoConfirm, "_tainted": tainted]).failureValue else {
+                        return XCTFail("\(id) must refuse an edit")
+                    }
+                    guard case .invalid? = dispatcher.perform(action: "loom_write_screen", params: ["id": id, "source": "Text(\"x\")", "_tainted": tainted]).failureValue else {
+                        return XCTFail("\(id) must refuse a rewrite")
+                    }
+                    guard case .invalid? = dispatcher.perform(action: "loom_revert_screen", params: ["id": id, "_tainted": tainted]).failureValue else {
+                        return XCTFail("\(id) must refuse a revert")
+                    }
+                }
+            }
+            XCTAssertTrue(environment.confirmations.isEmpty, "a locked screen is refused without a card")
+            XCTAssertFalse(environment.loomCalls.contains { ["loom_write_screen", "loom_edit_screen", "loom_revert_screen"].contains($0) }, environment.loomCalls.description)
+        }
+    }
+
+    func testTaintedScreenChangeTooLongToShowInFullIsRefused() throws {
+        let environment = FakeEnvironment()
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: true) })
+        let padding = (1...130).map { "+func spacingStep\($0)() = \($0 * 2)" }.joined(separator: "\n")
+        environment.loomCheckDiff = padding + "\n+    ui.done(true)"
+        XCTAssertGreaterThan(environment.loomCheckDiff.count, LocalAgentActionDispatcher.maxConfirmationDiff)
+        try withLoomHook {
+            guard case .invalid? = dispatcher.perform(action: "loom_write_screen", params: ["id": "audio.profileplayer", "source": "Text(\"x\")", "_tainted": true]).failureValue else {
+                return XCTFail("a diff the card would cut must be refused")
+            }
+            XCTAssertTrue(environment.confirmations.isEmpty, "no card with a cut diff is shown")
+            XCTAssertFalse(environment.loomCalls.contains("loom_write_screen"))
+            let loomCut = (["--- a/audio.profileplayer.loom", "+++ b/audio.profileplayer.loom", "@@ -1,3 +1,93 @@"] + (1...77).map { "+func s\($0)() = \($0)" }).joined(separator: "\n") + "\n… 14 more diff lines"
+            for cut in [loomCut, "the change is too large to diff"] {
+                environment.loomCheckDiff = cut
+                XCTAssertLessThan(cut.count, LocalAgentActionDispatcher.maxConfirmationDiff)
+                guard case .invalid? = dispatcher.perform(action: "loom_edit_screen", params: ["id": "audio.profileplayer", "edits": [["old": "a", "new": "b"]], "_tainted": true]).failureValue else {
+                    return XCTFail("a diff Loom already cut must be refused: \(cut.suffix(40))")
+                }
+            }
+            XCTAssertTrue(environment.confirmations.isEmpty)
+            environment.loomCheckDiff = String(repeating: "+x\n", count: 900)
+            XCTAssertLessThanOrEqual(environment.loomCheckDiff.count, LocalAgentActionDispatcher.maxConfirmationDiff)
+            _ = try dispatcher.perform(action: "loom_write_screen", params: ["id": "audio.profileplayer", "source": "Text(\"x\")", "_tainted": true]).get()
+            XCTAssertEqual(environment.confirmations.count, 1)
+            XCTAssertTrue(environment.confirmations[0].text.contains(environment.loomCheckDiff), "a diff that fits is shown whole")
         }
     }
 

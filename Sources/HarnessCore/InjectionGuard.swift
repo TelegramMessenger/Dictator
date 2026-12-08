@@ -1562,6 +1562,21 @@ public final class InjectionGuard: @unchecked Sendable {
         return allowed
     }
 
+    private func recentlyDeclined(_ key: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let known = builtinDecisions[key], !known.allowed else {
+            return false
+        }
+        return clock().timeIntervalSince(known.at) < InjectionGuard.builtinDeclineLifetime
+    }
+
+    private func rememberDecline(_ key: String, generation: Int) {
+        lock.lock()
+        builtinDecisions[key] = BuiltinDecision(allowed: false, at: clock(), generation: generation, reasked: false)
+        lock.unlock()
+    }
+
     public func approvedKinds(_ session: String) -> Set<String> {
         lock.lock()
         defer { lock.unlock() }
@@ -1572,7 +1587,7 @@ public final class InjectionGuard: @unchecked Sendable {
             if rest.hasPrefix("persist:") {
                 kinds.insert("hermes/" + rest.dropFirst("persist:".count))
             } else if rest.hasPrefix("router:") {
-                kinds.insert(String(rest.dropFirst("router:".count)))
+                kinds.insert(String(rest.dropFirst("router:".count).prefix { $0 != "|" }))
             }
         }
         return kinds
@@ -1673,16 +1688,33 @@ public final class InjectionGuard: @unchecked Sendable {
             return openWeb(session: session, chat: chat, url: url, host: host, botWebsite: botWebsite)
         }
         if let tools = InjectionGuard.persistingTools[service], tools.contains(tool) {
+            var exact = ""
+            if service == "harness", tool == "install_packages" {
+                switch ToolboxExtras.requested(arguments.object) {
+                case let .failure(problem):
+                    return .fail(problem.message)
+                case let .success(extras):
+                    exact = "|" + extras.requestFingerprint
+                }
+            }
             let detail = InjectionGuard.describe(service: service, tool: tool, arguments: arguments)
             let attributed = session != InjectionGuard.unattributed
-            let decisionKey = attributed ? session + "|router:" + service + "/" + tool : nil
+            let toolKey = attributed ? session + "|router:" + service + "/" + tool : nil
+            if !exact.isEmpty, let toolKey, recentlyDeclined(toolKey) {
+                log("the user didn't allow \(session) to use \(service)/\(tool) a moment ago")
+                return .fail("The user didn't allow \(service)/\(tool) from this conversation. Don't retry it; tell the user what you wanted to do.")
+            }
+            let decisionKey = toolKey.map { $0 + exact }
             let generation = attributed ? (exposure(session)?.outsideGeneration ?? 0) : 0
             let allowed = conversationAnswer(decisionKey: decisionKey, generation: generation, window: InjectionGuard.lifetime, holdingSilence: false) { reask in
                 var text = CoreL10n.tr("injectionGuard.confirm.change.description", CoreL10n.argument(detail.text))
                 if reask {
                     text += "\n\n" + CoreL10n.tr("injectionGuard.builtin.again")
                 }
-                return GuardApproval(kind: "\(service)/\(tool)", key: decisionKey.map { $0 + "|g\(generation)" } ?? InjectionGuard.digest(body), title: detail.title, text: text, session: session, chat: chat, detail: InjectionGuard.shortened(detail.text, 160))
+                return GuardApproval(kind: "\(service)/\(tool)", key: decisionKey.map { $0 + "|g\(generation)" } ?? InjectionGuard.digest(body), title: detail.title, text: text, session: session, chat: chat, detail: exact.isEmpty ? InjectionGuard.shortened(detail.text, 160) : detail.text)
+            }
+            if allowed == false, !exact.isEmpty, let toolKey {
+                rememberDecline(toolKey, generation: generation)
             }
             switch allowed {
             case true:
@@ -2045,7 +2077,8 @@ public final class InjectionGuard: @unchecked Sendable {
         case ("tasks", _):
             return (CoreL10n.tr("injectionGuard.let.the.agent.set.up", CoreL10n.argument(tool.replacingOccurrences(of: "_", with: " "))), CoreL10n.tr("injectionGuard.setup.continuing", tool.replacingOccurrences(of: "_", with: " ")))
         case ("harness", "install_packages"):
-            return (CoreL10n.tr("injectionGuard.let.the.agent.install.packages"), CoreL10n.tr("injectionGuard.it.wants.to.install.into.its.vm", CoreL10n.argument(shortened(arguments.string("packages"), 200))))
+            let requested = (try? ToolboxExtras.requested(arguments.object).get())?.requestDescription ?? ""
+            return (CoreL10n.tr("injectionGuard.let.the.agent.install.packages"), CoreL10n.tr("injectionGuard.it.wants.to.install.into.its.vm", CoreL10n.argument(requested)))
         case ("harness", DesignTools.changeDesign):
             return (CoreL10n.tr("injectionGuard.let.the.agent.change.a.screen"), CoreL10n.tr("injectionGuard.it.wants.to.change.a.screen", CoreL10n.argument(shortened(arguments.string("request"), 200))))
         case ("harness", _):

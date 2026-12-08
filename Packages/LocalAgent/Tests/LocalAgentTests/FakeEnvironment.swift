@@ -177,6 +177,7 @@ final class FakeEnvironment: LocalAgentEnvironment {
     var loomCalls: [String] = []
     var loomUnavailable = false
     var loomPending: [[String: Any]] = []
+    var loomCheckDiff = "+    Snowfall()"
 
     func loomTool(_ name: String, _ params: [String: Any]) -> [String: Any]? {
         if loomUnavailable { return nil }
@@ -189,7 +190,7 @@ final class FakeEnvironment: LocalAgentEnvironment {
             if params["dry_run"] as? Bool == true { return ["ok": true, "tool": name, "written": false, "diff": "+" + source] }
         }
         if name == "loom_check", params["id"] != nil {
-            return ["ok": true, "tool": name, "diff": "+    Snowfall()"]
+            return ["ok": true, "tool": name, "diff": loomCheckDiff]
         }
         if name == "loom_pending_changes" {
             return ["ok": true, "tool": name, "changes": loomPending]

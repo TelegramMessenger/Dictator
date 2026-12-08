@@ -204,15 +204,12 @@ final class HarnessToolHandler: ToolHandler {
         case "set_vm_resources":
             return vmResources(arguments)
         case "install_packages":
-            let apt = (arguments["apt"] as? [Any] ?? []).compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            let pip = (arguments["pip"] as? [Any] ?? []).compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            guard !apt.isEmpty || !pip.isEmpty, apt.count + pip.count <= 40 else {
-                return .fail("pass 1 to 40 package names in apt and/or pip")
+            switch ToolboxExtras.requested(arguments.object) {
+            case let .failure(problem):
+                return .fail(problem.message)
+            case let .success(extras):
+                return .from(controls.installPackages(extras)) { ["message": $0] }
             }
-            if let bad = apt.first(where: { !ToolboxExtras.valid($0, pip: false) }) ?? pip.first(where: { !ToolboxExtras.valid($0, pip: true) }) {
-                return .fail("\(bad) is not a package name")
-            }
-            return .from(controls.installPackages(ToolboxExtras(apt: apt, pip: pip))) { ["message": $0] }
         case "add_mac_server", "remove_mac_server", "set_mac_server_enabled", "set_mac_tool_rule":
             return macServer(tool, arguments)
         case "add_vm_server", "remove_vm_server", "list_vm_servers":

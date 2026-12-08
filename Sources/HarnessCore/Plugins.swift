@@ -834,4 +834,45 @@ public struct ToolboxExtras: Codable, Equatable {
         let regex = pip ? pipName : aptName
         return regex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
     }
+
+    public static let requestKeys: Set<String> = ["apt", "pip"]
+    public static let maxRequested = 40
+    public static let maxRequestDescription = 1200
+
+    public static func requested(_ arguments: [String: Any]) -> Result<ToolboxExtras, HarnessFailure> {
+        if let unknown = arguments.keys.filter({ !requestKeys.contains($0) && !ToolRouter.hostOnlyParameters.contains($0) }).sorted().first {
+            return .failure(HarnessFailure("install_packages takes only apt and pip; \(unknown) is not an argument"))
+        }
+        var lists: [[String]] = []
+        for key in ["apt", "pip"] {
+            guard let value = arguments[key], !(value is NSNull) else {
+                lists.append([])
+                continue
+            }
+            guard let items = value as? [Any], items.allSatisfy({ $0 is String }) else {
+                return .failure(HarnessFailure("\(key) is a list of package names"))
+            }
+            lists.append(items.compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+        }
+        let extras = ToolboxExtras(apt: lists[0], pip: lists[1])
+        guard !extras.apt.isEmpty || !extras.pip.isEmpty, extras.apt.count + extras.pip.count <= maxRequested else {
+            return .failure(HarnessFailure("pass 1 to \(maxRequested) package names in apt and/or pip"))
+        }
+        if let bad = extras.apt.first(where: { !valid($0, pip: false) || $0.contains(where: \.isNewline) }) ?? extras.pip.first(where: { !valid($0, pip: true) || $0.contains(where: \.isNewline) }) {
+            return .failure(HarnessFailure("\(bad) is not a package name"))
+        }
+        guard extras.requestDescription.count <= maxRequestDescription else {
+            return .failure(HarnessFailure("the package list is too long to show the user in full; install fewer packages at a time"))
+        }
+        return .success(extras)
+    }
+
+    public var requestDescription: String {
+        return [("apt", apt), ("pip", pip)].filter { !$0.1.isEmpty }.map { "\($0.0): \($0.1.joined(separator: ", "))" }.joined(separator: "; ")
+    }
+
+    public var requestFingerprint: String {
+        let canonical = "apt:" + apt.sorted().joined(separator: ",") + ";pip:" + pip.sorted().joined(separator: ",")
+        return InjectionGuard.fingerprint(Data(canonical.utf8))
+    }
 }
