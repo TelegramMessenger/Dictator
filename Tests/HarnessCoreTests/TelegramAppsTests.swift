@@ -71,6 +71,16 @@ final class TelegramAppsTests: XCTestCase {
         XCTAssertNil(TelegramApps.problem(installed: [store, direct], running: [direct], refused: [], connected: false, appStoreReachable: false))
     }
 
+    func testOnlyADictatorBuildThatCanReachItsSocketConnects() {
+        let store = TelegramApp(url: URL(fileURLWithPath: "/Applications/Telegram.app"), bundleIdentifier: TelegramApps.bundleIdentifier, version: "13.3.0", build: "283611", isHarness: true, isAppStore: true)
+        let direct = app("Telegram Beta", harness: true)
+        let regular = app("Telegram Old", harness: false)
+        XCTAssertTrue(TelegramApps.connects(store, appStoreReachable: true))
+        XCTAssertFalse(TelegramApps.connects(store, appStoreReachable: false))
+        XCTAssertTrue(TelegramApps.connects(direct, appStoreReachable: false))
+        XCTAssertFalse(TelegramApps.connects(regular, appStoreReachable: true))
+    }
+
     func testNoProblemWhenConnected() {
         XCTAssertNil(TelegramApps.problem(installed: [], running: [app("Telegram", harness: false)], refused: [], connected: true))
     }

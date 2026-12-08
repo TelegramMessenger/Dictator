@@ -87,11 +87,15 @@ public enum TelegramApps {
         return !path.contains("/.Trash/") && !path.contains("/.Trashes/")
     }
 
+    public static func connects(_ app: TelegramApp, appStoreReachable: Bool) -> Bool {
+        return app.isHarness && (appStoreReachable || !app.isAppStore)
+    }
+
     public static func problem(installed: [TelegramApp], running: [TelegramApp], refused: [TelegramApp], connected: Bool, appStoreReachable: Bool = true) -> TelegramAppProblem? {
         guard !connected else {
             return nil
         }
-        let works: (TelegramApp) -> Bool = { $0.isHarness && (appStoreReachable || !$0.isAppStore) }
+        let works: (TelegramApp) -> Bool = { connects($0, appStoreReachable: appStoreReachable) }
         let harness = installed.first(where: works)
         if let refusedApp = refused.first(where: { $0.bundleIdentifier == bundleIdentifier }) {
             return works(refusedApp) ? .refused(refusedApp) : .wrongBuildRunning(refusedApp, harness: harness)

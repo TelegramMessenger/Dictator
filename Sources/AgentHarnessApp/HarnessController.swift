@@ -706,13 +706,16 @@ final class HarnessController {
             activateRunningTelegram(app)
             return
         }
+        let appStoreReachable = harness?.reachesSandboxedTelegram ?? true
+        let connects: (URL) -> Bool = { url in TelegramApps.app(at: url).map { TelegramApps.connects($0, appStoreReachable: appStoreReachable) } ?? false }
         let running = TelegramApps.allBundleIdentifiers.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }.filter { !$0.isTerminated }
-        if let app = running.first(where: { $0.bundleURL.flatMap { TelegramApps.app(at: $0)?.isHarness } == true }) ?? running.first {
+        if let app = running.first(where: { $0.bundleURL.map(connects) == true }) ?? running.first {
             activateRunningTelegram(app)
             return
         }
         Task.detached(priority: .userInitiated) {
-            guard let app = TelegramApps.installed().first(where: \.isHarness) else {
+            let installed = TelegramApps.installed()
+            guard let app = installed.first(where: { TelegramApps.connects($0, appStoreReachable: appStoreReachable) }) ?? installed.first(where: \.isHarness) else {
                 return
             }
             await MainActor.run {
