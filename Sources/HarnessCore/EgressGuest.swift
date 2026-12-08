@@ -28,6 +28,7 @@ public enum EgressGuest {
 
     public static let relaySource = #"""
 #!/usr/bin/env python3
+import errno
 import ipaddress
 import json
 import os
@@ -56,6 +57,12 @@ SOCKETS = {"at": 0.0, "map": {}}
 SOCKETS_LOCK = threading.Lock()
 INTERFACES = {"expires": float("-inf"), "addresses": frozenset()}
 INTERFACES_LOCK = threading.Lock()
+DIRECT = {"until": float("-inf")}
+DIRECT_LOCK = threading.Lock()
+DIRECT_WAIT = 5
+HOST_ROUTE_SECONDS = 300
+HOST_ROUTE_ERRORS = {errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.EHOSTDOWN, errno.ETIMEDOUT}
+TUNNEL_HEAD_LIMIT = 4096
 
 
 def log(text):
@@ -320,7 +327,7 @@ def public(text):
     return address.is_global and not address.is_multicast
 
 
-def dial(host, port):
+def dial(host, port, wait=20):
     found = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM, socket.IPPROTO_TCP)
     local = interface_addresses()
     if not found or any(inside(entry[4][0], local) for entry in found):
@@ -333,7 +340,7 @@ def dial(host, port):
     failure = None
     for family, sort, protocol, _, address in found:
         sock = socket.socket(family, sort, protocol)
-        sock.settimeout(20)
+        sock.settimeout(wait)
         try:
             sock.connect(address)
             return sock
@@ -341,6 +348,74 @@ def dial(host, port):
             failure = error
             sock.close()
     raise failure
+
+
+def read_tunnel_head(sock):
+    head = b""
+    while not head.endswith(b"\r\n\r\n"):
+        if len(head) >= TUNNEL_HEAD_LIMIT:
+            raise OSError("Dictator's reply was too long")
+        byte = sock.recv(1)
+        if not byte:
+            raise OSError("Dictator closed the connection")
+        head += byte
+    return head
+
+
+def read_tunnel_error(sock):
+    detail = b""
+    try:
+        while len(detail) < TUNNEL_HEAD_LIMIT:
+            chunk = sock.recv(TUNNEL_HEAD_LIMIT - len(detail))
+            if not chunk:
+                break
+            detail += chunk
+        return str(json.loads(detail.decode("utf-8", "replace")).get("error") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def through_host(host, port):
+    body = json.dumps({"host": host, "port": port}).encode()
+    request = ("POST /harness/egress/tunnel HTTP/1.1\r\nHost: dictator\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body)).encode() + body
+    sock = privileged_socket(30)
+    try:
+        sock.sendall(request)
+        head = read_tunnel_head(sock)
+        try:
+            status = int(head.split(b" ", 2)[1])
+        except (IndexError, ValueError):
+            raise OSError("Dictator's reply wasn't understood")
+        if status == 200:
+            sock.settimeout(None)
+            return sock
+        reason = read_tunnel_error(sock) or "status %d" % status
+        raise OSError("Dictator couldn't connect to %s:%d from the Mac (%s)" % (host, port, reason))
+    except BaseException:
+        sock.close()
+        raise
+
+
+def switch_to_host_route(now):
+    with DIRECT_LOCK:
+        first = now >= DIRECT["until"]
+        DIRECT["until"] = now + HOST_ROUTE_SECONDS
+    return first
+
+
+def upstream_for(name, target, port):
+    if time.monotonic() < DIRECT["until"]:
+        return through_host(target, port)
+    try:
+        upstream = dial(target, port, DIRECT_WAIT)
+        return upstream
+    except OSError as error:
+        if not isinstance(error, socket.timeout) and error.errno not in HOST_ROUTE_ERRORS:
+            raise
+        reason = str(error)
+    if switch_to_host_route(time.monotonic()):
+        log("the VM's own network didn't reach %s:%d (%s); its connections go through the Mac for the next %d minutes" % (name, port, reason, HOST_ROUTE_SECONDS // 60))
+    return through_host(target, port)
 
 
 def serve(client, peer):
@@ -358,7 +433,7 @@ def serve(client, peer):
         if not decide(name, port, who=who):
             log("blocked %s:%d" % (name, port))
             return
-        upstream = dial(target, port)
+        upstream = upstream_for(name, target, port)
         if upstream is None:
             log("blocked %s:%d because it leads back into the VM" % (name, port))
             return

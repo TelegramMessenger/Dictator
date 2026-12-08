@@ -426,7 +426,7 @@ print("queued and bounded")
 
     func testACallThroughTheBridgeIsNeverTheRootUsers() {
         let rig = Rig()
-        for path in ["/harness/guardian/result", "/harness/egress", "/harness/guardian/claim"] {
+        for path in ["/harness/guardian/result", "/harness/egress", "/harness/egress/tunnel", "/harness/guardian/claim"] {
             let raw = ProxyServer.originPrefix + rig.program(window: "") + "\nPOST \(path) HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}"
             let reply = exchange(raw, serve: { [proxy = rig.proxy] in proxy.serve(fd: $0, privileged: true) })
             XCTAssertTrue(reply.head.contains("403"), "\(path): \(reply.head)")

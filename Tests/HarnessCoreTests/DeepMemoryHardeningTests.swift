@@ -568,7 +568,7 @@ print("ok")
         process.waitUntilExit()
         let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         XCTAssertEqual(process.terminationStatus, 0, output)
-        XCTAssertTrue(EgressGuest.relay.contains("upstream = dial(target, port)"))
+        XCTAssertTrue(EgressGuest.relay.contains("upstream = dial(target, port, DIRECT_WAIT)"))
         XCTAssertFalse(EgressGuest.relay.contains("create_connection"), "every upstream connection goes through the address check")
     }
 

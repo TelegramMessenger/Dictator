@@ -123,6 +123,12 @@ public final class HTTPRequestReader {
         return request
     }
 
+    func takeBufferedBytes() -> Data {
+        let data = Data(buffer)
+        buffer.removeAll()
+        return data
+    }
+
     public func readPrefixedLine(prefix: String, limit: Int = 1024) throws -> String? {
         let marker = Array(prefix.utf8)
         while buffer.count < marker.count {

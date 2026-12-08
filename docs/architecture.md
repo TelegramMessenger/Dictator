@@ -183,6 +183,11 @@ for line endings, and decodes each complete line once before routing notificatio
   resolve, still go to the NAT server. Dictator itself never changes the Mac's network settings, DNS or firewall.
 - Either way, the host's channels are vsock ports only: the proxy (8080) for model calls, logs, tools and actions, and
   the agent API (8642) that only the host can open. The real model key never enters the VM, even with internet on.
+- The agent's outgoing connections pass through a root relay in the VM that asks the host before every one. When the
+  VM's own NAT path is dead (some VPNs black-hole it while DNS still works), the relay falls back for five minutes to a
+  host-side tunnel (`/harness/egress/tunnel`, root's reserved vsock ports only): the Mac opens the connection and Dictator
+  splices bytes, but only for a host and port the host had just allowed, never with Lockdown or internet off, and never to
+  the Mac itself or a local-only address.
 - The VM holds a placeholder model key. The host adds the real OpenRouter key from the Keychain.
 - Provider key checks and other host API calls that use the same transport, including Gmail requests, use a dedicated
   ephemeral HTTP session. Callers supply credentials explicitly. The session disables automatic cookies, credential

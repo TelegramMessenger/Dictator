@@ -389,6 +389,10 @@ public final class ProxyServer {
             guard var request = try reader.readRequest() else { return }
             request.privileged = privileged && !bridged
             request.origin = origin
+            if request.method == "POST", request.path == ProxyServer.tunnelPath {
+                tunnel(request, fd: fd, reader: reader, writer: writer)
+                return
+            }
             handle(request, writer: writer)
         } catch {
             journal.log("proxy", "bad request: \(error)")
@@ -397,6 +401,88 @@ public final class ProxyServer {
     }
 
     static var maxHarnessCalls = 32
+    static let tunnelPath = "/harness/egress/tunnel"
+    static let maxTunnels = 128
+    static let grantLifetime: TimeInterval = 120
+    var tunnelAllowsLocalTargets = false
+    private let tunnelLock = NSLock()
+    private var tunnelCount = 0
+    private var egressGrants: [String: Date] = [:]
+
+    private static func grantKey(host: String, port: Int) -> String {
+        return "\(host.lowercased()):\(port)"
+    }
+
+    private func recordEgressGrant(host: String, port: Int) {
+        let now = Date()
+        tunnelLock.lock()
+        egressGrants = egressGrants.filter { now.timeIntervalSince($0.value) < ProxyServer.grantLifetime }
+        egressGrants[ProxyServer.grantKey(host: host, port: port)] = now
+        tunnelLock.unlock()
+    }
+
+    private func hasEgressGrant(host: String, port: Int) -> Bool {
+        tunnelLock.lock()
+        defer { tunnelLock.unlock() }
+        guard let granted = egressGrants[ProxyServer.grantKey(host: host, port: port)] else {
+            return false
+        }
+        return Date().timeIntervalSince(granted) < ProxyServer.grantLifetime
+    }
+
+    private func enterTunnel() -> Bool {
+        tunnelLock.lock()
+        defer { tunnelLock.unlock() }
+        guard tunnelCount < ProxyServer.maxTunnels else {
+            return false
+        }
+        tunnelCount += 1
+        return true
+    }
+
+    private func leaveTunnel() {
+        tunnelLock.lock()
+        tunnelCount -= 1
+        tunnelLock.unlock()
+    }
+
+    private func tunnel(_ request: HTTPRequest, fd: Int32, reader: HTTPRequestReader, writer: SocketWriter) {
+        func refuse(_ reason: String) {
+            journal.log("guard", "refused a tunnel through the Mac: \(reason)")
+            writer.respondJSON(status: 403, ["error": reason])
+        }
+        guard request.privileged else {
+            refuse("only root's reserved vsock ports may open it")
+            return
+        }
+        guard config.internet else {
+            refuse("the agent has no internet access")
+            return
+        }
+        guard !tools.lockdown() else {
+            refuse("Lockdown is on")
+            return
+        }
+        guard let object = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any], let host = object["host"] as? String, let port = (object["port"] as? NSNumber)?.intValue else {
+            writer.respondJSON(status: 400, ["error": "expected {\"host\": ..., \"port\": ...}"])
+            return
+        }
+        guard !ServerlessDeployProxy.blocksEgress(host) else {
+            refuse("\(host) isn't reachable from the agent")
+            return
+        }
+        guard hasEgressGrant(host: host, port: port) else {
+            refuse("\(host):\(port) wasn't just allowed")
+            return
+        }
+        guard enterTunnel() else {
+            journal.log("proxy", "busy: \(ProxyServer.maxTunnels) tunnels through the Mac are open; refused \(host):\(port)")
+            writer.respondJSON(status: 503, ["error": "Dictator has \(ProxyServer.maxTunnels) connections through the Mac open; try again in a moment"])
+            return
+        }
+        defer { leaveTunnel() }
+        EgressTunnel(host: host, port: port, fd: fd, buffered: reader.takeBufferedBytes(), writer: writer, log: { [journal] line in journal.log("guard", line) }, allowsLocalTargets: tunnelAllowsLocalTargets).run()
+    }
 
     private func enterHarness() -> Bool {
         harnessLock.lock()
@@ -521,7 +607,7 @@ public final class ProxyServer {
         return (strictest, nil)
     }
 
-    static let rootOnly: Set<String> = ["/harness/egress", GuestNameLookup.route, "/harness/guardian/next", "/harness/guardian/result", "/harness/guardian/claim"]
+    static let rootOnly: Set<String> = ["/harness/egress", ProxyServer.tunnelPath, GuestNameLookup.route, "/harness/guardian/next", "/harness/guardian/result", "/harness/guardian/claim"]
     private var rootSeen = Set<String>()
 
     private func handleHarness(_ request: HTTPRequest, writer: SocketWriter) {
@@ -531,7 +617,7 @@ public final class ProxyServer {
                 writer.respondJSON(status: 403, ["error": "only Dictator's root services may call this"])
                 return
             }
-            let who = request.path == "/harness/egress" || request.path == GuestNameLookup.route ? "egress relay" : "guardian"
+            let who = request.path.hasPrefix("/harness/egress") || request.path == GuestNameLookup.route ? "egress relay" : "guardian"
             harnessLock.lock()
             let first = rootSeen.insert(who).inserted
             harnessLock.unlock()
@@ -690,7 +776,12 @@ public final class ProxyServer {
                 writer.respondJSON(status: 200, ["allow": false])
                 return
             }
-            let allow = tools.guardian?.egress(host: host, port: (object["port"] as? NSNumber)?.intValue ?? 443, dns: object["dns"] as? Bool ?? false, running: tools.running(), process: ProxyServer.egressProcess(object["process"])) ?? true
+            let port = (object["port"] as? NSNumber)?.intValue ?? 443
+            let dns = object["dns"] as? Bool ?? false
+            let allow = tools.guardian?.egress(host: host, port: port, dns: dns, running: tools.running(), process: ProxyServer.egressProcess(object["process"])) ?? true
+            if allow, !dns {
+                recordEgressGrant(host: host, port: port)
+            }
             writer.respondJSON(status: 200, ["allow": allow])
         case ("POST", GuestNameLookup.route):
             resolveGuestName(request, writer: writer)
