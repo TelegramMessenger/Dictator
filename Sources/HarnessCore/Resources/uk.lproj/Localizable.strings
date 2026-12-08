@@ -1215,6 +1215,7 @@
 "mcp.cloudflare.summary" = "Workers, DNS і налаштування акаунта.";
 "mcp.webflow.summary" = "Сайти, сторінки й колекції CMS.";
 "mcp.huggingface.summary" = "Пошук моделей, наборів даних і Spaces.";
+"mcp.speko.summary" = "Озвучення тексту природними голосами багатьма мовами, розшифровка аудіо, дзвінки з вашого номера та ШІ-секретар.";
 "setup.retry" = "Повторна спроба %1$@ із %2$@";
 "setup.checkImage" = "Перевірка останнього образу Debian";
 "setup.cachedImage" = "Збережена копія актуальна";
