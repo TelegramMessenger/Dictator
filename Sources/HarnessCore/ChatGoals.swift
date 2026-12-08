@@ -163,6 +163,7 @@ public struct ChatGoal: Codable, Equatable {
     public var waitingSince: Date?
     public var log: [Turn] = []
     public var resumedPast: String?
+    public var backend: String?
 
     public static let logLimit = 24
     public static let turnTextLimit = 3000
@@ -310,6 +311,7 @@ public final class ChatGoals {
     private var finished: [String: ChatGoal] = [:]
     private var working: Set<String> = []
     private var again: Set<String> = []
+    private var currentBackend: String?
     private let queue = DispatchQueue(label: "agent-harness.goals", qos: .utility, attributes: .concurrent)
 
     private struct Stored: Codable {
@@ -327,6 +329,19 @@ public final class ChatGoals {
             for goal in stored.finished ?? [] {
                 finished[goal.chat] = goal
             }
+        }
+    }
+
+    public var backend: String? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return currentBackend
+        }
+        set {
+            lock.lock()
+            currentBackend = newValue
+            lock.unlock()
         }
     }
 
@@ -350,8 +365,9 @@ public final class ChatGoals {
 
     @discardableResult
     public func set(chat: String, key: String, agent: Int?, condition: String, turns: Int, seconds: Int) -> ChatGoal {
-        let goal = ChatGoal(id: UUID().uuidString, chat: chat, key: key, agent: agent, condition: condition, maxTurns: turns, maxSeconds: seconds, startedAt: now())
+        var goal = ChatGoal(id: UUID().uuidString, chat: chat, key: key, agent: agent, condition: condition, maxTurns: turns, maxSeconds: seconds, startedAt: now())
         lock.lock()
+        goal.backend = currentBackend
         let replaced = goals[chat]
         goals[chat] = goal
         saveLocked()
@@ -404,6 +420,7 @@ public final class ChatGoals {
         goal.quietTurns = 0
         goal.retries = 0
         goal.resumedPast = goal.log.last(where: { $0.role == "agent" })?.text
+        goal.backend = currentBackend
         goals[chat] = goal
         saveLocked()
         lock.unlock()
@@ -441,6 +458,7 @@ public final class ChatGoals {
             return
         }
         ChatGoals.append(&goal, ChatGoal.Turn(role: "user", text: text, tools: []))
+        goal.backend = currentBackend
         if goal.status == .paused {
             goal.status = .active
             goal.pausedReason = nil
@@ -536,6 +554,10 @@ public final class ChatGoals {
 
     private func step(_ chat: String) {
         guard let goal = goal(chat: chat), goal.status == .active else {
+            return
+        }
+        if goal.backend != backend {
+            pause(chat, CoreL10n.tr("chatGoals.started.on.another.agent.backend"), goal: goal.id)
             return
         }
         if let last = goal.log.last, last.role == "agent", last.text != goal.resumedPast, let reason = GoalFailure.replyPauseReason(last.text) {

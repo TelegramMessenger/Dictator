@@ -27,6 +27,9 @@ extension Harness {
         if case let .missing(volume) = paths.storageAvailability {
             return VMStorage.missingMessage(volume: volume, language: "en")
         }
+        if let config = try? loadConfig(), config.isRemoteBackend {
+            return "agent updates are not available in remote backend mode"
+        }
         guard paths.isProvisioned else {
             return "set up the VM first"
         }

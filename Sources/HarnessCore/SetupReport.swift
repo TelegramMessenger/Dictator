@@ -32,6 +32,7 @@ public struct SetupSnapshot: Equatable {
     public var phase: HarnessPhase = .notProvisioned
     public var phaseDetail = ""
     public var provisioned = false
+    public var remote = false
     public var setupFailure: String?
     public var setupStep: String?
     public var setupFraction: Double?
@@ -239,6 +240,9 @@ public struct SetupReport: Equatable {
 
     static func computer(_ snapshot: SetupSnapshot) -> Step {
         let title = "Agent computer (Linux VM)"
+        if snapshot.remote {
+            return Step("vm", title, .notApplicable, "The agent runs on a remote host, so no local computer is needed.", required: false)
+        }
         if snapshot.phase == .provisioning {
             let detail = snapshot.setupStep ?? (snapshot.phaseDetail.isEmpty ? "Setting up the agent's computer." : snapshot.phaseDetail)
             return Step("vm", title, .inProgress, detail, required: true).progress(snapshot.setupFraction).next(.wait, "30")
@@ -259,6 +263,9 @@ public struct SetupReport: Equatable {
 
     static func network(_ snapshot: SetupSnapshot) -> Step {
         let title = "Network check"
+        if snapshot.remote {
+            return Step("network", title, .notApplicable, "Checked only while a local agent computer is set up.", required: false)
+        }
         if let problem = snapshot.networkProblem {
             return Step("network", title, .failed, problem, required: false)
                 .human("Check the Mac's internet connection, VPN, proxy or firewall so the agent's computer can reach the sites named here, then ask to retry.")
@@ -337,11 +344,17 @@ public struct SetupReport: Equatable {
         default:
             break
         }
-        if !snapshot.provisioned {
+        if !snapshot.provisioned && !snapshot.remote {
             return Step("agent", title, .blocked, "Starts when the agent's computer is set up.", required: true)
         }
         if !snapshot.hasModelKey {
             return Step("agent", title, .blocked, "Starts when a model provider is connected.", required: true)
+        }
+        if snapshot.remote {
+            if snapshot.phase == .failed {
+                return Step("agent", title, .failed, snapshot.phaseDetail, required: true)
+            }
+            return Step("agent", title, .needsAction, "The remote agent isn't connected yet.", required: true).next(.wait, "15")
         }
         if snapshot.phase == .failed {
             return Step("agent", title, .failed, snapshot.phaseDetail, required: true).next(.setupCommand, command("provision"))
@@ -353,6 +366,10 @@ public struct SetupReport: Equatable {
         let title = "Lockdown"
         guard snapshot.lockdown else {
             return Step("lockdown", title, .notApplicable, "Lockdown is off.", required: false)
+        }
+        if snapshot.remote {
+            return Step("lockdown", title, .needsHuman, "Lockdown is on: Dictator's own tools and schedulers on this Mac are limited and ask first. The remote Hermes agent keeps its own internet, web and terminal tools. This is the user's choice.", required: false)
+                .human("Leave Lockdown on if you want it. Only you can turn it off, in Dictator.")
         }
         return Step("lockdown", title, .needsHuman, "Lockdown is on: the agent has no internet and asks before everything. This is the user's choice.", required: false)
             .human("Leave Lockdown on if you want it. Only you can turn it off, in Dictator.")

@@ -17,6 +17,8 @@ final class BackgroundSetupTests: XCTestCase {
         XCTAssertTrue(HarnessController.mayStart(hasModelKey: true, isProvisioned: true, isRunning: false, movingStorage: false, phase: .stopped))
         XCTAssertFalse(HarnessController.mayStart(hasModelKey: true, isProvisioned: true, isRunning: false, movingStorage: true, phase: .stopped), "a boot retry or a restart landing after the move's stop would boot from the disk being copied")
         XCTAssertFalse(HarnessController.mayStart(hasModelKey: true, isProvisioned: true, isRunning: true, movingStorage: false, phase: .ready))
+        XCTAssertTrue(HarnessController.mayStart(hasModelKey: true, isProvisioned: true, isRunning: false, movingStorage: false, phase: .notProvisioned, remote: true), "remote mode starts on a Mac that never had a VM")
+        XCTAssertFalse(HarnessController.mayStart(hasModelKey: true, isProvisioned: true, isRunning: false, movingStorage: false, phase: .notProvisioned))
         XCTAssertTrue(HarnessController.restartsWhenAsked(phase: .ready, movingStorage: false))
         XCTAssertFalse(HarnessController.restartsWhenAsked(phase: .ready, movingStorage: true), "a restart asked for while the move stops the agent would start it right after the stop; the move starts it again itself")
         XCTAssertFalse(HarnessController.restartsWhenAsked(phase: .installingPlugin, movingStorage: false))

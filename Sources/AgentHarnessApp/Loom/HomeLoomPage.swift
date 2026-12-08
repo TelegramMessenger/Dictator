@@ -291,7 +291,7 @@ final class HomeLoomPage: DictatorLoomPage {
         // Lockdown banner
         let lockdown = controller.lockdown
         let lockdownSubtitle = lockdown
-            ? ([L10n.tr("computerPage.turned.on.in.telegram.settings.privacy.and.security")] + LockdownPolicy.localizedDisabledSummary.map { "–  \($0)" }).joined(separator: "\n")
+            ? ([L10n.tr("computerPage.turned.on.in.telegram.settings.privacy.and.security")] + LockdownPolicy.localizedDisabledSummary(remote: controller.isRemote).map { "–  \($0)" }).joined(separator: "\n")
             : ""
 
         // Main middle branch: Setup Journey vs Ready vs Progress

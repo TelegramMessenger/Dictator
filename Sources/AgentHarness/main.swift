@@ -47,6 +47,10 @@ usage: agent-harness <command>
   config set <key> <value>    keys: model, allowedModels, dailyRequestLimit, maxTokens, toolsets,
                               llmBaseURL, cpus, memoryMB, diskGB, hermesChannel, internet (on|off),
                               autoApprove (on|off: run VM commands without Hermes approval prompts)
+  remote-credentials [--rotate|--script]
+                              print the stable remote-mode agent key and proxy token (created on first use) and how to
+                              set up the remote Hermes host; --rotate replaces both tokens; --script prints only the
+                              setup script, to pipe over ssh stdin so the tokens stay out of the remote shell history
 
 """
 
@@ -112,6 +116,10 @@ if command == "golden" {
 let instanceLock = InstanceLock.forHarness()
 if ["run", "provision"].contains(command), !instanceLock.acquire(waiting: 5) {
     print("another harness is already running" + (instanceLock.owner.map { " (pid \($0))" } ?? ""))
+    exit(1)
+}
+if command == "remote-credentials", CommandLine.arguments.contains("--rotate"), !instanceLock.acquire(waiting: 0) {
+    print("quit Dictator before rotating the remote tokens: a running Dictator keeps accepting the old proxy token" + (instanceLock.owner.map { " (pid \($0))" } ?? ""))
     exit(1)
 }
 
@@ -323,6 +331,9 @@ do {
             print(TelegramCatalog.tools.map { "\($0.name.padding(toLength: 20, withPad: " ", startingAt: 0)) \($0.rule.padding(toLength: 8, withPad: " ", startingAt: 0)) \($0.title)" }.joined(separator: "\n"))
         }
     case "reset":
+        if try harness.loadConfig().isRemoteBackend, !instanceLock.acquire(waiting: 0) {
+            fail("quit Dictator before resetting from the command line, or reset in Dictator: the running app owns the remote chat sessions" + (instanceLock.owner.map { " (pid \($0))" } ?? ""))
+        }
         try harness.reset()
     case "status":
         print(try harness.status())
@@ -380,6 +391,21 @@ do {
         default:
             fail("usage: agent-harness config show|set")
         }
+    case "remote-credentials":
+        let credentials = arguments.contains("--rotate") ? try harness.remoteCredentials.rotate() : try harness.remoteCredentials.load()
+        let config = try harness.loadConfig()
+        let script = RemoteCredentials.setupScript(agentKey: credentials.agentKey, proxyToken: credentials.proxyToken, agentPort: config.remoteAgentPort, proxyPort: config.remoteProxyPort)
+        if arguments.contains("--script") {
+            print(script, terminator: "")
+            break
+        }
+        if arguments.contains("--rotate") {
+            print("tokens rotated; run the setup again on the remote host\n")
+        }
+        print("remoteAgentKey   \(credentials.agentKey)")
+        print("remoteProxyToken \(credentials.proxyToken)")
+        print("\nset up the remote Hermes host without leaving the tokens in its shell history:")
+        print("  agent-harness remote-credentials --script | ssh <host> 'sh -s'")
     case "permissions", "mac":
         let files = PermissionFiles(telegram: harness.paths.telegramPermissions, telegramMirror: harness.paths.sandboxedTelegramPermissions, mac: harness.paths.macPermissions)
         let socket = harness.paths.agentSocket.path

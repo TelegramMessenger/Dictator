@@ -67,6 +67,7 @@ public struct BackgroundTask: Equatable, Codable {
     public var relay: String?
     public var source: String?
     public var external: Bool?
+    public var backend: String?
 
     public var isExternal: Bool {
         return external == true
@@ -322,6 +323,7 @@ public final class BackgroundTasks {
     private var nextId = 1
     private var delivering = false
     private var interrupted: Set<Int> = []
+    private var currentBackend: String?
     private var wakeDepth: [String: [Int]] = [:]
     private var stoppers: [Int: () -> Void] = [:]
     public var onChange: (() -> Void)?
@@ -464,6 +466,19 @@ public final class BackgroundTasks {
         return !interrupted.isEmpty
     }
 
+    public var backend: String? {
+        get {
+            condition.lock()
+            defer { condition.unlock() }
+            return currentBackend
+        }
+        set {
+            condition.lock()
+            currentBackend = newValue
+            condition.unlock()
+        }
+    }
+
     public func resumeInterrupted() {
         guard let link = link(), link.isReady else {
             return
@@ -471,8 +486,13 @@ public final class BackgroundTasks {
         condition.lock()
         var resumed: [BackgroundTask] = []
         var gaveUp: [BackgroundTask] = []
+        var elsewhere: Set<Int> = []
         for id in interrupted.sorted() {
             guard let index = tasks.firstIndex(where: { $0.id == id && $0.status == .running }) else {
+                continue
+            }
+            guard tasks[index].backend == currentBackend else {
+                elsewhere.insert(id)
                 continue
             }
             if tasks[index].attempts >= BackgroundTasks.maxAttempts {
@@ -486,7 +506,7 @@ public final class BackgroundTasks {
                 resumed.append(tasks[index])
             }
         }
-        interrupted.removeAll()
+        interrupted = elsewhere
         let shouldSpawn = !outbox.isEmpty && !delivering
         if shouldSpawn {
             delivering = true
@@ -626,6 +646,7 @@ public final class BackgroundTasks {
             return .failure(HarnessFailure("this chain of delegated jobs is already \(depth) levels deep; finish with what you have instead of delegating again"))
         }
         var task = BackgroundTask(id: nextId, title: title, prompt: prompt, chat: chat, startedAt: Date())
+        task.backend = currentBackend
         task.session = session == chat ? nil : session
         if let delegation {
             task.agent = delegation.agent.id
@@ -699,6 +720,7 @@ public final class BackgroundTasks {
         let title = String(rawTitle.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         condition.lock()
         var task = BackgroundTask(id: nextId, title: title, prompt: prompt, chat: chat, startedAt: Date())
+        task.backend = currentBackend
         task.session = session
         task.source = source.isEmpty ? nil : source
         task.external = true

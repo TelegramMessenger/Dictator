@@ -200,7 +200,7 @@ final class ComputerLoomPage: DictatorLoomPage {
 
         let lockdownSubtitle = controller.lockdown
             ? ([L10n.tr("computerPage.turned.on.in.telegram.settings.privacy.and.security")]
-                + LockdownPolicy.localizedDisabledSummary.map { "–  \($0)" }).joined(separator: "\n")
+                + LockdownPolicy.localizedDisabledSummary(remote: controller.isRemote).map { "–  \($0)" }).joined(separator: "\n")
             : ""
 
         let stats = controller.vmStats

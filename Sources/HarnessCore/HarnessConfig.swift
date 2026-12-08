@@ -39,6 +39,31 @@ public struct HarnessConfig: Codable, Equatable {
     public var lockdown = false
     public var lockdownRestore: LockdownRestore?
     public var gatewayBlocked = false
+    public enum Backend: String, Codable, Equatable {
+        case local
+        case remote
+    }
+
+    public var backend: Backend = .local
+    public var remoteAgentPort = 8642
+    public var remoteProxyPort = Int(GuestScripts.proxyPort)
+
+    public enum SSHMode: String, Codable, Equatable {
+        case profile
+        case manual
+    }
+    public var sshMode: SSHMode = .profile
+    public var sshProfile = ""
+    public var sshConfigFile = ""
+    public var sshHost = ""
+    public var sshUser = ""
+    public var sshPort = 22
+    public var sshIdentityFile = ""
+    public var sshJump = ""
+
+    public var isRemoteBackend: Bool {
+        return backend == .remote
+    }
 
     public struct LockdownRestore: Codable, Equatable {
         public var internet: Bool
@@ -175,6 +200,17 @@ public struct HarnessConfig: Codable, Equatable {
         lockdown = try container.decodeIfPresent(Bool.self, forKey: .lockdown) ?? false
         lockdownRestore = try container.decodeIfPresent(LockdownRestore.self, forKey: .lockdownRestore)
         gatewayBlocked = try container.decodeIfPresent(Bool.self, forKey: .gatewayBlocked) ?? false
+        backend = try container.decodeIfPresent(Backend.self, forKey: .backend) ?? .local
+        remoteAgentPort = try container.decodeIfPresent(Int.self, forKey: .remoteAgentPort) ?? 8642
+        remoteProxyPort = try container.decodeIfPresent(Int.self, forKey: .remoteProxyPort) ?? Int(GuestScripts.proxyPort)
+        sshMode = SSHMode(rawValue: try container.decodeIfPresent(String.self, forKey: .sshMode) ?? "") ?? .profile
+        sshProfile = try container.decodeIfPresent(String.self, forKey: .sshProfile) ?? ""
+        sshConfigFile = try container.decodeIfPresent(String.self, forKey: .sshConfigFile) ?? ""
+        sshHost = try container.decodeIfPresent(String.self, forKey: .sshHost) ?? ""
+        sshUser = try container.decodeIfPresent(String.self, forKey: .sshUser) ?? ""
+        sshPort = try container.decodeIfPresent(Int.self, forKey: .sshPort) ?? 22
+        sshIdentityFile = try container.decodeIfPresent(String.self, forKey: .sshIdentityFile) ?? ""
+        sshJump = try container.decodeIfPresent(String.self, forKey: .sshJump) ?? ""
     }
 
     public static func load(from url: URL) throws -> HarnessConfig {
@@ -245,6 +281,14 @@ public struct HarnessConfig: Codable, Equatable {
         allowedModels = []
     }
 
+    static func sshDestination(_ value: String) throws -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.hasPrefix("-") else {
+            throw HarnessError.invalidArgument(CoreL10n.tr("ssh.invalidDestination"))
+        }
+        return trimmed
+    }
+
     public mutating func set(_ key: String, _ value: String) throws {
         func list() -> [String] {
             value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -284,6 +328,48 @@ public struct HarnessConfig: Codable, Equatable {
                 throw HarnessError.invalidArgument("serviceTier must be default, auto, flex or priority")
             }
             serviceTier = normalized
+        case "backend":
+            let normalized = value.lowercased()
+            guard ["local", "remote", "default"].contains(normalized) else {
+                throw HarnessError.invalidArgument(CoreL10n.tr("backend.invalidBackend"))
+            }
+            backend = normalized == "remote" ? .remote : .local
+        case "remoteAgentPort":
+            let port = try number(Int.self)
+            guard (1...65535).contains(port) else {
+                throw HarnessError.invalidArgument(CoreL10n.tr("backend.invalidPort"))
+            }
+            remoteAgentPort = port
+        case "remoteProxyPort":
+            let port = try number(Int.self)
+            guard (1...65535).contains(port) else {
+                throw HarnessError.invalidArgument(CoreL10n.tr("backend.invalidProxyPort"))
+            }
+            remoteProxyPort = port
+        case "sshMode":
+            let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard ["profile", "manual"].contains(normalized) else {
+                throw HarnessError.invalidArgument(CoreL10n.tr("ssh.invalidMode"))
+            }
+            sshMode = normalized == "manual" ? .manual : .profile
+        case "sshProfile":
+            sshProfile = try Self.sshDestination(value)
+        case "sshConfigFile":
+            sshConfigFile = value == "default" ? "" : value.trimmingCharacters(in: .whitespacesAndNewlines)
+        case "sshHost":
+            sshHost = try Self.sshDestination(value)
+        case "sshUser":
+            sshUser = try Self.sshDestination(value)
+        case "sshPort":
+            let port = try number(Int.self)
+            guard (1...65535).contains(port) else {
+                throw HarnessError.invalidArgument(CoreL10n.tr("ssh.invalidPort"))
+            }
+            sshPort = port
+        case "sshIdentityFile":
+            sshIdentityFile = value == "default" ? "" : value.trimmingCharacters(in: .whitespacesAndNewlines)
+        case "sshJump":
+            sshJump = value == "default" ? "" : try Self.sshDestination(value)
         case "internet", "autoApprove", "reviewReports", "autoSpeed", "telegramFastPath", "telegramRouterOnDevice", "chatGPTWebSocket":
             let enabled: Bool
             switch value.lowercased() {

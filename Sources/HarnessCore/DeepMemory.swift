@@ -436,7 +436,7 @@ public final class DeepMemory {
         do {
             fd = try connect()
         } catch {
-            return .failure(HarnessFailure("deep memory isn't running"))
+            return .failure(HarnessFailure(error is HarnessError ? HarnessMessage.text(error) : "deep memory isn't running"))
         }
         defer { close(fd) }
         let seconds = max(Int(timeout), 0)
