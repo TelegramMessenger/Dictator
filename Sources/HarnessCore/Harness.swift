@@ -80,6 +80,7 @@ public final class Harness {
     private var controlGeneration = 0
     private var sharedControlStarted = false
     private var sharedControlDesired = false
+    private var sharedControlFailed = false
     private var signalSources: [DispatchSourceSignal] = []
     public var handlesSignals = true
     public var confirmMacScript: (MacConfirmation) -> Bool = { _ in false }
@@ -1209,6 +1210,7 @@ public final class Harness {
         clientServers.append(server)
         sharedControlDesired = shareWithSandboxedTelegram
         sharedControlStarted = false
+        sharedControlFailed = false
         clientServersLock.unlock()
         if shareWithSandboxedTelegram {
             ensureSandboxedControlServer()
@@ -1259,8 +1261,15 @@ public final class Harness {
         clientServersLock.lock()
         if generation == controlGeneration {
             sharedControlStarted = false
+            sharedControlFailed = true
         }
         clientServersLock.unlock()
+    }
+
+    public var reachesSandboxedTelegram: Bool {
+        clientServersLock.lock()
+        defer { clientServersLock.unlock() }
+        return !sharedControlFailed
     }
 
     private func keepSharedServer(_ server: ClientServer, generation: Int) -> Bool {
@@ -1270,6 +1279,7 @@ public final class Harness {
             return false
         }
         clientServers.append(server)
+        sharedControlFailed = false
         return true
     }
 
@@ -1351,6 +1361,7 @@ public final class Harness {
         controlGeneration += 1
         sharedControlStarted = false
         sharedControlDesired = false
+        sharedControlFailed = false
         clientServersLock.unlock()
         servers.forEach { $0.stop() }
         stopSealing()
