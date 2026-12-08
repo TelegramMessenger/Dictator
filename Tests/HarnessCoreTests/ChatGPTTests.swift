@@ -104,6 +104,72 @@ final class ResponsesBridgeTests: XCTestCase {
         XCTAssertEqual(input as NSArray, expected as NSArray)
     }
 
+    static func hermesSanitized(_ schema: Any) -> Any {
+        if let list = schema as? [Any] {
+            return list.map(hermesSanitized)
+        }
+        guard var object = schema as? [String: Any] else {
+            return schema
+        }
+        for (key, value) in object where key != "required" && key != "enum" {
+            object[key] = hermesSanitized(value)
+        }
+        if object["type"] as? String == "object" {
+            object["properties"] = object["properties"] as? [String: Any] ?? [String: Any]()
+            object["required"] = object["required"] as? [String] ?? []
+        }
+        return object
+    }
+
+    static func admits(_ schema: [String: Any], _ value: Any, strict: Bool) -> Bool {
+        guard schema["type"] as? String == "object" else {
+            return true
+        }
+        guard let object = value as? [String: Any] else {
+            return false
+        }
+        let properties = schema["properties"] as? [String: Any] ?? [:]
+        let open = strict ? false : (schema["additionalProperties"] as? Bool ?? true)
+        for (key, item) in object {
+            if let child = properties[key] as? [String: Any] {
+                if !admits(child, item, strict: strict) {
+                    return false
+                }
+            } else if !open {
+                return false
+            }
+        }
+        return true
+    }
+
+    func testWidgetStateWithDynamicKeysSurvivesTheResponsesRoute() throws {
+        let sendWidget = try XCTUnwrap(ToolCatalog.widgets.tools.first { $0["name"] as? String == "send_widget" })
+        let parameters = try XCTUnwrap(Self.hermesSanitized(sendWidget["inputSchema"] as Any) as? [String: Any])
+        let chat: [String: Any] = [
+            "model": "m",
+            "messages": [["role": "user", "content": "show the snapshot"]],
+            "tools": [["type": "function", "function": ["name": "mcp_widgets_send_widget", "description": sendWidget["description"] as? String ?? "", "parameters": parameters]]]
+        ]
+        let request = ResponsesBridge.request(fromChat: chat, chatGPTSignIn: true)
+        let namespace = try XCTUnwrap((request["tools"] as? [[String: Any]])?.first)
+        let function = try XCTUnwrap((namespace["tools"] as? [[String: Any]])?.first)
+        let strict = try XCTUnwrap(function["strict"] as? Bool, "the Responses API is strict when strict is left out, unlike chat completions")
+        XCTAssertFalse(strict)
+        let converted = try XCTUnwrap(function["parameters"] as? [String: Any])
+        let state = try XCTUnwrap((converted["properties"] as? [String: Any])?["state"] as? [String: Any])
+        XCTAssertEqual(state["additionalProperties"] as? Bool, true)
+        let arguments: [String: Any] = ["name": "cryptoguard-state-test", "caption": "Synthetic test", "width": 360, "height": 0, "state": ["snapshot_id": "TEST-001", "price": 48000, "rsi": 55, "source_time": "SYNTHETIC-T1", "status": "TEST MODE"]]
+        XCTAssertTrue(Self.admits(converted, arguments, strict: strict))
+        XCTAssertFalse(Self.admits(converted, arguments, strict: true), "a strict schema closes state, so the model could only send {}")
+        let body = try JSONSerialization.data(withJSONObject: arguments)
+        XCTAssertEqual((ToolArguments(body).object["state"] as? [String: Any])?.keys.sorted(), ["price", "rsi", "snapshot_id", "source_time", "status"])
+
+        let preview = try XCTUnwrap(ToolCatalog.widgets.tools.first { $0["name"] as? String == "preview_widget" })
+        XCTAssertEqual((((preview["inputSchema"] as? [String: Any])?["properties"] as? [String: Any])?["state"] as? [String: Any])?["additionalProperties"] as? Bool, true)
+        let explicit = ResponsesBridge.request(fromChat: ["model": "m", "messages": [], "tools": [["function": ["name": "closed", "strict": true, "parameters": ["type": "object", "properties": [String: Any](), "required": [String](), "additionalProperties": false]]]]])
+        XCTAssertEqual((((explicit["tools"] as? [[String: Any]])?.first?["tools"] as? [[String: Any]])?.first?["strict"] as? Bool), true)
+    }
+
     func testJSONResponseFormatMovesToText() {
         let request = ResponsesBridge.request(fromChat: ["model": "m", "messages": [["role": "user", "content": "hi"]], "response_format": ["type": "json_schema", "json_schema": ["name": "card", "schema": ["type": "object"]]]])
         let format = (request["text"] as? [String: Any])?["format"] as? [String: Any]

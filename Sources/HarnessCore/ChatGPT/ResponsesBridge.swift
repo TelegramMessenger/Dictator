@@ -60,9 +60,7 @@ public enum ResponsesBridge {
             if let description = function["description"] as? String {
                 converted["description"] = description
             }
-            if let strict = function["strict"] as? Bool {
-                converted["strict"] = strict
-            }
+            converted["strict"] = function["strict"] as? Bool ?? false
             return converted
         }.sorted { ($0["name"] as? String ?? "") < ($1["name"] as? String ?? "") }
         if !functions.isEmpty {
