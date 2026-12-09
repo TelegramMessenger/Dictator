@@ -99,7 +99,14 @@ final class DictationLoomPage: DictatorLoomPage {
         }
         self.inspectHarvest = { urls, done in
             DispatchQueue.global().async {
-                let infos = urls.map { DictationHarvestFileInfo(format: DictationHarvest.format(of: $0)) }
+                let infos = urls.map { url -> DictationHarvestFileInfo in
+                    let format = DictationHarvest.format(of: url)
+                    guard format == .telegram || format == .telegramChat else { return DictationHarvestFileInfo(format: format) }
+                    switch DictationHarvest.telegramAuthors(url) {
+                    case let .success(found): return DictationHarvestFileInfo(format: format, own: found.own, authors: found.authors)
+                    case let .failure(failure): return DictationHarvestFileInfo(format: format, failure: failure)
+                    }
+                }
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         done(infos)
@@ -150,7 +157,7 @@ final class DictationLoomPage: DictatorLoomPage {
             ? L10n.tr("dictationPage.vocabulary.harvest.unrecognized", state.harvestUnrecognized)
             : ""
         let harvestCanCollect = !state.harvestReading
-            && state.harvestFiles?.contains { $0.checked && $0.info?.format != nil } == true
+            && state.harvestFiles?.contains { Self.harvestSource($0) != nil } == true
 
         let settings = store.settings
         let permissions = makePermissionRecords()
@@ -348,7 +355,7 @@ final class DictationLoomPage: DictatorLoomPage {
                 } else {
                     let chosen = state.harvestFiles?[index].chosen ?? false
                     state.harvestFiles?[index].info = info
-                    state.harvestFiles?[index].checked = chosen
+                    state.harvestFiles?[index].checked = chosen && info.ready
                 }
             }
             self?.invalidate()
@@ -359,15 +366,53 @@ final class DictationLoomPage: DictatorLoomPage {
         guard let files = state.harvestFiles else { return [] }
         let sizes = ByteCountFormatter()
         sizes.countStyle = .file
-        return files.enumerated().map { index, file in
-            .record([
+        return files.enumerated().flatMap { index, file -> [Value] in
+            var subtitle = "\((file.url.path as NSString).abbreviatingWithTildeInPath) · \(sizes.string(fromByteCount: Int64(file.size)))"
+            if let reason = Self.harvestReason(file) {
+                subtitle += "\n" + reason
+            }
+            let row = Value.record([
                 "id": .string(String(index)),
+                "file": .string(String(index)),
+                "author": .string(""),
                 "title": .string(file.info?.format?.title ?? file.url.lastPathComponent),
-                "subtitle": .string("\((file.url.path as NSString).abbreviatingWithTildeInPath) · \(sizes.string(fromByteCount: Int64(file.size)))"),
+                "subtitle": .string(subtitle),
                 "checked": .bool(file.checked),
-                "ready": .bool(file.info?.format != nil)
+                "ready": .bool(file.info?.ready == true)
             ])
+            guard file.info?.format == .telegramChat, file.info?.failure == nil else { return [row] }
+            return [row] + (file.info?.authors ?? []).map { author in
+                .record([
+                    "id": .string("\(index)-\(author.id)"),
+                    "file": .string(String(index)),
+                    "author": .string(author.id),
+                    "title": .string(L10n.tr("dictationPage.vocabulary.harvest.author", author.name, author.messages)),
+                    "subtitle": .string(""),
+                    "checked": .bool(file.author == author.id),
+                    "ready": .bool(true)
+                ])
+            }
         }
+    }
+
+    private static func harvestReason(_ file: DictationHarvestFile) -> String? {
+        guard let info = file.info else { return nil }
+        if let failure = info.failure {
+            return HarnessMessage.text(failure)
+        }
+        switch info.format {
+        case .telegram where info.own == nil: return L10n.tr("dictationPage.vocabulary.harvest.no.account")
+        case .telegramChat where file.author == nil: return L10n.tr("dictationPage.vocabulary.harvest.choose.self")
+        default: return nil
+        }
+    }
+
+    private static func harvestSource(_ file: DictationHarvestFile) -> DictationHarvestSource? {
+        guard let info = file.info, let format = info.format, info.failure == nil else { return nil }
+        if format == .telegramChat {
+            return file.author.map { DictationHarvestSource(url: file.url, format: format, author: $0) }
+        }
+        return file.checked && info.ready ? DictationHarvestSource(url: file.url, format: format) : nil
     }
 
     private func makeImportRows() -> [Value] {
@@ -413,9 +458,7 @@ final class DictationLoomPage: DictatorLoomPage {
 
     private func collectHarvest() {
         guard !state.harvestReading, let files = state.harvestFiles else { return }
-        let sources = files.compactMap { file in
-            file.checked ? file.info?.format.map { DictationHarvestSource(url: file.url, format: $0) } : nil
-        }
+        let sources = files.compactMap(Self.harvestSource)
         guard !sources.isEmpty else { return }
         flushVocabulary()
         let existing = store.vocabulary.entries
@@ -712,8 +755,25 @@ final class DictationLoomPage: DictatorLoomPage {
                   let value = Self.boolArg(args.dropFirst().first),
                   let files = state.harvestFiles,
                   files.indices.contains(index),
-                  files[index].info?.format != nil else { return }
+                  files[index].info?.ready == true else { return }
             state.harvestFiles?[index].checked = value
+            invalidate()
+
+        case "setHarvestAuthor":
+            guard let index = args.first?.asString.flatMap(Int.init),
+                  let author = args.dropFirst().first?.asString,
+                  let value = Self.boolArg(args.dropFirst(2).first),
+                  let files = state.harvestFiles,
+                  files.indices.contains(index),
+                  let info = files[index].info,
+                  info.format == .telegramChat,
+                  info.failure == nil,
+                  info.authors.contains(where: { $0.id == author }) else { return }
+            if value {
+                state.harvestFiles?[index].author = author
+            } else if files[index].author == author {
+                state.harvestFiles?[index].author = nil
+            }
             invalidate()
 
         case "collectHarvest":

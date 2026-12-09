@@ -257,6 +257,9 @@
 "dictationPage.vocabulary.harvest.nothing" = "No se encontró nada";
 "dictationPage.vocabulary.harvest.summary" = "Se muestran %1$d de %2$d · parecen claves y contraseñas: %3$d, no se muestran · palabras comunes: %4$d, no se muestran";
 "dictationPage.vocabulary.harvest.unrecognized" = "Formato no reconocido: %d";
+"dictationPage.vocabulary.harvest.author" = "Soy yo: %1$@ · mensajes: %2$d";
+"dictationPage.vocabulary.harvest.choose.self" = "Elige quién eres";
+"dictationPage.vocabulary.harvest.no.account" = "La exportación no tiene datos de la cuenta: al exportar, marca «Información de la cuenta»";
 "dictationPage.vocabulary.hidden" = "Entradas ocultas: %d";
 "dictationPage.vocabulary.rejected" = "No se aplican: %@";
 "dictationPage.vocabulary.about" = "Palabras y nombres que el dictado debe escribir bien.";

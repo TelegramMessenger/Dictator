@@ -257,6 +257,9 @@
 "dictationPage.vocabulary.harvest.nothing" = "چیزی پیدا نشد";
 "dictationPage.vocabulary.harvest.summary" = "نمایش %1$d از %2$d · شبیه کلید و گذرواژه: %3$d، نمایش داده نشد · واژه‌های رایج: %4$d، نمایش داده نشد";
 "dictationPage.vocabulary.harvest.unrecognized" = "قالب شناخته نشد: %d";
+"dictationPage.vocabulary.harvest.author" = "این منم: %1$@ · پیام‌ها: %2$d";
+"dictationPage.vocabulary.harvest.choose.self" = "خودتان را انتخاب کنید";
+"dictationPage.vocabulary.harvest.no.account" = "خروجی داده‌های حساب را ندارد: هنگام خروجی گرفتن، «اطلاعات حساب» را علامت بزنید";
 "dictationPage.vocabulary.hidden" = "موارد پنهان: %d";
 "dictationPage.vocabulary.rejected" = "اعمال نمی‌شود: %@";
 "dictationPage.vocabulary.about" = "واژه‌ها و نام‌هایی که گفتارنویسی باید درست بنویسد.";

@@ -28,10 +28,23 @@ struct DictationHarvestFile {
     var size: Int
     var chosen: Bool
     var checked: Bool
+    var author: String? = nil
 }
 
 struct DictationHarvestFileInfo: Sendable {
     var format: DictationHarvestFormat?
+    var own: String? = nil
+    var authors: [DictationHarvestAuthor] = []
+    var failure: HarnessFailure? = nil
+
+    var ready: Bool {
+        guard let format, failure == nil else { return false }
+        switch format {
+        case .telegram: return own != nil
+        case .telegramChat: return false
+        default: return true
+        }
+    }
 }
 
 final class DictationHarvestCancel: @unchecked Sendable {

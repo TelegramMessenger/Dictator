@@ -296,7 +296,11 @@ SettingsPage {
             for item, i in harvestRows key item.id {
                 VStack(spacing: 0, alignment: .leading) {
                     SettingsRow(title: item.title, subtitle: item.subtitle) {
-                        Toggle(value: item.checked).opacity(item.ready ? 1 : 0.45).disabled(!item.ready).onChange { emit("setHarvestSource", item.id, newValue) }.accessibilityLabel(item.title).id("harvest-row-\(item.id)")
+                        if item.author == "" {
+                            Toggle(value: item.checked).opacity(item.ready ? 1 : 0.45).disabled(!item.ready).onChange { emit("setHarvestSource", item.id, newValue) }.accessibilityLabel(item.title).id("harvest-row-\(item.id)")
+                        } else {
+                            Toggle(value: item.checked).onChange { emit("setHarvestAuthor", item.file, item.author, newValue) }.accessibilityLabel(item.title).id("harvest-author-\(item.id)")
+                        }
                     }
                     RowDivider(inset: 14)
                 }.fillWidth()
