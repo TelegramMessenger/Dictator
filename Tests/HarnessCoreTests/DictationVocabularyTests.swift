@@ -374,6 +374,15 @@ extension DictationVocabularyTests {
         XCTAssertEqual(split.map(\.heard), [["з один"], ["з два"]])
         XCTAssertTrue(split.allSatisfy { $0.source == "harvested" && $0.added == added && $0.fields["note"] == .string("keep") })
     }
+
+    func testMergedKeepsHeardThatIsNotAStringArray() throws {
+        let text = try term(#"{"written":"HLTB","heard":"холом 2-бит","source":"manual"}"#)
+        let mixed = try term(#"{"written":"K","heard":["икс",5],"source":"manual"}"#)
+        let field = DictationVocabulary.parse("HLTB\nикс → K", now: Date(timeIntervalSince1970: 1_800_000_000)).entries
+        let merged = DictationVocabulary.merged(field, into: [text, mixed])
+        XCTAssertEqual(merged[0].fields["heard"], .string("холом 2-бит"))
+        XCTAssertEqual(merged[1].fields["heard"], .array([.string("икс"), .number(5)]))
+    }
 }
 
 extension DictationVocabularyTests {

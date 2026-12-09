@@ -482,7 +482,9 @@ public struct DictationVocabulary: Equatable, Sendable {
             guard let old = known[mergeKey(heard: heard, written: entry.written)] else { return entry }
             var copy = old
             copy.written = entry.written
-            copy.heard = entry.heard
+            if copy.heard != entry.heard {
+                copy.heard = entry.heard
+            }
             return copy
         }
         return result + existing.filter { !$0.isOwn }
