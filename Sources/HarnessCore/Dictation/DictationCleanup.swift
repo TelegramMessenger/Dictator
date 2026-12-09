@@ -17,10 +17,10 @@ public enum DictationCleanup {
     public static let maximumGlossaryEntries = 100
     public static let maximumGlossaryCharacters = 2000
 
-    public static func system(glossary: [String]) -> String {
+    static func promptEntries(_ glossary: [String]) -> [(term: String, quoted: String)] {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
-        var quoted: [String] = []
+        var entries: [(term: String, quoted: String)] = []
         var length = 0
         for term in glossary.prefix(maximumGlossaryEntries) {
             let collapsed = term.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
@@ -31,8 +31,13 @@ public enum DictationCleanup {
                 break
             }
             length += value.count
-            quoted.append(value)
+            entries.append((collapsed, value))
         }
+        return entries
+    }
+
+    public static func system(glossary: [String]) -> String {
+        let quoted = promptEntries(glossary).map { $0.quoted }
         guard !quoted.isEmpty else {
             return system
         }
@@ -74,7 +79,7 @@ public enum DictationCleanup {
         }
         let heard = Set(before.map(stem))
         let written = Set(after.map(stem))
-        let terms = Set(glossary.flatMap { words($0) })
+        let terms = Set(promptEntries(glossary).filter { !$0.term.contains(" ") }.flatMap { words($0.term) })
         var spare = before.filter { !written.contains(stem($0)) }.count
         let known = after.map { word -> Bool in
             if heard.contains(stem(word)) {

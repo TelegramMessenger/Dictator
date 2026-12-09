@@ -42,6 +42,13 @@ final class DictationCleanupTests: XCTestCase {
         XCTAssertNil(accept("open the cloud md file now", "Open the CLAUDE.md file now. CLAUDE.md"))
     }
 
+    func testOnlyOneWordHintsThatReachThePromptBecomeTerms() {
+        XCTAssertNil(DictationCleanup.accept(original: "write the code for the site please", answer: "Write the code for the site. Claude Code.", glossary: ["Claude Code"]))
+        XCTAssertEqual(DictationCleanup.accept(original: "время через холом 2-бит", answer: "Время через HLTB.", glossary: ["Claude Code", "HLTB"]), "Время через HLTB.")
+        let filler = (0 ..< DictationCleanup.maximumGlossaryEntries).map { "term\($0)" }
+        XCTAssertNil(DictationCleanup.accept(original: "время через холом 2-бит", answer: "Время через HLTB.", glossary: filler + ["HLTB"]))
+    }
+
     func testAnAnswerAddedAfterTheTextIsRejected() {
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? Paris."))
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? It's Paris."))
