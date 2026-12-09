@@ -251,6 +251,10 @@
 "dictationPage.vocabulary.import.summary" = "Se añadirán %1$d de %2$d";
 "dictationPage.vocabulary.import.team" = "Diccionario del equipo";
 "dictationPage.vocabulary.format" = "Una por línea: «oído → escrito» o solo la palabra. Nueva línea: Shift+Retorno.";
+"dictationPage.vocabulary.harvest.button" = "Recopilar de mis textos";
+"dictationPage.vocabulary.harvest.add.file" = "Añadir archivo…";
+"dictationPage.vocabulary.harvest.collect" = "Recopilar";
+"dictationPage.vocabulary.harvest.unrecognized" = "Formato no reconocido: %d";
 "dictationPage.vocabulary.hidden" = "Entradas ocultas: %d";
 "dictationPage.vocabulary.rejected" = "No se aplican: %@";
 "dictationPage.vocabulary.about" = "Palabras y nombres que el dictado debe escribir bien.";

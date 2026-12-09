@@ -251,6 +251,10 @@
 "dictationPage.vocabulary.import.summary" = "Verranno aggiunte %1$d su %2$d";
 "dictationPage.vocabulary.import.team" = "Dizionario del team";
 "dictationPage.vocabulary.format" = "Una per riga: «sentito → scritto» oppure solo la parola. A capo: Maiusc+Invio.";
+"dictationPage.vocabulary.harvest.button" = "Raccogli dai miei testi";
+"dictationPage.vocabulary.harvest.add.file" = "Aggiungi file…";
+"dictationPage.vocabulary.harvest.collect" = "Raccogli";
+"dictationPage.vocabulary.harvest.unrecognized" = "Formato non riconosciuto: %d";
 "dictationPage.vocabulary.hidden" = "Voci nascoste: %d";
 "dictationPage.vocabulary.rejected" = "Non applicate: %@";
 "dictationPage.vocabulary.about" = "Parole e nomi che la dettatura deve scrivere correttamente.";

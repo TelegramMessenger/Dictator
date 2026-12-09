@@ -32,6 +32,9 @@ final class DictationLoomPage: DictatorLoomPage {
     var cancelInstall: @MainActor () -> Void
     var presentMenu: @MainActor ([DictatorLoomMenuItem]) -> Void
     var readImport: @MainActor (@escaping @MainActor @Sendable ([DictationImportCandidate], String?) -> Void) -> Void
+    var findHarvestFiles: @MainActor () -> [URL]
+    var chooseHarvestFiles: @MainActor (@escaping @MainActor ([URL]) -> Void) -> Void
+    var inspectHarvest: @MainActor ([URL], @escaping @MainActor @Sendable ([DictationHarvestFileInfo]) -> Void) -> Void
     var presentLanguagePicker: @MainActor (
         String,
         [PickerLoomPanel.Option],
@@ -83,6 +86,26 @@ final class DictationLoomPage: DictatorLoomPage {
                 }
             }
         }
+        self.findHarvestFiles = { Self.harvestFiles(home: FileManager.default.homeDirectoryForCurrentUser) }
+        self.chooseHarvestFiles = { done in
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = true
+            panel.showsHiddenFiles = true
+            guard panel.runModal() == .OK else { return }
+            done(panel.urls)
+        }
+        self.inspectHarvest = { urls, done in
+            DispatchQueue.global().async {
+                let infos = urls.map { DictationHarvestFileInfo(format: DictationHarvest.format(of: $0)) }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        done(infos)
+                    }
+                }
+            }
+        }
         self.presentLanguagePicker = { title, options, selected, copy, choose in
             PickerLoomPanel.present(
                 title: title,
@@ -111,6 +134,12 @@ final class DictationLoomPage: DictatorLoomPage {
         let vocabularySubtitle = Self.vocabularySubtitle(draftRejected: state.vocabularyRejected, vocabulary: vocabulary)
         let importRows = makeImportRows()
         let importSubtitle = makeImportSubtitle()
+        let harvestRows = makeHarvestRows()
+        let harvestUnrecognized = state.harvestFiles != nil && state.harvestUnrecognized > 0
+            ? L10n.tr("dictationPage.vocabulary.harvest.unrecognized", state.harvestUnrecognized)
+            : ""
+        let harvestCanCollect = !state.harvestReading
+            && state.harvestFiles?.contains { $0.checked && $0.info?.format != nil } == true
 
         let settings = store.settings
         let permissions = makePermissionRecords()
@@ -216,6 +245,12 @@ final class DictationLoomPage: DictatorLoomPage {
             "importRows": .list(importRows),
             "importSubtitle": .string(importSubtitle),
             "importCanAdd": .bool(state.importCandidates?.contains(where: \.checked) ?? false),
+            "showsHarvest": .bool(state.harvestFiles != nil),
+            "harvestRows": .list(harvestRows),
+            "harvestUnrecognized": .string(harvestUnrecognized),
+            "harvestCanCollect": .bool(harvestCanCollect),
+            "harvestStartEnabled": .bool(!state.harvestReading),
+            "harvestNote": .string(""),
             "moreOptions": .bool(state.moreOptions),
             "microphoneTitle": .string(microphoneTitle),
             "avoidBluetoothMicrophone": .bool(settings.avoidBluetoothMicrophone),
@@ -269,6 +304,57 @@ final class DictationLoomPage: DictatorLoomPage {
             }
         }
         return (found, errors.isEmpty ? nil : errors.joined(separator: "\n"))
+    }
+
+    nonisolated static func harvestFiles(home: URL) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
+        let folders = [".claude"] + names.filter { $0.hasPrefix(".claude") }.sorted()
+        let paths = folders.map { "\($0)/history.jsonl" } + [".codex/history.jsonl", ".gemini/antigravity-cli/history.jsonl"]
+        var seen = Set<String>()
+        return paths.map { home.appendingPathComponent($0) }.filter { url in
+            FileManager.default.fileExists(atPath: url.path) && seen.insert(url.resolvingSymlinksInPath().path).inserted
+        }
+    }
+
+    private func addHarvestFiles(_ urls: [URL], chosen: Bool) {
+        guard state.harvestFiles != nil else { return }
+        var present = Set(state.harvestFiles?.map { $0.url.resolvingSymlinksInPath().path } ?? [])
+        let added = urls.filter { present.insert($0.resolvingSymlinksInPath().path).inserted }
+        guard !added.isEmpty else { return }
+        state.harvestFiles? += added.map { url in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            return DictationHarvestFile(url: url, info: nil, size: size, chosen: chosen, checked: false)
+        }
+        inspectHarvest(added) { [weak self, state] infos in
+            guard state.harvestFiles != nil else { return }
+            for (url, info) in zip(added, infos) {
+                guard let index = state.harvestFiles?.firstIndex(where: { $0.url == url && $0.info == nil }) else { continue }
+                if info.format == nil {
+                    state.harvestFiles?.remove(at: index)
+                    state.harvestUnrecognized += 1
+                } else {
+                    let chosen = state.harvestFiles?[index].chosen ?? false
+                    state.harvestFiles?[index].info = info
+                    state.harvestFiles?[index].checked = chosen
+                }
+            }
+            self?.invalidate()
+        }
+    }
+
+    private func makeHarvestRows() -> [Value] {
+        guard let files = state.harvestFiles else { return [] }
+        let sizes = ByteCountFormatter()
+        sizes.countStyle = .file
+        return files.enumerated().map { index, file in
+            .record([
+                "id": .string(String(index)),
+                "title": .string(file.info?.format?.title ?? file.url.lastPathComponent),
+                "subtitle": .string("\((file.url.path as NSString).abbreviatingWithTildeInPath) · \(sizes.string(fromByteCount: Int64(file.size)))"),
+                "checked": .bool(file.checked),
+                "ready": .bool(file.info?.format != nil)
+            ])
+        }
     }
 
     private func makeImportRows() -> [Value] {
@@ -542,6 +628,34 @@ final class DictationLoomPage: DictatorLoomPage {
 
         case "cancelImport":
             closeImport()
+            invalidate()
+
+        case "startHarvest":
+            guard !state.harvestReading, state.harvestFiles == nil, state.importCandidates == nil else { return }
+            state.harvestFiles = []
+            state.harvestUnrecognized = 0
+            addHarvestFiles(findHarvestFiles(), chosen: false)
+            invalidate()
+
+        case "addHarvestFile":
+            guard state.harvestFiles != nil else { return }
+            chooseHarvestFiles { [weak self] urls in
+                self?.addHarvestFiles(urls, chosen: true)
+                self?.invalidate()
+            }
+
+        case "setHarvestSource":
+            guard let index = args.first?.asString.flatMap(Int.init),
+                  let value = Self.boolArg(args.dropFirst().first),
+                  let files = state.harvestFiles,
+                  files.indices.contains(index),
+                  files[index].info?.format != nil else { return }
+            state.harvestFiles?[index].checked = value
+            invalidate()
+
+        case "cancelHarvest":
+            state.harvestFiles = nil
+            state.harvestUnrecognized = 0
             invalidate()
 
         case "toggleMoreOptions":

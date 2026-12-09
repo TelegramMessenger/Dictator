@@ -51,6 +51,12 @@ state showsImport = false
 state importRows = []
 state importSubtitle = ""
 state importCanAdd = false
+state showsHarvest = false
+state harvestRows = []
+state harvestUnrecognized = ""
+state harvestCanCollect = false
+state harvestStartEnabled = true
+state harvestNote = ""
 
 state moreOptions = false
 
@@ -282,12 +288,41 @@ SettingsPage {
             }.id("import-preview")
             RowDivider(inset: 14)
         }
+        if showsHarvest {
+            for item, i in harvestRows key item.id {
+                VStack(spacing: 0, alignment: .leading) {
+                    SettingsRow(title: item.title, subtitle: item.subtitle) {
+                        Toggle(value: item.checked).opacity(item.ready ? 1 : 0.45).disabled(!item.ready).onChange { emit("setHarvestSource", item.id, newValue) }.accessibilityLabel(item.title).id("harvest-row-\(item.id)")
+                    }
+                    RowDivider(inset: 14)
+                }.fillWidth()
+            }
+            SettingsRow(title: l10n("dictationPage.vocabulary.harvest.add.file")) {
+                Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+            }.onTap { emit("addHarvestFile") }.accessibilityLabel(l10n("dictationPage.vocabulary.harvest.add.file")).id("harvest-add-file")
+            RowDivider(inset: 14)
+            if harvestUnrecognized != "" {
+                SettingsRow(title: harvestUnrecognized).id("harvest-unrecognized")
+                RowDivider(inset: 14)
+            }
+            SettingsRow(title: "") {
+                HStack(spacing: 8, alignment: .center) {
+                    SecondaryButton(title: l10n("hUDLabView.cancel")).onTap { emit("cancelHarvest") }.accessibilityLabel(l10n("hUDLabView.cancel")).id("harvest-cancel")
+                    SecondaryButton(title: l10n("dictationPage.vocabulary.harvest.collect"), enabled: harvestCanCollect).onTap { emit("collectHarvest") }.accessibilityLabel(l10n("dictationPage.vocabulary.harvest.collect")).id("harvest-collect")
+                }
+            }.id("harvest-actions")
+            RowDivider(inset: 14)
+        }
         SettingsRow(title: vocabularySubtitle).id("vocabulary-subtitle")
-        if !showsImport {
+        if !showsImport && !showsHarvest {
             RowDivider(inset: 14)
             SettingsRow(title: l10n("dictationPage.vocabulary.import.button")) {
                 Image("mark:chevron.right:gray").frame(width: 8, height: 12)
             }.onTap { emit("startImport") }.accessibilityLabel(l10n("dictationPage.vocabulary.import.button")).id("import-start")
+            RowDivider(inset: 14)
+            SettingsRow(title: l10n("dictationPage.vocabulary.harvest.button")) {
+                Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+            }.opacity(harvestStartEnabled ? 1 : 0.45).disabled(!harvestStartEnabled).onTap { emit("startHarvest") }.accessibilityLabel(l10n("dictationPage.vocabulary.harvest.button")).id("harvest-start")
         }
     }
     SectionNote(text: l10n("dictationPage.vocabulary.privacy")).id("vocabulary-note")

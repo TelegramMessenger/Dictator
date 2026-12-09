@@ -101,7 +101,13 @@ final class DictationLoomPageTests: XCTestCase {
             "vocabularySubtitle",
             "showsImport",
             "importRows",
-            "importSubtitle"
+            "importSubtitle",
+            "showsHarvest",
+            "harvestRows",
+            "harvestUnrecognized",
+            "harvestCanCollect",
+            "harvestStartEnabled",
+            "harvestNote"
         ]
         XCTAssertTrue(expected.isSubset(of: slotNames))
     }
@@ -433,6 +439,93 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(broken.error, HarnessMessage.text(DictationVocabularyImport.handyUnreadable()))
         let both = DictationLoomPage.readImportSources(handy: handy, wispr: wispr)
         XCTAssertEqual(both.error?.components(separatedBy: "\n").count, 2)
+    }
+
+    func testHarvestFindsEachFileOnce() throws {
+        let home = tempDirectory.appendingPathComponent("home-\(UUID().uuidString)", isDirectory: true)
+        let claude = home.appendingPathComponent(".claude", isDirectory: true)
+        let other = home.appendingPathComponent(".claude-x", isDirectory: true)
+        try FileManager.default.createDirectory(at: claude, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let history = claude.appendingPathComponent("history.jsonl")
+        try Data("{}\n".utf8).write(to: history)
+        try FileManager.default.createSymbolicLink(at: other.appendingPathComponent("history.jsonl"), withDestinationURL: history)
+        let found = DictationLoomPage.harvestFiles(home: home)
+        XCTAssertEqual(found.count, 1)
+        XCTAssertEqual(found.first?.resolvingSymlinksInPath().path, history.resolvingSymlinksInPath().path)
+        XCTAssertEqual(DictationLoomPage.harvestFiles(home: home.appendingPathComponent("missing")), [])
+    }
+
+    func testHarvestSourcesFoldUnrecognized() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        let folder = tempDirectory.appendingPathComponent("harvest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let names = ["one.jsonl", "two.jsonl", "three.jsonl", "found.jsonl", "chosen.jsonl"]
+        let urls = try names.map { name -> URL in
+            let url = folder.appendingPathComponent(name)
+            try Data("{}\n".utf8).write(to: url)
+            return url
+        }
+        let formats: [String: DictationHarvestFormat] = ["found.jsonl": .codex, "chosen.jsonl": .claudeCode]
+        var pending: [() -> Void] = []
+        page.findHarvestFiles = { Array(urls.prefix(4)) }
+        page.inspectHarvest = { files, done in
+            pending.append { done(files.map { DictationHarvestFileInfo(format: formats[$0.lastPathComponent]) }) }
+        }
+        var chooseCalls = 0
+        var panelResult = [urls[4]]
+        page.chooseHarvestFiles = { done in
+            chooseCalls += 1
+            done(panelResult)
+        }
+        func slot(_ name: String) -> Value? { page.makeState()[name] }
+        func rows() -> [Value] {
+            guard case let .list(rows)? = slot("harvestRows") else { return [] }
+            return rows
+        }
+
+        XCTAssertEqual(slot("showsHarvest"), .bool(false))
+        XCTAssertEqual(slot("harvestStartEnabled"), .bool(true))
+        page.handle(event: "startHarvest", args: [])
+        XCTAssertEqual(slot("showsHarvest"), .bool(true))
+        XCTAssertEqual(rows().count, 4)
+        XCTAssertEqual(rows().compactMap { recordField("ready", in: $0) }, Array(repeating: .bool(false), count: 4))
+        XCTAssertEqual(slot("harvestCanCollect"), .bool(false))
+
+        pending.removeFirst()()
+        XCTAssertEqual(rows().count, 1)
+        XCTAssertEqual(recordField("title", in: rows()[0]), .string("Codex"))
+        XCTAssertEqual(recordField("checked", in: rows()[0]), .bool(false))
+        XCTAssertEqual(recordField("ready", in: rows()[0]), .bool(true))
+        guard case let .string(subtitle)? = recordField("subtitle", in: rows()[0]) else { return XCTFail("Expected a subtitle") }
+        XCTAssertTrue(subtitle.contains("found.jsonl"), subtitle)
+        XCTAssertEqual(slot("harvestUnrecognized"), .string(L10n.tr("dictationPage.vocabulary.harvest.unrecognized", 3)))
+        XCTAssertEqual(slot("harvestCanCollect"), .bool(false))
+
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(chooseCalls, 1)
+        XCTAssertEqual(rows().count, 2)
+        pending.removeFirst()()
+        XCTAssertEqual(rows().count, 2)
+        XCTAssertEqual(recordField("title", in: rows()[1]), .string("Claude Code"))
+        XCTAssertEqual(recordField("checked", in: rows()[1]), .bool(true))
+        XCTAssertEqual(slot("harvestCanCollect"), .bool(true))
+
+        panelResult = [urls[3], urls[4]]
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(rows().count, 2)
+        XCTAssertTrue(pending.isEmpty)
+
+        guard case let .string(id)? = recordField("id", in: rows()[0]) else { return XCTFail("Expected a row id") }
+        page.handle(event: "setHarvestSource", args: [.string(id), .bool(true)])
+        XCTAssertEqual(rows().compactMap { recordField("checked", in: $0) }, [.bool(true), .bool(true)])
+
+        page.handle(event: "cancelHarvest", args: [])
+        XCTAssertEqual(slot("showsHarvest"), .bool(false))
+        XCTAssertEqual(rows().count, 0)
+        XCTAssertEqual(slot("harvestUnrecognized"), .string(""))
     }
 
     func testAddImportRetriesAfterAnExternalEdit() throws {

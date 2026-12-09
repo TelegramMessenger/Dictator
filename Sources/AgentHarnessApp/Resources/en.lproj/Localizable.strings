@@ -251,6 +251,10 @@
 "dictationPage.vocabulary.import.summary" = "Will add %1$d of %2$d";
 "dictationPage.vocabulary.import.team" = "Team dictionary";
 "dictationPage.vocabulary.format" = "One per line: heard → written, or just a word. New line: Shift+Return.";
+"dictationPage.vocabulary.harvest.button" = "Collect from my texts";
+"dictationPage.vocabulary.harvest.add.file" = "Add file…";
+"dictationPage.vocabulary.harvest.collect" = "Collect";
+"dictationPage.vocabulary.harvest.unrecognized" = "Unrecognized format: %d";
 "dictationPage.vocabulary.hidden" = "Hidden entries: %d";
 "dictationPage.vocabulary.rejected" = "Not applied: %@";
 "dictationPage.vocabulary.about" = "Words and names dictation should spell right.";
