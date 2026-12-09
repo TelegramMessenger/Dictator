@@ -299,7 +299,22 @@ extension Harness {
         stateLock.lock()
         updateRunning = false
         stateLock.unlock()
+        injectionGuard.closeUpdateWindow()
         integrity.resumeAfterMaintenance()
+    }
+
+    func startUpdateCommand(_ command: String) -> Result<Bool, HarnessFailure> {
+        guard guardianRunner.isAppConnected, let input = try? JSONSerialization.data(withJSONObject: ["command": command]) else {
+            return .success(false)
+        }
+        switch runIntegrity(GuestGuardian.updateMode, input: input) {
+        case .success:
+            return .success(true)
+        case let .failure(error) where error.message == GuestGuardian.unknownAction:
+            return .success(false)
+        case let .failure(error):
+            return .failure(error)
+        }
     }
 
     func finishPendingRecoveryAfterRebuild() throws {
@@ -408,5 +423,17 @@ public final class HarnessUpdateDriver: AgentUpdateDriver {
 
     public func log(_ text: String) {
         harness.journal.log("update", text)
+    }
+
+    public func startUpdateCommand(_ command: String) -> Result<Bool, HarnessFailure> {
+        return harness.startUpdateCommand(command)
+    }
+
+    public func updateNetwork(open: Bool) {
+        if open {
+            harness.injectionGuard.openUpdateWindow()
+        } else {
+            harness.injectionGuard.closeUpdateWindow()
+        }
     }
 }

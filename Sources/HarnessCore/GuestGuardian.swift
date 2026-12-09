@@ -2,8 +2,12 @@ import Foundation
 
 public enum GuestGuardian {
     public static let reservedPortLimit: UInt32 = 1023
-    public static let modes: Set<String> = ["snapshot", "restore", "window", "clean", "live", "sweep", "thaw", "kill", "block_gateway", "unblock_gateway"]
-    public static let controlModes: Set<String> = ["window", "clean", "live", "sweep", "thaw", "kill", "block_gateway", "unblock_gateway"]
+    public static let modes: Set<String> = ["snapshot", "restore", "window", "clean", "live", "sweep", "thaw", "kill", "block_gateway", "unblock_gateway", updateMode]
+    public static let controlModes: Set<String> = ["window", "clean", "live", "sweep", "thaw", "kill", "block_gateway", "unblock_gateway", updateMode]
+    public static let updateMode = "agent_update"
+    public static let updateUnit = "harness-agent-update.service"
+    public static let unknownAction = "unknown action"
+    public static let updateEnvironment = GuestScripts.gatewayEnvironment.map { String($0.dropFirst("Environment=".count)) } + ["TERM=dumb", "LANG=C.UTF-8"]
     public static let blockedMarker = "/var/lib/harness-guardian/gateway-blocked"
     public static let gatewayStaysOff = "guardian: the gateway stays off"
 
@@ -79,6 +83,8 @@ AMBIGUOUS = "ambiguous"
 PENDING = object()
 GATEWAY_GROUP = "/system.slice/hermes-gateway.service"
 WIDGET_GROUP = "/system.slice/harness-widgets.service"
+UPDATE_UNIT = "\#(GuestGuardian.updateUnit)"
+UPDATE_GROUP = "/system.slice/" + UPDATE_UNIT
 GATEWAY = {"pid": 0, "at": float("-inf")}
 WIDGET = {"pid": 0, "at": float("-inf")}
 MAIN_PID_LOCK = threading.Lock()
@@ -464,6 +470,10 @@ def window_of(pid, group=None):
     return AMBIGUOUS
 
 
+def in_update_unit(pid):
+    return process_cgroup(pid) == UPDATE_GROUP
+
+
 def caller_window(pid):
     group = process_cgroup(pid)
     window = window_of(pid, group)
@@ -535,7 +545,9 @@ HOME_DIR = os.environ.get("HARNESS_HOME", "/home/hermes")
 STORE = os.path.join(STATE_DIR, "objects")
 STATE = os.path.join(RUNTIME_DIR, "windows.json")
 BLOCKED = os.path.join(STATE_DIR, "gateway-blocked")
-MODES = ("snapshot", "restore", "window", "clean", "live", "sweep", "thaw", "kill", "block_gateway", "unblock_gateway")
+MODES = ("snapshot", "restore", "window", "clean", "live", "sweep", "thaw", "kill", "block_gateway", "unblock_gateway", "\#(GuestGuardian.updateMode)")
+UPDATE_ENVIRONMENT = (\#(GuestGuardian.updateEnvironment.map { "\"" + $0 + "\"" }.joined(separator: ", ")),)
+UPDATE_COMMAND_LIMIT = 65536
 WINDOWS = {}
 CLEAN = {"count": 0}
 LOCK = threading.Lock()
@@ -1066,6 +1078,30 @@ def job_unblock(params):
     return {"ok": True, "result": "{}"}
 
 
+def job_agent_update(params):
+    command = params.get("command")
+    if not isinstance(command, str) or not command.strip() or len(command) > UPDATE_COMMAND_LIMIT:
+        return {"ok": False, "error": "expected the update command"}
+    user = os.environ.get("HARNESS_AGENT_USER", "hermes")
+    for previous in (["systemctl", "stop", UPDATE_UNIT], ["systemctl", "reset-failed", UPDATE_UNIT]):
+        try:
+            subprocess.run(previous, capture_output=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    arguments = ["systemd-run", "--unit=" + UPDATE_UNIT, "--collect", "--quiet", "--uid=" + user, "--gid=" + user,
+                 "--property=WorkingDirectory=" + HOME_DIR]
+    arguments += ["--setenv=" + entry for entry in UPDATE_ENVIRONMENT]
+    arguments += ["/bin/bash", "-lc", command]
+    try:
+        done = subprocess.run(arguments, capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        return {"ok": False, "error": "systemd-run: %s" % error}
+    if done.returncode != 0:
+        return {"ok": False, "error": (done.stderr.decode(errors="replace").strip() or "systemd-run failed")[-300:]}
+    log("Dictator's Hermes update runs as %s in %s" % (user, UPDATE_UNIT))
+    return {"ok": True, "result": "{}"}
+
+
 def job_integrity(mode, params):
     feed = base64.b64decode(params["input"]) if params.get("input") else b""
     environment = {"HARNESS_HOME": HOME_DIR, "HARNESS_STORE": STORE, "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
@@ -1078,7 +1114,7 @@ def job_integrity(mode, params):
     return {"ok": True, "result": done.stdout.decode(errors="replace")}
 
 
-JOBS = {"window": job_window, "clean": job_clean, "live": job_live, "sweep": job_sweep, "thaw": job_thaw, "kill": job_kill, "block_gateway": job_block, "unblock_gateway": job_unblock}
+JOBS = {"window": job_window, "clean": job_clean, "live": job_live, "sweep": job_sweep, "thaw": job_thaw, "kill": job_kill, "block_gateway": job_block, "unblock_gateway": job_unblock, "\#(GuestGuardian.updateMode)": job_agent_update}
 
 
 def work(job):

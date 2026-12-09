@@ -40,6 +40,7 @@ public struct EgressProcess: Equatable {
     public var fetchOnly: Bool
     var liveWindows: [String]?
     var outside = false
+    var update = false
 
     public init(window: String = "", known: Bool = true, label: String = "", live: Bool = false, fetchOnly: Bool = false) {
         self.window = window
@@ -140,6 +141,74 @@ public final class InjectionGuard: @unchecked Sendable {
     public var integrityBroken: () -> Bool = { false }
     public var publiclyKnown: ((URL) -> Bool)?
     public var maintenanceHosts: () -> [String] = { [] }
+    public static let updateHosts: Set<String> = ["github.com", "codeload.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "raw.githubusercontent.com", "nodejs.org", "registry.npmjs.org", "hermes-assets.nousresearch.com", "pypi.org", "files.pythonhosted.org"]
+    public static let updateAddressLimit = 4096
+
+    private struct UpdateWindow {
+        var addresses: Set<String> = []
+        var reached: Set<String> = []
+    }
+
+    private var updateWindow: UpdateWindow?
+
+    public var isUpdateWindowOpen: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return updateWindow != nil
+    }
+
+    public func openUpdateWindow() {
+        lock.lock()
+        let fresh = updateWindow == nil
+        if fresh {
+            updateWindow = UpdateWindow()
+        }
+        lock.unlock()
+        if fresh {
+            log("Dictator's Hermes update started: until it ends, only its own programs may reach \(InjectionGuard.updateHosts.sorted().joined(separator: ", ")) and their addresses without asking")
+        }
+    }
+
+    public func closeUpdateWindow() {
+        lock.lock()
+        let was = updateWindow
+        updateWindow = nil
+        lock.unlock()
+        if was != nil {
+            log("Dictator's Hermes update ended; its hosts go through the guard again")
+        }
+    }
+
+    public func noteResolved(_ name: String, addresses: [String]) {
+        let host = name.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        guard InjectionGuard.updateHosts.contains(host) else {
+            return
+        }
+        lock.lock()
+        if var window = updateWindow, window.addresses.count < InjectionGuard.updateAddressLimit {
+            window.addresses.formUnion(addresses.prefix(16).map { $0.lowercased() })
+            updateWindow = window
+        }
+        lock.unlock()
+    }
+
+    func updateReaches(_ host: String, process: EgressProcess?) -> Bool {
+        guard let process, process.known, process.update else {
+            return false
+        }
+        lock.lock()
+        guard var window = updateWindow, InjectionGuard.updateHosts.contains(host) || window.addresses.contains(host) else {
+            lock.unlock()
+            return false
+        }
+        let first = window.reached.insert(host).inserted
+        updateWindow = window
+        lock.unlock()
+        if first {
+            log("Dictator's Hermes update reached \(host) without asking: the update you started may use it until it ends")
+        }
+        return true
+    }
     public var onPersistDone: ((String, String) -> Void)?
 
     public func persistFinished(_ session: String, kind: String) {
@@ -1957,7 +2026,13 @@ public final class InjectionGuard: @unchecked Sendable {
             return true
         }
         let local = InjectionGuard.isLocalNetworkAddress(host)
-        let process = origin.map(resolveOutsideCaller)
+        var process = origin.map(resolveOutsideCaller)
+        if !local, updateReaches(host, process: process) {
+            return true
+        }
+        if process?.update == true {
+            process?.window = InjectionGuard.ambiguousWindow
+        }
         if !local, let process, process.known, process.outside, process.window.isEmpty {
             return true
         }

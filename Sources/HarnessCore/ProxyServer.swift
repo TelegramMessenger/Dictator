@@ -609,6 +609,7 @@ public final class ProxyServer {
             writer.respondJSON(status: 503, ["error": "the Mac didn't answer in time"])
             return
         }
+        tools.guardian?.noteResolved(name, addresses: addresses)
         harnessLock.lock()
         let first = !guestNamesSeen
         guestNamesSeen = true
@@ -913,6 +914,7 @@ public final class ProxyServer {
         var process = EgressProcess(window: String(window.prefix(32)), known: object["known"] as? Bool ?? false, label: String((object["label"] as? String ?? "").prefix(160)), live: object["live"] as? Bool ?? true, fetchOnly: object["fetch"] as? Bool ?? false)
         process.liveWindows = object["live_windows"] as? [String]
         process.outside = object["outside"] as? Bool ?? false
+        process.update = object["update"] as? Bool ?? false
         return process
     }
 

@@ -136,7 +136,7 @@ def process(kind, peer):
     window, outside = caller_window(pid)
     live = live_windows()
     return {"known": True, "window": window, "label": label(pid), "outside": outside,
-            "live": bool(live), "live_windows": live, "fetch": git_fetch_only(pid)}
+            "live": bool(live), "live_windows": live, "fetch": git_fetch_only(pid), "update": in_update_unit(pid)}
 
 
 def decide(host, port, dns=False, who=None):
