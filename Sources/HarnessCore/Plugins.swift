@@ -27,6 +27,8 @@ public enum HarnessPlugins {
     public static let whisperPort: UInt32 = 8643
     public static let whisperModelBytes: Int64 = 148_000_000
     public static let maximumAudioBytes = 25 * 1024 * 1024
+    static let maximumHints = 100
+    static let maximumHintBytes = 800
 
     public static let all: [HarnessPlugin] = [toolbox(), memory, whisper, speech, office, devkit, browser, search, desktop, tinyasr()]
     public static let defaults = [toolboxId, memoryId]
@@ -775,7 +777,7 @@ public struct HarnessTranscript: Equatable {
 }
 
 public enum PluginClient {
-    public static func transcribe(audio: Data, languages: [String] = [], timeout seconds: TimeInterval = 180, connect: () throws -> Int32) -> Result<HarnessTranscript, HarnessFailure> {
+    public static func transcribe(audio: Data, languages: [String] = [], hints: [String] = [], timeout seconds: TimeInterval = 180, connect: () throws -> Int32) -> Result<HarnessTranscript, HarnessFailure> {
         guard !audio.isEmpty, audio.count <= HarnessPlugins.maximumAudioBytes else {
             return .failure(HarnessFailure("The voice message is empty or too long."))
         }
@@ -789,7 +791,19 @@ public enum PluginClient {
         var timeout = timeval(tv_sec: max(Int(seconds.rounded(.up)), 1), tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         let codes = languages.filter { !$0.isEmpty && $0.allSatisfy { $0.isLetter && $0.isASCII } }
-        let path = codes.isEmpty ? "/transcribe" : "/transcribe?languages=" + codes.joined(separator: ",")
+        var path = codes.isEmpty ? "/transcribe" : "/transcribe?languages=" + codes.joined(separator: ",")
+        var kept: [String] = []
+        var size = 0
+        for hint in hints.prefix(HarnessPlugins.maximumHints) where !hint.isEmpty {
+            size += hint.utf8.count + (kept.isEmpty ? 0 : 2)
+            guard size <= HarnessPlugins.maximumHintBytes else { break }
+            kept.append(hint)
+        }
+        if !kept.isEmpty {
+            var allowed = CharacterSet.urlQueryAllowed
+            allowed.remove(charactersIn: "&+=#,")
+            path += (codes.isEmpty ? "?hints=" : "&hints=") + (kept.joined(separator: ", ").addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
+        }
         let head = "POST \(path) HTTP/1.1\r\nHost: 127.0.0.1:\(HarnessPlugins.whisperPort)\r\nContent-Type: application/octet-stream\r\nContent-Length: \(audio.count)\r\nConnection: close\r\n\r\n"
         let writer = SocketWriter(fd: fd)
         writer.write(Data(head.utf8))

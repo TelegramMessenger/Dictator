@@ -935,6 +935,42 @@ final class PluginTests: XCTestCase {
         XCTAssertEqual(PluginClient.transcribe(audio: Data()) { -1 }, .failure(HarnessFailure("The voice message is empty or too long.")))
         XCTAssertEqual(PluginClient.transcribe(audio: Data([1])) { throw AgentLinkError.notConnected }, .failure(HarnessFailure("Whisper isn't running in the VM yet.")))
     }
+
+    private func requestPath(languages: [String], hints: [String]) -> String {
+        var fds: [Int32] = [0, 0]
+        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds), 0)
+        let served = expectation(description: "served")
+        var received = ""
+        DispatchQueue.global().async {
+            let request = try? HTTPRequestReader(source: FileDescriptorSource(fd: fds[1])).readRequest()
+            received = "\(request?.path ?? "")\(request?.query.map { "?" + $0 } ?? "")"
+            SocketWriter(fd: fds[1]).respondJSON(status: 200, ["text": "ok"])
+            close(fds[1])
+            served.fulfill()
+        }
+        _ = PluginClient.transcribe(audio: Data([1]), languages: languages, hints: hints) { fds[0] }
+        wait(for: [served], timeout: 5)
+        return received
+    }
+
+    func testTranscribeSendsHintsInTheQuery() {
+        XCTAssertEqual(requestPath(languages: ["ru", "en"], hints: ["HLTB", "CLAUDE.md"]), "/transcribe?languages=ru,en&hints=HLTB%2C%20CLAUDE.md")
+        XCTAssertEqual(requestPath(languages: [], hints: ["HLTB", "CLAUDE.md"]), "/transcribe?hints=HLTB%2C%20CLAUDE.md")
+        XCTAssertEqual(requestPath(languages: ["ru"], hints: ["a&b", "c=d+e#f"]), "/transcribe?languages=ru&hints=a%26b%2C%20c%3Dd%2Be%23f")
+        XCTAssertEqual(requestPath(languages: ["ru"], hints: []), "/transcribe?languages=ru")
+        XCTAssertEqual(requestPath(languages: [], hints: ["", ""]), "/transcribe")
+    }
+
+    func testTranscribeTrimsHintsToTheLimits() {
+        let many = (0..<150).map { "w\($0)" }
+        let counted = requestPath(languages: [], hints: many)
+        let hinted = counted.removingPercentEncoding.map { String($0.dropFirst("/transcribe?hints=".count)) } ?? ""
+        XCTAssertEqual(hinted.components(separatedBy: ", ").count, 100)
+        let russian = (0..<100).map { _ in "слово" }
+        let bytes = requestPath(languages: [], hints: russian).removingPercentEncoding.map { String($0.dropFirst("/transcribe?hints=".count)) } ?? ""
+        XCTAssertLessThanOrEqual(bytes.utf8.count, 800)
+        XCTAssertEqual(bytes, Array(repeating: "слово", count: 66).joined(separator: ", "))
+    }
 }
 
 final class LocalModelTests: XCTestCase {
