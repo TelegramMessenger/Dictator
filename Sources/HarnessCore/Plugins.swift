@@ -96,6 +96,7 @@ public enum HarnessPlugins {
     }
 
     static let whisperServer = #"""
+import inspect
 import io
 import json
 import os
@@ -109,6 +110,7 @@ from faster_whisper import WhisperModel
 
 MODEL = WhisperModel(os.environ.get("WHISPER_MODEL", "base"), device="cpu", compute_type="int8",
                      download_root="/opt/harness-whisper/models", local_files_only=True)
+HOTWORDS = "hotwords" in inspect.signature(MODEL.transcribe).parameters
 LOCK = threading.Lock()
 LIMIT = 25 * 1024 * 1024
 try:
@@ -127,13 +129,19 @@ def candidates(query):
     return result
 
 
-def run(audio, languages):
+def hints(query):
+    raw = parse_qs(query).get("hints", [""])[0]
+    return " ".join(raw.split())[:800]
+
+
+def run(audio, languages, hints):
+    kwargs = {"hotwords": hints} if hints and HOTWORDS else {}
     forced = languages[0] if len(languages) == 1 else None
-    segments, info = MODEL.transcribe(audio, beam_size=1, vad_filter=True, language=forced)
+    segments, info = MODEL.transcribe(audio, beam_size=1, vad_filter=True, language=forced, **kwargs)
     if len(languages) > 1 and info.language not in languages:
         probabilities = dict(info.all_language_probs or [])
         best = max(languages, key=lambda code: probabilities.get(code, 0.0))
-        segments, info = MODEL.transcribe(audio, beam_size=1, vad_filter=True, language=best)
+        segments, info = MODEL.transcribe(audio, beam_size=1, vad_filter=True, language=best, **kwargs)
     return " ".join(segment.text.strip() for segment in segments).strip(), info.language
 
 
@@ -178,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             with io.BytesIO(data) as source:
                 audio = decode(source)
             with LOCK:
-                text, language = run(audio, candidates(url.query))
+                text, language = run(audio, candidates(url.query), hints(url.query))
         except Exception as error:
             return self.reply(422, {"error": "could not decode the audio: %s" % error})
         self.reply(200, {"text": text, "language": language})

@@ -887,6 +887,74 @@ final class PluginTests: XCTestCase {
         XCTAssertEqual(python.terminationStatus, 0)
     }
 
+    private func runWhisperServer(supportsHotwords: Bool, script: String) throws -> String {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("whisper_probe_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = directory.appendingPathComponent("server.py")
+        try HarnessPlugins.whisperServer.write(to: server, atomically: true, encoding: .utf8)
+        let driver = directory.appendingPathComponent("driver.py")
+        try Data("""
+        import sys, types, json
+        calls = []
+        class Segment:
+            text = " hi "
+        class Info:
+            language = "de"
+            all_language_probs = None
+        class WhisperModel:
+            def __init__(self, *args, **kwargs):
+                pass
+        if sys.argv[2] == "1":
+            def transcribe(self, audio, beam_size=1, vad_filter=True, language=None, hotwords=None):
+                calls.append(sorted(k for k, v in locals().items() if k == "hotwords" and v))
+                return iter([Segment()]), Info()
+        else:
+            def transcribe(self, audio, beam_size=1, vad_filter=True, language=None):
+                calls.append([])
+                return iter([Segment()]), Info()
+        WhisperModel.transcribe = transcribe
+        for name in ("av", "numpy", "faster_whisper"):
+            sys.modules[name] = types.ModuleType(name)
+        sys.modules["av"].audio = types.SimpleNamespace(resampler=None)
+        sys.modules["faster_whisper"].WhisperModel = WhisperModel
+        source = open(sys.argv[1]).read()
+        namespace = {"__name__": "probe"}
+        exec(compile(source[:source.rindex("ThreadingHTTPServer((")], "server", "exec"), namespace)
+        \(script)
+        """.utf8).write(to: driver)
+        let python = Process()
+        python.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        python.arguments = ["-I", driver.path, server.path, supportsHotwords ? "1" : "0"]
+        let output = Pipe()
+        let errors = Pipe()
+        python.standardOutput = output
+        python.standardError = errors
+        try python.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        let failure = errors.fileHandleForReading.readDataToEndOfFile()
+        python.waitUntilExit()
+        XCTAssertEqual(python.terminationStatus, 0, String(decoding: failure, as: UTF8.self))
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func testWhisperServerPassesHotwordsOnlyWhenSupported() throws {
+        XCTAssertTrue(HarnessPlugins.whisperServer.contains("inspect.signature(MODEL.transcribe)"))
+        XCTAssertTrue(HarnessPlugins.whisperServer.contains("{\"hotwords\": hints}"))
+        let probe = """
+        print(json.dumps([namespace["hints"]("hints=a%2C%20b"), len(namespace["hints"]("hints=" + "x" * 900)), namespace["hints"]("languages=ru"), namespace["hints"]("hints=a%20%20%20b%0Ac"), namespace["HOTWORDS"]]))
+        """
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: true, script: probe), #"["a, b", 800, "", "a b c", true]"#)
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: false, script: probe), #"["a, b", 800, "", "a b c", false]"#)
+        let run = """
+        namespace["run"](None, ["ru", "en"], "a, b")
+        namespace["run"](None, ["ru", "en"], "")
+        print(json.dumps(calls))
+        """
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: true, script: run), #"[["hotwords"], ["hotwords"], [], []]"#)
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: false, script: run), "[[], [], [], []]")
+    }
+
     func testImageCarriesTheMaintenanceHook() {
         let userData = GuestScripts.userData(config: .default)
         XCTAssertTrue(userData.contains("/etc/systemd/system/harness-maintenance.service"))
