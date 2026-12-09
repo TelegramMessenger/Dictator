@@ -358,8 +358,9 @@ public struct DictationVocabulary: Equatable, Sendable {
                 .sorted { $0.count != $1.count ? $0.count > $1.count : $0 < $1 }
                 .map { NSRegularExpression.escapedPattern(for: $0).replacingOccurrences(of: " ", with: "\\h+") }
                 .joined(separator: "|")
-            let before = "(?<![\\p{L}\\p{N}_@])(?<![\\p{L}\\p{N}][.,\\-/:'’])"
-            let after = "(?![\\p{L}\\p{N}_@])(?![.,\\-/:'’][\\p{L}\\p{N}])"
+            let letter = "\\p{L}\\p{N}\\p{M}\\u200C\\u200D"
+            let before = "(?<![\(letter)_@])(?<![\(letter)][.,\\-/:'’])"
+            let after = "(?![\(letter)_@])(?![.,\\-/:'’][\(letter)])"
             regex = try? NSRegularExpression(pattern: before + "(?:" + body + ")" + after, options: [.caseInsensitive])
         }
     }

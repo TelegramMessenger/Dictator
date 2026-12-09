@@ -187,6 +187,16 @@ extension DictationVocabularyTests {
         XCTAssertEqual(vocabulary.apply(vocabulary.apply("Done. Гит is ready. ГИТ")), "Done. Git is ready. Git")
     }
 
+    func testCombiningMarksAndJoinersBelongToTheWord() {
+        let vocabulary = DictationVocabulary(entries: [Self.pair("राम", "Ram"), Self.pair("خواهم", "X"), Self.pair("гит", "git")])
+        XCTAssertEqual(vocabulary.apply("राम और"), "Ram और")
+        XCTAssertEqual(vocabulary.apply("रामायण"), "रामायण")
+        XCTAssertEqual(vocabulary.apply("می\u{200C}خواهم"), "می\u{200C}خواهم")
+        XCTAssertEqual(vocabulary.apply("خواهم"), "X")
+        XCTAssertEqual(vocabulary.apply("гит\u{301}"), "гит\u{301}")
+        XCTAssertEqual(vocabulary.apply("гит"), "git")
+    }
+
     func testEmptyVocabularyIsIdentity() {
         let text = "Строка с\nпереводом   и эмодзи 🎙️ и «порт 3»"
         XCTAssertEqual(DictationVocabulary(entries: []).apply(text), text)
