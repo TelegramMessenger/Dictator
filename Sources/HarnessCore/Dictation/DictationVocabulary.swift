@@ -65,7 +65,7 @@ public struct DictationTerm: Equatable, Sendable {
     public var fields: [String: DictationJSON]
     var opaque: DictationJSON?
 
-    public init(fields: [String: DictationJSON]) {
+    init(fields: [String: DictationJSON]) {
         self.fields = fields
     }
 
