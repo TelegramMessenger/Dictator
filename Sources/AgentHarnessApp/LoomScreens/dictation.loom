@@ -263,10 +263,10 @@ SettingsPage {
 
         RowDivider(inset: 14)
         if showsImport {
-            for item, i in slice(importRows, 0, 300) key item.id {
+            for item, i in importRows key item.id {
                 VStack(spacing: 0, alignment: .leading) {
                     SettingsRow(title: item.text, subtitle: item.reason == "" ? item.origin : "\(item.origin) · \(item.reason)") {
-                        Toggle(value: item.checked).onChange { emit("toggleImportRow", item.id) }.accessibilityLabel(item.text).id("import-row-\(item.id)")
+                        Toggle(value: item.checked).onChange { emit("setImportRow", item.id, newValue) }.accessibilityLabel(item.text).id("import-row-\(item.id)")
                     }
                     RowDivider(inset: 14)
                 }.fillWidth()

@@ -501,9 +501,16 @@ final class DictationLoomPage: DictatorLoomPage {
                 self.invalidate()
             }
 
-        case "toggleImportRow":
-            guard let index = args.first?.asString.flatMap(Int.init), state.importCandidates?.indices.contains(index) == true else { return }
-            state.importCandidates?[index].checked.toggle()
+        case "setImportRow":
+            guard let index = args.first?.asString.flatMap(Int.init),
+                  let candidates = state.importCandidates,
+                  let value = Self.boolArg(args.dropFirst().first),
+                  candidates.indices.contains(index) else { return }
+            if value, !candidates[index].checked, !DictationVocabularyImport.canCheck(index, in: candidates, existing: store.vocabulary.entries) {
+                invalidate()
+                return
+            }
+            state.importCandidates?[index].checked = value
             invalidate()
 
         case "addImport":

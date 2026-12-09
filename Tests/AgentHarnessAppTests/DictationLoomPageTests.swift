@@ -218,7 +218,7 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
 
         guard case let .string(id)? = recordField("id", in: preview.rows[1]) else { return XCTFail("Expected a row id") }
-        page.handle(event: "toggleImportRow", args: [.string(id)])
+        page.handle(event: "setImportRow", args: [.string(id), .bool(true)])
         XCTAssertEqual(slots().rows.compactMap { recordField("checked", in: $0) }, [.bool(true), .bool(true), .bool(false)])
 
         page.handle(event: "setVocabulary", args: [.string("typed -> Typed")])
@@ -259,6 +259,38 @@ final class DictationLoomPageTests: XCTestCase {
         guard case let .string(subtitle)? = recordField("reason", in: rows[0]) else { return XCTFail("Expected a reason") }
         XCTAssertEqual(subtitle, L10n.tr("dictationPage.vocabulary.import.conflict"))
         XCTAssertNotEqual(subtitle, "")
+    }
+
+    func testImportPreviewDoesNotCheckMoreThanFits() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        XCTAssertTrue(store.vocabulary.update { _ in (0 ..< 299).map { DictationTerm(written: "existing\($0)", heard: [], source: DictationTerm.manual, added: nil) } })
+        page.readImport = { done in
+            done(["Alpha", "Beta", "Gamma"].map { DictationImportCandidate(term: DictationTerm(written: $0, heard: [], source: DictationTerm.imported, added: nil), origin: "Handy", checked: true) }, nil)
+        }
+        func checked() -> [Value?] {
+            guard case let .list(rows)? = page.makeState()["importRows"] else { return [] }
+            return rows.map { recordField("checked", in: $0) }
+        }
+        func subtitle() -> String {
+            guard case let .string(text)? = page.makeState()["importSubtitle"] else { return "" }
+            return text
+        }
+        page.handle(event: "startImport", args: [])
+        XCTAssertEqual(checked(), [.bool(true), .bool(false), .bool(false)])
+        XCTAssertTrue(subtitle().hasPrefix(L10n.tr("dictationPage.vocabulary.import.summary", 1, 3)), subtitle())
+        page.handle(event: "setImportRow", args: [.string("1"), .bool(true)])
+        XCTAssertEqual(checked(), [.bool(true), .bool(false), .bool(false)])
+        XCTAssertTrue(subtitle().hasPrefix(L10n.tr("dictationPage.vocabulary.import.summary", 1, 3)), subtitle())
+        page.handle(event: "setImportRow", args: [.string("0"), .bool(false)])
+        page.handle(event: "setImportRow", args: [.string("1"), .bool(true)])
+        XCTAssertEqual(checked(), [.bool(false), .bool(true), .bool(false)])
+        page.handle(event: "setImportRow", args: [.string("1"), .bool(true)])
+        XCTAssertEqual(checked(), [.bool(false), .bool(true), .bool(false)])
+        page.handle(event: "addImport", args: [])
+        XCTAssertEqual(store.vocabulary.entries.count, 300)
+        XCTAssertEqual(store.vocabulary.current.rejected, [])
     }
 
     func testVocabularyFieldPicksUpExternalEdit() throws {
