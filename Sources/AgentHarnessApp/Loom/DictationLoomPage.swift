@@ -218,7 +218,7 @@ final class DictationLoomPage: DictatorLoomPage {
         state.vocabularyPending = nil
     }
 
-    private func saveVocabulary() {
+    private static func saveVocabulary(state: DictationPageState, store: DictationSettingsStore) {
         let text = state.vocabularyDraft ?? ""
         let parsed = DictationVocabulary.parse(text, now: Date())
         let saved = store.vocabulary.update { DictationVocabulary.merged(parsed.entries, into: $0) }
@@ -227,7 +227,6 @@ final class DictationLoomPage: DictatorLoomPage {
             state.vocabularyDraft = nil
         }
         state.vocabularyPending = nil
-        invalidate()
     }
 
     private static func vocabularySubtitle(draftRejected: [String], vocabulary: DictationVocabulary) -> String {
@@ -385,9 +384,10 @@ final class DictationLoomPage: DictatorLoomPage {
         case "setVocabulary":
             state.vocabularyDraft = args.first?.asString ?? ""
             state.vocabularyPending?.cancel()
-            let work = DispatchWorkItem { [weak self] in
+            let work = DispatchWorkItem { [state, store, invalidate] in
                 MainActor.assumeIsolated {
-                    self?.saveVocabulary()
+                    Self.saveVocabulary(state: state, store: store)
+                    invalidate()
                 }
             }
             state.vocabularyPending = work

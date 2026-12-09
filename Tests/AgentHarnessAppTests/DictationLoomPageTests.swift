@@ -109,7 +109,9 @@ final class DictationLoomPageTests: XCTestCase {
         let file = store.url.deletingLastPathComponent().appendingPathComponent("vocabulary.json")
         let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
         page.handle(event: "setVocabulary", args: [.string("A -> B\n-> ")])
+        let first = try XCTUnwrap(page.state.vocabularyPending)
         page.handle(event: "setVocabulary", args: [.string("A -> B\n-> F")])
+        XCTAssertTrue(first.isCancelled)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         let pending = try XCTUnwrap(page.state.vocabularyPending)
         XCTAssertFalse(pending.isCancelled)
@@ -127,6 +129,44 @@ final class DictationLoomPageTests: XCTestCase {
             return XCTFail("Expected vocabularySubtitle")
         }
         XCTAssertTrue(subtitle.contains("-> F"), subtitle)
+    }
+
+    func testVocabularyWriteSurvivesLeavingThePage() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let state = DictationPageState()
+        let file = store.url.deletingLastPathComponent().appendingPathComponent("vocabulary.json")
+        weak var released: DictationLoomPage?
+        autoreleasepool {
+            let page = DictationLoomPage(controller: controller, state: state, store: store, invalidate: {})
+            released = page
+            page.handle(event: "setVocabulary", args: [.string("клод -> Claude")])
+        }
+        XCTAssertNil(released)
+        let deadline = Date().addingTimeInterval(3)
+        while !FileManager.default.fileExists(atPath: file.path), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let terms = try XCTUnwrap(object["terms"] as? [[String: Any]])
+        XCTAssertEqual(terms.first?["written"] as? String, "Claude")
+        XCTAssertNil(state.vocabularyPending)
+    }
+
+    func testFlushFromANewPageWritesWhatTheOldPageLeft() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let state = DictationPageState()
+        let file = store.url.deletingLastPathComponent().appendingPathComponent("vocabulary.json")
+        var first: DictationLoomPage? = DictationLoomPage(controller: controller, state: state, store: store, invalidate: {})
+        first?.handle(event: "setVocabulary", args: [.string("гит -> git")])
+        first = nil
+        let second = DictationLoomPage(controller: controller, state: state, store: store, invalidate: {})
+        second.flushVocabulary()
+        XCTAssertNil(state.vocabularyPending)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let terms = try XCTUnwrap(object["terms"] as? [[String: Any]])
+        XCTAssertEqual(terms.first?["written"] as? String, "git")
     }
 
     func testVocabularyFieldPicksUpExternalEdit() throws {
