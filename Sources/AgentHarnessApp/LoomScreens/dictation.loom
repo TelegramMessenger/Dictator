@@ -288,6 +288,9 @@ SettingsPage {
                     SettingsRow(title: item.text, subtitle: item.reason == "" ? item.origin : "\(item.origin) · \(item.reason)") {
                         Toggle(value: item.checked).onChange { emit("setImportRow", item.id, newValue) }.accessibilityLabel(item.text).id("import-row-\(item.id)")
                     }
+                    if item.phrase != "" {
+                        Text(item.phrase).font(.callout).color(.secondary).padding(h: rowPadH, v: 4).id("import-phrase-\(item.id)")
+                    }
                     RowDivider(inset: 14)
                 }.fillWidth()
             }

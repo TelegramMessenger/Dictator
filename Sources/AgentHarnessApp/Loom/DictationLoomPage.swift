@@ -466,12 +466,14 @@ final class DictationLoomPage: DictatorLoomPage {
             let term = candidate.term
             let text = term.heard.isEmpty ? term.written : term.heard.map { "\($0) → \(term.written)" }.joined(separator: ", ")
             let verdict = state.refineVerdicts[term.written].map { " · " + Self.refineLabel($0) } ?? ""
+            let phrase = state.refineOn && candidate.checked ? state.harvestResult?.phrases(for: [term.written]).values.first : nil
             return .record([
                 "id": .string(String(index)),
                 "text": .string(text),
                 "origin": .string(candidate.origin + verdict),
                 "reason": .string(Self.importReason(candidate.reason)),
-                "checked": .bool(candidate.checked)
+                "checked": .bool(candidate.checked),
+                "phrase": .string(phrase ?? "")
             ])
         }
     }
@@ -526,10 +528,7 @@ final class DictationLoomPage: DictatorLoomPage {
             state.harvestResult = result
             state.importCandidates = result.candidates
             state.importError = nil
-            controller.harness?.journal.log(
-                "dictation",
-                "harvest: candidates \(result.candidates.count), total \(result.total), secrets \(result.secrets), common \(result.common), unreadable \(result.unreadable.count)"
-            )
+            controller.harness?.journal.log("dictation", Self.harvestJournal(result))
             self?.invalidate()
         }
     }
@@ -560,6 +559,10 @@ final class DictationLoomPage: DictatorLoomPage {
             controller.harness?.journal.log("dictation", Self.refineJournal(sent: terms.count, phrases: phrases.count, verdicts: verdicts))
             self?.invalidate()
         }
+    }
+
+    nonisolated static func harvestJournal(_ result: DictationHarvestResult) -> String {
+        "harvest: candidates \(result.candidates.count), total \(result.total), secrets \(result.secrets), common \(result.common), unreadable \(result.unreadable.count)"
     }
 
     nonisolated static func refineJournal(sent: Int, phrases: Int, verdicts: [String: DictationHarvestVerdict]) -> String {

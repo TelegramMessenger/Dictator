@@ -941,8 +941,8 @@ final class DictationLoomPageTests: XCTestCase {
     func testRefineErrors() throws {
         let (page, calls) = try refinePage(makeStore())
         check(page, 0)
-        let before = importRows(page)
         page.handle(event: "setRefine", args: [.bool(true)])
+        let before = importRows(page)
         page.handle(event: "refineChecked", args: [])
         calls.done[0](.failure(DictationHarvest.agentNotRunning))
         XCTAssertEqual(harvestSlot(page, "refineNote"), .string(HarnessMessage.text(DictationHarvest.agentNotRunning)))
@@ -974,6 +974,104 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertNil(page.state.harvestResult)
         XCTAssertNil(page.state.importCandidates)
         XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(false))
+    }
+
+    private func phrases(_ page: DictationLoomPage) -> [Value] {
+        importRows(page).compactMap { recordField("phrase", in: $0) }
+    }
+
+    func testRefinePhraseLines() throws {
+        let (page, calls) = try refinePage(makeStore())
+        let empty = Array(repeating: Value.string(""), count: 5)
+        check(page, 1)
+        check(page, 3)
+        XCTAssertEqual(phrases(page), empty)
+        page.handle(event: "setRefine", args: [.bool(true)])
+        page.handle(event: "refineChecked", args: [])
+        let sent = try XCTUnwrap(calls.phrases.first)
+        XCTAssertEqual(phrases(page), [.string(""), .string(try XCTUnwrap(sent["gitlab"])), .string(""), .string(try XCTUnwrap(sent["lanivor"])), .string("")])
+        XCTAssertEqual(sent["gitlab"], "глянь GitLab звони +#####")
+        check(page, 1, false)
+        XCTAssertEqual(phrases(page), [.string(""), .string(""), .string(""), .string(try XCTUnwrap(sent["lanivor"])), .string("")])
+        page.handle(event: "setRefine", args: [.bool(false)])
+        XCTAssertEqual(phrases(page), empty)
+    }
+
+    func testRefinePhraseIsNeverStored() throws {
+        let store = makeStore()
+        let file = store.url.deletingLastPathComponent().appendingPathComponent("vocabulary.json")
+        let lines = ["сейчас", "завтра", "потом"].enumerated().map { index, tail in
+            "{\"display\":\"глянь OlmaBek звони +7 912 345-67-89 \(tail)\",\"pastedContents\":{},\"timestamp\":\(index),\"project\":\"/p\",\"sessionId\":\"s\"}"
+        }
+        let (page, _) = try harvestPage(store, lines: lines)
+        let calls = RefineCalls()
+        page.refineHarvest = { terms, phrases, done in
+            calls.terms.append(terms)
+            calls.phrases.append(phrases)
+            calls.done.append(done)
+        }
+        page.readHarvest = { sources, existing, cancel, done in
+            done(DictationHarvest.collect(sources, existing: existing, cancelled: { cancel.isCancelled }))
+        }
+        func collect() {
+            page.handle(event: "collectHarvest", args: [])
+            XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(true))
+            check(page, 0)
+            page.handle(event: "setRefine", args: [.bool(true)])
+        }
+        func assertNothingLeft() {
+            XCTAssertNil(page.state.harvestResult)
+            XCTAssertTrue(page.state.refineVerdicts.isEmpty)
+            XCTAssertTrue(phrases(page).allSatisfy { $0 == .string("") })
+            XCTAssertEqual(harvestSlot(page, "refineShown"), .bool(false))
+        }
+
+        collect()
+        let result = try XCTUnwrap(page.state.harvestResult)
+        let phrase = try XCTUnwrap(result.phrases["olmabek"])
+        XCTAssertEqual(phrase, "глянь OlmaBek звони +##### сейчас")
+        XCTAssertEqual(phrases(page), [.string(phrase)])
+        page.handle(event: "refineChecked", args: [])
+        XCTAssertEqual(calls.terms, [["OlmaBek"]])
+        XCTAssertEqual(calls.phrases, [["olmabek": phrase]])
+        calls.done[0](.success(["OlmaBek": .term]))
+
+        let journals = [
+            DictationLoomPage.harvestJournal(result),
+            DictationLoomPage.refineJournal(sent: 1, phrases: 1, verdicts: ["OlmaBek": .term])
+        ]
+        XCTAssertEqual(journals[0], "harvest: candidates 1, total 1, secrets 0, common 0, unreadable 0")
+        XCTAssertEqual(journals[1], "harvest refine: sent 1, with phrase 1, term 1, common 0")
+        for line in journals {
+            for secret in ["OlmaBek", "olmabek", "звони", "#####", "глянь"] {
+                XCTAssertFalse(line.contains(secret), line)
+            }
+        }
+        for row in importRows(page) {
+            for field in ["text", "origin", "reason"] {
+                guard case let .string(value)? = recordField(field, in: row) else { return XCTFail("Expected \(field)") }
+                XCTAssertFalse(value.contains("звони"), value)
+                XCTAssertFalse(value.contains("#####"), value)
+            }
+        }
+        guard case let .string(subtitle)? = harvestSlot(page, "importSubtitle") else { return XCTFail("Expected the import subtitle") }
+        XCTAssertFalse(subtitle.contains("звони"), subtitle)
+        XCTAssertFalse(subtitle.contains("#####"), subtitle)
+
+        page.handle(event: "cancelImport", args: [])
+        assertNothingLeft()
+
+        page.handle(event: "startHarvest", args: [])
+        page.handle(event: "addHarvestFile", args: [])
+        collect()
+        XCTAssertEqual(phrases(page), [.string(phrase)])
+        page.handle(event: "addImport", args: [])
+        assertNothingLeft()
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(saved.contains("OlmaBek"))
+        for secret in ["звони", "#####", "глянь", "912"] {
+            XCTAssertFalse(saved.contains(secret), saved)
+        }
     }
 
     func testHarvestNothingFoundAndUnreadable() throws {
