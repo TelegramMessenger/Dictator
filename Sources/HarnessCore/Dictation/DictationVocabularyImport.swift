@@ -34,13 +34,13 @@ public struct DictationWisprRow: Equatable, Sendable {
 }
 
 public enum DictationVocabularyImport {
-    public static let maximumPreview = 300
     public static let learned = "learned"
     public static let team = "team"
     public static let notTerm = "notTerm"
     public static let existing = "existing"
     public static let unfit = "unfit"
     public static let conflict = "conflict"
+    public static let full = "full"
 
     static let temporaryPrefix = "dictator-wispr-import-"
 
@@ -81,39 +81,35 @@ public enum DictationVocabularyImport {
         let own = terms.filter(\.isOwn)
         let present = Set(own.flatMap(keys))
         let rejected = DictationVocabulary(entries: own).rejected
-        var room = max(0, DictationVocabulary.maximumLines - own.reduce(0) { $0 + max(1, $1.heard.count) })
-        var shown = 0
+        var accepted = own
         var result: [DictationImportCandidate] = []
         for var candidate in unique(found) {
             let term = candidate.term
             if Self.keys(term).contains(where: present.contains) {
                 candidate.checked = false
                 candidate.reason = existing
-                result.append(candidate)
-                continue
-            }
-            if !fits(term) {
+            } else if !fits(term) {
                 candidate.checked = false
                 candidate.reason = unfit
-                result.append(candidate)
-                continue
-            }
-            guard shown < maximumPreview else { continue }
-            shown += 1
-            if candidate.checked, DictationVocabulary(entries: own + [term]).rejected != rejected {
-                candidate.checked = false
-                candidate.reason = conflict
-            }
-            if candidate.checked {
-                if room > 0 {
-                    room -= 1
+            } else if candidate.checked {
+                if DictationVocabulary(entries: accepted + [term]).rejected == rejected {
+                    accepted.append(term)
                 } else {
                     candidate.checked = false
+                    candidate.reason = DictationVocabulary(entries: own + [term]).rejected == rejected ? full : conflict
                 }
             }
             result.append(candidate)
         }
-        return result
+        return result.filter(\.checked) + result.filter { !$0.checked }
+    }
+
+    public static func canCheck(_ index: Int, in candidates: [DictationImportCandidate], existing terms: [DictationTerm]) -> Bool {
+        guard candidates.indices.contains(index) else { return false }
+        let own = terms.filter(\.isOwn)
+        var chosen = candidates
+        chosen[index].checked = true
+        return DictationVocabulary(entries: adding(chosen, to: own)).rejected == DictationVocabulary(entries: own).rejected
     }
 
     public static func visible(_ candidates: [DictationImportCandidate]) -> [DictationImportCandidate] {

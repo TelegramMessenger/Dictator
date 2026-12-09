@@ -304,16 +304,17 @@ final class DictationVocabularyImportTests: XCTestCase {
         """
         let all = DictationVocabularyImport.candidates(try XCTUnwrap(DictationVocabularyImport.handy(Data(json.utf8), now: now)), existing: [])
         let shown = DictationVocabularyImport.visible(all)
-        XCTAssertEqual(shown.map(\.term.written), ["Делаю заметки, термины пишу латиницей.", "Lanivor", "Claude Code", "a@b.c"])
-        XCTAssertEqual(shown.map(\.checked), [false, true, true, false])
-        XCTAssertEqual(shown.map(\.reason), [DictationVocabularyImport.notTerm, nil, nil, DictationVocabularyImport.notTerm])
+        XCTAssertEqual(shown.map(\.term.written), ["Lanivor", "Claude Code", "Делаю заметки, термины пишу латиницей.", "a@b.c"])
+        XCTAssertEqual(shown.map(\.checked), [true, true, false, false])
+        XCTAssertEqual(shown.map(\.reason), [nil, nil, DictationVocabularyImport.notTerm, DictationVocabularyImport.notTerm])
         let summary = DictationVocabularyImport.summary(all)
         XCTAssertEqual(summary.unfit, 2)
         XCTAssertEqual(summary.existing, 0)
         XCTAssertEqual(summary.total, 4)
         XCTAssertEqual(summary.adding, 2)
         let punctuation = DictationVocabularyImport.candidates(found(["http://x.y", "ok!", "what?", "a, b", "U.S.A", "3.5"]), existing: [])
-        XCTAssertEqual(punctuation.map(\.checked), [false, false, false, false, true, true])
+        XCTAssertEqual(punctuation.map(\.checked), [true, true, false, false, false, false])
+        XCTAssertEqual(punctuation.map(\.term.written), ["U.S.A", "3.5", "http://x.y", "ok!", "what?", "a, b"])
     }
 
     func testWisprMapping() throws {
@@ -372,8 +373,8 @@ final class DictationVocabularyImportTests: XCTestCase {
         for (existing, candidate) in cases {
             let before = DictationVocabulary(entries: existing).rejected
             let shown = DictationVocabularyImport.candidates([candidate, found(["Fresh"])[0]], existing: existing)
-            XCTAssertEqual(shown.map(\.checked), [false, true], candidate.term.written)
-            XCTAssertEqual(shown.map(\.reason), [DictationVocabularyImport.conflict, nil], candidate.term.written)
+            XCTAssertEqual(shown.map(\.checked), [true, false], candidate.term.written)
+            XCTAssertEqual(shown.map(\.reason), [nil, DictationVocabularyImport.conflict], candidate.term.written)
             XCTAssertEqual(DictationVocabularyImport.visible(shown).count, 2)
             let result = DictationVocabulary(entries: DictationVocabularyImport.adding(shown, to: existing))
             XCTAssertEqual(result.rejected, before, candidate.term.written)
@@ -385,6 +386,39 @@ final class DictationVocabularyImportTests: XCTestCase {
         let shown = DictationVocabularyImport.candidates(found(["Fresh"]), existing: [tooLong])
         XCTAssertEqual(shown.map(\.checked), [true])
         XCTAssertEqual(shown.map(\.reason), [nil])
+    }
+
+    func testManualWordsAreNotLostBehindLearnedOnes() throws {
+        let learned = (0 ..< 300).map { number in
+            DictationImportCandidate(term: own("learned\(number)"), origin: "Wispr Flow", checked: false, reason: DictationVocabularyImport.learned)
+        }
+        let manual = DictationImportCandidate(term: own("MyManualWord"), origin: "Wispr Flow", checked: true)
+        let shown = DictationVocabularyImport.visible(DictationVocabularyImport.candidates(learned + [manual], existing: []))
+        XCTAssertEqual(shown.count, 301)
+        XCTAssertEqual(shown.first?.term.written, "MyManualWord")
+        XCTAssertEqual(shown.map(\.checked).filter { $0 }.count, 1)
+        XCTAssertEqual(DictationVocabularyImport.summary(DictationVocabularyImport.candidates(learned + [manual], existing: [])).adding, 1)
+    }
+
+    func testAddingNeverExceedsWhatFits() throws {
+        let existing = (0 ..< 299).map { own("existing\($0)") }
+        let shown = DictationVocabularyImport.candidates(found(["Alpha", "Beta", "Gamma"]), existing: existing)
+        XCTAssertEqual(shown.map(\.checked), [true, false, false])
+        XCTAssertEqual(shown.map(\.reason), [nil, DictationVocabularyImport.full, DictationVocabularyImport.full])
+        XCTAssertFalse(DictationVocabularyImport.canCheck(1, in: shown, existing: existing))
+        var swapped = shown
+        swapped[0].checked = false
+        XCTAssertTrue(DictationVocabularyImport.canCheck(1, in: swapped, existing: existing))
+        XCTAssertEqual(DictationVocabulary(entries: DictationVocabularyImport.adding(shown, to: existing)).rejected, [])
+    }
+
+    func testCandidatesThatConflictWithEachOtherAreNotBothChecked() throws {
+        let shown = DictationVocabularyImport.candidates([pair("k8s", "Kubernetes"), pair("кубер", "k8s")], existing: [])
+        XCTAssertEqual(shown.map(\.checked), [true, false])
+        XCTAssertEqual(DictationVocabulary(entries: DictationVocabularyImport.adding(shown, to: [])).rejected, [])
+        XCTAssertFalse(DictationVocabularyImport.canCheck(1, in: shown, existing: []))
+        let withConflict = DictationVocabularyImport.candidates([pair("vs code", "VS Code")], existing: [own("VS Code Insiders")])
+        XCTAssertFalse(DictationVocabularyImport.canCheck(0, in: withConflict, existing: [own("VS Code Insiders")]))
     }
 
     func testPreviewCandidatesAndAdding() throws {
@@ -406,8 +440,9 @@ final class DictationVocabularyImportTests: XCTestCase {
         XCTAssertEqual(summary.total, 3)
 
         let many = DictationVocabularyImport.candidates(found((0 ..< 400).map { "word\($0)" }), existing: [])
-        XCTAssertEqual(DictationVocabularyImport.visible(many).count, DictationVocabularyImport.maximumPreview)
+        XCTAssertEqual(DictationVocabularyImport.visible(many).count, 400)
         XCTAssertEqual(DictationVocabularyImport.summary(many).adding, 300)
+        XCTAssertEqual(DictationVocabularyImport.summary(many).total, 400)
 
         let base = [own("First"), own("Second")]
         var chosen = found(["Alpha", "Beta", "Gamma"])
