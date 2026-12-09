@@ -254,6 +254,8 @@
 "dictationPage.vocabulary.harvest.button" = "Raccogli dai miei testi";
 "dictationPage.vocabulary.harvest.add.file" = "Aggiungi file…";
 "dictationPage.vocabulary.harvest.collect" = "Raccogli";
+"dictationPage.vocabulary.harvest.nothing" = "Non è stato trovato nulla";
+"dictationPage.vocabulary.harvest.summary" = "Mostrate %1$d di %2$d · sembrano chiavi e password: %3$d, non mostrate · parole comuni: %4$d, non mostrate";
 "dictationPage.vocabulary.harvest.unrecognized" = "Formato non riconosciuto: %d";
 "dictationPage.vocabulary.hidden" = "Voci nascoste: %d";
 "dictationPage.vocabulary.rejected" = "Non applicate: %@";

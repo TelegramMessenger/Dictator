@@ -1,5 +1,5 @@
 import AppKit
-import HarnessCore
+@testable import HarnessCore
 import LoomCore
 import LoomUI
 import XCTest
@@ -526,6 +526,151 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(slot("showsHarvest"), .bool(false))
         XCTAssertEqual(rows().count, 0)
         XCTAssertEqual(slot("harvestUnrecognized"), .string(""))
+    }
+
+    private func harvestPage(_ store: DictationSettingsStore, lines: [String] = ["{}"]) throws -> (page: DictationLoomPage, url: URL) {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        let url = tempDirectory.appendingPathComponent("history-\(UUID().uuidString).jsonl")
+        try Data(lines.joined(separator: "\n").utf8).write(to: url)
+        page.findHarvestFiles = { [] }
+        page.chooseHarvestFiles = { done in done([url]) }
+        page.inspectHarvest = { files, done in done(files.map { _ in DictationHarvestFileInfo(format: .claudeCode) }) }
+        page.handle(event: "startHarvest", args: [])
+        page.handle(event: "addHarvestFile", args: [])
+        return (page, url)
+    }
+
+    private func harvestSlot(_ page: DictationLoomPage, _ name: String) -> Value? {
+        page.makeState()[name]
+    }
+
+    func testHarvestCancelDropsLateResult() throws {
+        let store = makeStore()
+        let (page, _) = try harvestPage(store)
+        var reads = 0
+        var finish: [@MainActor @Sendable (DictationHarvestResult?) -> Void] = []
+        var cancels: [DictationHarvestCancel] = []
+        page.readHarvest = { _, _, cancel, done in
+            reads += 1
+            cancels.append(cancel)
+            finish.append(done)
+        }
+        XCTAssertEqual(harvestSlot(page, "harvestCanCollect"), .bool(true))
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(harvestSlot(page, "harvestStartEnabled"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "harvestCanCollect"), .bool(false))
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(reads, 1)
+        page.handle(event: "cancelHarvest", args: [])
+        XCTAssertTrue(cancels[0].isCancelled)
+        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "harvestStartEnabled"), .bool(false))
+        page.handle(event: "startHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(false))
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(reads, 1)
+        let late = DictationHarvestResult(
+            candidates: [DictationImportCandidate(term: DictationTerm(written: "OlmaBek", heard: [], source: DictationTerm.imported, added: nil), origin: "Claude Code · 3", checked: false)],
+            total: 1,
+            secrets: 0,
+            common: 0,
+            unreadable: [:]
+        )
+        finish[0](late)
+        XCTAssertNil(page.state.importCandidates)
+        XCTAssertNil(page.state.harvestResult)
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "harvestStartEnabled"), .bool(true))
+    }
+
+    func testHarvestFlushesFieldBeforeCopy() throws {
+        let store = makeStore()
+        let (page, url) = try harvestPage(store)
+        var seen: [DictationTerm] = []
+        var sources: [DictationHarvestSource] = []
+        page.readHarvest = { chosen, existing, _, _ in
+            sources = chosen
+            seen = existing
+        }
+        page.handle(event: "setVocabulary", args: [.string("OlmaBek")])
+        XCTAssertNotNil(page.state.vocabularyPending)
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertNil(page.state.vocabularyPending)
+        XCTAssertEqual(seen.map(\.written), ["OlmaBek"])
+        XCTAssertEqual(sources, [DictationHarvestSource(url: url, format: .claudeCode)])
+    }
+
+    func testHarvestAddsHarvested() throws {
+        let store = makeStore()
+        let file = store.url.deletingLastPathComponent().appendingPathComponent("vocabulary.json")
+        let lines = ["сейчас", "завтра", "потом"].enumerated().map { index, tail in
+            "{\"display\":\"глянь OlmaBek \(tail)\",\"pastedContents\":{},\"timestamp\":\(index),\"project\":\"/p\",\"sessionId\":\"s\"}"
+        }
+        let (page, _) = try harvestPage(store, lines: lines)
+        page.readHarvest = { sources, existing, cancel, done in
+            done(DictationHarvest.collect(sources, existing: existing, cancelled: { cancel.isCancelled }))
+        }
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(true))
+        guard case let .list(rows)? = harvestSlot(page, "importRows") else { return XCTFail("Expected the import rows") }
+        XCTAssertEqual(rows.compactMap { recordField("text", in: $0) }, [.string("OlmaBek")])
+        XCTAssertEqual(rows.compactMap { recordField("checked", in: $0) }, [.bool(false)])
+        XCTAssertEqual(rows.compactMap { recordField("reason", in: $0) }, [.string("")])
+        guard case let .string(subtitle)? = harvestSlot(page, "importSubtitle") else { return XCTFail("Expected the import subtitle") }
+        XCTAssertTrue(subtitle.contains(L10n.tr("dictationPage.vocabulary.harvest.summary", 1, 1, 0, 0)), subtitle)
+        guard case let .string(id)? = recordField("id", in: rows[0]) else { return XCTFail("Expected a row id") }
+        page.handle(event: "setImportRow", args: [.string(id), .bool(true)])
+        page.handle(event: "addImport", args: [])
+        XCTAssertNil(page.state.harvestResult)
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(false))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let terms = try XCTUnwrap(object["terms"] as? [[String: Any]])
+        XCTAssertEqual(terms.compactMap { $0["written"] as? String }, ["OlmaBek"])
+        XCTAssertEqual(terms.compactMap { $0["source"] as? String }, ["harvested"])
+    }
+
+    func testHarvestNothingFoundAndUnreadable() throws {
+        let store = makeStore()
+        let (page, url) = try harvestPage(store)
+        let failure = HarnessFailure("The file can't be read.")
+        page.readHarvest = { _, _, _, done in
+            done(DictationHarvestResult(candidates: [], total: 0, secrets: 0, common: 0, unreadable: [url: failure]))
+        }
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(true))
+        guard case let .string(note)? = harvestSlot(page, "harvestNote") else { return XCTFail("Expected the harvest note") }
+        XCTAssertTrue(note.contains(L10n.tr("dictationPage.vocabulary.harvest.nothing")), note)
+        XCTAssertTrue(note.contains("\(url.lastPathComponent): \(HarnessMessage.text(failure))"), note)
+        page.handle(event: "cancelImport", args: [])
+        XCTAssertNil(page.state.harvestResult)
+        XCTAssertEqual(harvestSlot(page, "harvestNote"), .string(""))
+    }
+
+    func testHarvestAndImportDoNotOverlap() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        page.findHarvestFiles = { [] }
+        var imports = 0
+        var finish: [@MainActor @Sendable ([DictationImportCandidate], String?) -> Void] = []
+        page.readImport = { done in
+            imports += 1
+            finish.append(done)
+        }
+        page.handle(event: "startImport", args: [])
+        XCTAssertEqual(imports, 1)
+        page.handle(event: "startHarvest", args: [])
+        XCTAssertEqual(page.makeState()["showsHarvest"], .bool(false))
+        finish[0]([], nil)
+        page.handle(event: "cancelImport", args: [])
+        page.handle(event: "startHarvest", args: [])
+        XCTAssertEqual(page.makeState()["showsHarvest"], .bool(true))
+        page.handle(event: "startImport", args: [])
+        XCTAssertEqual(imports, 1)
+        XCTAssertNil(page.state.importCandidates)
     }
 
     func testAddImportRetriesAfterAnExternalEdit() throws {

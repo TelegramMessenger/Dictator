@@ -254,6 +254,8 @@
 "dictationPage.vocabulary.harvest.button" = "Собрать из моих текстов";
 "dictationPage.vocabulary.harvest.add.file" = "Добавить файл…";
 "dictationPage.vocabulary.harvest.collect" = "Собрать";
+"dictationPage.vocabulary.harvest.nothing" = "Ничего не найдено";
+"dictationPage.vocabulary.harvest.summary" = "Показаны %1$d из %2$d · похоже на ключи и пароли: %3$d, не показаны · общие слова: %4$d, не показаны";
 "dictationPage.vocabulary.harvest.unrecognized" = "Формат не распознан: %d";
 "dictationPage.vocabulary.hidden" = "Скрыто записей: %d";
 "dictationPage.vocabulary.rejected" = "Не применяются: %@";

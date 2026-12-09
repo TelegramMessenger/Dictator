@@ -272,6 +272,10 @@ SettingsPage {
 
         RowDivider(inset: 14)
         if showsImport {
+            if harvestNote != "" {
+                SettingsRow(title: harvestNote).id("harvest-note")
+                RowDivider(inset: 14)
+            }
             for item, i in importRows key item.id {
                 VStack(spacing: 0, alignment: .leading) {
                     SettingsRow(title: item.text, subtitle: item.reason == "" ? item.origin : "\(item.origin) · \(item.reason)") {
