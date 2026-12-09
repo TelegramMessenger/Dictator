@@ -29,6 +29,17 @@ final class DictationVocabularyTests: XCTestCase {
         XCTAssertEqual(made.heard, ["холом 2-бит"])
     }
 
+    func testAddedDateIsCheapToWrite() {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        var term = DictationTerm(fields: [:])
+        let start = Date()
+        for _ in 0 ..< 10_000 {
+            term.added = date
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.5)
+        XCTAssertEqual(term.added, date)
+    }
+
     func testTermToleratesBrokenFields() throws {
         let broken = try term("{\"written\":\"k\",\"heard\":\"not an array\"}")
         XCTAssertEqual(broken.heard, [])

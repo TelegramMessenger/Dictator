@@ -60,6 +60,7 @@ public struct DictationTerm: Equatable, Sendable {
     public static let imported = "imported"
     public static let harvested = "harvested"
     static let own: Set<String> = [manual, imported, harvested]
+    private static let dates = ISO8601DateFormatter()
 
     public var fields: [String: DictationJSON]
     var opaque: DictationJSON?
@@ -111,8 +112,8 @@ public struct DictationTerm: Equatable, Sendable {
     }
 
     public var added: Date? {
-        get { fields["added"]?.text.flatMap { ISO8601DateFormatter().date(from: $0) } }
-        set { fields["added"] = newValue.map { .string(ISO8601DateFormatter().string(from: $0)) } }
+        get { fields["added"]?.text.flatMap { Self.dates.date(from: $0) } }
+        set { fields["added"] = newValue.map { .string(Self.dates.string(from: $0)) } }
     }
 
     public var isOwn: Bool {
