@@ -1,7 +1,7 @@
 import Foundation
 
 public enum DictationHarvestFormat: String, Sendable {
-    case claudeCode, codex, antigravity, telegram, telegramChat, geminiCLI
+    case claudeCode, codex, antigravity, telegram, telegramChat, geminiCLI, chatGPT
 
     public var title: String {
         switch self {
@@ -10,6 +10,7 @@ public enum DictationHarvestFormat: String, Sendable {
         case .antigravity: return "Antigravity"
         case .telegram, .telegramChat: return "Telegram"
         case .geminiCLI: return "Gemini CLI"
+        case .chatGPT: return "ChatGPT"
         }
     }
 }
@@ -389,6 +390,9 @@ public enum DictationHarvest {
             return nil
         }
         var found: [(at: Int, format: DictationHarvestFormat)] = []
+        if let mapping = position("mapping") {
+            found.append((mapping, .chatGPT))
+        }
         if let session = position("sessionId"), let message = position("messageId") {
             found.append((max(session, message), .geminiCLI))
         }
@@ -736,6 +740,76 @@ public enum DictationHarvest {
         body(message)
     }
 
+    private struct ChatGPTConversation: Decodable {
+        enum Part: Decodable {
+            case text(String), other
+
+            init(from decoder: Decoder) throws {
+                if let text = try? decoder.singleValueContainer().decode(String.self) {
+                    self = .text(text)
+                } else {
+                    self = .other
+                }
+            }
+        }
+
+        struct Content: Decodable {
+            var contentType: String?
+            var parts: [Part]?
+
+            enum CodingKeys: String, CodingKey {
+                case contentType = "content_type"
+                case parts
+            }
+        }
+
+        struct Author: Decodable {
+            var role: String?
+        }
+
+        struct Message: Decodable {
+            var author: Author?
+            var weight: Double?
+            var content: Content?
+        }
+
+        struct Node: Decodable {
+            var parent: String?
+            var message: Message?
+        }
+
+        var currentNode: String?
+        var mapping: [String: Node]?
+
+        enum CodingKeys: String, CodingKey {
+            case currentNode = "current_node"
+            case mapping
+        }
+    }
+
+    static func chatGPTReplies(_ element: Data, _ body: (String) -> Void) {
+        guard let conversation = try? JSONDecoder().decode(ChatGPTConversation.self, from: element), let mapping = conversation.mapping else { return }
+        var replies: [String] = []
+        var id = conversation.currentNode
+        for _ in 0 ..< mapping.count {
+            guard let current = id, let node = mapping[current] else { break }
+            if let message = node.message, message.author?.role == "user", message.weight != 0,
+               ["text", "multimodal_text"].contains(message.content?.contentType ?? "") {
+                let texts = (message.content?.parts ?? []).compactMap { part -> String? in
+                    if case let .text(text) = part {
+                        return text
+                    }
+                    return nil
+                }
+                if !texts.isEmpty {
+                    replies.append(texts.joined(separator: "\n"))
+                }
+            }
+            id = node.parent
+        }
+        replies.reversed().forEach(body)
+    }
+
     public static func collect(_ sources: [DictationHarvestSource], existing: [DictationTerm], cancelled: () -> Bool, maximumBytes: Int = maximumJSONBytes) -> DictationHarvestResult? {
         collect(sources, existing: existing, cancelled: cancelled, maximumBytes: maximumBytes, chunk: 1 << 20)
     }
@@ -790,6 +864,8 @@ public enum DictationHarvest {
             return try telegramReplies(json(source.url, maximumBytes: maximumBytes), author: source.author, cancelled: cancelled, body)
         case .geminiCLI:
             return try arrayElements(source.url, chunk: chunk, maximumBytes: maximumBytes, cancelled: cancelled) { geminiReplies($0, body) }
+        case .chatGPT:
+            return try arrayElements(source.url, chunk: chunk, maximumBytes: maximumBytes, cancelled: cancelled) { chatGPTReplies($0, body) }
         }
     }
 

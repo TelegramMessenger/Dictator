@@ -700,4 +700,76 @@ final class DictationHarvestTests: XCTestCase {
         }))
         XCTAssertEqual(calls, 3)
     }
+
+    private func sourceNode(_ parent: String?, _ role: String?, _ parts: [Any] = [], type: String = "text", extra: [String: Any] = [:]) -> [String: Any] {
+        var node: [String: Any] = ["parent": parent ?? NSNull(), "children": []]
+        if let role {
+            var message: [String: Any] = ["author": ["role": role], "content": ["content_type": type, "parts": parts], "weight": 1.0]
+            message.merge(extra) { $1 }
+            node["message"] = message
+        } else {
+            node["message"] = NSNull()
+        }
+        return node
+    }
+
+    private func sourceChatGPT() -> [[String: Any]] {
+        let first: [String: Any] = [
+            "title": "t", "create_time": 1.5, "current_node": "u3",
+            "mapping": [
+                "root": sourceNode(nil, nil),
+                "sys": sourceNode("root", "system", ["SystemTerm9x"]),
+                "u1": sourceNode("sys", "user", ["глянь OlmaBek сейчас"]),
+                "a1": sourceNode("u1", "assistant", ["AssistantTerm9x"]),
+                "tool": sourceNode("a1", "tool", ["ToolTerm9x"]),
+                "hidden": sourceNode("tool", "user", ["HiddenTerm9x"], extra: ["weight": 0]),
+                "context": sourceNode("hidden", "user", ["ContextTerm9x"], type: "user_editable_context"),
+                "code": sourceNode("context", "user", ["CodeTerm9x"], type: "code"),
+                "u2": sourceNode("code", "user", ["глянь OlmaBek завтра", ["asset_pointer": "file-service://x"]], type: "multimodal_text", extra: ["unknown_field": ["a": 1]]),
+                "odd": sourceNode("u2", "user", ["OddTerm9x"], type: "brand_new_type"),
+                "rejected": sourceNode("odd", "user", ["глянь RejectedTerm9x"]),
+                "u3": sourceNode("odd", "user", ["глянь OlmaBek потом"])
+            ]
+        ]
+        let second: [String: Any] = ["title": "no current", "mapping": ["u": sourceNode(nil, "user", ["глянь MissingTerm9x"])]]
+        let third: [String: Any] = ["current_node": "u", "mapping": ["u": sourceNode("loop", "user", ["глянь LoopTerm9x"]), "loop": sourceNode("loop", "assistant", ["x"])]]
+        return [first, second, third]
+    }
+
+    func testChatGPT() throws {
+        let whole = try sourceArray("conversations.json", sourceChatGPT())
+        let shard = try sourceArray("conversations-001.json", sourceChatGPT())
+        for url in [whole, shard] {
+            XCTAssertEqual(DictationHarvest.format(of: url), .chatGPT, url.lastPathComponent)
+            var replies: [String] = []
+            XCTAssertTrue(try DictationHarvest.arrayElements(url, chunk: 16, maximumBytes: 1 << 20, cancelled: { false }) { DictationHarvest.chatGPTReplies($0) { replies.append($0) } })
+            XCTAssertEqual(replies, ["глянь OlmaBek сейчас", "глянь OlmaBek завтра", "глянь OlmaBek потом", "глянь LoopTerm9x"])
+            let found = try XCTUnwrap(DictationHarvest.collect([DictationHarvestSource(url: url, format: .chatGPT)], existing: [], cancelled: { false }, chunk: 16))
+            XCTAssertEqual(found.candidates.map(\.term.written), ["OlmaBek"])
+            XCTAssertEqual(found.candidates.map(\.origin), ["ChatGPT · 3"])
+            XCTAssertEqual(found.unreadable, [:])
+        }
+        XCTAssertEqual(DictationHarvestFormat.chatGPT.title, "ChatGPT")
+    }
+
+    func testArrayHasNoFileLimit() throws {
+        var elements: [String] = []
+        var index = 0
+        var size = 0
+        while size < 3_200_000 {
+            let text = size < 3_190_000 ? "просто текст \(index) " + String(repeating: "a", count: 600) : "глянь LastTerm9x \(index)"
+            let parts = String(decoding: try JSONSerialization.data(withJSONObject: [text]), as: UTF8.self)
+            elements.append("{\"current_node\":\"u\",\"mapping\":{\"u\":{\"parent\":null,\"message\":{\"author\":{\"role\":\"user\"},\"content\":{\"content_type\":\"text\",\"parts\":\(parts)}}}}}")
+            size += elements[elements.count - 1].utf8.count + 1
+            index += 1
+        }
+        let url = try sourceRaw("conversations.json", "[" + elements.joined(separator: ",") + "]")
+        let bytes = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        XCTAssertGreaterThan(bytes, 3_000_000)
+        XCTAssertLessThan(elements.map(\.utf8.count).max() ?? 0, 1024)
+        XCTAssertGreaterThanOrEqual(elements.suffix(3).filter { $0.contains("LastTerm9x") }.count, 3)
+        let found = try XCTUnwrap(DictationHarvest.collect([DictationHarvestSource(url: url, format: .chatGPT)], existing: [], cancelled: { false }, maximumBytes: 1024))
+        XCTAssertEqual(found.candidates.map(\.term.written), ["LastTerm9x"])
+        XCTAssertEqual(found.unreadable, [:])
+    }
 }
