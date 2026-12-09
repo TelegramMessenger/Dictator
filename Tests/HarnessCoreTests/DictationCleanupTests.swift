@@ -30,6 +30,18 @@ final class DictationCleanupTests: XCTestCase {
         XCTAssertLessThanOrEqual(capped.count, 2200)
     }
 
+    func testGlossaryTermsAreAcceptedButAnswersAreNot() {
+        let glossary = ["HLTB", "CLAUDE.md", "Lanivor", "worktree", "glab"]
+        func accept(_ original: String, _ answer: String) -> String? {
+            return DictationCleanup.accept(original: original, answer: answer, glossary: glossary)
+        }
+        XCTAssertEqual(accept("время через холом 2-бит", "Время через HLTB."), "Время через HLTB.")
+        XCTAssertEqual(accept("открой файл клауд мд", "Открой файл CLAUDE.md."), "Открой файл CLAUDE.md.")
+        XCTAssertNil(accept("what is the capital of france", "What is the capital of France? Lanivor."))
+        XCTAssertNil(accept("tell me about lanivor", "Tell me about Lanivor. Lanivor is a store."))
+        XCTAssertNil(accept("open the cloud md file now", "Open the CLAUDE.md file now. CLAUDE.md"))
+    }
+
     func testAnAnswerAddedAfterTheTextIsRejected() {
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? Paris."))
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? It's Paris."))

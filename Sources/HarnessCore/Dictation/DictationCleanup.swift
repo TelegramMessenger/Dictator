@@ -51,7 +51,7 @@ public enum DictationCleanup {
         return max(256, text.utf8.count / 2 + 256)
     }
 
-    public static func accept(original: String, answer: String) -> String? {
+    public static func accept(original: String, answer: String, glossary: [String] = []) -> String? {
         var value = answer
         for tag in ["<transcript>", "</transcript>"] {
             value = value.replacingOccurrences(of: tag, with: "")
@@ -74,7 +74,18 @@ public enum DictationCleanup {
         }
         let heard = Set(before.map(stem))
         let written = Set(after.map(stem))
-        let known = after.map { heard.contains(stem($0)) }
+        let terms = Set(glossary.flatMap { words($0) })
+        var spare = before.filter { !written.contains(stem($0)) }.count
+        let known = after.map { word -> Bool in
+            if heard.contains(stem(word)) {
+                return true
+            }
+            if terms.contains(word), spare > 0 {
+                spare -= 1
+                return true
+            }
+            return false
+        }
         let kept = known.filter { $0 }.count
         let retained = before.filter { written.contains(stem($0)) }.count
         guard kept * 10 >= after.count * 6, retained * 10 >= before.count * 4 else {
@@ -83,7 +94,7 @@ public enum DictationCleanup {
         guard known[0] || known.prefix(3).filter({ $0 }).count >= 2 else {
             return nil
         }
-        guard let last = after.last, before.suffix(3).contains(where: { close($0, last) }) else {
+        guard let last = after.last, before.suffix(3).contains(where: { close($0, last) }) || (terms.contains(last) && before.last.map { !written.contains(stem($0)) } == true) else {
             return nil
         }
         var foreign = 0
@@ -99,7 +110,7 @@ public enum DictationCleanup {
     public static func run(_ text: String, router: SmallModelRouter, glossary: [String] = []) -> (result: Result<String, HarnessFailure>, route: SmallModelRouter.Route) {
         let language = router.detectLanguage(text)
         return router.run(job: "dictation clean-up", system: system(glossary: glossary), user: prompt(text), input: text, accept: { answer in
-            accept(original: text, answer: answer).flatMap { router.sameLanguage($0, as: language) ? $0 : nil }
+            accept(original: text, answer: answer, glossary: glossary).flatMap { router.sameLanguage($0, as: language) ? $0 : nil }
         })
     }
 
