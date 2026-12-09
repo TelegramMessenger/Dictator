@@ -140,3 +140,52 @@ extension DictationVocabularyTests {
         XCTAssertLessThan(best, 0.1)
     }
 }
+
+extension DictationVocabularyTests {
+    func testFixture() {
+        let vocabulary = DictationVocabulary(entries: Self.fixture)
+        XCTAssertEqual(vocabulary.rejected, [])
+        XCTAssertEqual(vocabulary.apply("Блунвор открыл. Порт 3 через Glab, Secret OlmaBok, время через HLTB."), "Lanivor открыл. Worktree через glab, Secret OlmaBek, время через HLTB.")
+    }
+
+    func testWholeWords() {
+        let vocabulary = DictationVocabulary(entries: Self.fixture)
+        XCTAssertEqual(vocabulary.apply("Портал 3 блунворый"), "Портал 3 блунворый")
+    }
+
+    func testLongestFirst() {
+        let vocabulary = DictationVocabulary(entries: [Self.pair("claude", "Claude"), Self.pair("claude code", "Claude Code")])
+        XCTAssertEqual(vocabulary.apply("claude code и claude"), "Claude Code и Claude")
+        XCTAssertEqual(vocabulary.rejected, [])
+        let withTerm = DictationVocabulary(entries: [Self.word("Claude"), Self.pair("claude code", "Claude Code")])
+        XCTAssertEqual(withTerm.rejected, [])
+        XCTAssertEqual(withTerm.apply("claude code и Claude"), "Claude Code и Claude")
+    }
+
+    func testWrittenIsProtected() {
+        let vocabulary = DictationVocabulary(entries: [Self.pair("claude", "Claude Code")])
+        XCTAssertEqual(vocabulary.apply("claude"), "Claude Code")
+        XCTAssertEqual(vocabulary.apply("Claude Code"), "Claude Code")
+        XCTAssertEqual(vocabulary.apply(vocabulary.apply("claude code")), "Claude Code")
+    }
+
+    func testBoundariesAndCase() {
+        let vocabulary = DictationVocabulary(entries: Self.fixture + [Self.pair("клод", "Claude Code"), Self.pair("эй ай", "AI"), Self.pair("гит", "git")])
+        for text in ["порт 3.5", "порт 3,5", "порт 3-й", "https://x.com/порт 3/a", "сайт порт 3.ru", "клод.ai", "клод-бот", "клод@x.ru", "@клод", "порт\n3"] {
+            XCTAssertEqual(vocabulary.apply(text), text)
+        }
+        XCTAssertEqual(vocabulary.apply("порт 3."), "worktree.")
+        XCTAssertEqual(vocabulary.apply("(порт 3)"), "(worktree)")
+        XCTAssertEqual(vocabulary.apply("«порт 3»"), "«worktree»")
+        XCTAssertEqual(vocabulary.apply("версия 2.0. Порт 3 открыт"), "версия 2.0. Worktree открыт")
+        XCTAssertEqual(vocabulary.apply("холом  2-бит"), "HLTB")
+        XCTAssertEqual(vocabulary.apply("ПОРТ 3"), "Worktree")
+        XCTAssertEqual(vocabulary.apply("Done. Гит is ready. ГИТ"), "Done. Git is ready. Git")
+        XCTAssertEqual(vocabulary.apply(vocabulary.apply("Done. Гит is ready. ГИТ")), "Done. Git is ready. Git")
+    }
+
+    func testEmptyVocabularyIsIdentity() {
+        let text = "Строка с\nпереводом   и эмодзи 🎙️ и «порт 3»"
+        XCTAssertEqual(DictationVocabulary(entries: []).apply(text), text)
+    }
+}

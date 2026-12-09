@@ -184,6 +184,10 @@ public struct DictationVocabulary: Equatable, Sendable {
     public let hidden: Int
     public let hints: [String]
     let pairs: [Pair]
+    private let table: [String: String?]
+    private let regex: NSRegularExpression?
+
+    private static let sentenceStart = try! NSRegularExpression(pattern: "(?:^|[.!?…]\\h+|\\n\\h*)$")
 
     public var isEmpty: Bool {
         terms.isEmpty && pairs.isEmpty
@@ -329,6 +333,50 @@ public struct DictationVocabulary: Equatable, Sendable {
         self.hidden = hidden
         var hinted = Set<String>()
         hints = Array((terms + kept.map(\.pair.written)).filter { hinted.insert(Self.key($0)).inserted }.prefix(Self.maximumHints))
+        var table: [String: String?] = [:]
+        for term in terms {
+            table[Self.key(term)] = .some(nil)
+        }
+        for row in kept {
+            table[row.writtenKey] = .some(row.pair.written)
+        }
+        for row in kept {
+            table[row.heardKey] = .some(row.pair.written)
+        }
+        self.table = table
+        if table.isEmpty {
+            regex = nil
+        } else {
+            let body = table.keys
+                .sorted { $0.count != $1.count ? $0.count > $1.count : $0 < $1 }
+                .map { NSRegularExpression.escapedPattern(for: $0).replacingOccurrences(of: " ", with: "\\h+") }
+                .joined(separator: "|")
+            let before = "(?<![\\p{L}\\p{N}_@])(?<![\\p{L}\\p{N}][.,\\-/:'’])"
+            let after = "(?![\\p{L}\\p{N}_@])(?![.,\\-/:'’][\\p{L}\\p{N}])"
+            regex = try? NSRegularExpression(pattern: before + "(?:" + body + ")" + after, options: [.caseInsensitive])
+        }
+    }
+
+    public func apply(_ text: String) -> String {
+        guard let regex else { return text }
+        let source = text as NSString
+        var result = ""
+        var last = 0
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            result += source.substring(with: NSRange(location: last, length: match.range.location - last))
+            let found = source.substring(with: match.range)
+            if let entry = table[Self.key(found)], var replacement = entry {
+                if let first = found.first, first.isUppercase, replacement == replacement.lowercased(), let letter = replacement.first, letter.isLetter,
+                   Self.sentenceStart.firstMatch(in: text, range: NSRange(location: 0, length: match.range.location)) != nil {
+                    replacement = letter.uppercased() + replacement.dropFirst()
+                }
+                result += replacement
+            } else {
+                result += found
+            }
+            last = match.range.location + match.range.length
+        }
+        return result + source.substring(from: last)
     }
 
     static func key(_ text: String) -> String {
