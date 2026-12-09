@@ -344,6 +344,21 @@ final class DictationVocabularyImportTests: XCTestCase {
         XCTAssertEqual(DictationVocabularyImport.visible(arrow), [])
     }
 
+    func testDuplicateKeepsTheCheckedRow() throws {
+        let team = DictationImportCandidate(term: own("Lanivor"), origin: "Wispr Flow", checked: false, reason: DictationVocabularyImport.team)
+        let personal = DictationImportCandidate(term: own("lanivor"), origin: "Wispr Flow", checked: true)
+        let handy = DictationImportCandidate(term: own("Lanivor"), origin: "Handy", checked: true)
+        for order in [[team, personal], [personal, team]] {
+            let shown = DictationVocabularyImport.visible(DictationVocabularyImport.candidates(order, existing: []))
+            XCTAssertEqual(shown.map(\.checked), [true])
+            XCTAssertEqual(shown.map(\.reason), [nil])
+        }
+        let both = DictationVocabularyImport.candidates([handy, personal], existing: [])
+        XCTAssertEqual(DictationVocabularyImport.visible(both).map(\.origin), ["Handy"])
+        let hidden = DictationVocabularyImport.candidates([team, personal], existing: [own("Lanivor")])
+        XCTAssertEqual(DictationVocabularyImport.summary(hidden).existing, 1)
+    }
+
     func testPreviewCandidatesAndAdding() throws {
         let lanivor = own("Lanivor")
         let hidden = DictationTerm(fields: ["written": .string("Learned"), "source": .string("learned")])

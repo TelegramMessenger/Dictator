@@ -79,20 +79,17 @@ public enum DictationVocabularyImport {
     public static func candidates(_ found: [DictationImportCandidate], existing terms: [DictationTerm]) -> [DictationImportCandidate] {
         let own = terms.filter(\.isOwn)
         let present = Set(own.flatMap(keys))
-        var seen = Set<String>()
         var room = max(0, DictationVocabulary.maximumLines - own.reduce(0) { $0 + max(1, $1.heard.count) })
         var shown = 0
         var result: [DictationImportCandidate] = []
-        for var candidate in found {
+        for var candidate in unique(found) {
             let term = candidate.term
-            let candidateKeys = Self.keys(term)
-            if candidateKeys.contains(where: present.contains) {
+            if Self.keys(term).contains(where: present.contains) {
                 candidate.checked = false
                 candidate.reason = existing
                 result.append(candidate)
                 continue
             }
-            guard candidateKeys.allSatisfy({ seen.insert($0).inserted }) else { continue }
             if !fits(term) {
                 candidate.checked = false
                 candidate.reason = unfit
@@ -101,10 +98,6 @@ public enum DictationVocabularyImport {
             }
             guard shown < maximumPreview else { continue }
             shown += 1
-            if candidate.reason == nil, looksLikeSentence(term) {
-                candidate.checked = false
-                candidate.reason = notTerm
-            }
             if candidate.checked {
                 if room > 0 {
                     room -= 1
@@ -137,6 +130,29 @@ public enum DictationVocabularyImport {
             term.source = DictationTerm.imported
             return term
         }
+    }
+
+    private static func unique(_ found: [DictationImportCandidate]) -> [DictationImportCandidate] {
+        var result: [DictationImportCandidate] = []
+        var index: [String: Int] = [:]
+        for var candidate in found {
+            if candidate.reason == nil, looksLikeSentence(candidate.term) {
+                candidate.checked = false
+                candidate.reason = notTerm
+            }
+            let keys = Self.keys(candidate.term)
+            if let at = keys.compactMap({ index[$0] }).first {
+                if candidate.checked, !result[at].checked {
+                    result[at] = candidate
+                }
+                continue
+            }
+            for key in keys {
+                index[key] = result.count
+            }
+            result.append(candidate)
+        }
+        return result
     }
 
     private static func keys(_ term: DictationTerm) -> [String] {
