@@ -5,10 +5,10 @@ import XCTest
 
 final class DictationEngineTests: XCTestCase {
     func testWhisperGetsTheWholeClipAsAWAVWithTheLanguagesAndAScaledTimeout() async throws {
-        var calls: [(Data, [String], TimeInterval)] = []
+        var calls: [(Data, [String], [String], TimeInterval)] = []
         let lock = NSLock()
-        let whisper = WhisperVMRecognizer(languages: WhisperVMRecognizer.languages(locale: "en-US", extra: ["de", "en"])) { data, languages, timeout in
-            lock.withLock { calls.append((data, languages, timeout)) }
+        let whisper = WhisperVMRecognizer(languages: WhisperVMRecognizer.languages(locale: "en-US", extra: ["de", "en"])) { data, languages, hints, timeout in
+            lock.withLock { calls.append((data, languages, hints, timeout)) }
             return .success(HarnessTranscript(text: " Hallo Welt. ", language: "de"))
         }
         whisper.begin()
@@ -20,7 +20,8 @@ final class DictationEngineTests: XCTestCase {
         XCTAssertEqual(calls[0].0.count, 44 + 64_000)
         XCTAssertEqual(String(decoding: calls[0].0.prefix(4), as: UTF8.self), "RIFF")
         XCTAssertEqual(calls[0].1, ["en", "de"])
-        XCTAssertEqual(calls[0].2, 20)
+        XCTAssertEqual(calls[0].2, [])
+        XCTAssertEqual(calls[0].3, 20)
         XCTAssertEqual(WhisperVMRecognizer.timeout(samples: 16_000 * 60), 30)
     }
 
@@ -47,7 +48,7 @@ final class DictationEngineTests: XCTestCase {
     }
 
     func testWhisperFailuresBecomeDictationErrors() async {
-        let whisper = WhisperVMRecognizer(languages: []) { _, _, _ in .failure(HarnessFailure("The agent isn't running. Start it in Dictator.")) }
+        let whisper = WhisperVMRecognizer(languages: []) { _, _, _, _ in .failure(HarnessFailure("The agent isn't running. Start it in Dictator.")) }
         whisper.begin()
         whisper.append([0.2, 0.1])
         do {
@@ -56,6 +57,19 @@ final class DictationEngineTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? DictationRecognitionError, .failed("The agent isn't running. Start it in Dictator."))
         }
+    }
+
+    func testWhisperPassesHints() async throws {
+        var received: [[String]] = []
+        let lock = NSLock()
+        let whisper = WhisperVMRecognizer(languages: ["en"], hints: ["HLTB", "CLAUDE.md"]) { _, _, hints, _ in
+            lock.withLock { received.append(hints) }
+            return .success(HarnessTranscript(text: "ok", language: "en"))
+        }
+        whisper.begin()
+        whisper.append([0.1, 0.2])
+        _ = try await whisper.finish()
+        XCTAssertEqual(received, [["HLTB", "CLAUDE.md"]])
     }
 
     func synthesizedSpeech() throws -> [Float] {

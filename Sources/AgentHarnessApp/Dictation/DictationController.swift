@@ -245,8 +245,9 @@ final class DictationLink: @unchecked Sendable {
             let settings = settings
             let planned = locales.compactMap { Locale(identifier: $0).language.languageCode?.identifier }
             let languages = WhisperVMRecognizer.languages(locale: locale.identifier(.bcp47), extra: planned + settings.whisperLanguages)
-            return WhisperVMRecognizer(languages: languages) { audio, languages, timeout in
-                harness.transcribe(audio, languages: languages, timeout: timeout)
+            let hints = vocabulary?.current.hints ?? []
+            return WhisperVMRecognizer(languages: languages, hints: hints) { audio, languages, hints, timeout in
+                harness.transcribe(audio, languages: languages, hints: hints, timeout: timeout)
             }
         case .tinyasr:
             guard let harness else { return nil }
