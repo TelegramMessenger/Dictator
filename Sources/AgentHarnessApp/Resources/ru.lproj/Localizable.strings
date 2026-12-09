@@ -242,6 +242,13 @@
 "dictationPage.type.as.you.speak" = "Вводить во время диктовки";
 "dictationPage.update.to.latest" = "Обновить до последней";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Использовать микрофон Mac вместо Bluetooth";
+"dictationPage.vocabulary.import.add" = "Добавить отмеченные";
+"dictationPage.vocabulary.import.button" = "Импорт из Handy или Wispr Flow";
+"dictationPage.vocabulary.import.learned" = "Выучено Wispr Flow";
+"dictationPage.vocabulary.import.not.a.term" = "Не похоже на термин";
+"dictationPage.vocabulary.import.skipped" = "Уже в словаре: %1$d. Не подходят: %2$d.";
+"dictationPage.vocabulary.import.summary" = "Добавится %1$d из %2$d";
+"dictationPage.vocabulary.import.team" = "Командный словарь";
 "dictationPage.vocabulary.format" = "По одной на строку: «слышится → пишется» или просто слово. Новая строка – Shift+Return.";
 "dictationPage.vocabulary.hidden" = "Скрыто записей: %d";
 "dictationPage.vocabulary.rejected" = "Не применяются: %@";

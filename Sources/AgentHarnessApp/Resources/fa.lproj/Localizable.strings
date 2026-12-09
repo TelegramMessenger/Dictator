@@ -242,6 +242,13 @@
 "dictationPage.type.as.you.speak" = "تایپ هنگام صحبت";
 "dictationPage.update.to.latest" = "به‌روزرسانی به جدیدترین نسخه";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "استفاده از میکروفون Mac به‌جای Bluetooth";
+"dictationPage.vocabulary.import.add" = "افزودن موارد انتخاب‌شده";
+"dictationPage.vocabulary.import.button" = "درون‌ریزی از Handy یا Wispr Flow";
+"dictationPage.vocabulary.import.learned" = "یادگرفته‌شده توسط Wispr Flow";
+"dictationPage.vocabulary.import.not.a.term" = "شبیه یک اصطلاح نیست";
+"dictationPage.vocabulary.import.skipped" = "از قبل در واژگان: %1$d. نامناسب: %2$d.";
+"dictationPage.vocabulary.import.summary" = "%1$d از %2$d افزوده می‌شود";
+"dictationPage.vocabulary.import.team" = "واژگان تیم";
 "dictationPage.vocabulary.format" = "هر مورد در یک خط: «شنیده‌شده → نوشته‌شده» یا فقط یک واژه. خط جدید: Shift+Return.";
 "dictationPage.vocabulary.hidden" = "موارد پنهان: %d";
 "dictationPage.vocabulary.rejected" = "اعمال نمی‌شود: %@";

@@ -242,6 +242,13 @@
 "dictationPage.type.as.you.speak" = "Вводити під час диктування";
 "dictationPage.update.to.latest" = "Оновити до останньої";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Використовувати мікрофон Mac замість Bluetooth";
+"dictationPage.vocabulary.import.add" = "Додати позначені";
+"dictationPage.vocabulary.import.button" = "Імпорт із Handy або Wispr Flow";
+"dictationPage.vocabulary.import.learned" = "Вивчено Wispr Flow";
+"dictationPage.vocabulary.import.not.a.term" = "Не схоже на термін";
+"dictationPage.vocabulary.import.skipped" = "Уже у словнику: %1$d. Не підходять: %2$d.";
+"dictationPage.vocabulary.import.summary" = "Буде додано %1$d з %2$d";
+"dictationPage.vocabulary.import.team" = "Командний словник";
 "dictationPage.vocabulary.format" = "По одній на рядок: «чується → пишеться» або просто слово. Новий рядок – Shift+Return.";
 "dictationPage.vocabulary.hidden" = "Приховано записів: %d";
 "dictationPage.vocabulary.rejected" = "Не застосовуються: %@";

@@ -1,4 +1,5 @@
 import Foundation
+import HarnessCore
 
 @MainActor
 final class DictationPageState {
@@ -8,6 +9,8 @@ final class DictationPageState {
     var vocabularyDraft: String?
     var vocabularyRejected: [String] = []
     var vocabularyPending: DispatchWorkItem?
+    var importCandidates: [DictationImportCandidate]?
+    var importError: String?
     let shortcut = ShortcutRecorderModel(role: .dictation)
     let cancel = ShortcutRecorderModel(role: .cancel)
 }

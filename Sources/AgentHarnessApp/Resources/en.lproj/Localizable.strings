@@ -242,6 +242,13 @@
 "dictationPage.type.as.you.speak" = "Type as you speak";
 "dictationPage.update.to.latest" = "Update to Latest";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Use the Mac's microphone instead of Bluetooth";
+"dictationPage.vocabulary.import.add" = "Add checked";
+"dictationPage.vocabulary.import.button" = "Import from Handy or Wispr Flow";
+"dictationPage.vocabulary.import.learned" = "Learned by Wispr Flow";
+"dictationPage.vocabulary.import.not.a.term" = "Doesn't look like a term";
+"dictationPage.vocabulary.import.skipped" = "Already in the vocabulary: %1$d. Not suitable: %2$d.";
+"dictationPage.vocabulary.import.summary" = "Will add %1$d of %2$d";
+"dictationPage.vocabulary.import.team" = "Team dictionary";
 "dictationPage.vocabulary.format" = "One per line: heard → written, or just a word. New line: Shift+Return.";
 "dictationPage.vocabulary.hidden" = "Hidden entries: %d";
 "dictationPage.vocabulary.rejected" = "Not applied: %@";
