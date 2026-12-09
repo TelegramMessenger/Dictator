@@ -49,6 +49,15 @@ final class DictationCleanupTests: XCTestCase {
         XCTAssertNil(DictationCleanup.accept(original: "время через холом 2-бит", answer: "Время через HLTB.", glossary: filler + ["HLTB"]))
     }
 
+    func testALastGlossaryWordNeverMakesTheAnswerLonger() {
+        XCTAssertNil(DictationCleanup.accept(original: "what is the capital of france um", answer: "What is the capital of France? Paris.", glossary: ["Paris"]))
+        XCTAssertNil(DictationCleanup.accept(original: "write the code for the site please", answer: "Write the code for the site. Claude.", glossary: ["Claude"]))
+    }
+
+    func testSpareWordsLimitTheGlossaryTerms() {
+        XCTAssertNil(DictationCleanup.accept(original: "please tell me what is the capital of france right now", answer: "Please tell me what is the HLTB glab worktree capital of France right now.", glossary: ["HLTB", "glab", "worktree"]))
+    }
+
     func testAnAnswerAddedAfterTheTextIsRejected() {
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? Paris."))
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? It's Paris."))

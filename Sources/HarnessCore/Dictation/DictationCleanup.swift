@@ -99,7 +99,7 @@ public enum DictationCleanup {
         guard known[0] || known.prefix(3).filter({ $0 }).count >= 2 else {
             return nil
         }
-        guard let last = after.last, before.suffix(3).contains(where: { close($0, last) }) || (terms.contains(last) && before.last.map { !written.contains(stem($0)) } == true) else {
+        guard let last = after.last, before.suffix(3).contains(where: { close($0, last) }) || (terms.contains(last) && after.count < before.count && before.last.map { !written.contains(stem($0)) } == true) else {
             return nil
         }
         var foreign = 0
