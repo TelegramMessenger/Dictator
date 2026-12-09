@@ -229,6 +229,23 @@ extension DictationVocabularyTests {
         XCTAssertEqual(DictationVocabulary(entries: []).holdBack("Порт"), "Порт")
     }
 
+    func testHoldBackPhrasesWithPunctuation() {
+        let cases: [(DictationTerm, String, String)] = [
+            (Self.pair("ну, да", "ага"), "он сказал ну, да конечно", "он сказал ага конечно"),
+            (Self.pair("next. js", "Next.js"), "открой next. js сейчас", "открой Next.js сейчас"),
+            (Self.pair("т. е.", "то есть"), "это т. е. так", "это то есть так"),
+            (Self.pair("си# код", "C# code"), "пиши си# код тут", "пиши C# code тут")
+        ]
+        for (term, final, expected) in cases {
+            let result = Self.typed(DictationVocabulary(entries: [term]), final)
+            XCTAssertEqual(Self.squeeze(result.text), expected)
+            XCTAssertFalse(result.halted, final)
+        }
+        let vocabulary = DictationVocabulary(entries: [Self.pair("ну, да", "ага"), Self.pair("порт 3", "worktree")])
+        XCTAssertEqual(vocabulary.holdBack("он сказал ну,"), "он сказал")
+        XCTAssertEqual(vocabulary.holdBack("открыл. Порт"), "открыл.")
+    }
+
     func testLiveTypingMatchesFinal() {
         let vocabulary = DictationVocabulary(entries: Self.fixture)
         var live = DictationLiveTyping(previous: nil)

@@ -417,15 +417,26 @@ public struct DictationVocabulary: Equatable, Sendable {
         guard !phrases.isEmpty else { return stable }
         var words = stable.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         for count in stride(from: min(words.count, Self.maximumWords), through: 1, by: -1) {
-            let tail = words.suffix(count)
-            if tail.dropLast().contains(where: { $0.last.map { ".,!?;:".contains($0) } ?? false }) { continue }
-            let heard = tail.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
-            if phrases.contains(where: { $0.count > count && $0.prefix(count).elementsEqual(heard) }) {
+            let tail = words.suffix(count).map { $0.lowercased() }
+            if phrases.contains(where: { $0.count > count && Self.holds(tail, $0) }) {
                 words.removeLast(count)
                 return words.joined(separator: " ")
             }
         }
         return stable
+    }
+
+    private static func holds(_ tail: [String], _ phrase: [String]) -> Bool {
+        tail.indices.allSatisfy { index in
+            let heard = tail[index]
+            let word = phrase[index]
+            guard strip(heard) == strip(word) else { return false }
+            return index == tail.count - 1 || heard == word || !(heard.last.map { ".,!?;:".contains($0) } ?? false)
+        }
+    }
+
+    private static func strip(_ word: String) -> String {
+        word.trimmingCharacters(in: .punctuationCharacters)
     }
 
     public static func parse(_ text: String, now: Date) -> (entries: [DictationTerm], rejected: [String]) {
