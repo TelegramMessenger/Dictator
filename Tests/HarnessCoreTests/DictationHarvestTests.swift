@@ -73,6 +73,20 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(harvest(["глянь `OlmaBek` сейчас", "глянь OlmaBek сейчас", "глянь **OlmaBek** сейчас"]), [])
     }
 
+    func testLongRepliesAreNotCounted() {
+        func padded(_ length: Int) -> [String] {
+            ["а", "б", "в"].map { ending in
+                let head = "глянь OlmaBek "
+                let filler = String(repeating: "да ", count: (length - head.count - 1) / 3)
+                return head + filler + String(repeating: "я", count: length - head.count - filler.count - 1) + ending
+            }
+        }
+        XCTAssertEqual(padded(2001).map(\.count), [2001, 2001, 2001])
+        XCTAssertEqual(harvest(padded(2001)), [])
+        XCTAssertEqual(padded(2000).map(\.count), [2000, 2000, 2000])
+        XCTAssertEqual(harvest(padded(2000)), ["OlmaBek"])
+    }
+
     func testCaseVariantsAndOrigin() {
         let replies = ["глянь olmabek утром"] + thrice("глянь OlmaBek")
         let found = DictationHarvest.result(tally(replies), titles: ["Claude Code"], existing: []).candidates

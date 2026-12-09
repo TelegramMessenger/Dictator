@@ -34,6 +34,7 @@ public struct DictationHarvestResult: Equatable, Sendable {
 
 public enum DictationHarvest {
     public static let minimumSeen = 3
+    public static let maximumReplyCharacters = 2000
     public static let maximumShown = 300
 
     private static let edges = CharacterSet(charactersIn: ".,;:!?()[]{}«»\"'`*_“”„‘’")
@@ -145,6 +146,7 @@ public enum DictationHarvest {
         var islands: Set<String> = []
 
         mutating func add(_ reply: String, source: Int) {
+            guard reply.count <= DictationHarvest.maximumReplyCharacters else { return }
             guard let text = DictationHarvest.cleaned(reply) else { return }
             let tokens = DictationHarvest.tokens(text)
             if DictationHarvest.marked(tokens) {
