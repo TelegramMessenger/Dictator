@@ -907,7 +907,7 @@ final class PluginTests: XCTestCase {
                 pass
         if sys.argv[2] == "1":
             def transcribe(self, audio, beam_size=1, vad_filter=True, language=None, hotwords=None):
-                calls.append(sorted(k for k, v in locals().items() if k == "hotwords" and v))
+                calls.append([hotwords] if hotwords else [])
                 return iter([Segment()]), Info()
         else:
             def transcribe(self, audio, beam_size=1, vad_filter=True, language=None):
@@ -951,8 +951,21 @@ final class PluginTests: XCTestCase {
         namespace["run"](None, ["ru", "en"], "")
         print(json.dumps(calls))
         """
-        XCTAssertEqual(try runWhisperServer(supportsHotwords: true, script: run), #"[["hotwords"], ["hotwords"], [], []]"#)
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: true, script: run), #"[["a, b"], ["a, b"], [], []]"#)
         XCTAssertEqual(try runWhisperServer(supportsHotwords: false, script: run), "[[], [], [], []]")
+        let post = """
+        import io
+        handler = namespace["Handler"].__new__(namespace["Handler"])
+        handler.path = "/transcribe?languages=ru&hints=a%2C%20b"
+        handler.headers = {"Content-Length": "3"}
+        handler.rfile = io.BytesIO(b"abc")
+        handler.reply = lambda status, payload: calls.append([status, payload["text"]])
+        namespace["decode"] = lambda source: None
+        handler.do_POST()
+        print(json.dumps(calls))
+        """
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: true, script: post), #"[["a, b"], [200, "hi"]]"#)
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: false, script: post), #"[[], [200, "hi"]]"#)
     }
 
     func testImageCarriesTheMaintenanceHook() {
