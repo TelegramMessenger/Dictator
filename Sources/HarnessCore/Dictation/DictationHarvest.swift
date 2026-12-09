@@ -314,8 +314,8 @@ public enum DictationHarvest {
         guard unreadable(url) == nil, let handle = try? FileHandle(forReadingFrom: url.resolvingSymlinksInPath()) else { return nil }
         defer { try? handle.close() }
         guard var data = try? handle.read(upToCount: headBytes) else { return nil }
-        if let object = firstObject(data, limit: headBytes), let format = kind(object) {
-            return format
+        if let object = firstObject(data, limit: headBytes) {
+            return kind(object) ?? telegramKind(data)
         }
         if let format = telegramKind(data) {
             return format
