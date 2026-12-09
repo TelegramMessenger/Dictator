@@ -71,9 +71,13 @@ public struct DictationTerm: Equatable, Sendable {
         self.added = added
     }
 
-    init(opaque: DictationJSON) {
-        fields = [:]
-        self.opaque = opaque
+    init(json: DictationJSON) {
+        if case .object(let fields) = json {
+            self.fields = fields
+        } else {
+            fields = [:]
+            opaque = json
+        }
     }
 
     var json: DictationJSON {
@@ -117,5 +121,240 @@ public struct DictationTerm: Equatable, Sendable {
 
     static func hasArrowOrBreak(_ text: String) -> Bool {
         text.contains("->") || text.contains("→") || text.rangeOfCharacter(from: .newlines) != nil
+    }
+}
+
+public struct DictationVocabulary: Equatable, Sendable {
+    public static let maximumLines = 300
+    public static let maximumLength = 100
+    public static let maximumWords = 5
+    static let maximumHints = 100
+
+    struct Pair: Equatable, Sendable {
+        var heard: String
+        var written: String
+    }
+
+    private struct Row {
+        let pair: Pair
+        let heardKey: String
+        let writtenKey: String
+        let heard: [String]
+        let written: [String]
+
+        init(_ pair: Pair) {
+            self.pair = pair
+            heardKey = DictationVocabulary.key(pair.heard)
+            writtenKey = DictationVocabulary.key(pair.written)
+            heard = DictationVocabulary.words(pair.heard)
+            written = DictationVocabulary.words(pair.written)
+        }
+
+        var alternatives: [[String]] {
+            heardKey == writtenKey ? [heard] : [heard, written]
+        }
+    }
+
+    private struct TokenIndex {
+        var items: [(owner: Int, words: [String])] = []
+        var buckets: [String: [Int]] = [:]
+
+        mutating func add(_ words: [String], owner: Int) {
+            let id = items.count
+            items.append((owner, words))
+            for word in Set(words) {
+                buckets[word, default: []].append(id)
+            }
+        }
+
+        func near(_ words: [String]) -> [(owner: Int, words: [String])] {
+            var seen = Set<Int>()
+            var found: [(owner: Int, words: [String])] = []
+            for word in Set(words) {
+                for id in buckets[word] ?? [] where seen.insert(id).inserted {
+                    found.append(items[id])
+                }
+            }
+            return found
+        }
+    }
+
+    public let terms: [String]
+    public let rejected: [String]
+    public let hidden: Int
+    public let hints: [String]
+    let pairs: [Pair]
+
+    public var isEmpty: Bool {
+        terms.isEmpty && pairs.isEmpty
+    }
+
+    public init(entries: [DictationTerm]) {
+        var rejected: [String] = []
+        var hidden = 0
+        var lines: [(heard: String?, written: String)] = []
+        for entry in entries {
+            guard entry.isOwn else {
+                hidden += 1
+                continue
+            }
+            let variants = entry.heard
+            if variants.isEmpty {
+                lines.append((heard: nil, written: entry.written))
+            } else {
+                lines.append(contentsOf: variants.map { (heard: Optional($0), written: entry.written) })
+            }
+        }
+        var terms: [String] = []
+        var heardPairs: [Pair] = []
+        for (number, line) in lines.enumerated() {
+            let label = line.heard ?? line.written
+            let fits = number < Self.maximumLines
+                && label.count <= Self.maximumLength
+                && line.written.count <= Self.maximumLength
+                && !Self.key(label).isEmpty
+                && !Self.key(line.written).isEmpty
+            guard fits else {
+                rejected.append(label)
+                continue
+            }
+            if let heard = line.heard {
+                heardPairs.append(Pair(heard: heard, written: line.written))
+            } else {
+                terms.append(line.written)
+            }
+        }
+        terms = terms.filter { term in
+            guard Self.words(term).count > Self.maximumWords else { return true }
+            rejected.append(term)
+            return false
+        }
+        var rows: [Row] = []
+        var seen = Set<String>()
+        for pair in heardPairs {
+            let row = Row(pair)
+            if row.heard.count > Self.maximumWords || row.written.count > Self.maximumWords || !seen.insert(row.heardKey).inserted {
+                rejected.append(pair.heard)
+                continue
+            }
+            rows.append(row)
+        }
+
+        var byWritten: [String: [Int]] = [:]
+        for (index, row) in rows.enumerated() {
+            byWritten[row.writtenKey, default: []].append(index)
+        }
+        rows = rows.enumerated().filter { index, row in
+            let chained = (byWritten[row.heardKey] ?? []).contains { $0 != index && rows[$0].writtenKey != row.writtenKey }
+            if chained { rejected.append(row.pair.heard) }
+            return !chained
+        }.map(\.element)
+
+        var written = TokenIndex()
+        for (index, row) in rows.enumerated() where row.writtenKey != row.heardKey {
+            written.add(row.written, owner: index)
+        }
+        rows = rows.enumerated().filter { index, row in
+            let nested = written.near(row.heard + row.written).contains { candidate in
+                let other = candidate.words
+                if candidate.owner != index, other.count >= row.heard.count, Self.contains(other, row.heard) {
+                    return true
+                }
+                if Self.edge(row.heard, other, top: candidate.owner == index ? row.heard.count - 1 : row.heard.count) {
+                    return true
+                }
+                if candidate.owner != index, row.written.count > row.heard.count, Self.contains(row.written, row.heard) {
+                    return Self.edge(row.written, other, top: min(row.written.count, other.count))
+                }
+                return false
+            }
+            if nested { rejected.append(row.pair.heard) }
+            return !nested
+        }.map(\.element)
+
+        var accepted = TokenIndex()
+        var kept: [Row] = []
+        for row in rows {
+            let overlaps = Self.selfOverlap(row.heard) || accepted.near(row.heard).contains { Self.edge(row.heard, $0.words, top: min(row.heard.count, $0.words.count) - 1) }
+            if overlaps {
+                rejected.append(row.pair.heard)
+            } else {
+                accepted.add(row.heard, owner: kept.count)
+                kept.append(row)
+            }
+        }
+        rows = kept
+
+        var heards = TokenIndex()
+        for (index, row) in rows.enumerated() {
+            heards.add(row.heard, owner: index)
+        }
+        terms = terms.filter { term in
+            let words = Self.words(term)
+            let blocked = heards.near(words).contains { Self.overlaps(words, $0.words) }
+            if blocked { rejected.append(term) }
+            return !blocked
+        }
+
+        var alternatives = TokenIndex()
+        var spellings: [String: Set<String>] = [:]
+        kept = []
+        for row in rows {
+            let mine = row.alternatives
+            var blocked = mine.contains(where: Self.selfOverlap)
+            blocked = blocked || (spellings[row.writtenKey] ?? []).contains { $0 != row.pair.written }
+            blocked = blocked || mine.contains { words in
+                alternatives.near(words).contains { Self.edge(words, $0.words, top: min(words.count, $0.words.count) - 1) }
+            }
+            if blocked {
+                rejected.append(row.pair.heard)
+                continue
+            }
+            for words in mine {
+                alternatives.add(words, owner: kept.count)
+            }
+            spellings[row.writtenKey, default: []].insert(row.pair.written)
+            kept.append(row)
+        }
+        terms = terms.filter { term in
+            let words = Self.words(term)
+            let blocked = alternatives.near(words).contains { Self.overlaps(words, $0.words) }
+            if blocked { rejected.append(term) }
+            return !blocked
+        }
+
+        self.terms = terms
+        self.pairs = kept.map(\.pair)
+        self.rejected = rejected
+        self.hidden = hidden
+        var hinted = Set<String>()
+        hints = Array((terms + kept.map(\.pair.written)).filter { hinted.insert(Self.key($0)).inserted }.prefix(Self.maximumHints))
+    }
+
+    static func key(_ text: String) -> String {
+        text.precomposedStringWithCanonicalMapping.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    static func words(_ text: String) -> [String] {
+        key(text).split(separator: " ").map(String.init)
+    }
+
+    private static func contains(_ big: [String], _ small: [String]) -> Bool {
+        guard !small.isEmpty, small.count <= big.count else { return false }
+        return (0 ... big.count - small.count).contains { big[$0 ..< $0 + small.count].elementsEqual(small) }
+    }
+
+    private static func edge(_ first: [String], _ second: [String], top: Int) -> Bool {
+        let limit = min(top, first.count, second.count)
+        guard limit >= 1 else { return false }
+        return (1 ... limit).contains { first.suffix($0).elementsEqual(second.prefix($0)) || first.prefix($0).elementsEqual(second.suffix($0)) }
+    }
+
+    private static func selfOverlap(_ words: [String]) -> Bool {
+        words.count > 1 && edge(words, words, top: words.count - 1)
+    }
+
+    private static func overlaps(_ term: [String], _ heard: [String]) -> Bool {
+        edge(term, heard, top: min(term.count, heard.count) - 1) || (term != heard && heard.count < term.count && contains(term, heard))
     }
 }

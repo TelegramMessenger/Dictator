@@ -50,3 +50,93 @@ final class DictationVocabularyTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(DictationJSON.self, from: data), .object(["written": .string("Lanivor"), "source": .string("manual")]))
     }
 }
+
+extension DictationVocabularyTests {
+    static func pair(_ heard: String, _ written: String) -> DictationTerm {
+        DictationTerm(written: written, heard: [heard], source: DictationTerm.manual, added: nil)
+    }
+
+    static func word(_ written: String) -> DictationTerm {
+        DictationTerm(written: written, heard: [], source: DictationTerm.manual, added: nil)
+    }
+
+    static let fixture: [DictationTerm] = [
+        word("HLTB"), word("CLAUDE.md"),
+        pair("блунвор", "Lanivor"), pair("порт 3", "worktree"), pair("Glab", "glab"), pair("OlmaBok", "OlmaBek"), pair("холом 2-бит", "HLTB")
+    ]
+
+    static func rejected(_ pairs: [(String, String)], terms: [String] = []) -> [String] {
+        DictationVocabulary(entries: terms.map(word) + pairs.map { pair($0.0, $0.1) }).rejected
+    }
+}
+
+extension DictationVocabularyTests {
+    func testConflictsAreRejected() {
+        XCTAssertEqual(DictationVocabulary(entries: Self.fixture).rejected, [])
+        XCTAssertEqual(Self.rejected([("a", "b"), ("b", "c")]), ["b"])
+        XCTAssertEqual(Self.rejected([("a", "b"), ("b", "a")]), ["a", "b"])
+        XCTAssertEqual(Self.rejected([("x", "1"), ("X", "2")]), ["X"])
+        XCTAssertEqual(Self.rejected([("клод код", "Claude Code"), ("код ревью", "code review")]), ["код ревью"])
+        XCTAssertEqual(Self.rejected([("ха ха", "haha")]), ["ха ха"])
+        XCTAssertEqual(Self.rejected([("лаб", "lab")], terms: ["гит лаб"]), ["гит лаб"])
+        XCTAssertEqual(Self.rejected([("клод", "Claude Code"), ("код ревью", "code review")]), ["код ревью"])
+        XCTAssertEqual(Self.rejected([("клод", "Claude Code")], terms: ["code review"]), ["code review"])
+        XCTAssertEqual(Self.rejected([("b", "D"), ("c b", "d")]), ["c b"])
+        XCTAssertEqual(Self.rejected([("claude", "Claude"), ("claude code", "Claude Code")], terms: ["Claude"]), [])
+        XCTAssertEqual(Self.rejected([("claude", "Claude Code")]), [])
+        let extended = Self.fixture + [Self.pair("клод", "Claude Code"), Self.pair("эй ай", "AI"), Self.pair("гит", "git")]
+        XCTAssertEqual(DictationVocabulary(entries: extended).rejected, [])
+    }
+
+    func testLimits() {
+        let lines = (0 ..< 301).map { Self.word("term\($0)") }
+        let capped = DictationVocabulary(entries: lines)
+        XCTAssertEqual(capped.rejected, ["term300"])
+        XCTAssertEqual(capped.terms.count, 300)
+        XCTAssertEqual(capped.hints.count, 100)
+        let wide = DictationVocabulary(entries: [Self.pair("один два три четыре пять шесть", "6"), Self.pair("один два три четыре пять", "5"), Self.word("раз два три четыре пять шесть")])
+        XCTAssertEqual(wide.rejected, ["раз два три четыре пять шесть", "один два три четыре пять шесть"])
+        XCTAssertEqual(DictationVocabulary(entries: [Self.word(String(repeating: "x", count: 101))]).rejected, [String(repeating: "x", count: 101)])
+        XCTAssertEqual(DictationVocabulary(entries: [Self.word("  ")]).rejected, ["  "])
+        let composed = "caf\u{e9}"
+        let decomposed = "cafe\u{301}"
+        XCTAssertNotEqual(composed.unicodeScalars.count, decomposed.unicodeScalars.count)
+        XCTAssertEqual(DictationVocabulary.key(composed), DictationVocabulary.key(decomposed))
+        XCTAssertEqual(DictationVocabulary(entries: [Self.pair(composed, "Cafe"), Self.pair(decomposed, "Coffee")]).rejected, [decomposed])
+    }
+
+    func testOnlyOwnEntriesApplyAndHiddenIsCounted() throws {
+        let foreign = """
+        [{"written":"Auto","source":"learned"},{"written":"Fut","source":"future","extra":1},{"written":"App","apps":["com.apple.Terminal"]},
+        {"heard":["x"]},7,{"written":"a->b"},{"written":"x\\ny"},{"written":"k","heard":["p → q"]}]
+        """
+        let hiddenEntries = try JSONDecoder().decode([DictationJSON].self, from: Data(foreign.utf8)).map(DictationTerm.init(json:))
+        XCTAssertEqual(hiddenEntries.count, 8)
+        let own = [Self.word("T1"), Self.pair("т два", "T2"), Self.word("T2"), Self.pair("з", "Z")]
+        let vocabulary = DictationVocabulary(entries: hiddenEntries + own)
+        XCTAssertEqual(vocabulary.hidden, 8)
+        XCTAssertEqual(vocabulary.terms, ["T1", "T2"])
+        XCTAssertEqual(vocabulary.rejected, [])
+        XCTAssertEqual(vocabulary.hints, ["T1", "T2", "Z"])
+        XCTAssertFalse(vocabulary.isEmpty)
+        let nothing = DictationVocabulary(entries: hiddenEntries)
+        XCTAssertTrue(nothing.isEmpty)
+        XCTAssertEqual(nothing.hidden, 8)
+        XCTAssertEqual(nothing.hints, [])
+        XCTAssertTrue(DictationVocabulary(entries: []).isEmpty)
+    }
+
+    func testBuildTimeOn300Lines() {
+        var entries = (0 ..< 100).map { Self.word("term\($0)") }
+        entries += (0 ..< 200).map { Self.pair("слово\($0) хвост\($0)", "Word\($0) Tail\($0)") }
+        var best = Double.infinity
+        for _ in 0 ..< 3 {
+            let started = Date()
+            let vocabulary = DictationVocabulary(entries: entries)
+            best = min(best, Date().timeIntervalSince(started))
+            XCTAssertEqual(vocabulary.rejected, [])
+            XCTAssertEqual(vocabulary.terms.count, 100)
+        }
+        XCTAssertLessThan(best, 0.1)
+    }
+}
