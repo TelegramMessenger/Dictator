@@ -393,6 +393,7 @@
 "injectionGuard.integrity.install" = "The agent changed the Hermes program itself, which Dictator can't put back. Its gateway stays off, even after a restart, until you update or reinstall the agent from Dictator.";
 "injectionGuard.confirm.network.program" = "A program the agent started after reading messages from other people wants to connect to %1$@%2$@. It may run on after the conversation, so Dictator asks no matter which chat is active. The program: %3$@";
 "injectionGuard.confirm.network.hermes" = "This is Hermes's own background request (update or catalog check), not your task.";
+"injectionGuard.confirm.network.update" = "Dictator is updating Hermes right now, and %1$@ is one of the hosts the update downloads its packages from. This request came from outside the update itself (for example Hermes starting up after it), so Dictator asks you.";
 "injectionGuard.integrity.unchecked" = "Dictator couldn't check what the agent changed on its computer after it read messages from other people. Until the check works again, the agent can't run programs or keep things in conversations like this one.";
 "injectionGuard.integrity.programs.title" = "Keep the programs the agent left running?";
 "injectionGuard.integrity.programs" = "After reading messages from other people, the agent left %1$@ program(s) running:\n%2$@\nThey are paused now. Keep them to let them run on; otherwise Dictator stops them, at once if you say no and in 30 minutes if you don't answer.";

@@ -183,6 +183,22 @@ final class UpdateNetworkWindowTests: XCTestCase {
         XCTAssertFalse(lines.contains { $0.contains("update reached") }, "\(lines)")
     }
 
+    func testAnUpdateHostAskedForOutsideTheUpdateSaysAnUpdateIsRunning() {
+        var asked: [GuardApproval] = []
+        let guardian = taintedGuard(asked: { asked.append($0) }, lines: { _ in })
+        let agentTool = EgressProcess(window: InjectionGuard.ambiguousWindow, known: true, label: "npm install", live: true)
+        guardian.openUpdateWindow()
+        XCTAssertFalse(guardian.egress(host: "registry.npmjs.org", port: 443, dns: false, running: [], process: agentTool))
+        XCTAssertFalse(guardian.egress(host: "example.org", port: 443, dns: false, running: [], process: agentTool))
+        XCTAssertEqual(asked.map(\.key), ["registry.npmjs.org", "example.org"])
+        XCTAssertTrue(asked[0].text.hasPrefix(CoreL10n.tr("injectionGuard.confirm.network.update", CoreL10n.argument("registry.npmjs.org"))), asked[0].text)
+        XCTAssertFalse(asked[1].text.contains(CoreL10n.tr("injectionGuard.confirm.network.update", CoreL10n.argument("example.org"))), "only the update's own hosts get the note")
+        guardian.closeUpdateWindow()
+        asked.removeAll()
+        XCTAssertFalse(guardian.egress(host: "nodejs.org", port: 443, dns: false, running: [], process: agentTool))
+        XCTAssertFalse(asked.first?.text.contains(CoreL10n.tr("injectionGuard.confirm.network.update", CoreL10n.argument("nodejs.org"))) ?? true, "no note once the update is over")
+    }
+
     func testOutsideAnUpdateNothingChanges() {
         var plainAsked: [String] = []
         var flaggedAsked: [String] = []
