@@ -367,10 +367,11 @@ if sys.platform.startswith("linux"):
     static func contextLength(_ config: HarnessConfig) -> Int {
         if LLMProviders.isCustomId(config.provider) {
             if let length = config.customEndpoint(config.provider)?.contextLength, length > 0 { return length }
-            return 32_768
         }
-        return config.provider == "chatgpt" ? 272_000 : 200_000
+        return config.provider == "chatgpt" ? 272_000 : unknownContextLength
     }
+
+    static let unknownContextLength = 200_000
 
     static func compressionThresholdTokens(contextLength: Int) -> Int? {
         guard (1...131_072).contains(contextLength) else { return nil }

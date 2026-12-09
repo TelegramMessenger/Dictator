@@ -118,7 +118,8 @@ final class ProviderTests: XCTestCase {
         XCTAssertNil(endpoint.contextLength)
         XCTAssertTrue(endpoint.automaticContext)
         XCTAssertTrue(endpoint.sendsEffort, "saved endpoints send the effort unless the user turns it off")
-        XCTAssertEqual(GuestScripts.contextLength(decoded), 32_768)
+        XCTAssertEqual(GuestScripts.contextLength(decoded), 200_000, "an endpoint that doesn't advertise its window gets a window Hermes accepts (it refuses anything below 64,000)")
+        XCTAssertNil(GuestScripts.compressionThresholdTokens(contextLength: GuestScripts.contextLength(decoded)))
     }
 
     func testDetectsSelectedModelContextFromBoundedMetadata() {
@@ -311,7 +312,7 @@ final class PairingTests: XCTestCase {
         XCTAssertFalse(GuestScripts.bootstrap(config: .default, agentAPIKey: "").contains("compression.threshold_tokens"), "the golden base bootstrap stays as published")
         XCTAssertTrue(GuestScripts.bootstrap(config: .default, agentAPIKey: "", runtime: true).contains("compression.threshold_tokens null"), "a running agent clears a cap left from a smaller window")
         var config = HarnessConfig.default
-        for (provider, window) in [("chatgpt", 272_000), ("openai", 200_000), ("custom-42", 32_768)] {
+        for (provider, window) in [("chatgpt", 272_000), ("openai", 200_000), ("custom-42", 200_000)] {
             config.provider = provider
             XCTAssertEqual(GuestScripts.contextLength(config), window)
         }
