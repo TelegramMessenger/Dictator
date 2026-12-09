@@ -422,4 +422,61 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
         return stable
     }
+
+    public static func parse(_ text: String, now: Date) -> (entries: [DictationTerm], rejected: [String]) {
+        var entries: [DictationTerm] = []
+        var rejected: [String] = []
+        let blanks = CharacterSet.whitespaces
+        for raw in text.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: blanks)
+            guard !line.isEmpty else { continue }
+            guard let arrow = firstArrow(in: line) else {
+                entries.append(DictationTerm(written: line, heard: [], source: DictationTerm.manual, added: now))
+                continue
+            }
+            let heard = line[..<arrow.lowerBound].trimmingCharacters(in: blanks)
+            let written = line[arrow.upperBound...].trimmingCharacters(in: blanks)
+            guard !heard.isEmpty, !written.isEmpty, firstArrow(in: line[arrow.upperBound...]) == nil else {
+                rejected.append(line)
+                continue
+            }
+            entries.append(DictationTerm(written: written, heard: [heard], source: DictationTerm.manual, added: now))
+        }
+        return (entries, rejected)
+    }
+
+    public static func render(_ entries: [DictationTerm]) -> String {
+        entries.filter(\.isOwn).flatMap { entry -> [String] in
+            let variants = entry.heard.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            return variants.isEmpty ? [entry.written] : variants.map { "\($0) → \(entry.written)" }
+        }.joined(separator: "\n")
+    }
+
+    public static func merged(_ field: [DictationTerm], into existing: [DictationTerm]) -> [DictationTerm] {
+        var known: [String: DictationTerm] = [:]
+        for entry in existing where entry.isOwn {
+            let variants = entry.heard.isEmpty ? [""] : entry.heard
+            for heard in variants {
+                let key = mergeKey(heard: heard, written: entry.written)
+                if known[key] == nil { known[key] = entry }
+            }
+        }
+        let result = field.map { entry -> DictationTerm in
+            let heard = entry.heard.first ?? ""
+            guard let old = known[mergeKey(heard: heard, written: entry.written)] else { return entry }
+            var copy = old
+            copy.written = entry.written
+            copy.heard = entry.heard
+            return copy
+        }
+        return result + existing.filter { !$0.isOwn }
+    }
+
+    private static func mergeKey(heard: String, written: String) -> String {
+        heard.trimmingCharacters(in: .whitespaces) + "\u{0}" + written.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func firstArrow<S: StringProtocol>(in text: S) -> Range<S.Index>? {
+        [text.range(of: "→"), text.range(of: "->")].compactMap { $0 }.min { $0.lowerBound < $1.lowerBound }
+    }
 }

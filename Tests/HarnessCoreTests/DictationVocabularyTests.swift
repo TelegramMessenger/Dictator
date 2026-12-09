@@ -118,6 +118,9 @@ extension DictationVocabularyTests {
         XCTAssertEqual(vocabulary.terms, ["T1", "T2"])
         XCTAssertEqual(vocabulary.rejected, [])
         XCTAssertEqual(vocabulary.hints, ["T1", "T2", "Z"])
+        XCTAssertEqual(DictationVocabulary.render(hiddenEntries + own), "T1\nт два → T2\nT2\nз → Z")
+        let reparsed = DictationVocabulary.parse(DictationVocabulary.render(hiddenEntries + own), now: Date()).entries
+        XCTAssertFalse(reparsed.contains { $0.written == "a" || $0.written == "x" || $0.written == "y" || $0.written.contains("->") })
         XCTAssertFalse(vocabulary.isEmpty)
         let nothing = DictationVocabulary(entries: hiddenEntries)
         XCTAssertTrue(nothing.isEmpty)
@@ -307,5 +310,51 @@ extension DictationVocabularyTests {
             XCTAssertFalse(result.halted, phrase)
             XCTAssertEqual(Self.squeeze(result.text), Self.squeeze(final), phrase)
         }
+    }
+}
+
+extension DictationVocabularyTests {
+    func testParseAndRender() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let text = "A → B\nC -> D\n\nE\n -> F\nx -> y -> z\nодин два три четыре пять шесть -> 6"
+        let parsed = DictationVocabulary.parse(text, now: now)
+        XCTAssertEqual(parsed.rejected, ["-> F", "x -> y -> z"])
+        XCTAssertEqual(parsed.entries.map(\.written), ["B", "D", "E", "6"])
+        XCTAssertEqual(parsed.entries.map(\.heard), [["A"], ["C"], [], ["один два три четыре пять шесть"]])
+        XCTAssertTrue(parsed.entries.allSatisfy { $0.source == "manual" && $0.added == now })
+        XCTAssertEqual(DictationVocabulary(entries: parsed.entries).rejected, ["один два три четыре пять шесть"])
+        XCTAssertEqual(DictationVocabulary.render(parsed.entries), "A → B\nC → D\nE\nодин два три четыре пять шесть → 6")
+        XCTAssertEqual(DictationVocabulary.parse("  x   →   y  \n", now: now).entries.map(\.written), ["y"])
+        XCTAssertEqual(DictationVocabulary.parse("a ->", now: now).rejected, ["a ->"])
+        let over = DictationVocabulary.render(parsed.entries)
+        XCTAssertEqual(DictationVocabulary.render(DictationVocabulary.parse(over, now: now).entries), over)
+    }
+
+    func testMergedKeepsProvenanceAndForeignEntries() throws {
+        let added = Date(timeIntervalSince1970: 1_700_000_000)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let hltb = DictationTerm(written: "HLTB", heard: ["холом 2-бит"], source: "imported", added: added)
+        let old = DictationTerm(written: "Old", heard: [], source: "manual", added: added)
+        var future = DictationTerm(written: "Fut", heard: [], source: "future", added: added)
+        future.fields["extra"] = .number(1)
+        let auto = DictationTerm(written: "Auto", heard: [], source: "learned", added: added)
+        let arrow = DictationTerm(fields: ["written": .string("a->b"), "source": .string("manual")])
+        let existing = [hltb, old, future, auto, arrow]
+        let field = DictationVocabulary.parse("холом 2-бит → HLTB\nNew", now: now).entries
+        let merged = DictationVocabulary.merged(field, into: existing)
+        XCTAssertEqual(merged.map(\.written), ["HLTB", "New", "Fut", "Auto", "a->b"])
+        XCTAssertEqual(merged[0].source, "imported")
+        XCTAssertEqual(merged[0].added, added)
+        XCTAssertEqual(merged[1].source, "manual")
+        XCTAssertEqual(merged[1].added, now)
+        XCTAssertEqual(merged[2], future)
+        XCTAssertEqual(merged[3], auto)
+        XCTAssertEqual(merged[4], arrow)
+
+        var multi = DictationTerm(written: "Z", heard: ["з один", "з два"], source: "harvested", added: added)
+        multi.fields["note"] = .string("keep")
+        let split = DictationVocabulary.merged(DictationVocabulary.parse(DictationVocabulary.render([multi]), now: now).entries, into: [multi])
+        XCTAssertEqual(split.map(\.heard), [["з один"], ["з два"]])
+        XCTAssertTrue(split.allSatisfy { $0.source == "harvested" && $0.added == added && $0.fields["note"] == .string("keep") })
     }
 }
