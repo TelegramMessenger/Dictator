@@ -191,4 +191,102 @@ final class DictationVocabularyImportTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), bytes)
         XCTAssertEqual(try listing(temporary), [])
     }
+
+    private func row(
+        _ phrase: String,
+        _ replacement: String? = nil,
+        snippet: Bool = false,
+        deleted: Bool = false,
+        manual: Bool = true,
+        team: Bool = false
+    ) -> DictationWisprRow {
+        DictationWisprRow(phrase: phrase, replacement: replacement, snippet: snippet, deleted: deleted, manual: manual, team: team)
+    }
+
+    private func own(_ written: String, heard: [String] = []) -> DictationTerm {
+        DictationTerm(written: written, heard: heard, source: DictationTerm.manual, added: nil)
+    }
+
+    private func found(_ words: [String]) -> [DictationImportCandidate] {
+        words.map { DictationImportCandidate(term: own($0), origin: "Handy", checked: true) }
+    }
+
+    func testHandyChecks() throws {
+        let json = """
+        {"settings": {"custom_words": ["Делаю заметки, термины пишу латиницей.", "Lanivor", "Claude Code", "a@b.c", "один два три четыре пять шесть", "a->b"]}}
+        """
+        let all = DictationVocabularyImport.candidates(try XCTUnwrap(DictationVocabularyImport.handy(Data(json.utf8), now: now)), existing: [])
+        let shown = DictationVocabularyImport.visible(all)
+        XCTAssertEqual(shown.map(\.term.written), ["Делаю заметки, термины пишу латиницей.", "Lanivor", "Claude Code", "a@b.c"])
+        XCTAssertEqual(shown.map(\.checked), [false, true, true, false])
+        XCTAssertEqual(shown.map(\.reason), [DictationVocabularyImport.notTerm, nil, nil, DictationVocabularyImport.notTerm])
+        let summary = DictationVocabularyImport.summary(all)
+        XCTAssertEqual(summary.unfit, 2)
+        XCTAssertEqual(summary.existing, 0)
+        XCTAssertEqual(summary.total, 4)
+        XCTAssertEqual(summary.adding, 2)
+        let punctuation = DictationVocabularyImport.candidates(found(["http://x.y", "ok!", "what?", "a, b", "U.S.A", "3.5"]), existing: [])
+        XCTAssertEqual(punctuation.map(\.checked), [false, false, false, false, true, true])
+    }
+
+    func testWisprMapping() throws {
+        let rows = [
+            row("старое", "удалено", deleted: true),
+            row("my signature", "Best regards", snippet: true),
+            row("холом 2-бит", "HLTB"),
+            row("OlmaBek"),
+            row("гит", "git", manual: false),
+            row("Team", team: true),
+            row("Spaced", "  ")
+        ]
+        let found = DictationVocabularyImport.wispr(rows, now: now)
+        XCTAssertEqual(found.count, 5)
+        XCTAssertEqual(found[0].term.heard, ["холом 2-бит"])
+        XCTAssertEqual(found[0].term.written, "HLTB")
+        XCTAssertEqual(found[1].term.heard, [])
+        XCTAssertEqual(found[1].term.written, "OlmaBek")
+        XCTAssertEqual(found[2].term.heard, ["гит"])
+        XCTAssertEqual(found[2].term.written, "git")
+        XCTAssertEqual(found.map(\.checked), [true, true, false, false, true])
+        XCTAssertEqual(found.map(\.reason), [nil, nil, DictationVocabularyImport.learned, DictationVocabularyImport.team, nil])
+        XCTAssertTrue(found.allSatisfy { $0.origin == "Wispr Flow" && $0.term.source == DictationTerm.imported && $0.term.added == now })
+        XCTAssertEqual(found[0].term.fields.keys.sorted(), ["added", "heard", "source", "written"])
+        let arrow = DictationVocabularyImport.candidates(DictationVocabularyImport.wispr([row("a", "b->c"), row("x\ny")], now: now), existing: [])
+        XCTAssertEqual(arrow.map(\.reason), [DictationVocabularyImport.unfit, DictationVocabularyImport.unfit])
+        XCTAssertEqual(arrow.map(\.checked), [false, false])
+        XCTAssertEqual(DictationVocabularyImport.visible(arrow), [])
+    }
+
+    func testPreviewCandidatesAndAdding() throws {
+        let lanivor = own("Lanivor")
+        let hidden = DictationTerm(fields: ["written": .string("Learned"), "source": .string("learned")])
+        let all = DictationVocabularyImport.candidates(found(["lanivor", "Fresh", "FRESH", "Learned"]), existing: [lanivor, hidden])
+        XCTAssertEqual(DictationVocabularyImport.visible(all).map(\.term.written), ["Fresh", "Learned"])
+        XCTAssertEqual(DictationVocabularyImport.summary(all).existing, 1)
+
+        let pair = DictationImportCandidate(term: DictationTerm(written: "git", heard: ["гит"], source: DictationTerm.imported, added: now), origin: "Wispr Flow", checked: true)
+        let sameWritten = DictationImportCandidate(term: own("git"), origin: "Handy", checked: true)
+        let mixed = DictationVocabularyImport.candidates([pair, sameWritten], existing: [own("git", heard: ["гит"])])
+        XCTAssertEqual(DictationVocabularyImport.visible(mixed).map(\.origin), ["Handy"])
+
+        let full = (0 ..< 299).map { own("existing\($0)") }
+        let nearly = DictationVocabularyImport.candidates(found(["One", "Two", "Three"]), existing: full)
+        let summary = DictationVocabularyImport.summary(nearly)
+        XCTAssertEqual(summary.adding, 1)
+        XCTAssertEqual(summary.total, 3)
+
+        let many = DictationVocabularyImport.candidates(found((0 ..< 400).map { "word\($0)" }), existing: [])
+        XCTAssertEqual(DictationVocabularyImport.visible(many).count, DictationVocabularyImport.maximumPreview)
+        XCTAssertEqual(DictationVocabularyImport.summary(many).adding, 300)
+
+        let base = [own("First"), own("Second")]
+        var chosen = found(["Alpha", "Beta", "Gamma"])
+        chosen[1].checked = false
+        let added = DictationVocabularyImport.adding(chosen, to: base)
+        XCTAssertEqual(added.map(\.written), ["First", "Second", "Alpha", "Gamma"])
+        XCTAssertEqual(added.suffix(2).map(\.source), [DictationTerm.imported, DictationTerm.imported])
+        XCTAssertEqual(added.first?.source, DictationTerm.manual)
+        XCTAssertEqual(DictationVocabularyImport.adding([], to: base), base)
+        XCTAssertEqual(DictationVocabularyImport.adding(chosen.map { var copy = $0; copy.checked = false; return copy }, to: base), base)
+    }
 }

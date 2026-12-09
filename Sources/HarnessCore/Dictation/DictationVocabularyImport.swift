@@ -35,6 +35,13 @@ public struct DictationWisprRow: Equatable, Sendable {
 
 public enum DictationVocabularyImport {
     public static let maximumPreview = 300
+    public static let learned = "learned"
+    public static let team = "team"
+    public static let notTerm = "notTerm"
+    public static let existing = "existing"
+    public static let unfit = "unfit"
+
+    private static let notTermPattern = try! NSRegularExpression(pattern: "[.!?,](?:\\s|$)|@|://")
 
     public static func handy(_ data: Data, now: Date) -> [DictationImportCandidate]? {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -50,6 +57,103 @@ public enum DictationVocabularyImport {
                 origin: "Handy",
                 checked: true
             )
+        }
+    }
+
+    public static func wispr(_ rows: [DictationWisprRow], now: Date) -> [DictationImportCandidate] {
+        rows.compactMap { row in
+            guard !row.deleted, !row.snippet else { return nil }
+            let phrase = row.phrase.trimmingCharacters(in: .whitespacesAndNewlines)
+            let replacement = (row.replacement ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !phrase.isEmpty else { return nil }
+            let term = replacement.isEmpty
+                ? DictationTerm(written: phrase, heard: [], source: DictationTerm.imported, added: now)
+                : DictationTerm(written: replacement, heard: [phrase], source: DictationTerm.imported, added: now)
+            let reason = row.team ? team : (row.manual ? nil : learned)
+            return DictationImportCandidate(term: term, origin: "Wispr Flow", checked: reason == nil, reason: reason)
+        }
+    }
+
+    public static func candidates(_ found: [DictationImportCandidate], existing terms: [DictationTerm]) -> [DictationImportCandidate] {
+        let own = terms.filter(\.isOwn)
+        let present = Set(own.flatMap(keys))
+        var seen = Set<String>()
+        var room = max(0, DictationVocabulary.maximumLines - own.reduce(0) { $0 + max(1, $1.heard.count) })
+        var shown = 0
+        var result: [DictationImportCandidate] = []
+        for var candidate in found {
+            let term = candidate.term
+            let candidateKeys = Self.keys(term)
+            if candidateKeys.contains(where: present.contains) {
+                candidate.checked = false
+                candidate.reason = existing
+                result.append(candidate)
+                continue
+            }
+            guard candidateKeys.allSatisfy({ seen.insert($0).inserted }) else { continue }
+            if !fits(term) {
+                candidate.checked = false
+                candidate.reason = unfit
+                result.append(candidate)
+                continue
+            }
+            guard shown < maximumPreview else { continue }
+            shown += 1
+            if candidate.reason == nil, looksLikeSentence(term) {
+                candidate.checked = false
+                candidate.reason = notTerm
+            }
+            if candidate.checked {
+                if room > 0 {
+                    room -= 1
+                } else {
+                    candidate.checked = false
+                }
+            }
+            result.append(candidate)
+        }
+        return result
+    }
+
+    public static func visible(_ candidates: [DictationImportCandidate]) -> [DictationImportCandidate] {
+        candidates.filter { $0.reason != existing && $0.reason != unfit }
+    }
+
+    public static func summary(_ candidates: [DictationImportCandidate]) -> (adding: Int, total: Int, existing: Int, unfit: Int) {
+        let shown = visible(candidates)
+        return (
+            adding: shown.filter(\.checked).count,
+            total: shown.count,
+            existing: candidates.filter { $0.reason == Self.existing }.count,
+            unfit: candidates.filter { $0.reason == Self.unfit }.count
+        )
+    }
+
+    public static func adding(_ chosen: [DictationImportCandidate], to existing: [DictationTerm]) -> [DictationTerm] {
+        existing + chosen.filter(\.checked).map { candidate in
+            var term = candidate.term
+            term.source = DictationTerm.imported
+            return term
+        }
+    }
+
+    private static func keys(_ term: DictationTerm) -> [String] {
+        let written = DictationVocabulary.key(term.written)
+        return term.heard.isEmpty ? [written] : term.heard.map { DictationVocabulary.key($0) + "\u{0}" + written }
+    }
+
+    private static func fits(_ term: DictationTerm) -> Bool {
+        let lines = [term.written] + term.heard
+        return term.isOwn && lines.allSatisfy { line in
+            line.count <= DictationVocabulary.maximumLength
+                && !DictationVocabulary.key(line).isEmpty
+                && DictationVocabulary.words(line).count <= DictationVocabulary.maximumWords
+        }
+    }
+
+    private static func looksLikeSentence(_ term: DictationTerm) -> Bool {
+        ([term.written] + term.heard).contains { line in
+            notTermPattern.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
         }
     }
 
