@@ -601,4 +601,103 @@ final class DictationHarvestTests: XCTestCase {
         let piped = try XCTUnwrap(DictationHarvest.collect([forbiddenPipe, plainPipe].map { DictationHarvestSource(url: $0, format: .claudeCode) }, existing: [], cancelled: { false }))
         XCTAssertEqual(Array(piped.unreadable.keys), [plainPipe])
     }
+
+    private func sourceArray(_ name: String, _ elements: [[String: Any]], prefix: String = "") throws -> URL {
+        let json = try JSONSerialization.data(withJSONObject: elements, options: [.sortedKeys])
+        return try sourceRaw(name, prefix + String(decoding: json, as: UTF8.self))
+    }
+
+    private func sourceRaw(_ name: String, _ text: String) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    private func sourceGemini(_ message: Any?, id: Int = 0) -> [String: Any] {
+        var entry: [String: Any] = ["sessionId": "s1", "messageId": id, "timestamp": "2026-01-01T00:00:00.000Z", "type": "user"]
+        entry["message"] = message
+        return entry
+    }
+
+    private func sourceGeminiText(_ message: String, id: Int = 0) -> String {
+        let text = String(decoding: try! JSONSerialization.data(withJSONObject: [message], options: [.fragmentsAllowed]), as: UTF8.self).dropFirst().dropLast()
+        return "{\"sessionId\":\"s1\",\"messageId\":\(id),\"timestamp\":\"t\",\"type\":\"user\",\"message\":\(text)}"
+    }
+
+    func testGeminiCLILogs() throws {
+        let logs = try sourceArray("logs.json", [
+            sourceGemini("глянь OlmaBek сейчас", id: 0),
+            sourceGemini("/chat save x", id: 1),
+            sourceGemini("!ls", id: 2),
+            sourceGemini("@src/main.ts глянь", id: 3),
+            sourceGemini(nil, id: 4),
+            sourceGemini(5, id: 5),
+            sourceGemini("глянь OlmaBek завтра", id: 6),
+            sourceGemini("/chat save y", id: 7),
+            sourceGemini("@src/main.ts глянь потом", id: 8),
+            sourceGemini("глянь OlmaBek потом", id: 9),
+            sourceGemini("/chat save z", id: 10),
+            sourceGemini("@src/main.ts глянь завтра", id: 11),
+            sourceGemini("!ls -la", id: 12),
+            sourceGemini("!ls -lh", id: 13)
+        ])
+        XCTAssertEqual(DictationHarvest.format(of: logs), .geminiCLI)
+        XCTAssertEqual(DictationHarvestFormat.geminiCLI.title, "Gemini CLI")
+        let found = try XCTUnwrap(DictationHarvest.collect([DictationHarvestSource(url: logs, format: .geminiCLI)], existing: [], cancelled: { false }))
+        XCTAssertEqual(found.candidates.map(\.term.written), ["OlmaBek"])
+        XCTAssertEqual(found.candidates.map(\.origin), ["Gemini CLI · 3"])
+        XCTAssertEqual(found.unreadable, [:])
+        var replies: [String] = []
+        XCTAssertTrue(try DictationHarvest.arrayElements(logs, chunk: 16, maximumBytes: 1024, cancelled: { false }) { DictationHarvest.geminiReplies($0) { replies.append($0) } })
+        XCTAssertEqual(replies.count, 12)
+        XCTAssertFalse(replies.contains("5"))
+
+        let session = try sourcePlace("chats", "session-x.jsonl", ["сейчас", "завтра", "потом"].map { "{\"type\":\"user\",\"content\":\"глянь SessionTerm9x \($0)\"}" })
+        XCTAssertNotEqual(DictationHarvest.format(of: session), .geminiCLI)
+        let sessionFound = try XCTUnwrap(DictationHarvest.collect([DictationHarvestSource(url: session, format: .claudeCode)], existing: [], cancelled: { false }))
+        XCTAssertEqual(sessionFound.candidates.map(\.term.written), [])
+    }
+
+    func testArrayStream() throws {
+        let tails = ["сейчас", "завтра", "потом"]
+        let tricky = try sourceRaw("tricky.json", "[" + [
+            sourceGeminiText("скобки [ ] { } кавычка \" слэш \\ и ScanTerm9x сейчас", id: 0),
+            "{\"message\": }",
+            "5",
+            "\"строка ] с } скобкой\"",
+            "[1, [2], {\"message\": \"]\"}]",
+            sourceGeminiText("[[{{ \\\" ScanTerm9x завтра", id: 1),
+            sourceGeminiText("}}]] \\\\ ScanTerm9x потом", id: 2)
+        ].joined(separator: ",\n ") + "]\n")
+        let long = try sourceArray("long.json", tails.map { sourceGemini("глянь OverTerm9x \($0)") } + [sourceGemini("OverTerm9x " + String(repeating: "x", count: 1100))])
+        let cut = try sourceRaw("cut.json", "[" + tails.map { sourceGeminiText("глянь CutTerm9x \($0)") }.joined(separator: ","))
+        let sources = [tricky, long, cut].map { DictationHarvestSource(url: $0, format: .geminiCLI) }
+        var results: [DictationHarvestResult] = []
+        for chunk in [16, 1] {
+            let found = try XCTUnwrap(DictationHarvest.collect(sources, existing: [], cancelled: { false }, maximumBytes: 1024, chunk: chunk))
+            XCTAssertEqual(found.candidates.map(\.term.written), ["ScanTerm9x"], "chunk \(chunk)")
+            XCTAssertEqual(Set(found.unreadable.keys), [long, cut], "chunk \(chunk)")
+            XCTAssertEqual(found.unreadable[long]?.message, "The file can't be read.")
+            XCTAssertEqual(found.unreadable[cut]?.message, "The file can't be read.")
+            results.append(found)
+        }
+        XCTAssertEqual(results[0], results[1])
+
+        let wide = try XCTUnwrap(DictationHarvest.collect([DictationHarvestSource(url: long, format: .geminiCLI)], existing: [], cancelled: { false }, chunk: 16))
+        XCTAssertEqual(wide.candidates.map(\.term.written), ["OverTerm9x"])
+        let junk = try sourceRaw("junk.json", "x[" + sourceGeminiText("глянь JunkTerm9x") + "]")
+        let empty = try sourceRaw("empty.json", "")
+        XCTAssertThrowsError(try DictationHarvest.arrayElements(junk, chunk: 16, maximumBytes: 1024, cancelled: { false }) { _ in })
+        XCTAssertThrowsError(try DictationHarvest.arrayElements(empty, chunk: 16, maximumBytes: 1024, cancelled: { false }) { _ in })
+
+        var elements = 0
+        XCTAssertFalse(try DictationHarvest.arrayElements(tricky, chunk: 1 << 20, maximumBytes: 1024, cancelled: { elements > 0 }) { _ in elements += 1 })
+        XCTAssertEqual(elements, 1)
+        var calls = 0
+        XCTAssertNil(DictationHarvest.collect([DictationHarvestSource(url: tricky, format: .geminiCLI)], existing: [], cancelled: {
+            calls += 1
+            return calls > 2
+        }))
+        XCTAssertEqual(calls, 3)
+    }
 }

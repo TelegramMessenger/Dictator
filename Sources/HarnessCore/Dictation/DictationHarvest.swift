@@ -1,7 +1,7 @@
 import Foundation
 
 public enum DictationHarvestFormat: String, Sendable {
-    case claudeCode, codex, antigravity, telegram, telegramChat
+    case claudeCode, codex, antigravity, telegram, telegramChat, geminiCLI
 
     public var title: String {
         switch self {
@@ -9,6 +9,7 @@ public enum DictationHarvestFormat: String, Sendable {
         case .codex: return "Codex"
         case .antigravity: return "Antigravity"
         case .telegram, .telegramChat: return "Telegram"
+        case .geminiCLI: return "Gemini CLI"
         }
     }
 }
@@ -324,6 +325,14 @@ public enum DictationHarvest {
         guard unreadable(url) == nil, let handle = try? FileHandle(forReadingFrom: url.resolvingSymlinksInPath()) else { return nil }
         defer { try? handle.close() }
         guard var data = try? handle.read(upToCount: headBytes) else { return nil }
+        if opensArray(data) {
+            if let format = arrayKind(data) {
+                return format
+            }
+            guard data.count == headBytes, let rest = try? handle.read(upToCount: windowBytes - headBytes) else { return nil }
+            data.append(rest)
+            return arrayKind(data)
+        }
         if let object = firstObject(data, limit: headBytes) {
             if let format = kind(object) {
                 return format
@@ -352,11 +361,38 @@ public enum DictationHarvest {
     }
 
     private static func opensObject(_ data: Data) -> Bool {
+        opening(data) == UInt8(ascii: "{")
+    }
+
+    private static func opensArray(_ data: Data) -> Bool {
+        opening(data) == UInt8(ascii: "[")
+    }
+
+    private static func opening(_ data: Data) -> UInt8? {
         var bytes = data[...]
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             bytes = bytes.dropFirst(3)
         }
-        return bytes.first(where: { ![9, 10, 13, 32].contains($0) }) == UInt8(ascii: "{")
+        return bytes.first(where: { ![9, 10, 13, 32].contains($0) })
+    }
+
+    static func arrayKind(_ data: Data) -> DictationHarvestFormat? {
+        func position(_ name: String) -> Int? {
+            let needle = Data("\"\(name)\"".utf8)
+            var from = data.startIndex
+            while let range = data.range(of: needle, in: from ..< data.endIndex) {
+                if data[range.upperBound...].first(where: { ![9, 10, 13, 32].contains($0) }) == UInt8(ascii: ":") {
+                    return range.lowerBound
+                }
+                from = range.upperBound - 1
+            }
+            return nil
+        }
+        var found: [(at: Int, format: DictationHarvestFormat)] = []
+        if let session = position("sessionId"), let message = position("messageId") {
+            found.append((max(session, message), .geminiCLI))
+        }
+        return found.min { $0.at < $1.at }?.format
     }
 
     private static func kind(_ object: [String: Any]) -> DictationHarvestFormat? {
@@ -602,6 +638,104 @@ public enum DictationHarvest {
         body(text)
     }
 
+    static func arrayElements(_ url: URL, chunk: Int, maximumBytes: Int, cancelled: () -> Bool, _ body: (Data) -> Void) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url.resolvingSymlinksInPath())
+        defer { try? handle.close() }
+        let bom: [UInt8] = [0xEF, 0xBB, 0xBF]
+        var lead = 0
+        var other = false
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var closed = false
+        var failed = false
+        var finished = true
+        var element = Data()
+        try TelegramAssets.readChunks(handle, size: chunk) { data in
+            guard !cancelled() else {
+                finished = false
+                return false
+            }
+            let bytes = [UInt8](data)
+            var start = 0
+            for (index, byte) in bytes.enumerated() {
+                if depth == 0 {
+                    if !other, lead < bom.count, byte == bom[lead] {
+                        lead += 1
+                        continue
+                    }
+                    other = true
+                    if [9, 10, 13, 32].contains(byte), lead == 0 || lead == bom.count {
+                        continue
+                    }
+                    guard byte == UInt8(ascii: "["), lead == 0 || lead == bom.count else {
+                        failed = true
+                        return false
+                    }
+                    depth = 1
+                    continue
+                }
+                if depth > 1, element.count + index - start + 1 > maximumBytes {
+                    failed = true
+                    return false
+                }
+                if inString {
+                    if escaped {
+                        escaped = false
+                    } else if byte == UInt8(ascii: "\\") {
+                        escaped = true
+                    } else if byte == UInt8(ascii: "\"") {
+                        inString = false
+                    }
+                    continue
+                }
+                switch byte {
+                case UInt8(ascii: "\""):
+                    inString = true
+                case UInt8(ascii: "{"), UInt8(ascii: "["):
+                    if depth == 1 {
+                        start = index
+                    }
+                    depth += 1
+                case UInt8(ascii: "}"), UInt8(ascii: "]"):
+                    if depth == 1 {
+                        closed = byte == UInt8(ascii: "]")
+                        failed = !closed
+                        return false
+                    }
+                    depth -= 1
+                    if depth == 1 {
+                        element.append(contentsOf: bytes[start ... index])
+                        body(element)
+                        element = Data()
+                        guard !cancelled() else {
+                            finished = false
+                            return false
+                        }
+                    }
+                default:
+                    break
+                }
+            }
+            if depth > 1 {
+                element.append(contentsOf: bytes[start...])
+            }
+            return true
+        }
+        guard finished else { return false }
+        guard closed, !failed else { throw cantRead() }
+        return true
+    }
+
+    private struct GeminiEntry: Decodable {
+        let message: String?
+    }
+
+    static func geminiReplies(_ element: Data, _ body: (String) -> Void) {
+        guard let message = (try? JSONDecoder().decode(GeminiEntry.self, from: element))?.message else { return }
+        body(message)
+    }
+
     public static func collect(_ sources: [DictationHarvestSource], existing: [DictationTerm], cancelled: () -> Bool, maximumBytes: Int = maximumJSONBytes) -> DictationHarvestResult? {
         collect(sources, existing: existing, cancelled: cancelled, maximumBytes: maximumBytes, chunk: 1 << 20)
     }
@@ -654,6 +788,8 @@ public enum DictationHarvest {
             return try telegramReplies(json(source.url, maximumBytes: maximumBytes), author: nil, cancelled: cancelled, body)
         case .telegramChat:
             return try telegramReplies(json(source.url, maximumBytes: maximumBytes), author: source.author, cancelled: cancelled, body)
+        case .geminiCLI:
+            return try arrayElements(source.url, chunk: chunk, maximumBytes: maximumBytes, cancelled: cancelled) { geminiReplies($0, body) }
         }
     }
 
