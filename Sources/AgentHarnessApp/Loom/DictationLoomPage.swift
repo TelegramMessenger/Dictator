@@ -835,6 +835,8 @@ final class DictationLoomPage: DictatorLoomPage {
             guard let value = Self.boolArg(args.first) else { return }
             state.refineOn = value
             if !value {
+                state.refineRun += 1
+                state.refining = false
                 state.refineNote = nil
             }
             invalidate()
