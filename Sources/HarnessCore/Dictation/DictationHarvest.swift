@@ -65,7 +65,7 @@ public enum DictationHarvest {
     public static let maximumJSONBytes = 200 * 1024 * 1024
     static let phraseCharacters = 120
 
-    private static let digits = try! NSRegularExpression(pattern: "\\d(?:[ -]?\\d){4,}")
+    private static let digits = try! NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}])\\d(?:[ -]?\\d){4,}|\\d{5,}")
 
     static func masked(_ text: String) -> String {
         digits.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "#####")

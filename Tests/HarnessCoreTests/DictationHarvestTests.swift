@@ -130,6 +130,8 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(DictationHarvest.masked("звони +7 912 345-67-89 сейчас"), "звони +##### сейчас")
         XCTAssertEqual(DictationHarvest.masked("карта 1234 5678 9012 3456 ок"), "карта ##### ок")
         XCTAssertEqual(DictationHarvest.masked("H264 в 2026 и S3"), "H264 в 2026 и S3")
+        XCTAssertEqual(DictationHarvest.masked("H264 2026"), "H264 2026")
+        XCTAssertEqual(DictationHarvest.masked("глянь ИНН7707083893 сейчас"), "глянь ИНН##### сейчас")
         XCTAssertEqual(tally(["глянь OlmaBek +7 912 345-67-89 сейчас"]).phrases["olmabek"], "глянь OlmaBek +##### сейчас")
         XCTAssertEqual(tally(["глянь OlmaBek 1234 5678 9012 3456 и H264 в 2026"]).phrases["olmabek"], "глянь OlmaBek ##### и H264 в 2026")
         let filler = String(repeating: " да", count: 35)
