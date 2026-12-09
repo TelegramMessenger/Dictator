@@ -460,4 +460,99 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(DictationHarvestFormat.telegram.title, "Telegram")
         XCTAssertEqual(DictationHarvestFormat.telegramChat.title, "Telegram")
     }
+
+    private func telegramChat() -> String {
+        let mine = ["утром", "днём", "вечером"].map { telegramMessage("user7", [("plain", "глянь OlmaBek \($0)")]) }
+        let theirs = ["сейчас", "завтра", "потом"].map { telegramMessage("user8", [("plain", "положи в S3 \($0)")]) } + [telegramMessage("user8", [("plain", "ок")])]
+        let named = (mine + theirs).map { $0.replacingOccurrences(of: "\"from\":\"Name\",\"from_id\":\"user8\"", with: "\"from\":\"Боб\",\"from_id\":\"user8\"") }
+            .map { $0.replacingOccurrences(of: "\"from\":\"Name\",\"from_id\":\"user7\"", with: "\"from\":\"Аня\",\"from_id\":\"user7\"") }
+        let service = "{\"id\":9,\"type\":\"service\",\"from\":\"Аня\",\"from_id\":\"user7\",\"action\":\"pin_message\",\"text\":\"\",\"text_entities\":[]}"
+        return "{\n \"name\": \"Боб\",\n \"type\": \"personal_chat\",\n \"id\": 1,\n \"messages\": [\(([service] + named).joined(separator: ","))]\n}"
+    }
+
+    func testTelegramChatAuthors() throws {
+        let chat = try write("chat.json", [telegramChat()])
+        let full = try write("result.json", [telegramFull()])
+        XCTAssertEqual(DictationHarvest.format(of: chat), .telegramChat)
+        switch DictationHarvest.telegramAuthors(chat) {
+        case let .success(found):
+            XCTAssertNil(found.own)
+            XCTAssertEqual(found.authors, [
+                DictationHarvestAuthor(id: "user8", name: "Боб", messages: 4),
+                DictationHarvestAuthor(id: "user7", name: "Аня", messages: 3)
+            ])
+        case let .failure(failure):
+            XCTFail(failure.message)
+        }
+        let none = try XCTUnwrap(DictationHarvest.collect([DictationHarvestSource(url: chat, format: .telegramChat)], existing: [], cancelled: { false }))
+        XCTAssertEqual(none.candidates.map(\.term.written), [])
+        XCTAssertEqual(none.total, 0)
+        XCTAssertEqual(none.unreadable, [:])
+        let theirs = try XCTUnwrap(DictationHarvest.collect([DictationHarvestSource(url: chat, format: .telegramChat, author: "user8")], existing: [], cancelled: { false }))
+        XCTAssertEqual(theirs.candidates.map(\.term.written), ["S3"])
+        XCTAssertEqual(theirs.candidates.map(\.origin), ["Telegram · 3"])
+        let both = try XCTUnwrap(DictationHarvest.collect([
+            DictationHarvestSource(url: full, format: .telegram),
+            DictationHarvestSource(url: chat, format: .telegramChat)
+        ], existing: [], cancelled: { false }))
+        XCTAssertEqual(both.candidates.map(\.term.written), ["OlmaBek"])
+        XCTAssertEqual(both.candidates.map(\.origin), ["Telegram · 3"])
+        XCTAssertEqual(both.unreadable, [:])
+    }
+
+    func testTelegramFullWithoutAccount() throws {
+        let url = try write("result.json", [telegramFull(account: false)])
+        XCTAssertEqual(DictationHarvest.format(of: url), .telegram)
+        switch DictationHarvest.telegramAuthors(url) {
+        case let .success(found):
+            XCTAssertNil(found.own)
+            XCTAssertEqual(found.authors, [])
+        case let .failure(failure):
+            XCTFail(failure.message)
+        }
+        let full = try write("full.json", [telegramFull()])
+        switch DictationHarvest.telegramAuthors(full) {
+        case let .success(found):
+            XCTAssertEqual(found.own, "user7")
+            XCTAssertEqual(found.authors, [])
+        case let .failure(failure):
+            XCTFail(failure.message)
+        }
+        for author in [nil, "user7"] {
+            let found = try XCTUnwrap(DictationHarvest.collect([DictationHarvestSource(url: url, format: .telegram, author: author)], existing: [], cancelled: { false }))
+            XCTAssertEqual(found.candidates.map(\.term.written), [])
+            XCTAssertEqual(found.total, 0)
+            XCTAssertEqual(found.unreadable, [:])
+        }
+    }
+
+    func testTelegramTooBig() throws {
+        let full = try write("result.json", [telegramFull()])
+        let chat = try write("chat.json", [telegramChat()])
+        let claude = try write("history.jsonl", claudeLines() + [String(repeating: " ", count: 2048)])
+        for url in [full, chat] {
+            switch DictationHarvest.telegramAuthors(url, maximumBytes: 1024) {
+            case .success:
+                XCTFail(url.lastPathComponent)
+            case let .failure(failure):
+                XCTAssertEqual(failure.message, "The file is too big: export individual chats.")
+            }
+        }
+        let found = try XCTUnwrap(DictationHarvest.collect([
+            DictationHarvestSource(url: full, format: .telegram),
+            DictationHarvestSource(url: chat, format: .telegramChat, author: "user8"),
+            DictationHarvestSource(url: claude, format: .claudeCode)
+        ], existing: [], cancelled: { false }, maximumBytes: 1024))
+        XCTAssertEqual(found.unreadable[full]?.message, "The file is too big: export individual chats.")
+        XCTAssertEqual(found.unreadable[chat]?.message, "The file is too big: export individual chats.")
+        XCTAssertNil(found.unreadable[claude])
+        XCTAssertEqual(found.candidates.map(\.term.written), ["OlmaBek"])
+        let missing = folder.appendingPathComponent("missing.json")
+        switch DictationHarvest.telegramAuthors(missing) {
+        case .success:
+            XCTFail("missing")
+        case let .failure(failure):
+            XCTAssertEqual(failure.message, "The file can't be read.")
+        }
+    }
 }

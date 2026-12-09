@@ -25,6 +25,12 @@ public struct DictationHarvestSource: Equatable, Sendable {
     }
 }
 
+public struct DictationHarvestAuthor: Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var messages: Int
+}
+
 public struct DictationHarvestResult: Equatable, Sendable {
     public var candidates: [DictationImportCandidate]
     public var total: Int
@@ -459,6 +465,67 @@ public enum DictationHarvest {
         }
     }
 
+    struct TelegramSenders: Decodable {
+        struct Sender: Decodable {
+            var type: String?
+            var from: String?
+            var fromID: String?
+
+            enum CodingKeys: String, CodingKey {
+                case type, from
+                case fromID = "from_id"
+            }
+
+            init(from decoder: Decoder) throws {
+                guard let container = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+                type = try? container.decodeIfPresent(String.self, forKey: .type)
+                from = try? container.decodeIfPresent(String.self, forKey: .from)
+                fromID = try? container.decodeIfPresent(String.self, forKey: .fromID)
+            }
+        }
+
+        var personal: TelegramExport.Personal?
+        var messages: [Sender]?
+
+        enum CodingKeys: String, CodingKey {
+            case personal = "personal_information"
+            case messages
+        }
+    }
+
+    public static func telegramAuthors(_ url: URL, maximumBytes: Int = maximumJSONBytes) -> Result<(own: String?, authors: [DictationHarvestAuthor]), HarnessFailure> {
+        if let failure = unreadable(url) {
+            return .failure(failure)
+        }
+        let senders: TelegramSenders
+        do {
+            senders = try JSONDecoder().decode(TelegramSenders.self, from: json(url, maximumBytes: maximumBytes))
+        } catch let failure as HarnessFailure {
+            return .failure(failure)
+        } catch {
+            return .failure(cantRead())
+        }
+        guard let messages = senders.messages else {
+            return .success((own: senders.personal?.userID.map { "user" + $0 }, authors: []))
+        }
+        var authors: [DictationHarvestAuthor] = []
+        var places: [String: Int] = [:]
+        for message in messages where message.type == "message" {
+            guard let id = message.fromID else { continue }
+            if let place = places[id] {
+                authors[place].messages += 1
+            } else {
+                places[id] = authors.count
+                authors.append(DictationHarvestAuthor(id: id, name: message.from ?? id, messages: 1))
+            }
+            if let place = places[id], let name = message.from, authors[place].name == id {
+                authors[place].name = name
+            }
+        }
+        let order = authors.enumerated().sorted { $0.element.messages != $1.element.messages ? $0.element.messages > $1.element.messages : $0.offset < $1.offset }
+        return .success((own: nil, authors: order.map(\.element)))
+    }
+
     static let telegramParts: Set<String> = ["plain", "bold", "italic", "underline", "strikethrough", "blockquote", "text_link", "mention_name"]
 
     static func telegramReplies(_ data: Data, author: String?, cancelled: () -> Bool, _ body: (String) -> Void) throws -> Bool {
@@ -538,6 +605,9 @@ public enum DictationHarvest {
         var unreadable: [URL: HarnessFailure] = [:]
         for (index, source) in sources.enumerated() {
             guard !cancelled() else { return nil }
+            if source.format == .telegramChat, source.author == nil {
+                continue
+            }
             if let failure = Self.unreadable(source.url) {
                 unreadable[source.url] = failure
                 continue
