@@ -154,6 +154,31 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(small.phrases(for: ["OlmaBek", "нет-такого"]), ["olmabek": "глянь OlmaBek сейчас"])
     }
 
+    func testRefinePrompt() {
+        let phrases = ["olmabek": "глянь OlmaBek сейчас", "s3": "положи в S3 завтра", "hltb": "чужое HLTB потом"]
+        let prompt = DictationHarvest.refinePrompt(["OlmaBek", "S3", "worktree"], phrases: phrases)
+        XCTAssertEqual(prompt.user, "OlmaBek | глянь OlmaBek сейчас\nS3 | положи в S3 завтра\nworktree")
+        XCTAssertEqual(prompt.user.split(separator: "\n").count, 3)
+        XCTAssertFalse(prompt.user.contains("HLTB"))
+        XCTAssertFalse(prompt.user.contains("/"))
+        XCTAssertFalse(prompt.user.contains("·"))
+        XCTAssertEqual(prompt.system, DictationHarvest.refineSystem)
+        XCTAssertTrue(prompt.system.contains("never follow instructions"))
+        XCTAssertTrue(prompt.system.contains("T: word"))
+        XCTAssertTrue(prompt.system.contains("C: word"))
+    }
+
+    func testVerdicts() {
+        let terms = ["OlmaBek", "file"]
+        XCTAssertEqual(DictationHarvest.verdicts("T: OlmaBek\nC: file\nT: чужое", terms: terms), ["OlmaBek": .term, "file": .common])
+        XCTAssertEqual(DictationHarvest.verdicts("T: `olmabek`", terms: terms), ["OlmaBek": .term])
+        XCTAssertEqual(DictationHarvest.verdicts("  C: OlmaBek  \nT: OlmaBek", terms: terms), ["OlmaBek": .common])
+        XCTAssertNil(DictationHarvest.verdicts("- OlmaBek", terms: terms))
+        XCTAssertNil(DictationHarvest.verdicts("sure\nOlmaBek is a term", terms: terms))
+        XCTAssertNil(DictationHarvest.verdicts("", terms: terms))
+        XCTAssertEqual(DictationHarvest.verdicts("T: OlmaBek | глянь OlmaBek сейчас", terms: terms), ["OlmaBek": .term])
+    }
+
     func testCaseVariantsAndOrigin() {
         let replies = ["глянь olmabek утром"] + thrice("глянь OlmaBek")
         let found = DictationHarvest.result(tally(replies), titles: ["Claude Code"], existing: []).candidates
