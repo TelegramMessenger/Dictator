@@ -48,6 +48,11 @@ public enum DictationJSON: Codable, Equatable, Sendable {
         if case .string(let value) = self { return value }
         return nil
     }
+
+    var array: [DictationJSON]? {
+        if case .array(let value) = self { return value }
+        return nil
+    }
 }
 
 public struct DictationTerm: Equatable, Sendable {

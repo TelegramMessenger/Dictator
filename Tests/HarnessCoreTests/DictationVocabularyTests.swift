@@ -358,3 +358,71 @@ extension DictationVocabularyTests {
         XCTAssertTrue(split.allSatisfy { $0.source == "harvested" && $0.added == added && $0.fields["note"] == .string("keep") })
     }
 }
+
+extension DictationVocabularyTests {
+    private func temporaryFile() throws -> URL {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("vocabulary-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder.appendingPathComponent("vocabulary.json")
+    }
+
+    func testStoreRoundTripAndCache() throws {
+        let url = try temporaryFile()
+        let store = DictationVocabularyStore(url: url)
+        XCTAssertEqual(store.entries, [])
+        XCTAssertTrue(store.current.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        let added = Date(timeIntervalSince1970: 1_800_000_000)
+        let term = DictationTerm(written: "HLTB", heard: ["холом 2-бит"], source: "imported", added: added)
+        XCTAssertTrue(store.update { $0 + [term, Self.word("Lanivor")] })
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        XCTAssertEqual(attributes[.posixPermissions] as? NSNumber, 0o600)
+        let second = DictationVocabularyStore(url: url)
+        XCTAssertEqual(second.entries, store.entries)
+        XCTAssertEqual(second.current.apply("холом 2-бит"), "HLTB")
+        let builds = store.builds
+        XCTAssertTrue(store.update { $0 })
+        XCTAssertEqual(store.builds, builds)
+        XCTAssertTrue(store.update { $0 + [Self.word("Extra")] })
+        XCTAssertEqual(store.builds, builds + 1)
+        XCTAssertFalse(store.reload())
+        XCTAssertEqual(DictationVocabularyStore(url: nil).current.isEmpty, true)
+    }
+
+    func testStoreReloadsExternalEdit() throws {
+        let url = try temporaryFile()
+        let first = DictationVocabularyStore(url: url)
+        let second = DictationVocabularyStore(url: url)
+        XCTAssertTrue(second.update { $0 + [Self.pair("гит", "git")] })
+        let builds = first.builds
+        XCTAssertTrue(first.reload())
+        XCTAssertEqual(first.builds, builds + 1)
+        XCTAssertEqual(first.entries, second.entries)
+        XCTAssertEqual(first.current.apply("гит"), "git")
+        XCTAssertFalse(first.reload())
+        XCTAssertTrue(second.update { $0 + [Self.word("Second")] })
+        XCTAssertFalse(first.update { $0 + [Self.word("Lost")] })
+        XCTAssertEqual(first.entries, second.entries)
+        XCTAssertEqual(DictationVocabularyStore(url: url).entries, second.entries)
+        XCTAssertFalse(first.entries.contains { $0.written == "Lost" })
+        XCTAssertTrue(first.update { $0 + [Self.word("Mine")] })
+        XCTAssertFalse(first.reload())
+    }
+
+    func testUnknownKeysSurviveUpdate() throws {
+        let url = try temporaryFile()
+        let text = #"{"candidates":[1],"terms":[{"written":"OlmaBek","source":"manual","uses":3,"extra":{"a":true}}]}"#
+        try Data(text.utf8).write(to: url)
+        let store = DictationVocabularyStore(url: url)
+        XCTAssertEqual(store.entries.map(\.written), ["OlmaBek"])
+        XCTAssertTrue(store.update { $0 + [Self.word("Other")] })
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertEqual(object["candidates"] as? [Int], [1])
+        let terms = try XCTUnwrap(object["terms"] as? [[String: Any]])
+        XCTAssertEqual(terms.count, 2)
+        XCTAssertEqual(terms[0]["uses"] as? Int, 3)
+        XCTAssertEqual((terms[0]["extra"] as? [String: Bool]), ["a": true])
+        XCTAssertEqual(terms[0]["written"] as? String, "OlmaBek")
+    }
+}
