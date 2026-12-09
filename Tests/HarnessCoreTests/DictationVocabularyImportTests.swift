@@ -239,9 +239,10 @@ final class DictationVocabularyImportTests: XCTestCase {
         let text = directory.appendingPathComponent("text.sqlite")
         try Data("this is not a database, just text".utf8).write(to: text)
         let textTemporary = try folder("text-temporary")
-        guard case .failure = DictationVocabularyImport.wisprRows(text, temporary: textTemporary) else {
+        guard case let .failure(notDatabase) = DictationVocabularyImport.wisprRows(text, temporary: textTemporary) else {
             return XCTFail("Expected a failure for a file that is not SQLite")
         }
+        XCTAssertEqual(notDatabase.message, unreadable)
         XCTAssertEqual(try listing(textTemporary), [])
 
         let bare = directory.appendingPathComponent("bare.sqlite")

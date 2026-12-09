@@ -213,8 +213,10 @@ public enum DictationVocabularyImport {
             return .failure(wisprUnreadable())
         }
         defer { sqlite3_close(database) }
-        guard intact(database) else {
-            return .failure(HarnessFailure("Quit Wispr Flow and try again."))
+        switch intact(database) {
+        case .success(true): break
+        case .success(false): return .failure(HarnessFailure("Quit Wispr Flow and try again."))
+        case let .failure(error): return .failure(error)
         }
         var statement: OpaquePointer?
         let query = "SELECT phrase, replacement, isSnippet, isDeleted, manualEntry, teamDictionaryId FROM Dictionary ORDER BY rowid"
@@ -255,19 +257,21 @@ public enum DictationVocabularyImport {
         HarnessFailure("Wispr Flow's dictionary can't be read.")
     }
 
-    private static func intact(_ database: OpaquePointer?) -> Bool {
+    private static func intact(_ database: OpaquePointer?) -> Result<Bool, HarnessFailure> {
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(database, "PRAGMA quick_check", -1, &statement, nil) == SQLITE_OK else {
+        let prepared = sqlite3_prepare_v2(database, "PRAGMA quick_check", -1, &statement, nil)
+        guard prepared == SQLITE_OK else {
             sqlite3_finalize(statement)
-            return false
+            return prepared == SQLITE_NOTADB ? .failure(wisprUnreadable()) : .success(false)
         }
         defer { sqlite3_finalize(statement) }
         var lines: [String] = []
         while true {
             switch sqlite3_step(statement) {
             case SQLITE_ROW: lines.append(text(statement, 0) ?? "")
-            case SQLITE_DONE: return lines == ["ok"]
-            default: return false
+            case SQLITE_DONE: return .success(lines == ["ok"])
+            case SQLITE_NOTADB: return .failure(wisprUnreadable())
+            default: return .success(false)
             }
         }
     }
