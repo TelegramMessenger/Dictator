@@ -1049,6 +1049,8 @@ final class DictationLoomPageTests: XCTestCase {
         page.readHarvest = { sources, existing, cancel, done in
             done(DictationHarvest.collect(sources, existing: existing, cancelled: { cancel.isCancelled }))
         }
+        var journals: [String] = []
+        page.journal = { journals.append($0) }
         func collect() {
             page.handle(event: "collectHarvest", args: [])
             XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(true))
@@ -1072,12 +1074,10 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(calls.phrases, [["olmabek": phrase]])
         calls.done[0](.success(["OlmaBek": .term]))
 
-        let journals = [
-            DictationLoomPage.harvestJournal(result),
-            DictationLoomPage.refineJournal(sent: 1, phrases: 1, verdicts: ["OlmaBek": .term])
-        ]
-        XCTAssertEqual(journals[0], "harvest: candidates 1, total 1, secrets 0, common 0, unreadable 0")
-        XCTAssertEqual(journals[1], "harvest refine: sent 1, with phrase 1, term 1, common 0")
+        XCTAssertEqual(journals, [
+            "harvest: candidates 1, total 1, secrets 0, common 0, unreadable 0",
+            "harvest refine: sent 1, with phrase 1, term 1, common 0"
+        ])
         for line in journals {
             for secret in ["OlmaBek", "olmabek", "звони", "#####", "глянь"] {
                 XCTAssertFalse(line.contains(secret), line)

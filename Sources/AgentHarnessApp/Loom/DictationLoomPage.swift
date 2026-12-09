@@ -37,6 +37,7 @@ final class DictationLoomPage: DictatorLoomPage {
     var inspectHarvest: @MainActor ([URL], @escaping @MainActor @Sendable ([DictationHarvestFileInfo]) -> Void) -> Void
     var readHarvest: @MainActor ([DictationHarvestSource], [DictationTerm], DictationHarvestCancel, @escaping @MainActor @Sendable (DictationHarvestResult?) -> Void) -> Void
     var refineHarvest: @MainActor ([String], [String: String], @escaping @MainActor @Sendable (Result<[String: DictationHarvestVerdict], HarnessFailure>) -> Void) -> Void
+    var journal: @MainActor (String) -> Void
     var presentLanguagePicker: @MainActor (
         String,
         [PickerLoomPanel.Option],
@@ -137,6 +138,7 @@ final class DictationLoomPage: DictatorLoomPage {
                 }
             }
         }
+        self.journal = { [weak controller] in controller?.harness?.journal.log("dictation", $0) }
         self.presentLanguagePicker = { title, options, selected, copy, choose in
             PickerLoomPanel.present(
                 title: title,
@@ -515,7 +517,8 @@ final class DictationLoomPage: DictatorLoomPage {
         state.harvestReading = true
         state.harvestCancel = cancel
         invalidate()
-        readHarvest(sources, existing, cancel) { [weak self, state, controller] result in
+        let journal = journal
+        readHarvest(sources, existing, cancel) { [weak self, state] result in
             state.harvestReading = false
             if state.harvestCancel === cancel {
                 state.harvestCancel = nil
@@ -528,7 +531,7 @@ final class DictationLoomPage: DictatorLoomPage {
             state.harvestResult = result
             state.importCandidates = result.candidates
             state.importError = nil
-            controller.harness?.journal.log("dictation", Self.harvestJournal(result))
+            journal(Self.harvestJournal(result))
             self?.invalidate()
         }
     }
@@ -542,7 +545,8 @@ final class DictationLoomPage: DictatorLoomPage {
         let run = state.refineRun
         state.refining = true
         invalidate()
-        refineHarvest(terms, phrases) { [weak self, state, controller] answer in
+        let journal = journal
+        refineHarvest(terms, phrases) { [weak self, state] answer in
             guard state.refineRun == run else { return }
             state.refining = false
             var verdicts: [String: DictationHarvestVerdict] = [:]
@@ -557,7 +561,7 @@ final class DictationLoomPage: DictatorLoomPage {
             case let .failure(failure):
                 state.refineNote = HarnessMessage.text(failure)
             }
-            controller.harness?.journal.log("dictation", Self.refineJournal(sent: terms.count, phrases: phrases.count, verdicts: verdicts))
+            journal(Self.refineJournal(sent: terms.count, phrases: phrases.count, verdicts: verdicts))
             self?.invalidate()
         }
     }
