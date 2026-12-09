@@ -62,6 +62,26 @@ final class InjectionGuardTestsReview: XCTestCase {
         XCTAssertTrue(guardian.egress(host: "files.pythonhosted.org", port: 443, dns: false, running: [], process: program), "download hosts stay open")
     }
 
+    func testAnUnansweredNetworkCardDoesNotSilenceTheNextNetworkRequest() {
+        let guardian = InjectionGuard()
+        let now = Date(timeIntervalSince1970: 5_000_000)
+        guardian.clock = { now }
+        let lock = NSLock()
+        var asked: [GuardApproval] = []
+        guardian.ask = { approval in
+            lock.withLock { asked.append(approval) }
+            return nil
+        }
+        guardian.turnBegan("dm")
+        guardian.noteOutside("dm", privateData: true, because: "telegram/read_messages")
+        let window = try! XCTUnwrap(guardian.openWindowId("dm"))
+        let program = EgressProcess(window: window, label: "curl")
+        XCTAssertFalse(guardian.egress(host: "first.example", port: 443, dns: false, running: ["dm"], process: program))
+        XCTAssertEqual(lock.withLock { asked.count }, 1)
+        XCTAssertFalse(guardian.egress(host: "second.example", port: 443, dns: false, running: ["dm"], process: program))
+        XCTAssertEqual(lock.withLock { asked.map(\.key) }, ["first.example", "second.example"], "an unanswered network card must not hide the next one")
+    }
+
     func testDataCarryingAddressesAskForThemselvesEvenOnAnApprovedHost() {
         let flow = GuardFlow()
         flow.owner("summarize my chats")

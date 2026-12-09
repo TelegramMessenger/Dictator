@@ -2056,7 +2056,7 @@ public final class InjectionGuard: @unchecked Sendable {
             }
             return false
         }
-        if approve(approval) {
+        if approve(approval, silencing: false) {
             if let grantee, grantee != InjectionGuard.unattributed {
                 _ = update(grantee) { $0.network.insert(host) }
             } else if session == InjectionGuard.unattributed {
