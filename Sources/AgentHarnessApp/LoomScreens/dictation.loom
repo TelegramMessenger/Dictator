@@ -45,6 +45,8 @@ state showsLog = false
 
 state cleanUp = false
 state cleanUpSubtitle = ""
+state vocabulary = ""
+state vocabularySubtitle = ""
 
 state moreOptions = false
 
@@ -243,6 +245,21 @@ SettingsPage {
         SettingsRow(icon: "icon:wand.and.stars:violet", title: l10n("dictationPage.clean.up.with.ai"), subtitle: cleanUpSubtitle) {
             Toggle(value: cleanUp).onChange { emit("setCleanUp", newValue) }.accessibilityLabel(l10n("dictationPage.clean.up.with.ai")).id("dictation-cleanup")
         }
+    }
+
+    SectionGap()
+    SettingsCard {
+        HStack(spacing: 8, alignment: .center) {
+            TextField(l10n("dictationPage.vocabulary.title"), text: $vocabulary)
+                .lineLimit(8)
+                .fillWidth()
+                .onChange { emit("setVocabulary", newValue) }
+                .accessibilityLabel(l10n("dictationPage.vocabulary.title"))
+                .id("dictation-vocabulary")
+        }.padding(h: rowPadH, v: rowPadV).fillWidth()
+
+        RowDivider(inset: 14)
+        SettingsRow(title: vocabularySubtitle).id("vocabulary-subtitle")
     }
 
     SectionGap()

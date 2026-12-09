@@ -96,9 +96,56 @@ final class DictationLoomPageTests: XCTestCase {
             "processingLookTitle",
             "typeAsYouSpeak",
             "restoreClipboard",
-            "copyOnly"
+            "copyOnly",
+            "vocabulary",
+            "vocabularySubtitle"
         ]
         XCTAssertTrue(expected.isSubset(of: slotNames))
+    }
+
+    func testVocabularyFieldSavesAfterPauseAndShowsRejected() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let file = store.url.deletingLastPathComponent().appendingPathComponent("vocabulary.json")
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        page.handle(event: "setVocabulary", args: [.string("A -> B\n-> ")])
+        page.handle(event: "setVocabulary", args: [.string("A -> B\n-> F")])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        let pending = try XCTUnwrap(page.state.vocabularyPending)
+        XCTAssertFalse(pending.isCancelled)
+        page.flushVocabulary()
+        XCTAssertTrue(pending.isCancelled)
+        XCTAssertNil(page.state.vocabularyPending)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let terms = try XCTUnwrap(object["terms"] as? [[String: Any]])
+        XCTAssertEqual(terms.count, 1)
+        XCTAssertEqual(terms.first?["written"] as? String, "B")
+        XCTAssertEqual(terms.first?["heard"] as? [String], ["A"])
+        let text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        XCTAssertFalse(text.contains("-> F"))
+        guard case let .string(subtitle)? = page.makeState()["vocabularySubtitle"] else {
+            return XCTFail("Expected vocabularySubtitle")
+        }
+        XCTAssertTrue(subtitle.contains("-> F"), subtitle)
+    }
+
+    func testVocabularyFieldPicksUpExternalEdit() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let file = store.url.deletingLastPathComponent().appendingPathComponent("vocabulary.json")
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        page.handle(event: "setVocabulary", args: [.string("old -> Old")])
+        let pending = try XCTUnwrap(page.state.vocabularyPending)
+        let other = DictationVocabularyStore(url: file)
+        other.update { $0 + [DictationTerm(written: "Fresh", heard: ["fresh"], source: "manual", added: nil)] }
+        guard case let .string(text)? = page.makeState()["vocabulary"] else {
+            return XCTFail("Expected vocabulary")
+        }
+        XCTAssertEqual(text, DictationVocabulary.render(other.entries))
+        XCTAssertEqual(text, "fresh → Fresh")
+        XCTAssertTrue(pending.isCancelled)
+        XCTAssertNil(page.state.vocabularyPending)
+        XCTAssertNil(page.state.vocabularyDraft)
     }
 
     func testRendersAndSyncsAcrossPreviewStates() throws {

@@ -242,6 +242,10 @@
 "dictationPage.type.as.you.speak" = "Scrivi mentre parli";
 "dictationPage.update.to.latest" = "Aggiorna all’ultima";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Usa il microfono del Mac invece di Bluetooth";
+"dictationPage.vocabulary.format" = "Una per riga: «sentito → scritto» oppure solo la parola. A capo: Maiusc+Invio.";
+"dictationPage.vocabulary.hidden" = "Voci nascoste: %d";
+"dictationPage.vocabulary.rejected" = "Non applicate: %@";
+"dictationPage.vocabulary.title" = "Vocabolario";
 "dictationPage.volume" = "Volume";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "Ciò che avevi copiato torna poco dopo aver incollato le parole.";
 "dictationPage.which.key.starts.dictation" = "Quale tasto %1$@ avvia la dettatura.";

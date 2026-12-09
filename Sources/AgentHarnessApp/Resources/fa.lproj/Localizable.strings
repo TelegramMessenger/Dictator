@@ -242,6 +242,10 @@
 "dictationPage.type.as.you.speak" = "تایپ هنگام صحبت";
 "dictationPage.update.to.latest" = "به‌روزرسانی به جدیدترین نسخه";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "استفاده از میکروفون Mac به‌جای Bluetooth";
+"dictationPage.vocabulary.format" = "هر مورد در یک خط: «شنیده‌شده → نوشته‌شده» یا فقط یک واژه. خط جدید: Shift+Return.";
+"dictationPage.vocabulary.hidden" = "موارد پنهان: %d";
+"dictationPage.vocabulary.rejected" = "اعمال نمی‌شود: %@";
+"dictationPage.vocabulary.title" = "واژگان";
 "dictationPage.volume" = "بلندی صدا";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "آنچه کپی کرده‌اید، کمی پس از جای‌گذاری واژه‌ها بازمی‌گردد.";
 "dictationPage.which.key.starts.dictation" = "کدام کلید %1$@ گفتارنویسی را شروع کند.";

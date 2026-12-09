@@ -242,6 +242,10 @@
 "dictationPage.type.as.you.speak" = "Вводить во время диктовки";
 "dictationPage.update.to.latest" = "Обновить до последней";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Использовать микрофон Mac вместо Bluetooth";
+"dictationPage.vocabulary.format" = "По одной на строку: «слышится → пишется» или просто слово. Новая строка – Shift+Return.";
+"dictationPage.vocabulary.hidden" = "Скрыто записей: %d";
+"dictationPage.vocabulary.rejected" = "Не применяются: %@";
+"dictationPage.vocabulary.title" = "Словарь";
 "dictationPage.volume" = "Громкость";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "Скопированные данные вернутся вскоре после вставки слов.";
 "dictationPage.which.key.starts.dictation" = "Какая клавиша %1$@ запускает диктовку.";

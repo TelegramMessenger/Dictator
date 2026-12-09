@@ -84,6 +84,16 @@ final class DictationLoomPage: DictatorLoomPage {
             state.moreOptions = true
         }
 
+        if store.vocabulary.reload() {
+            state.vocabularyPending?.cancel()
+            state.vocabularyPending = nil
+            state.vocabularyDraft = nil
+            state.vocabularyRejected = []
+        }
+        let vocabulary = store.vocabulary.current
+        let vocabularyText = state.vocabularyDraft ?? DictationVocabulary.render(store.vocabulary.entries)
+        let vocabularySubtitle = Self.vocabularySubtitle(draftRejected: state.vocabularyRejected, vocabulary: vocabulary)
+
         let settings = store.settings
         let permissions = makePermissionRecords()
 
@@ -182,6 +192,8 @@ final class DictationLoomPage: DictatorLoomPage {
             "showsLog": .bool(state.showsLog),
             "cleanUp": .bool(settings.cleanUp),
             "cleanUpSubtitle": .string(cleanUpSubtitle),
+            "vocabulary": .string(vocabularyText),
+            "vocabularySubtitle": .string(vocabularySubtitle),
             "moreOptions": .bool(state.moreOptions),
             "microphoneTitle": .string(microphoneTitle),
             "avoidBluetoothMicrophone": .bool(settings.avoidBluetoothMicrophone),
@@ -197,6 +209,39 @@ final class DictationLoomPage: DictatorLoomPage {
             "restoreClipboard": .bool(settings.restoreClipboard),
             "copyOnly": .bool(settings.copyOnly)
         ]
+    }
+
+    func flushVocabulary() {
+        guard let work = state.vocabularyPending else { return }
+        work.perform()
+        work.cancel()
+        state.vocabularyPending = nil
+    }
+
+    private func saveVocabulary() {
+        let text = state.vocabularyDraft ?? ""
+        let parsed = DictationVocabulary.parse(text, now: Date())
+        let saved = store.vocabulary.update { DictationVocabulary.merged(parsed.entries, into: $0) }
+        state.vocabularyRejected = parsed.rejected
+        if !saved {
+            state.vocabularyDraft = nil
+        }
+        state.vocabularyPending = nil
+        invalidate()
+    }
+
+    private static func vocabularySubtitle(draftRejected: [String], vocabulary: DictationVocabulary) -> String {
+        var lines = [L10n.tr("dictationPage.vocabulary.format")]
+        let rejected = draftRejected + vocabulary.rejected
+        if !rejected.isEmpty {
+            let shown = rejected.prefix(3).joined(separator: ", ")
+            let more = rejected.count > 3 ? " +\(rejected.count - 3)" : ""
+            lines.append(L10n.tr("dictationPage.vocabulary.rejected", shown + more))
+        }
+        if vocabulary.hidden > 0 {
+            lines.append(L10n.tr("dictationPage.vocabulary.hidden", vocabulary.hidden))
+        }
+        return lines.joined(separator: "\n")
     }
 
     func handle(event: String, args: [Value]) {
@@ -335,6 +380,18 @@ final class DictationLoomPage: DictatorLoomPage {
         case "setCleanUp":
             guard let value = Self.boolArg(args.first) else { return }
             store.update { $0.cleanUp = value }
+            invalidate()
+
+        case "setVocabulary":
+            state.vocabularyDraft = args.first?.asString ?? ""
+            state.vocabularyPending?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.saveVocabulary()
+                }
+            }
+            state.vocabularyPending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
             invalidate()
 
         case "toggleMoreOptions":
