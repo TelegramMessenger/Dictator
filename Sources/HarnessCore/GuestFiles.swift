@@ -621,6 +621,13 @@ Your desktop:
             "autoupdate": false,
             "share": "disabled",
             "model": "harness/\(model)",
+            "permission": [
+                "external_directory": [
+                    "/home/hermes/work": "allow",
+                    "/home/hermes/work/*": "allow",
+                    "/home/hermes/work/**": "allow"
+                ]
+            ],
             "provider": [
                 "harness": [
                     "npm": "@ai-sdk/openai-compatible",

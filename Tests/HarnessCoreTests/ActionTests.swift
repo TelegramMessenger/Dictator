@@ -538,6 +538,8 @@ final class GuestFilesTests: XCTestCase {
         XCTAssertEqual(options["baseURL"] as? String, "http://127.0.0.1:8080/llm/v1")
         XCTAssertEqual(options["apiKey"] as? String, "vm-placeholder")
         XCTAssertEqual(options["headers"] as? [String: String], ["X-Harness-Client": "opencode"])
+        let outside = try XCTUnwrap((object["permission"] as? [String: Any])?["external_directory"] as? [String: String])
+        XCTAssertEqual(outside, ["/home/hermes/work": "allow", "/home/hermes/work/*": "allow", "/home/hermes/work/**": "allow"], "opencode run reaches any project under ~/work, nothing else outside its project")
     }
 
     func testProxyLabelsTheGuestClient() {
