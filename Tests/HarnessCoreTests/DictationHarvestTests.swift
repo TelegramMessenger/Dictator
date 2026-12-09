@@ -87,4 +87,37 @@ final class DictationHarvestTests: XCTestCase {
         let origins = DictationHarvest.result(mixed, titles: ["Claude Code", "Codex", "Claude Code"], existing: []).candidates.map(\.origin)
         XCTAssertEqual(origins, ["Claude Code, Codex · 4"])
     }
+
+    func testSecretsAreNeverCounted() {
+        let secrets = [
+            "sk-" + String(repeating: "abcde", count: 6),
+            "ghp_" + String(repeating: "a1b2", count: 9),
+            "`xoxb-1-2`",
+            "AKIA" + "ABCDEFGH12345678",
+            "abcdefghijklmnopqrs1",
+            String(repeating: "abcdefgh", count: 4),
+            "API_KEY=abcdef"
+        ]
+        let marked = [
+            "Bearer abcdefgh", "пароль Qwerty123", "пароль – Qwerty123", "Пароль от почты Qwerty123", "Qwerty123 – мой пароль",
+            "my password is Qwerty123", "ключ GitHub", "с паролем Qwerty123", "token: Qwerty123", "my API key is Qwerty123",
+            "access_token Qwerty123", "API-ключ Qwerty123", "логин/пароль Qwerty123"
+        ]
+        let clean = thrice("глянь GitHub") + ["сколько токенов съел MCP", "лимит токенов в MCP", "токенизатор и MCP", "hotkey для сборки"]
+        let replies = secrets.flatMap { thrice("глянь \($0)") } + marked + clean
+        let counted = tally(replies)
+        XCTAssertEqual(counted.secrets, 34)
+        XCTAssertEqual(counted.counts["github"], 3)
+        XCTAssertEqual(counted.counts["mcp"], 3)
+        XCTAssertEqual(counted.counts["hotkey"], 1)
+        XCTAssertNil(counted.counts["qwerty123"])
+        XCTAssertEqual(Set(harvest(replies)), ["GitHub", "MCP"])
+        XCTAssertEqual(tally(clean).secrets, 0)
+        XCTAssertEqual(DictationHarvest.secretRule(secrets[0]), 1)
+        XCTAssertEqual(DictationHarvest.secretRule("xoxb-1-2"), 2)
+        XCTAssertEqual(DictationHarvest.secretRule(secrets[4]), 3)
+        XCTAssertEqual(DictationHarvest.secretRule(secrets[5]), 4)
+        XCTAssertEqual(DictationHarvest.secretRule("PASSWORD:hunter"), 5)
+        XCTAssertNil(DictationHarvest.secretRule("hotkey"))
+    }
 }

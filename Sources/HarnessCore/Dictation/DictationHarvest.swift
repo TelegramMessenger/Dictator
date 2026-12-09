@@ -146,7 +146,12 @@ public enum DictationHarvest {
 
         mutating func add(_ reply: String, source: Int) {
             guard let text = DictationHarvest.cleaned(reply) else { return }
-            count(DictationHarvest.tokens(text), source: source)
+            let tokens = DictationHarvest.tokens(text)
+            if DictationHarvest.marked(tokens) {
+                secrets += 1
+                return
+            }
+            count(tokens, source: source)
         }
 
         mutating func count(_ tokens: [String], source: Int) {
@@ -212,7 +217,45 @@ public enum DictationHarvest {
         )
     }
 
+    static func secretRule(_ token: String) -> Int? {
+        if DiagnosticsBundle.looksSecret(token) {
+            return 1
+        }
+        if ["xox", "AKIA", "-----BEGIN"].contains(where: token.hasPrefix) {
+            return 2
+        }
+        if token.count >= 20, token.contains(where: \.isNumber) {
+            return 3
+        }
+        if token.count >= 32 {
+            return 4
+        }
+        if let split = token.firstIndex(where: { $0 == "=" || $0 == ":" }), DiagnosticsBundle.isSecretKey(String(token[..<split])) {
+            return 5
+        }
+        return nil
+    }
+
     static func secret(_ token: String) -> Bool {
-        false
+        secretRule(token) != nil
+    }
+
+    static let markers: Set<String> = [
+        "password", "passwords", "passwd", "passphrase", "token", "secret", "secrets", "bearer", "key", "keys", "apikey",
+        "пароль", "пароля", "паролю", "паролем", "пароле", "пароли", "паролей", "паролям", "паролями", "паролях",
+        "ключ", "ключа", "ключу", "ключом", "ключе", "ключи", "ключей", "ключам", "ключами", "ключах",
+        "токен", "токена", "токену", "токеном", "токене",
+        "паролі", "паролів", "ключі", "ключів", "ключем",
+        "contraseña", "clave", "chiave", "رمز"
+    ]
+
+    static func parts(_ token: String) -> [String] {
+        token.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+    }
+
+    static func marked(_ tokens: [String], markers: Set<String> = markers, parts: Bool = true) -> Bool {
+        tokens.contains { token in
+            markers.contains(token.lowercased()) || (parts && Self.parts(token).contains(where: markers.contains))
+        }
     }
 }
