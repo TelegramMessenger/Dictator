@@ -246,6 +246,7 @@
 "dictationPage.vocabulary.hidden" = "Voci nascoste: %d";
 "dictationPage.vocabulary.rejected" = "Non applicate: %@";
 "dictationPage.vocabulary.title" = "Vocabolario";
+"dictationPage.vocabulary.privacy" = "Se la pulizia con IA è attiva, il vocabolario viene inviato al modello di pulizia, al provider dell'agente.";
 "dictationPage.volume" = "Volume";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "Ciò che avevi copiato torna poco dopo aver incollato le parole.";
 "dictationPage.which.key.starts.dictation" = "Quale tasto %1$@ avvia la dettatura.";

@@ -261,6 +261,7 @@ SettingsPage {
         RowDivider(inset: 14)
         SettingsRow(title: vocabularySubtitle).id("vocabulary-subtitle")
     }
+    SectionNote(text: l10n("dictationPage.vocabulary.privacy")).id("vocabulary-note")
 
     SectionGap()
     SettingsCard {

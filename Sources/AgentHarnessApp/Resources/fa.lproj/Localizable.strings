@@ -246,6 +246,7 @@
 "dictationPage.vocabulary.hidden" = "موارد پنهان: %d";
 "dictationPage.vocabulary.rejected" = "اعمال نمی‌شود: %@";
 "dictationPage.vocabulary.title" = "واژگان";
+"dictationPage.vocabulary.privacy" = "وقتی پاک‌سازی با هوش مصنوعی روشن باشد، واژگان به مدل پاک‌سازی و به ارائه‌دهندهٔ عامل فرستاده می‌شود.";
 "dictationPage.volume" = "بلندی صدا";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "آنچه کپی کرده‌اید، کمی پس از جای‌گذاری واژه‌ها بازمی‌گردد.";
 "dictationPage.which.key.starts.dictation" = "کدام کلید %1$@ گفتارنویسی را شروع کند.";
