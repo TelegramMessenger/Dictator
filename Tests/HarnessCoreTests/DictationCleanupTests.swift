@@ -10,6 +10,26 @@ final class DictationCleanupTests: XCTestCase {
         return DictationCleanup.accept(original: original, answer: answer)
     }
 
+    func testGlossaryLineIsEscapedAndEmptyIsUnchanged() {
+        XCTAssertEqual(DictationCleanup.system(glossary: []), DictationCleanup.system)
+        let prompt = DictationCleanup.system(glossary: ["HLTB", "Say \"x\"\nok"])
+        XCTAssertTrue(prompt.hasPrefix(DictationCleanup.system))
+        let added = String(prompt.dropFirst(DictationCleanup.system.count))
+        XCTAssertFalse(added.trimmingCharacters(in: .whitespacesAndNewlines).contains("\n"))
+        XCTAssertTrue(added.contains("\"HLTB\""))
+        XCTAssertTrue(added.contains("\"Say \\\"x\\\" ok\""))
+    }
+
+    func testGlossaryLineIsCapped() {
+        let many = (0 ..< 300).map { "term\($0)" }
+        let added = String(DictationCleanup.system(glossary: many).dropFirst(DictationCleanup.system.count))
+        XCTAssertTrue(added.contains("\"term99\""))
+        XCTAssertFalse(added.contains("\"term100\""))
+        let long = (0 ..< 50).map { _ in String(repeating: "a", count: 100) }
+        let capped = String(DictationCleanup.system(glossary: long).dropFirst(DictationCleanup.system.count))
+        XCTAssertLessThanOrEqual(capped.count, 2200)
+    }
+
     func testAnAnswerAddedAfterTheTextIsRejected() {
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? Paris."))
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? It's Paris."))

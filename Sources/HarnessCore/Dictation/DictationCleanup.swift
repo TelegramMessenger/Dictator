@@ -14,6 +14,31 @@ public enum DictationCleanup {
     Reply with the corrected text only, with no tags and no quotes.
     """
 
+    public static let maximumGlossaryEntries = 100
+    public static let maximumGlossaryCharacters = 2000
+
+    public static func system(glossary: [String]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        var quoted: [String] = []
+        var length = 0
+        for term in glossary.prefix(maximumGlossaryEntries) {
+            let collapsed = term.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            guard !collapsed.isEmpty, let data = try? encoder.encode(collapsed), let value = String(data: data, encoding: .utf8) else {
+                continue
+            }
+            guard length + value.count <= maximumGlossaryCharacters else {
+                break
+            }
+            length += value.count
+            quoted.append(value)
+        }
+        guard !quoted.isEmpty else {
+            return system
+        }
+        return system + "\nSpell these terms exactly like this when the transcript has a word that sounds like one of them: \(quoted.joined(separator: ", "))."
+    }
+
     public static func prompt(_ text: String) -> String {
         return "<transcript>\n\(text)\n</transcript>"
     }
@@ -71,9 +96,9 @@ public enum DictationCleanup {
         return value
     }
 
-    public static func run(_ text: String, router: SmallModelRouter) -> (result: Result<String, HarnessFailure>, route: SmallModelRouter.Route) {
+    public static func run(_ text: String, router: SmallModelRouter, glossary: [String] = []) -> (result: Result<String, HarnessFailure>, route: SmallModelRouter.Route) {
         let language = router.detectLanguage(text)
-        return router.run(job: "dictation clean-up", system: system, user: prompt(text), input: text, accept: { answer in
+        return router.run(job: "dictation clean-up", system: system(glossary: glossary), user: prompt(text), input: text, accept: { answer in
             accept(original: text, answer: answer).flatMap { router.sameLanguage($0, as: language) ? $0 : nil }
         })
     }
@@ -119,7 +144,7 @@ public enum DictationCleanup {
 }
 
 extension Harness {
-    public func cleanDictation(_ text: String) -> Result<String, HarnessFailure> {
+    public func cleanDictation(_ text: String, glossary: [String] = []) -> Result<String, HarnessFailure> {
         var router = smallModelRouter
         let tokens = DictationCleanup.maxTokens(for: text)
         router.main = { [weak self] system, user in
@@ -128,6 +153,6 @@ extension Harness {
             }
             return proxy.quickCompletion(system: system, user: user, maxTokens: tokens, timeout: DictationCleanup.cloudTimeout, effort: "low", model: AgentLane.fast.route)
         }
-        return DictationCleanup.run(text, router: router).result
+        return DictationCleanup.run(text, router: router, glossary: glossary).result
     }
 }
