@@ -244,6 +244,23 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(store.vocabulary.entries.count, 3)
     }
 
+    func testImportPreviewExplainsAConflict() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        XCTAssertTrue(store.vocabulary.update { _ in [DictationTerm(written: "VS Code Insiders", heard: [], source: DictationTerm.manual, added: nil)] })
+        page.readImport = { done in
+            done([DictationImportCandidate(term: DictationTerm(written: "VS Code", heard: ["vs code"], source: DictationTerm.imported, added: nil), origin: "Wispr Flow", checked: true)], nil)
+        }
+        page.handle(event: "startImport", args: [])
+        guard case let .list(rows)? = page.makeState()["importRows"] else { return XCTFail("Expected the import rows") }
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(recordField("checked", in: rows[0]), .bool(false))
+        guard case let .string(subtitle)? = recordField("reason", in: rows[0]) else { return XCTFail("Expected a reason") }
+        XCTAssertEqual(subtitle, L10n.tr("dictationPage.vocabulary.import.conflict"))
+        XCTAssertNotEqual(subtitle, "")
+    }
+
     func testVocabularyFieldPicksUpExternalEdit() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let store = makeStore()

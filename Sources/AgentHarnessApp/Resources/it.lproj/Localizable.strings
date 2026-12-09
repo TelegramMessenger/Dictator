@@ -244,6 +244,7 @@
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Usa il microfono del Mac invece di Bluetooth";
 "dictationPage.vocabulary.import.add" = "Aggiungi quelle spuntate";
 "dictationPage.vocabulary.import.button" = "Importa da Handy o Wispr Flow";
+"dictationPage.vocabulary.import.conflict" = "In conflitto con il vocabolario";
 "dictationPage.vocabulary.import.learned" = "Appresa da Wispr Flow";
 "dictationPage.vocabulary.import.not.a.term" = "Non sembra un termine";
 "dictationPage.vocabulary.import.skipped" = "Già nel vocabolario: %1$d. Non adatte: %2$d.";

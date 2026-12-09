@@ -303,6 +303,7 @@ final class DictationLoomPage: DictatorLoomPage {
         switch code {
         case DictationVocabularyImport.learned: return L10n.tr("dictationPage.vocabulary.import.learned")
         case DictationVocabularyImport.team: return L10n.tr("dictationPage.vocabulary.import.team")
+        case DictationVocabularyImport.conflict: return L10n.tr("dictationPage.vocabulary.import.conflict")
         case DictationVocabularyImport.notTerm: return L10n.tr("dictationPage.vocabulary.import.not.a.term")
         default: return ""
         }

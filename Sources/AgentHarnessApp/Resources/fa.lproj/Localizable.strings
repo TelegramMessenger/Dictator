@@ -244,6 +244,7 @@
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "استفاده از میکروفون Mac به‌جای Bluetooth";
 "dictationPage.vocabulary.import.add" = "افزودن موارد انتخاب‌شده";
 "dictationPage.vocabulary.import.button" = "درون‌ریزی از Handy یا Wispr Flow";
+"dictationPage.vocabulary.import.conflict" = "با واژگان تداخل دارد";
 "dictationPage.vocabulary.import.learned" = "یادگرفته‌شده توسط Wispr Flow";
 "dictationPage.vocabulary.import.not.a.term" = "شبیه یک اصطلاح نیست";
 "dictationPage.vocabulary.import.skipped" = "از قبل در واژگان: %1$d. نامناسب: %2$d.";

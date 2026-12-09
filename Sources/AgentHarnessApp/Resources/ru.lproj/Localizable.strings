@@ -244,6 +244,7 @@
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Использовать микрофон Mac вместо Bluetooth";
 "dictationPage.vocabulary.import.add" = "Добавить отмеченные";
 "dictationPage.vocabulary.import.button" = "Импорт из Handy или Wispr Flow";
+"dictationPage.vocabulary.import.conflict" = "Конфликт со словарём";
 "dictationPage.vocabulary.import.learned" = "Выучено Wispr Flow";
 "dictationPage.vocabulary.import.not.a.term" = "Не похоже на термин";
 "dictationPage.vocabulary.import.skipped" = "Уже в словаре: %1$d. Не подходят: %2$d.";
