@@ -265,12 +265,6 @@
 "dictationPage.vocabulary.harvest.title.checked" = "منابع انتخاب‌شده: %d";
 "dictationPage.vocabulary.harvest.title.reading" = "در حال جمع‌آوری…";
 "dictationPage.vocabulary.harvest.skipped.self" = "%@: گفت‌وگوی تلگرام رد شد – «این منم» انتخاب نشده است";
-"dictationPage.vocabulary.refine.title" = "دقیق‌تر کردن با هوش مصنوعی";
-"dictationPage.vocabulary.refine.warning" = "واژه‌های علامت‌خورده، هر کدام با تکه‌ای کوتاه از پیامی که در آن آمده، اول با مدل روی همین Mac بررسی می‌شوند. اگر این مدل نباشد یا از پس آن‌ها برنیاید، واژه‌ها و تکه‌های پیام به مدل عامل و ارائه‌دهندهٔ آن فرستاده می‌شوند. هیچ‌وقت کل گفت‌وگوها فرستاده نمی‌شوند.";
-"dictationPage.vocabulary.refine.button" = "دقیق‌تر کردن علامت‌خورده‌ها";
-"dictationPage.vocabulary.refine.term" = "هوش مصنوعی: اصطلاح";
-"dictationPage.vocabulary.refine.common" = "هوش مصنوعی: احتمالاً واژهٔ معمولی";
-"dictationPage.vocabulary.refine.unclear" = "هوش مصنوعی پاسخ روشنی نداد";
 "dictationPage.vocabulary.hidden" = "موارد پنهان: %d";
 "dictationPage.vocabulary.rejected" = "اعمال نمی‌شود: %@";
 "dictationPage.vocabulary.about" = "واژه‌ها و نام‌هایی که گفتارنویسی باید درست بنویسد.";
@@ -286,6 +280,12 @@
 "dictationPage.vocabulary.reason.arrows" = "بیش از یک فلش";
 "dictationPage.vocabulary.title" = "واژگان";
 "dictationPage.vocabulary.privacy" = "وقتی «ویرایش با هوش مصنوعی» روشن باشد، واژگان به این مدل، یعنی ارائه‌دهندهٔ عامل، فرستاده می‌شود.";
+"dictationPage.vocabulary.refine.title" = "دقیق‌تر کردن با هوش مصنوعی";
+"dictationPage.vocabulary.refine.warning" = "واژه‌های علامت‌خورده، هر کدام با تکه‌ای کوتاه از پیامی که در آن آمده، اول با مدل روی همین Mac بررسی می‌شوند. اگر این مدل نباشد یا از پس آن‌ها برنیاید، واژه‌ها و تکه‌های پیام به مدل عامل و ارائه‌دهندهٔ آن فرستاده می‌شوند. هیچ‌وقت کل گفت‌وگوها فرستاده نمی‌شوند.";
+"dictationPage.vocabulary.refine.button" = "دقیق‌تر کردن علامت‌خورده‌ها";
+"dictationPage.vocabulary.refine.term" = "هوش مصنوعی: اصطلاح";
+"dictationPage.vocabulary.refine.common" = "هوش مصنوعی: احتمالاً واژهٔ معمولی";
+"dictationPage.vocabulary.refine.unclear" = "هوش مصنوعی پاسخ روشنی نداد";
 "dictationPage.volume" = "بلندی صدا";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "آنچه کپی کرده‌اید، کمی پس از جای‌گذاری واژه‌ها بازمی‌گردد.";
 "dictationPage.which.key.starts.dictation" = "کدام کلید %1$@ گفتارنویسی را شروع کند.";

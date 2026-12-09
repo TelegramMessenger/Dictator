@@ -265,12 +265,6 @@
 "dictationPage.vocabulary.harvest.title.checked" = "Fuentes marcadas: %d";
 "dictationPage.vocabulary.harvest.title.reading" = "Recopilando…";
 "dictationPage.vocabulary.harvest.skipped.self" = "%@: chat de Telegram omitido – no se eligió «Soy yo»";
-"dictationPage.vocabulary.refine.title" = "Precisar con IA";
-"dictationPage.vocabulary.refine.warning" = "Las palabras marcadas, cada una con un fragmento breve del mensaje donde apareció, las revisa primero el modelo de este Mac. Si no está disponible o no puede con ellas, las palabras y los fragmentos se envían al modelo del agente y a su proveedor. Las conversaciones completas nunca se envían.";
-"dictationPage.vocabulary.refine.button" = "Precisar las marcadas";
-"dictationPage.vocabulary.refine.term" = "IA: término";
-"dictationPage.vocabulary.refine.common" = "IA: probablemente una palabra común";
-"dictationPage.vocabulary.refine.unclear" = "La IA no respondió con claridad";
 "dictationPage.vocabulary.hidden" = "Entradas ocultas: %d";
 "dictationPage.vocabulary.rejected" = "No se aplican: %@";
 "dictationPage.vocabulary.about" = "Palabras y nombres que el dictado debe escribir bien.";
@@ -286,6 +280,12 @@
 "dictationPage.vocabulary.reason.arrows" = "más de una flecha";
 "dictationPage.vocabulary.title" = "Vocabulario";
 "dictationPage.vocabulary.privacy" = "Si «Corregir con IA» está activado, el vocabulario se envía a este modelo, al proveedor del agente.";
+"dictationPage.vocabulary.refine.title" = "Precisar con IA";
+"dictationPage.vocabulary.refine.warning" = "Las palabras marcadas, cada una con un fragmento breve del mensaje donde apareció, las revisa primero el modelo de este Mac. Si no está disponible o no puede con ellas, las palabras y los fragmentos se envían al modelo del agente y a su proveedor. Las conversaciones completas nunca se envían.";
+"dictationPage.vocabulary.refine.button" = "Precisar las marcadas";
+"dictationPage.vocabulary.refine.term" = "IA: término";
+"dictationPage.vocabulary.refine.common" = "IA: probablemente una palabra común";
+"dictationPage.vocabulary.refine.unclear" = "La IA no respondió con claridad";
 "dictationPage.volume" = "Volumen";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "Lo que copiaste vuelve poco después de pegar tus palabras.";
 "dictationPage.which.key.starts.dictation" = "Qué tecla %1$@ inicia el dictado.";

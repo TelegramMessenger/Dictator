@@ -265,12 +265,6 @@
 "dictationPage.vocabulary.harvest.title.checked" = "Sources checked: %d";
 "dictationPage.vocabulary.harvest.title.reading" = "Collecting…";
 "dictationPage.vocabulary.harvest.skipped.self" = "%@: Telegram chat skipped – “This is me” is not chosen";
-"dictationPage.vocabulary.refine.title" = "Refine with AI";
-"dictationPage.vocabulary.refine.warning" = "The checked words, each with a short piece of your message where it appeared, are first checked by the model on this Mac. If it isn't there or can't handle them, the words and message pieces go to the agent's model and its provider. Whole conversations are never sent.";
-"dictationPage.vocabulary.refine.button" = "Refine checked";
-"dictationPage.vocabulary.refine.term" = "AI: term";
-"dictationPage.vocabulary.refine.common" = "AI: likely a common word";
-"dictationPage.vocabulary.refine.unclear" = "The AI didn't answer clearly";
 "dictationPage.vocabulary.hidden" = "Hidden entries: %d";
 "dictationPage.vocabulary.rejected" = "Not applied: %@";
 "dictationPage.vocabulary.about" = "Words and names dictation should spell right.";
@@ -286,6 +280,12 @@
 "dictationPage.vocabulary.reason.arrows" = "more than one arrow";
 "dictationPage.vocabulary.title" = "Vocabulary";
 "dictationPage.vocabulary.privacy" = "When “Clean up with AI” is on, the vocabulary is sent to this model, the agent's provider.";
+"dictationPage.vocabulary.refine.title" = "Refine with AI";
+"dictationPage.vocabulary.refine.warning" = "The checked words, each with a short piece of your message where it appeared, are first checked by the model on this Mac. If it isn't there or can't handle them, the words and message pieces go to the agent's model and its provider. Whole conversations are never sent.";
+"dictationPage.vocabulary.refine.button" = "Refine checked";
+"dictationPage.vocabulary.refine.term" = "AI: term";
+"dictationPage.vocabulary.refine.common" = "AI: likely a common word";
+"dictationPage.vocabulary.refine.unclear" = "The AI didn't answer clearly";
 "dictationPage.volume" = "Volume";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "What you copied comes back a moment after your words are pasted.";
 "dictationPage.which.key.starts.dictation" = "Which %1$@ key starts dictation.";

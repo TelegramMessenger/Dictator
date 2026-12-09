@@ -265,12 +265,6 @@
 "dictationPage.vocabulary.harvest.title.checked" = "Позначено джерел: %d";
 "dictationPage.vocabulary.harvest.title.reading" = "Збираю…";
 "dictationPage.vocabulary.harvest.skipped.self" = "%@: Telegram-чат пропущено – не вибрано «Це я»";
-"dictationPage.vocabulary.refine.title" = "Уточнити з ШІ";
-"dictationPage.vocabulary.refine.warning" = "Позначені слова і з кожним короткий фрагмент вашого повідомлення, де слово трапилося, спершу перевірить модель на цьому Mac. Якщо її немає або вона не впоралася, слова й фрагменти повідомлень підуть до моделі агента, до її провайдера. Листування повністю не надсилаються";
-"dictationPage.vocabulary.refine.button" = "Уточнити позначені";
-"dictationPage.vocabulary.refine.term" = "ШІ: термін";
-"dictationPage.vocabulary.refine.common" = "ШІ: радше звичайне слово";
-"dictationPage.vocabulary.refine.unclear" = "ШІ не відповів зрозуміло";
 "dictationPage.vocabulary.hidden" = "Приховано записів: %d";
 "dictationPage.vocabulary.rejected" = "Не застосовуються: %@";
 "dictationPage.vocabulary.about" = "Слова й імена, які диктування має писати правильно.";
@@ -286,6 +280,12 @@
 "dictationPage.vocabulary.reason.arrows" = "більше однієї стрілки";
 "dictationPage.vocabulary.title" = "Словник";
 "dictationPage.vocabulary.privacy" = "Якщо ввімкнено «Виправляти за допомогою ШІ», словник надсилається до цієї моделі, до провайдера агента.";
+"dictationPage.vocabulary.refine.title" = "Уточнити з ШІ";
+"dictationPage.vocabulary.refine.warning" = "Позначені слова і з кожним короткий фрагмент вашого повідомлення, де слово трапилося, спершу перевірить модель на цьому Mac. Якщо її немає або вона не впоралася, слова й фрагменти повідомлень підуть до моделі агента, до її провайдера. Листування повністю не надсилаються";
+"dictationPage.vocabulary.refine.button" = "Уточнити позначені";
+"dictationPage.vocabulary.refine.term" = "ШІ: термін";
+"dictationPage.vocabulary.refine.common" = "ШІ: радше звичайне слово";
+"dictationPage.vocabulary.refine.unclear" = "ШІ не відповів зрозуміло";
 "dictationPage.volume" = "Гучність";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "Скопійовані дані повернуться невдовзі після вставлення слів.";
 "dictationPage.which.key.starts.dictation" = "Яка клавіша %1$@ запускає диктування.";
