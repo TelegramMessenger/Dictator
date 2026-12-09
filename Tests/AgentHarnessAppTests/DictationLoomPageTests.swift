@@ -954,6 +954,22 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(origins[3], .string("Claude Code · 3 · " + L10n.tr("dictationPage.vocabulary.refine.term")))
     }
 
+    func testRefineFailureClearsVerdictsOfSentWords() throws {
+        let (page, calls) = try refinePage(makeStore())
+        check(page, 1)
+        page.handle(event: "setRefine", args: [.bool(true)])
+        page.handle(event: "refineChecked", args: [])
+        calls.done[0](.success(["GitLab": .term]))
+        XCTAssertEqual(page.state.refineVerdicts, ["GitLab": .term])
+        page.handle(event: "refineChecked", args: [])
+        let failure = HarnessFailure("The agent isn't running. Start it in Dictator.")
+        calls.done[1](.failure(failure))
+        XCTAssertTrue(page.state.refineVerdicts.isEmpty)
+        XCTAssertEqual(page.state.refineNote, HarnessMessage.text(failure))
+        let origins = importRows(page).compactMap { recordField("origin", in: $0) }
+        XCTAssertEqual(origins[1], .string("Claude Code · 3"))
+    }
+
     func testRefineAnswerAfterSwitchOffIsDropped() throws {
         let (page, calls) = try refinePage(makeStore())
         check(page, 0)

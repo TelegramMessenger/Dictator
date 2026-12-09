@@ -544,6 +544,7 @@ final class DictationLoomPage: DictatorLoomPage {
         state.refineRun += 1
         let run = state.refineRun
         state.refining = true
+        terms.forEach { state.refineVerdicts[$0] = nil }
         invalidate()
         let journal = journal
         refineHarvest(terms, phrases) { [weak self, state] answer in
@@ -555,7 +556,6 @@ final class DictationLoomPage: DictatorLoomPage {
                 state.refineNote = L10n.tr("dictationPage.vocabulary.refine.unclear")
             case let .success(found):
                 verdicts = found
-                terms.forEach { state.refineVerdicts[$0] = nil }
                 state.refineVerdicts.merge(found) { _, new in new }
                 state.refineNote = nil
             case let .failure(failure):
