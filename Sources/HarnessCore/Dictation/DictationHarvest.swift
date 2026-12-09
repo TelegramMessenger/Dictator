@@ -1,0 +1,211 @@
+import Foundation
+
+public enum DictationHarvestFormat: String, Sendable {
+    case claudeCode, codex, antigravity
+
+    public var title: String {
+        switch self {
+        case .claudeCode: return "Claude Code"
+        case .codex: return "Codex"
+        case .antigravity: return "Antigravity"
+        }
+    }
+}
+
+public struct DictationHarvestSource: Equatable, Sendable {
+    public var url: URL
+    public var format: DictationHarvestFormat
+    public var author: String?
+
+    public init(url: URL, format: DictationHarvestFormat, author: String? = nil) {
+        self.url = url
+        self.format = format
+        self.author = author
+    }
+}
+
+public struct DictationHarvestResult: Equatable, Sendable {
+    public var candidates: [DictationImportCandidate]
+    public var total: Int
+    public var secrets: Int
+    public var common: Int
+    public var unreadable: [URL: HarnessFailure]
+}
+
+public enum DictationHarvest {
+    public static let minimumSeen = 3
+    public static let maximumShown = 300
+
+    private static let edges = CharacterSet(charactersIn: ".,;:!?()[]{}«»\"'`*_“”„‘’")
+    private static let joiners: Set<Character> = [".", "-", "_", "+", "#"]
+    private static let pastes = try! NSRegularExpression(pattern: "```[\\s\\S]*?(?:```|$)|\\[Pasted text #\\d+[^\\]]*\\]|\\[Image #\\d+\\]")
+
+    static func cleaned(_ reply: String) -> String? {
+        guard reply.first != "!" else { return nil }
+        let text = pastes.stringByReplacingMatches(in: reply, range: NSRange(reply.startIndex..., in: reply), withTemplate: " ")
+        let start = text.drop(while: \.isWhitespace)
+        guard start.first == "/" else { return text }
+        return String(start.drop(while: { !$0.isWhitespace }))
+    }
+
+    static func tokens(_ text: String) -> [String] {
+        text.split(whereSeparator: \.isWhitespace).compactMap { piece in
+            var token = String(piece).trimmingCharacters(in: edges)
+            for suffix in ["'s", "’s"] where token.hasSuffix(suffix) {
+                token = String(token.dropLast(suffix.count)).trimmingCharacters(in: edges)
+            }
+            return token.isEmpty ? nil : token
+        }
+    }
+
+    static func noise(_ token: String) -> Bool {
+        guard token.contains(where: \.isLetter) else { return true }
+        let initials = token.split(separator: ".", omittingEmptySubsequences: false)
+        if initials.count > 1, initials.allSatisfy({ $0.count == 1 && $0.first?.isLetter == true }) {
+            return true
+        }
+        if token.count >= 7, token.allSatisfy(\.isHexDigit), token.contains(where: \.isNumber) {
+            return true
+        }
+        return token.contains { !$0.isLetter && !$0.isNumber && !joiners.contains($0) }
+    }
+
+    static func latin(_ token: String) -> Bool {
+        let letters = token.filter(\.isLetter)
+        return !letters.isEmpty && letters.allSatisfy(latinLetter)
+    }
+
+    static func mixedCase(_ token: String) -> Bool {
+        let letters = token.filter(\.isLetter)
+        return letters.contains(where: \.isLowercase) && letters.dropFirst().contains(where: \.isUppercase)
+    }
+
+    static func acronym(_ token: String) -> Bool {
+        let letters = token.filter(\.isLetter)
+        return letters.count >= 2 && letters.allSatisfy(\.isUppercase)
+    }
+
+    static func digitOrDot(_ token: String) -> Bool {
+        token.contains(where: \.isLetter) && token.contains { $0.isNumber || $0 == "." }
+    }
+
+    private static func latinLetter(_ letter: Character) -> Bool {
+        guard let scalar = letter.unicodeScalars.first?.value else { return false }
+        return (0x41 ... 0x5A).contains(scalar) || (0x61 ... 0x7A).contains(scalar) || (0xC0 ... 0x24F).contains(scalar) || (0x1E00 ... 0x1EFF).contains(scalar)
+    }
+
+    private static func foreign(_ token: String) -> Bool {
+        token.contains { $0.isLetter && !latinLetter($0) }
+    }
+
+    static func terms(_ tokens: [String?]) -> [(written: String, island: Bool)] {
+        var result: [(written: String, island: Bool)] = []
+        func single(_ token: String) {
+            if !noise(token), mixedCase(token) || acronym(token) || digitOrDot(token) {
+                result.append((token, false))
+            }
+        }
+        guard tokens.contains(where: { $0.map(foreign) ?? false }) else {
+            tokens.compactMap { $0 }.forEach(single)
+            return result
+        }
+        var run: [String] = []
+        func close() {
+            if run.count > 3 {
+                run.forEach(single)
+            } else {
+                for part in run.split(whereSeparator: noise) {
+                    result.append((part.joined(separator: " "), true))
+                }
+            }
+            run = []
+        }
+        for token in tokens {
+            if let token, latin(token) {
+                run.append(token)
+                continue
+            }
+            close()
+            if let token {
+                single(token)
+            }
+        }
+        close()
+        return result
+    }
+
+    struct Tally {
+        var counts: [String: Int] = [:]
+        var spellings: [String: [String: Int]] = [:]
+        var spelled: [String: Int] = [:]
+        var order: [String: Int] = [:]
+        var sources: [String: Set<Int>] = [:]
+        var hashes: Set<Int> = []
+        var secrets = 0
+        var islands: Set<String> = []
+
+        mutating func add(_ reply: String, source: Int) {
+            guard let text = DictationHarvest.cleaned(reply) else { return }
+            count(DictationHarvest.tokens(text), source: source)
+        }
+
+        mutating func count(_ tokens: [String], source: Int) {
+            let kept = tokens.map { token -> String? in
+                guard DictationHarvest.secret(token) else { return token }
+                secrets += 1
+                return nil
+            }
+            var seen: Set<String> = []
+            for term in DictationHarvest.terms(kept) {
+                let key = DictationVocabulary.key(term.written)
+                if term.island {
+                    islands.insert(key)
+                }
+                guard seen.insert(key).inserted else { continue }
+                counts[key, default: 0] += 1
+                spellings[key, default: [:]][term.written, default: 0] += 1
+                if spelled[term.written] == nil {
+                    spelled[term.written] = spelled.count
+                }
+                if order[key] == nil {
+                    order[key] = order.count
+                }
+                sources[key, default: []].insert(source)
+            }
+        }
+
+        func written(_ key: String) -> String {
+            (spellings[key] ?? [:]).keys.min { spelled[$0, default: 0] < spelled[$1, default: 0] } ?? key
+        }
+
+        func origin(_ key: String, titles: [String]) -> String {
+            let first = (sources[key] ?? []).min().flatMap { titles.indices.contains($0) ? titles[$0] : nil } ?? ""
+            return first + " · \(counts[key, default: 0])"
+        }
+    }
+
+    static func result(_ tally: Tally, titles: [String], existing: [DictationTerm], minimumSeen: Int = minimumSeen) -> DictationHarvestResult {
+        let keys = tally.counts.keys.filter { tally.counts[$0, default: 0] >= minimumSeen }.sorted { left, right in
+            let counts = (tally.counts[left, default: 0], tally.counts[right, default: 0])
+            return counts.0 != counts.1 ? counts.0 > counts.1 : tally.order[left, default: 0] < tally.order[right, default: 0]
+        }
+        let found = keys.map { key in
+            DictationImportCandidate(
+                term: DictationTerm(written: tally.written(key), heard: [], source: DictationTerm.harvested, added: nil),
+                origin: tally.origin(key, titles: titles),
+                checked: false
+            )
+        }
+        return DictationHarvestResult(
+            candidates: found,
+            total: keys.count,
+            secrets: tally.secrets,
+            common: 0,
+            unreadable: [:]
+        )
+    }
+
+    static func secret(_ token: String) -> Bool {
+        false
+    }
+}
