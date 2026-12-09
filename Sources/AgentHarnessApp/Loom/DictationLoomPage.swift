@@ -551,6 +551,7 @@ final class DictationLoomPage: DictatorLoomPage {
                 state.refineNote = L10n.tr("dictationPage.vocabulary.refine.unclear")
             case let .success(found):
                 verdicts = found
+                terms.forEach { state.refineVerdicts[$0] = nil }
                 state.refineVerdicts.merge(found) { _, new in new }
                 state.refineNote = nil
             case let .failure(failure):

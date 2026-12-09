@@ -938,6 +938,22 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(calls.phrases.last, ["lanivor": "глянь Lanivor звони +#####"])
     }
 
+    func testRefineReplacesVerdictsOfSentWords() throws {
+        let (page, calls) = try refinePage(makeStore())
+        check(page, 1)
+        check(page, 3)
+        page.handle(event: "setRefine", args: [.bool(true)])
+        page.handle(event: "refineChecked", args: [])
+        calls.done[0](.success(["GitLab": .term, "Lanivor": .common]))
+        page.handle(event: "refineChecked", args: [])
+        XCTAssertEqual(calls.terms.last, ["GitLab", "Lanivor"])
+        calls.done[1](.success(["Lanivor": .term]))
+        XCTAssertEqual(page.state.refineVerdicts, ["Lanivor": .term])
+        let origins = importRows(page).compactMap { recordField("origin", in: $0) }
+        XCTAssertEqual(origins[1], .string("Claude Code · 3"))
+        XCTAssertEqual(origins[3], .string("Claude Code · 3 · " + L10n.tr("dictationPage.vocabulary.refine.term")))
+    }
+
     func testRefineErrors() throws {
         let (page, calls) = try refinePage(makeStore())
         check(page, 0)
