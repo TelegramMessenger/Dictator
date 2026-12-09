@@ -817,4 +817,35 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(found.candidates.map(\.origin), ["Claude.ai · 3"])
         XCTAssertEqual(found.unreadable, [:])
     }
+
+    func testArrayFormats() throws {
+        let gemini = [sourceGemini("глянь OlmaBek")]
+        for prefix in ["", "\u{FEFF}", "  \n ", "\u{FEFF}  \n "] {
+            XCTAssertEqual(DictationHarvest.format(of: try sourceArray("logs.json", gemini, prefix: prefix)), .geminiCLI, prefix.debugDescription)
+            XCTAssertEqual(DictationHarvest.format(of: try sourceArray("conversations.json", sourceChatGPT(), prefix: prefix)), .chatGPT, prefix.debugDescription)
+            XCTAssertEqual(DictationHarvest.format(of: try sourceArray("conversations.json", sourceClaudeAI(), prefix: prefix)), .claudeAI, prefix.debugDescription)
+        }
+        let mapping = "\"current_node\":\"u\",\"mapping\":{\"u\":{\"parent\":null,\"message\":{\"author\":{\"role\":\"user\"},\"content\":{\"content_type\":\"text\",\"parts\":[\"глянь OlmaBek\"]}}}}"
+        let far = try sourceRaw("far.json", "[{\"title\":\"\(String(repeating: "a", count: 70_000))\",\(mapping)}]")
+        XCTAssertEqual(DictationHarvest.format(of: far), .chatGPT)
+        let tooFar = try sourceRaw("too-far.json", "[{\"title\":\"\(String(repeating: "a", count: 1_100_000))\",\(mapping)}]")
+        XCTAssertNil(DictationHarvest.format(of: tooFar))
+        let escaped = try sourceRaw("escaped.json", "[{\"title\":\"x \\\"chat_messages\\\": [] y\",\(mapping)}]")
+        XCTAssertEqual(DictationHarvest.format(of: escaped), .chatGPT)
+        let deepClaude = try sourceRaw("deep-claude.json", "[{\"uuid\":\"c\",\"chat_messages\":[{\"sender\":\"human\",\"text\":\"a\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]},{\"sender\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"input\":{\"mapping\": {\"k\":1}}}]}]}]")
+        XCTAssertEqual(DictationHarvest.format(of: deepClaude), .claudeAI)
+        let deepChatGPT = try sourceRaw("deep-chatgpt.json", "[{\"current_node\":\"u\",\"mapping\":{\"u\":{\"parent\":null,\"message\":{\"author\":{\"role\":\"user\"},\"metadata\":{\"chat_messages\" : []},\"content\":{\"content_type\":\"text\",\"parts\":[\"x\"]}}}}}]")
+        XCTAssertEqual(DictationHarvest.format(of: deepChatGPT), .chatGPT)
+        let others = [
+            try sourceRaw("users.json", "[{\"uuid\":\"u\",\"full_name\":\"Test User\",\"email_address\":\"user@example.com\",\"verified_phone_number\":null}]"),
+            try sourceRaw("projects.json", "[{\"uuid\":\"p\",\"name\":\"Demo\",\"description\":\"\",\"is_private\":true,\"docs\":[{\"uuid\":\"d\",\"filename\":\"a.md\",\"content\":\"text\"}]}]"),
+            try sourceRaw("memories.json", "[{\"conversations_memory\":\"text\",\"project_memories\":{}}]"),
+            try sourceRaw("user.json", "{\"id\":\"user-x\",\"email\":\"user@example.com\",\"chatgpt_plus_user\":false}"),
+            try sourceRaw("MyActivity.json", "[{\"header\":\"Gemini Apps\",\"title\":\"Prompted hello\",\"titleUrl\":\"https://example.com/x\",\"time\":\"2026-01-01T00:00:00.000Z\",\"products\":[\"Gemini Apps\"],\"details\":[{\"name\":\"From your device\"}]}]"),
+            try sourceRaw("session-only.json", "[{\"sessionId\":\"s\",\"message\":\"x\"}]")
+        ]
+        for url in others {
+            XCTAssertNil(DictationHarvest.format(of: url), url.lastPathComponent)
+        }
+    }
 }
