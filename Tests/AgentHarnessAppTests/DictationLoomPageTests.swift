@@ -107,6 +107,7 @@ final class DictationLoomPageTests: XCTestCase {
             "harvestUnrecognized",
             "harvestCanCollect",
             "harvestStartEnabled",
+            "harvestAddEnabled",
             "harvestNote"
         ]
         XCTAssertTrue(expected.isSubset(of: slotNames))
@@ -782,6 +783,58 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(harvestRows(page).compactMap { recordField("checked", in: $0) }, [.bool(false), .bool(false), .bool(true)])
         page.handle(event: "collectHarvest", args: [])
         XCTAssertEqual(sources, [[DictationHarvestSource(url: urls[2], format: .telegram)]])
+    }
+
+    func testHarvestWaitsForInspectionAndReading() throws {
+        let store = makeStore()
+        let (page, _) = try harvestPage(store)
+        let second = tempDirectory.appendingPathComponent("second-\(UUID().uuidString).jsonl")
+        try Data("{}".utf8).write(to: second)
+        var pending: [() -> Void] = []
+        page.inspectHarvest = { files, done in
+            pending.append { done(files.map { _ in DictationHarvestFileInfo(format: .claudeCode) }) }
+        }
+        var chooseCalls = 0
+        page.chooseHarvestFiles = { done in
+            chooseCalls += 1
+            done([second])
+        }
+        var reads = 0
+        var finish: [@MainActor @Sendable (DictationHarvestResult?) -> Void] = []
+        page.readHarvest = { _, _, _, done in
+            reads += 1
+            finish.append(done)
+        }
+        XCTAssertEqual(harvestSlot(page, "harvestCanCollect"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "harvestAddEnabled"), .bool(true))
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(chooseCalls, 1)
+        XCTAssertEqual(pending.count, 1)
+        XCTAssertEqual(harvestSlot(page, "harvestCanCollect"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "harvestAddEnabled"), .bool(false))
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(reads, 0)
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(chooseCalls, 1)
+
+        pending.removeFirst()()
+        XCTAssertEqual(harvestSlot(page, "harvestCanCollect"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "harvestAddEnabled"), .bool(true))
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(harvestSlot(page, "harvestAddEnabled"), .bool(false))
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(chooseCalls, 1)
+    }
+
+    func testHarvestTelegramChatFileRowShowsChoice() throws {
+        let authors = [DictationHarvestAuthor(id: "user7", name: "Аня", messages: 3)]
+        let (page, _) = try telegramPage([DictationHarvestFileInfo(format: .telegramChat, authors: authors)])
+        XCTAssertEqual(recordField("checked", in: try XCTUnwrap(harvestRow(page, "0"))), .bool(false))
+        page.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user7"), .bool(true)])
+        XCTAssertEqual(recordField("checked", in: try XCTUnwrap(harvestRow(page, "0"))), .bool(true))
+        page.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user7"), .bool(false)])
+        XCTAssertEqual(recordField("checked", in: try XCTUnwrap(harvestRow(page, "0"))), .bool(false))
     }
 
     func testImportStartDimsWhileHarvestReads() throws {

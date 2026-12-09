@@ -461,6 +461,17 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(DictationHarvestFormat.telegramChat.title, "Telegram")
     }
 
+    func testTelegramFormatSkipsJSONLines() throws {
+        let lines = try write("session.jsonl", ["{\"type\":\"session\",\"id\":1}", "{\"type\":\"turn\",\"messages\":[]}"])
+        XCTAssertNil(DictationHarvest.format(of: lines))
+        let named = try write("named.jsonl", ["{\"name\":\"x\",\"id\":1}", "{\"name\":\"y\",\"messages\":[]}"])
+        XCTAssertNil(DictationHarvest.format(of: named))
+        let oneLine = try write("one.json", ["{\"about\":\"x\",\"chats\":{\"list\":[]}}"])
+        XCTAssertEqual(DictationHarvest.format(of: oneLine), .telegram)
+        let chat = try write("chat.json", ["{\"name\":\"x\",\"type\":\"personal_chat\",\"id\":1,\"messages\":[]}"])
+        XCTAssertEqual(DictationHarvest.format(of: chat), .telegramChat)
+    }
+
     private func telegramChat() -> String {
         let mine = ["утром", "днём", "вечером"].map { telegramMessage("user7", [("plain", "глянь OlmaBek \($0)")]) }
         let theirs = ["сейчас", "завтра", "потом"].map { telegramMessage("user8", [("plain", "положи в S3 \($0)")]) } + [telegramMessage("user8", [("plain", "ок")])]

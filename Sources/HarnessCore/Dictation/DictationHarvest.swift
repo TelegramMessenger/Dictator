@@ -315,7 +315,10 @@ public enum DictationHarvest {
         defer { try? handle.close() }
         guard var data = try? handle.read(upToCount: headBytes) else { return nil }
         if let object = firstObject(data, limit: headBytes) {
-            return kind(object) ?? telegramKind(data)
+            if let format = kind(object) {
+                return format
+            }
+            return object["about"] != nil || object["messages"] != nil ? telegramKind(data) : nil
         }
         if let format = telegramKind(data) {
             return format

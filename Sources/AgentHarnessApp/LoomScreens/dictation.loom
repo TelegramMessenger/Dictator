@@ -56,6 +56,7 @@ state harvestRows = []
 state harvestUnrecognized = ""
 state harvestCanCollect = false
 state harvestStartEnabled = true
+state harvestAddEnabled = true
 state harvestNote = ""
 
 state moreOptions = false
@@ -307,7 +308,7 @@ SettingsPage {
             }
             SettingsRow(title: l10n("dictationPage.vocabulary.harvest.add.file")) {
                 Image("mark:chevron.right:gray").frame(width: 8, height: 12)
-            }.onTap { emit("addHarvestFile") }.accessibilityLabel(l10n("dictationPage.vocabulary.harvest.add.file")).id("harvest-add-file")
+            }.opacity(harvestAddEnabled ? 1 : 0.45).disabled(!harvestAddEnabled).onTap { emit("addHarvestFile") }.accessibilityLabel(l10n("dictationPage.vocabulary.harvest.add.file")).id("harvest-add-file")
             RowDivider(inset: 14)
             if harvestUnrecognized != "" {
                 SettingsRow(title: harvestUnrecognized).id("harvest-unrecognized")
