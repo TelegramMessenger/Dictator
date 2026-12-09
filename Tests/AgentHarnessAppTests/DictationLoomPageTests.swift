@@ -339,6 +339,46 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertNotNil(state.importCandidates)
     }
 
+    func testImportSourcesAreReadIndependently() throws {
+        let folder = tempDirectory.appendingPathComponent("import-sources-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let missing = folder.appendingPathComponent("missing")
+        let none = DictationLoomPage.readImportSources(handy: missing, wispr: missing)
+        XCTAssertEqual(none.found, [])
+        XCTAssertNil(none.error)
+
+        let handy = folder.appendingPathComponent("settings_store.json")
+        try Data("{\"settings\": {\"custom_words\": [\"Lanivor\"]}}".utf8).write(to: handy)
+        let wispr = folder.appendingPathComponent("flow.sqlite")
+        try Data("not a database".utf8).write(to: wispr)
+        let mixed = DictationLoomPage.readImportSources(handy: handy, wispr: wispr)
+        XCTAssertEqual(mixed.found.map(\.term.written), ["Lanivor"])
+        XCTAssertEqual(mixed.error, HarnessMessage.text(HarnessFailure("Wispr Flow's dictionary can't be read.")))
+
+        try Data("{broken".utf8).write(to: handy)
+        let broken = DictationLoomPage.readImportSources(handy: handy, wispr: missing)
+        XCTAssertEqual(broken.found, [])
+        XCTAssertEqual(broken.error, HarnessMessage.text(DictationVocabularyImport.handyUnreadable()))
+        let both = DictationLoomPage.readImportSources(handy: handy, wispr: wispr)
+        XCTAssertEqual(both.error?.components(separatedBy: "\n").count, 2)
+    }
+
+    func testAddImportRetriesAfterAnExternalEdit() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let file = store.url.deletingLastPathComponent().appendingPathComponent("vocabulary.json")
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        page.readImport = { done in
+            done([DictationImportCandidate(term: DictationTerm(written: "Lanivor", heard: [], source: DictationTerm.imported, added: nil), origin: "Handy", checked: true)], nil)
+        }
+        page.handle(event: "startImport", args: [])
+        let other = DictationVocabularyStore(url: file)
+        other.update { $0 + [DictationTerm(written: "Fresh", heard: ["fresh"], source: "manual", added: nil)] }
+        page.handle(event: "addImport", args: [])
+        XCTAssertNil(page.state.importCandidates)
+        XCTAssertEqual(DictationVocabularyStore(url: file).entries.map(\.written), ["Fresh", "Lanivor"])
+    }
+
     func testVocabularyFieldPicksUpExternalEdit() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let store = makeStore()
