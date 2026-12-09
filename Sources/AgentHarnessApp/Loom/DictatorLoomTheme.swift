@@ -281,10 +281,11 @@ final class DictatorLogScrollView: NSView {
     }
 }
 
-private final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldDelegate {
+final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldDelegate {
     private let field: NSTextField
     private let changed: (Value) -> Void
     private var limit: Int = 0
+    private var isMultiline = false
     private var lastEmittedText: String?
     var onSubmit: ((String) -> Void)?
 
@@ -303,8 +304,27 @@ private final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTe
         field.delegate = self
     }
 
+    static func isMultiline(_ element: Element) -> Bool {
+        element.kind == .textField && element.style.lineLimit >= 2 && !element.style.secure
+    }
+
+    static func insertsNewline(_ selector: Selector, modifiers: NSEvent.ModifierFlags) -> Bool {
+        if selector == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) || selector == #selector(NSResponder.insertLineBreak(_:)) {
+            return true
+        }
+        return selector == #selector(NSResponder.insertNewline(_:)) && !modifiers.intersection([.shift, .option]).isEmpty
+    }
+
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         limit = element.style.limit
+        let multiline = Self.isMultiline(element)
+        if multiline != isMultiline {
+            isMultiline = multiline
+            field.cell?.usesSingleLineMode = !multiline
+            field.cell?.isScrollable = !multiline
+            field.cell?.wraps = multiline
+            field.lineBreakMode = multiline ? .byWordWrapping : .byClipping
+        }
         field.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
         let font = theme.font(element.effectiveFont)
         field.font = font
@@ -352,6 +372,10 @@ private final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTe
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if isMultiline, Self.insertsNewline(commandSelector, modifiers: NSApp.currentEvent?.modifierFlags ?? []) {
+            textView.insertNewlineIgnoringFieldEditor(nil)
+            return true
+        }
         if commandSelector == #selector(NSResponder.insertNewline(_:)) {
             onSubmit?(field.stringValue)
             return true
