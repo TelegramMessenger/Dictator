@@ -41,6 +41,8 @@ public enum DictationVocabularyImport {
     public static let existing = "existing"
     public static let unfit = "unfit"
 
+    static let temporaryPrefix = "dictator-wispr-import-"
+
     private static let notTermPattern = try! NSRegularExpression(pattern: "[.!?,](?:\\s|$)|@|://")
 
     public static func handy(_ data: Data, now: Date) -> [DictationImportCandidate]? {
@@ -167,7 +169,10 @@ public enum DictationVocabularyImport {
 
     static func wisprRows(_ url: URL, temporary: URL, afterCopy: () -> Void) -> Result<[DictationWisprRow], HarnessFailure> {
         let manager = FileManager.default
-        let folder = temporary.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        for name in (try? manager.contentsOfDirectory(atPath: temporary.path)) ?? [] where name.hasPrefix(temporaryPrefix) {
+            try? manager.removeItem(at: temporary.appendingPathComponent(name))
+        }
+        let folder = temporary.appendingPathComponent(temporaryPrefix + UUID().uuidString, isDirectory: true)
         do {
             try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {

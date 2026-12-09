@@ -216,6 +216,17 @@ final class DictationVocabularyImportTests: XCTestCase {
         XCTAssertEqual(try listing(always), [])
     }
 
+    func testWisprRemovesCopiesLeftByAnEarlierExit() throws {
+        let temporary = try folder("leftovers")
+        let stale = temporary.appendingPathComponent(DictationVocabularyImport.temporaryPrefix + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: stale, withIntermediateDirectories: true)
+        try Data("old copy".utf8).write(to: stale.appendingPathComponent("flow.sqlite"))
+        let foreign = temporary.appendingPathComponent("somebody-else", isDirectory: true)
+        try FileManager.default.createDirectory(at: foreign, withIntermediateDirectories: true)
+        _ = DictationVocabularyImport.wisprRows(directory.appendingPathComponent("none.sqlite"), temporary: temporary)
+        XCTAssertEqual(try listing(temporary), ["somebody-else"])
+    }
+
     func testWisprFailures() throws {
         let unreadable = "Wispr Flow's dictionary can't be read."
         let missing = try folder("missing-temporary")
