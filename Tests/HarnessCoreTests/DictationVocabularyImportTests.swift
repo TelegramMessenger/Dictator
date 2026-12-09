@@ -421,6 +421,15 @@ final class DictationVocabularyImportTests: XCTestCase {
         XCTAssertFalse(DictationVocabularyImport.canCheck(0, in: withConflict, existing: [own("VS Code Insiders")]))
     }
 
+    func testAddingSkipsWhatAppearedSincePreview() throws {
+        let chosen = found(["GitHub", "Fresh"]) + [pair("гит", "git")]
+        let typed = [own("github"), own("git", heard: ["ГИТ"])]
+        let added = DictationVocabularyImport.adding(chosen, to: typed)
+        XCTAssertEqual(added.map(\.written), ["github", "git", "Fresh"])
+        let twice = DictationVocabularyImport.adding(found(["Same", "same"]), to: [])
+        XCTAssertEqual(twice.map(\.written), ["Same"])
+    }
+
     func testPreviewCandidatesAndAdding() throws {
         let lanivor = own("Lanivor")
         let hidden = DictationTerm(fields: ["written": .string("Learned"), "source": .string("learned")])
