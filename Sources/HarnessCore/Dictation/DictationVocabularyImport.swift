@@ -162,6 +162,10 @@ public enum DictationVocabularyImport {
     }
 
     public static func wisprRows(_ url: URL, temporary: URL = FileManager.default.temporaryDirectory) -> Result<[DictationWisprRow], HarnessFailure> {
+        wisprRows(url, temporary: temporary, afterCopy: {})
+    }
+
+    static func wisprRows(_ url: URL, temporary: URL, afterCopy: () -> Void) -> Result<[DictationWisprRow], HarnessFailure> {
         let manager = FileManager.default
         let folder = temporary.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
@@ -172,21 +176,31 @@ public enum DictationVocabularyImport {
         defer { try? manager.removeItem(at: folder) }
         let copy = folder.appendingPathComponent("flow.sqlite")
         let source = url.resolvingSymlinksInPath()
-        do {
-            try manager.copyItem(at: source, to: copy)
-            for suffix in ["-wal", "-shm"] {
-                let side = URL(fileURLWithPath: source.path + suffix).resolvingSymlinksInPath()
-                if manager.fileExists(atPath: side.path) {
+        let sides = ["-wal", "-shm"].map { URL(fileURLWithPath: source.path + $0).resolvingSymlinksInPath() }
+        var steady = false
+        for _ in 0 ..< 2 where !steady {
+            do {
+                for name in try manager.contentsOfDirectory(atPath: folder.path) {
+                    try manager.removeItem(at: folder.appendingPathComponent(name))
+                }
+                let before = stamps(source, sides[0])
+                try manager.copyItem(at: source, to: copy)
+                for (suffix, side) in zip(["-wal", "-shm"], sides) where manager.fileExists(atPath: side.path) {
                     try manager.copyItem(at: side, to: URL(fileURLWithPath: copy.path + suffix))
                 }
-            }
-            for name in try manager.contentsOfDirectory(atPath: folder.path) {
-                guard try folder.appendingPathComponent(name).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-                    return .failure(wisprUnreadable())
+                for name in try manager.contentsOfDirectory(atPath: folder.path) {
+                    guard try folder.appendingPathComponent(name).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                        return .failure(wisprUnreadable())
+                    }
                 }
+                afterCopy()
+                steady = stamps(source, sides[0]) == before
+            } catch {
+                return .failure(wisprUnreadable())
             }
-        } catch {
-            return .failure(wisprUnreadable())
+        }
+        guard steady else {
+            return .failure(HarnessFailure("Quit Wispr Flow and try again."))
         }
         var database: OpaquePointer?
         guard sqlite3_open_v2(copy.path, &database, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
@@ -222,6 +236,13 @@ public enum DictationVocabularyImport {
             default:
                 return .failure(wisprUnreadable())
             }
+        }
+    }
+
+    private static func stamps(_ main: URL, _ wal: URL) -> [[AnyHashable]?] {
+        [main, wal].map { url in
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+            return [attributes[.size] as? Int, attributes[.modificationDate] as? Date]
         }
     }
 

@@ -177,6 +177,45 @@ final class DictationVocabularyImportTests: XCTestCase {
         XCTAssertEqual(try listing(temporary), [])
     }
 
+    func testWisprRetriesWhenTheOriginalChangesDuringTheCopy() throws {
+        let place = try folder("changing")
+        let file = place.appendingPathComponent("flow.sqlite")
+        let database = try makeDatabase(at: file)
+        fill(database)
+        execute(database, "PRAGMA wal_checkpoint(TRUNCATE)")
+        sqlite3_close(database)
+        for suffix in ["-wal", "-shm"] {
+            try? FileManager.default.removeItem(atPath: file.path + suffix)
+        }
+        func touch() {
+            let date = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date) ?? Date()
+            try? FileManager.default.setAttributes([.modificationDate: date.addingTimeInterval(10)], ofItemAtPath: file.path)
+        }
+        var copies = 0
+        let once = try folder("changing-once")
+        switch DictationVocabularyImport.wisprRows(file, temporary: once, afterCopy: {
+            copies += 1
+            if copies == 1 { touch() }
+        }) {
+        case let .success(rows): assertRows(rows)
+        case let .failure(error): XCTFail(error.message)
+        }
+        XCTAssertEqual(copies, 2)
+        XCTAssertEqual(try listing(once), [])
+
+        copies = 0
+        let always = try folder("changing-always")
+        guard case let .failure(error) = DictationVocabularyImport.wisprRows(file, temporary: always, afterCopy: {
+            copies += 1
+            touch()
+        }) else {
+            return XCTFail("Expected a failure while the original keeps changing")
+        }
+        XCTAssertEqual(error.message, "Quit Wispr Flow and try again.")
+        XCTAssertEqual(copies, 2)
+        XCTAssertEqual(try listing(always), [])
+    }
+
     func testWisprFailures() throws {
         let unreadable = "Wispr Flow's dictionary can't be read."
         let missing = try folder("missing-temporary")
