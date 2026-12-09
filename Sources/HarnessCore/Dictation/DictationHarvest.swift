@@ -308,9 +308,19 @@ public enum DictationHarvest {
         return values?.isRegularFile == true ? nil : cantRead()
     }
 
+    static let forbiddenNames: Set<String> = [
+        "oauth_creds.json", "mcp-oauth-tokens.json", "a2a-oauth-tokens.json", "google_accounts.json", "installation_id",
+        "settings.json", ".env", "auth.json", ".credentials.json"
+    ]
+
+    static func forbidden(_ url: URL) -> Bool {
+        [url, url.resolvingSymlinksInPath()].contains { forbiddenNames.contains($0.lastPathComponent.lowercased()) }
+    }
+
     static let windowBytes = 1024 * 1024
 
     public static func format(of url: URL) -> DictationHarvestFormat? {
+        guard !forbidden(url) else { return nil }
         guard unreadable(url) == nil, let handle = try? FileHandle(forReadingFrom: url.resolvingSymlinksInPath()) else { return nil }
         defer { try? handle.close() }
         guard var data = try? handle.read(upToCount: headBytes) else { return nil }
@@ -609,6 +619,9 @@ public enum DictationHarvest {
         for (index, source) in sources.enumerated() {
             guard !cancelled() else { return nil }
             if source.format == .telegramChat, source.author == nil {
+                continue
+            }
+            if forbidden(source.url) {
                 continue
             }
             if let failure = Self.unreadable(source.url) {

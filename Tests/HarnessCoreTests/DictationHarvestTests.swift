@@ -566,4 +566,39 @@ final class DictationHarvestTests: XCTestCase {
             XCTAssertEqual(failure.message, "The file can't be read.")
         }
     }
+
+    private func sourcePlace(_ folderName: String, _ name: String, _ lines: [String]) throws -> URL {
+        let place = folder.appendingPathComponent(folderName, isDirectory: true)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        let url = place.appendingPathComponent(name)
+        try Data(lines.joined(separator: "\n").utf8).write(to: url)
+        return url
+    }
+
+    func testForbiddenNames() throws {
+        let names = ["oauth_creds.json", "mcp-oauth-tokens.json", "a2a-oauth-tokens.json", "google_accounts.json", "installation_id", "settings.json", ".env", "auth.json", ".credentials.json"]
+        var files = try names.map { try sourcePlace("plain", $0, claudeLines()) }
+        files.append(try sourcePlace("upper", "OAUTH_CREDS.JSON", claudeLines()))
+        let target = try sourcePlace("link", "oauth_creds.json", claudeLines())
+        let link = folder.appendingPathComponent("link/notes.jsonl")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        files.append(link)
+        for url in files {
+            XCTAssertNil(DictationHarvest.format(of: url), url.path)
+        }
+        let found = try XCTUnwrap(DictationHarvest.collect(files.map { DictationHarvestSource(url: $0, format: .claudeCode) }, existing: [], cancelled: { false }))
+        XCTAssertEqual(found.candidates.map(\.term.written), [])
+        XCTAssertEqual(found.unreadable, [:])
+        XCTAssertEqual(DictationHarvest.format(of: try sourcePlace("plain", "history.jsonl", claudeLines())), .claudeCode)
+
+        let pipes = folder.appendingPathComponent("fifo", isDirectory: true)
+        try FileManager.default.createDirectory(at: pipes, withIntermediateDirectories: true)
+        let forbiddenPipe = pipes.appendingPathComponent("oauth_creds.json")
+        let plainPipe = pipes.appendingPathComponent("notes.jsonl")
+        XCTAssertEqual(mkfifo(forbiddenPipe.path, 0o600), 0)
+        XCTAssertEqual(mkfifo(plainPipe.path, 0o600), 0)
+        XCTAssertNil(DictationHarvest.format(of: forbiddenPipe))
+        let piped = try XCTUnwrap(DictationHarvest.collect([forbiddenPipe, plainPipe].map { DictationHarvestSource(url: $0, format: .claudeCode) }, existing: [], cancelled: { false }))
+        XCTAssertEqual(Array(piped.unreadable.keys), [plainPipe])
+    }
 }
