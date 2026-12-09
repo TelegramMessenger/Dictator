@@ -359,6 +359,34 @@ final class DictationVocabularyImportTests: XCTestCase {
         XCTAssertEqual(DictationVocabularyImport.summary(hidden).existing, 1)
     }
 
+    private func pair(_ heard: String, _ written: String, origin: String = "Wispr Flow") -> DictationImportCandidate {
+        DictationImportCandidate(term: DictationTerm(written: written, heard: [heard], source: DictationTerm.imported, added: now), origin: origin, checked: true)
+    }
+
+    func testConflictWithExistingEntriesUnchecksTheCandidate() throws {
+        let cases: [(existing: [DictationTerm], candidate: DictationImportCandidate)] = [
+            ([own("VS Code Insiders")], pair("vs code", "VS Code")),
+            ([own("Kubernetes", heard: ["k8s"])], pair("кубер", "k8s")),
+            ([own("Claude Code", heard: ["клод"])], pair("клод", "Claude"))
+        ]
+        for (existing, candidate) in cases {
+            let before = DictationVocabulary(entries: existing).rejected
+            let shown = DictationVocabularyImport.candidates([candidate, found(["Fresh"])[0]], existing: existing)
+            XCTAssertEqual(shown.map(\.checked), [false, true], candidate.term.written)
+            XCTAssertEqual(shown.map(\.reason), [DictationVocabularyImport.conflict, nil], candidate.term.written)
+            XCTAssertEqual(DictationVocabularyImport.visible(shown).count, 2)
+            let result = DictationVocabulary(entries: DictationVocabularyImport.adding(shown, to: existing))
+            XCTAssertEqual(result.rejected, before, candidate.term.written)
+        }
+    }
+
+    func testConflictIgnoresWhatWasAlreadyRejected() throws {
+        let tooLong = own(String(repeating: "x", count: 101))
+        let shown = DictationVocabularyImport.candidates(found(["Fresh"]), existing: [tooLong])
+        XCTAssertEqual(shown.map(\.checked), [true])
+        XCTAssertEqual(shown.map(\.reason), [nil])
+    }
+
     func testPreviewCandidatesAndAdding() throws {
         let lanivor = own("Lanivor")
         let hidden = DictationTerm(fields: ["written": .string("Learned"), "source": .string("learned")])

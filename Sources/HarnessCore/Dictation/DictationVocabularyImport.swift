@@ -40,6 +40,7 @@ public enum DictationVocabularyImport {
     public static let notTerm = "notTerm"
     public static let existing = "existing"
     public static let unfit = "unfit"
+    public static let conflict = "conflict"
 
     static let temporaryPrefix = "dictator-wispr-import-"
 
@@ -79,6 +80,7 @@ public enum DictationVocabularyImport {
     public static func candidates(_ found: [DictationImportCandidate], existing terms: [DictationTerm]) -> [DictationImportCandidate] {
         let own = terms.filter(\.isOwn)
         let present = Set(own.flatMap(keys))
+        let rejected = DictationVocabulary(entries: own).rejected
         var room = max(0, DictationVocabulary.maximumLines - own.reduce(0) { $0 + max(1, $1.heard.count) })
         var shown = 0
         var result: [DictationImportCandidate] = []
@@ -98,6 +100,10 @@ public enum DictationVocabularyImport {
             }
             guard shown < maximumPreview else { continue }
             shown += 1
+            if candidate.checked, DictationVocabulary(entries: own + [term]).rejected != rejected {
+                candidate.checked = false
+                candidate.reason = conflict
+            }
             if candidate.checked {
                 if room > 0 {
                     room -= 1
@@ -161,12 +167,7 @@ public enum DictationVocabularyImport {
     }
 
     private static func fits(_ term: DictationTerm) -> Bool {
-        let lines = [term.written] + term.heard
-        return term.isOwn && lines.allSatisfy { line in
-            line.count <= DictationVocabulary.maximumLength
-                && !DictationVocabulary.key(line).isEmpty
-                && DictationVocabulary.words(line).count <= DictationVocabulary.maximumWords
-        }
+        term.isOwn && DictationVocabulary(entries: [term]).rejected.isEmpty
     }
 
     private static func looksLikeSentence(_ term: DictationTerm) -> Bool {
