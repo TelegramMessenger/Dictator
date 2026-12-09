@@ -265,6 +265,12 @@
 "dictationPage.vocabulary.harvest.title.checked" = "Fonti selezionate: %d";
 "dictationPage.vocabulary.harvest.title.reading" = "Raccolgo…";
 "dictationPage.vocabulary.harvest.skipped.self" = "%@: chat di Telegram saltata – «Sono io» non è scelto";
+"dictationPage.vocabulary.refine.title" = "Precisa con l'IA";
+"dictationPage.vocabulary.refine.warning" = "Le parole selezionate, ognuna con un breve frammento del messaggio in cui è comparsa, vengono controllate prima dal modello su questo Mac. Se non c'è o non ci riesce, parole e frammenti vanno al modello dell'agente e al suo fornitore. Le conversazioni intere non vengono mai inviate.";
+"dictationPage.vocabulary.refine.button" = "Precisa le selezionate";
+"dictationPage.vocabulary.refine.term" = "IA: termine";
+"dictationPage.vocabulary.refine.common" = "IA: probabilmente una parola comune";
+"dictationPage.vocabulary.refine.unclear" = "L'IA non ha risposto in modo chiaro";
 "dictationPage.vocabulary.hidden" = "Voci nascoste: %d";
 "dictationPage.vocabulary.rejected" = "Non applicate: %@";
 "dictationPage.vocabulary.about" = "Parole e nomi che la dettatura deve scrivere correttamente.";

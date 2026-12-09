@@ -36,6 +36,7 @@ final class DictationLoomPage: DictatorLoomPage {
     var chooseHarvestFiles: @MainActor (@escaping @MainActor ([URL]) -> Void) -> Void
     var inspectHarvest: @MainActor ([URL], @escaping @MainActor @Sendable ([DictationHarvestFileInfo]) -> Void) -> Void
     var readHarvest: @MainActor ([DictationHarvestSource], [DictationTerm], DictationHarvestCancel, @escaping @MainActor @Sendable (DictationHarvestResult?) -> Void) -> Void
+    var refineHarvest: @MainActor ([String], [String: String], @escaping @MainActor @Sendable (Result<[String: DictationHarvestVerdict], HarnessFailure>) -> Void) -> Void
     var presentLanguagePicker: @MainActor (
         String,
         [PickerLoomPanel.Option],
@@ -118,6 +119,17 @@ final class DictationLoomPage: DictatorLoomPage {
         self.readHarvest = { sources, existing, cancel, done in
             DispatchQueue.global().async {
                 let result = DictationHarvest.collect(sources, existing: existing, cancelled: { cancel.isCancelled })
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        done(result)
+                    }
+                }
+            }
+        }
+        self.refineHarvest = { [weak controller] terms, phrases, done in
+            let harness = controller?.harness
+            DispatchQueue.global().async {
+                let result = harness?.refineHarvest(terms, phrases: phrases) ?? .failure(DictationHarvest.agentNotRunning)
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         done(result)
@@ -270,6 +282,10 @@ final class DictationLoomPage: DictatorLoomPage {
             "importRows": .list(importRows),
             "importSubtitle": .string(importSubtitle),
             "importCanAdd": .bool(state.importCandidates?.contains(where: \.checked) ?? false),
+            "refineShown": .bool(state.harvestResult != nil),
+            "refineOn": .bool(state.refineOn),
+            "refineEnabled": .bool(state.refineOn && !state.refining && state.importCandidates?.contains(where: \.checked) == true),
+            "refineNote": .string(state.refineNote ?? ""),
             "showsHarvest": .bool(harvestStepOpen),
             "harvestRows": .list(harvestRows),
             "harvestUnrecognized": .string(harvestUnrecognized),
@@ -449,10 +465,11 @@ final class DictationLoomPage: DictatorLoomPage {
             guard DictationVocabularyImport.visible([candidate]).count == 1 else { return nil }
             let term = candidate.term
             let text = term.heard.isEmpty ? term.written : term.heard.map { "\($0) → \(term.written)" }.joined(separator: ", ")
+            let verdict = state.refineVerdicts[term.written].map { " · " + Self.refineLabel($0) } ?? ""
             return .record([
                 "id": .string(String(index)),
                 "text": .string(text),
-                "origin": .string(candidate.origin),
+                "origin": .string(candidate.origin + verdict),
                 "reason": .string(Self.importReason(candidate.reason)),
                 "checked": .bool(candidate.checked)
             ])
@@ -517,6 +534,46 @@ final class DictationLoomPage: DictatorLoomPage {
         }
     }
 
+    private func refineChecked() {
+        guard state.refineOn, !state.refining, let result = state.harvestResult, let candidates = state.importCandidates else { return }
+        let terms = candidates.filter(\.checked).map(\.term.written)
+        guard !terms.isEmpty else { return }
+        let phrases = result.phrases(for: terms)
+        state.refineRun += 1
+        let run = state.refineRun
+        state.refining = true
+        invalidate()
+        refineHarvest(terms, phrases) { [weak self, state, controller] answer in
+            guard state.refineRun == run else { return }
+            state.refining = false
+            var verdicts: [String: DictationHarvestVerdict] = [:]
+            switch answer {
+            case let .success(found) where found.isEmpty:
+                state.refineNote = L10n.tr("dictationPage.vocabulary.refine.unclear")
+            case let .success(found):
+                verdicts = found
+                state.refineVerdicts.merge(found) { _, new in new }
+                state.refineNote = nil
+            case let .failure(failure):
+                state.refineNote = HarnessMessage.text(failure)
+            }
+            controller.harness?.journal.log("dictation", Self.refineJournal(sent: terms.count, phrases: phrases.count, verdicts: verdicts))
+            self?.invalidate()
+        }
+    }
+
+    nonisolated static func refineJournal(sent: Int, phrases: Int, verdicts: [String: DictationHarvestVerdict]) -> String {
+        let terms = verdicts.values.filter { $0 == .term }.count
+        return "harvest refine: sent \(sent), with phrase \(phrases), term \(terms), common \(verdicts.count - terms)"
+    }
+
+    private static func refineLabel(_ verdict: DictationHarvestVerdict) -> String {
+        switch verdict {
+        case .term: return L10n.tr("dictationPage.vocabulary.refine.term")
+        case .common: return L10n.tr("dictationPage.vocabulary.refine.common")
+        }
+    }
+
     private static func importReason(_ code: String?) -> String {
         switch code {
         case DictationVocabularyImport.learned: return L10n.tr("dictationPage.vocabulary.import.learned")
@@ -532,6 +589,11 @@ final class DictationLoomPage: DictatorLoomPage {
         state.importError = nil
         state.harvestResult = nil
         state.harvestSkipped = []
+        state.refineOn = false
+        state.refining = false
+        state.refineRun += 1
+        state.refineVerdicts = [:]
+        state.refineNote = nil
     }
 
     private func addImport() {
@@ -764,6 +826,17 @@ final class DictationLoomPage: DictatorLoomPage {
         case "cancelImport":
             closeImport()
             invalidate()
+
+        case "setRefine":
+            guard let value = Self.boolArg(args.first) else { return }
+            state.refineOn = value
+            if !value {
+                state.refineNote = nil
+            }
+            invalidate()
+
+        case "refineChecked":
+            refineChecked()
 
         case "startHarvest":
             guard !state.harvestReading, !state.importReading, state.harvestFiles == nil, state.importCandidates == nil else { return }

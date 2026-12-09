@@ -19,6 +19,11 @@ final class DictationPageState {
     var harvestCancel: DictationHarvestCancel?
     var harvestResult: DictationHarvestResult?
     var harvestSkipped: [URL] = []
+    var refineOn = false
+    var refining = false
+    var refineRun = 0
+    var refineVerdicts: [String: DictationHarvestVerdict] = [:]
+    var refineNote: String?
     let shortcut = ShortcutRecorderModel(role: .dictation)
     let cancel = ShortcutRecorderModel(role: .cancel)
 }

@@ -265,6 +265,12 @@
 "dictationPage.vocabulary.harvest.title.checked" = "Отмечено источников: %d";
 "dictationPage.vocabulary.harvest.title.reading" = "Собираю…";
 "dictationPage.vocabulary.harvest.skipped.self" = "%@: Telegram-чат пропущен – не выбрано «Это я»";
+"dictationPage.vocabulary.refine.title" = "Уточнить с ИИ";
+"dictationPage.vocabulary.refine.warning" = "Отмеченные слова и с каждым короткий кусок вашего сообщения, где слово встретилось, сначала проверит модель на этом Mac. Если её нет или она не справилась, слова и куски сообщений уйдут модели агента, к её провайдеру. Переписки целиком не уходят";
+"dictationPage.vocabulary.refine.button" = "Уточнить отмеченные";
+"dictationPage.vocabulary.refine.term" = "ИИ: термин";
+"dictationPage.vocabulary.refine.common" = "ИИ: скорее обычное слово";
+"dictationPage.vocabulary.refine.unclear" = "ИИ не ответил понятно";
 "dictationPage.vocabulary.hidden" = "Скрыто записей: %d";
 "dictationPage.vocabulary.rejected" = "Не применяются: %@";
 "dictationPage.vocabulary.about" = "Слова и имена, которые диктовка должна писать правильно.";

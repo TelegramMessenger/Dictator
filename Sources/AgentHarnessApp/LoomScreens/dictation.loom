@@ -60,6 +60,10 @@ state harvestStartEnabled = true
 state harvestAddEnabled = true
 state harvestBusy = false
 state harvestNote = ""
+state refineShown = false
+state refineOn = false
+state refineEnabled = false
+state refineNote = ""
 
 state moreOptions = false
 
@@ -286,6 +290,17 @@ SettingsPage {
                     }
                     RowDivider(inset: 14)
                 }.fillWidth()
+            }
+            if refineShown {
+                SettingsRow(icon: "icon:wand.and.stars:violet", title: l10n("dictationPage.vocabulary.refine.title"), subtitle: l10n("dictationPage.vocabulary.refine.warning")) {
+                    Toggle(value: refineOn).onChange { emit("setRefine", newValue) }.accessibilityLabel(l10n("dictationPage.vocabulary.refine.title")).id("refine-toggle")
+                }
+                if refineOn {
+                    SettingsRow(title: refineNote) {
+                        SecondaryButton(title: l10n("dictationPage.vocabulary.refine.button"), enabled: refineEnabled).onTap { emit("refineChecked") }.accessibilityLabel(l10n("dictationPage.vocabulary.refine.button")).id("refine-button")
+                    }
+                }
+                RowDivider(inset: 14)
             }
             SettingsRow(title: importSubtitle) {
                 HStack(spacing: 8, alignment: .center) {

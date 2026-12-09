@@ -109,7 +109,11 @@ final class DictationLoomPageTests: XCTestCase {
             "harvestStartEnabled",
             "harvestAddEnabled",
             "harvestBusy",
-            "harvestNote"
+            "harvestNote",
+            "refineShown",
+            "refineOn",
+            "refineEnabled",
+            "refineNote"
         ]
         XCTAssertTrue(expected.isSubset(of: slotNames))
     }
@@ -813,6 +817,163 @@ final class DictationLoomPageTests: XCTestCase {
         let terms = try XCTUnwrap(object["terms"] as? [[String: Any]])
         XCTAssertEqual(terms.compactMap { $0["written"] as? String }, ["OlmaBek"])
         XCTAssertEqual(terms.compactMap { $0["source"] as? String }, ["harvested"])
+    }
+
+    private final class RefineCalls {
+        var terms: [[String]] = []
+        var phrases: [[String: String]] = []
+        var done: [@MainActor @Sendable (Result<[String: DictationHarvestVerdict], HarnessFailure>) -> Void] = []
+    }
+
+    private let refineWords = ["OlmaBek", "GitLab", "HLTB", "Lanivor", "worktree"]
+
+    private func refineResult() -> DictationHarvestResult {
+        DictationHarvestResult(
+            candidates: refineWords.map { DictationImportCandidate(term: DictationTerm(written: $0, heard: [], source: DictationTerm.harvested, added: nil), origin: "Claude Code · 3", checked: false) },
+            total: refineWords.count,
+            secrets: 0,
+            common: 0,
+            unreadable: [:],
+            phrases: Dictionary(uniqueKeysWithValues: refineWords.map { ($0.lowercased(), "глянь \($0) звони +#####") })
+        )
+    }
+
+    private func refinePage(_ store: DictationSettingsStore) throws -> (page: DictationLoomPage, calls: RefineCalls) {
+        let (page, _) = try harvestPage(store)
+        let calls = RefineCalls()
+        page.refineHarvest = { terms, phrases, done in
+            calls.terms.append(terms)
+            calls.phrases.append(phrases)
+            calls.done.append(done)
+        }
+        let result = refineResult()
+        page.readHarvest = { _, _, _, done in done(result) }
+        page.handle(event: "collectHarvest", args: [])
+        return (page, calls)
+    }
+
+    private func importRows(_ page: DictationLoomPage) -> [Value] {
+        guard case let .list(rows)? = harvestSlot(page, "importRows") else { return [] }
+        return rows
+    }
+
+    private func check(_ page: DictationLoomPage, _ index: Int, _ value: Bool = true) {
+        page.handle(event: "setImportRow", args: [.string(String(index)), .bool(value)])
+    }
+
+    func testRefineIsOffAtEveryPreview() throws {
+        let (page, calls) = try refinePage(makeStore())
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "refineShown"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "refineOn"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "refineEnabled"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "refineNote"), .string(""))
+        check(page, 0)
+        page.handle(event: "refineChecked", args: [])
+        XCTAssertTrue(calls.terms.isEmpty)
+        check(page, 0, false)
+        page.handle(event: "setRefine", args: [.bool(true)])
+        XCTAssertEqual(harvestSlot(page, "refineOn"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "refineEnabled"), .bool(false))
+        page.handle(event: "refineChecked", args: [])
+        XCTAssertTrue(calls.terms.isEmpty)
+        check(page, 0)
+        XCTAssertEqual(harvestSlot(page, "refineEnabled"), .bool(true))
+
+        page.handle(event: "cancelImport", args: [])
+        XCTAssertEqual(harvestSlot(page, "refineShown"), .bool(false))
+        page.handle(event: "startHarvest", args: [])
+        page.handle(event: "addHarvestFile", args: [])
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "refineShown"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "refineOn"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "refineEnabled"), .bool(false))
+        XCTAssertTrue(calls.terms.isEmpty)
+
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let imported = DictationLoomPage(controller: controller, store: makeStore(), invalidate: {})
+        imported.refineHarvest = { _, _, _ in XCTFail("the import preview must not refine") }
+        imported.readImport = { done in
+            done([DictationImportCandidate(term: DictationTerm(written: "OlmaBek", heard: [], source: DictationTerm.imported, added: nil), origin: "Handy", checked: true)], nil)
+        }
+        imported.handle(event: "startImport", args: [])
+        XCTAssertEqual(imported.makeState()["showsImport"], .bool(true))
+        XCTAssertEqual(imported.makeState()["refineShown"], .bool(false))
+        imported.handle(event: "setRefine", args: [.bool(true)])
+        imported.handle(event: "refineChecked", args: [])
+    }
+
+    func testRefineSendsOnlyChecked() throws {
+        let (page, calls) = try refinePage(makeStore())
+        check(page, 1)
+        check(page, 3)
+        page.handle(event: "setRefine", args: [.bool(true)])
+        XCTAssertEqual(harvestSlot(page, "refineEnabled"), .bool(true))
+        page.handle(event: "refineChecked", args: [])
+        XCTAssertEqual(calls.terms, [["GitLab", "Lanivor"]])
+        XCTAssertEqual(calls.phrases, [["gitlab": "глянь GitLab звони +#####", "lanivor": "глянь Lanivor звони +#####"]])
+        XCTAssertEqual(harvestSlot(page, "refineEnabled"), .bool(false))
+        page.handle(event: "refineChecked", args: [])
+        XCTAssertEqual(calls.terms.count, 1)
+
+        calls.done[0](.success(["GitLab": .term, "Lanivor": .common]))
+        let rows = importRows(page)
+        let origins = rows.compactMap { recordField("origin", in: $0) }
+        XCTAssertEqual(origins, [
+            .string("Claude Code · 3"),
+            .string("Claude Code · 3 · " + L10n.tr("dictationPage.vocabulary.refine.term")),
+            .string("Claude Code · 3"),
+            .string("Claude Code · 3 · " + L10n.tr("dictationPage.vocabulary.refine.common")),
+            .string("Claude Code · 3")
+        ])
+        XCTAssertEqual(rows.compactMap { recordField("checked", in: $0) }, [false, true, false, true, false].map(Value.bool))
+        XCTAssertEqual(page.state.importCandidates?.map(\.origin), Array(repeating: "Claude Code · 3", count: 5))
+        XCTAssertEqual(harvestSlot(page, "refineNote"), .string(""))
+        XCTAssertEqual(harvestSlot(page, "refineEnabled"), .bool(true))
+
+        check(page, 1, false)
+        page.handle(event: "refineChecked", args: [])
+        XCTAssertEqual(calls.terms.last, ["Lanivor"])
+        XCTAssertEqual(calls.phrases.last, ["lanivor": "глянь Lanivor звони +#####"])
+    }
+
+    func testRefineErrors() throws {
+        let (page, calls) = try refinePage(makeStore())
+        check(page, 0)
+        let before = importRows(page)
+        page.handle(event: "setRefine", args: [.bool(true)])
+        page.handle(event: "refineChecked", args: [])
+        calls.done[0](.failure(DictationHarvest.agentNotRunning))
+        XCTAssertEqual(harvestSlot(page, "refineNote"), .string(HarnessMessage.text(DictationHarvest.agentNotRunning)))
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(true))
+        XCTAssertEqual(importRows(page), before)
+        XCTAssertNil(page.state.importError)
+
+        page.handle(event: "refineChecked", args: [])
+        XCTAssertEqual(calls.terms.count, 2)
+        calls.done[1](.success([:]))
+        XCTAssertEqual(harvestSlot(page, "refineNote"), .string(L10n.tr("dictationPage.vocabulary.refine.unclear")))
+        XCTAssertEqual(importRows(page), before)
+
+        page.handle(event: "setRefine", args: [.bool(false)])
+        XCTAssertEqual(harvestSlot(page, "refineNote"), .string(""))
+    }
+
+    func testRefineLateAnswerIsDropped() throws {
+        let (page, calls) = try refinePage(makeStore())
+        check(page, 0)
+        page.handle(event: "setRefine", args: [.bool(true)])
+        page.handle(event: "refineChecked", args: [])
+        page.handle(event: "cancelImport", args: [])
+        calls.done[0](.success(["OlmaBek": .term]))
+        XCTAssertTrue(page.state.refineVerdicts.isEmpty)
+        XCTAssertNil(page.state.refineNote)
+        XCTAssertFalse(page.state.refineOn)
+        XCTAssertFalse(page.state.refining)
+        XCTAssertNil(page.state.harvestResult)
+        XCTAssertNil(page.state.importCandidates)
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(false))
     }
 
     func testHarvestNothingFoundAndUnreadable() throws {
