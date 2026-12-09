@@ -126,14 +126,14 @@ public enum DictationVocabularyImport {
         )
     }
 
-    public static func adding(_ chosen: [DictationImportCandidate], to existing: [DictationTerm]) -> [DictationTerm] {
+    public static func adding(_ chosen: [DictationImportCandidate], to existing: [DictationTerm], source: String = DictationTerm.imported) -> [DictationTerm] {
         var present = Set(existing.filter(\.isOwn).flatMap(keys))
         return existing + chosen.filter(\.checked).compactMap { candidate in
             let candidateKeys = keys(candidate.term)
             guard !candidateKeys.contains(where: present.contains) else { return nil }
             present.formUnion(candidateKeys)
             var term = candidate.term
-            term.source = DictationTerm.imported
+            term.source = source
             return term
         }
     }

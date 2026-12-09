@@ -1876,6 +1876,7 @@
 "diagnostic.DictationAudio.the.engine.refused.to.prepare" = "El motor no pudo prepararse";
 "diagnostic.DictationCleanup.the.agent.isn.t.running.so.its.model.can.t.clean.up.the.text" = "El agente no está en ejecución, así que su modelo no puede corregir el texto.";
 "diagnostic.DictationEventTap.dictator.listens.for.its.dictation.shortcut" = "Dictator escucha el atajo de dictado";
+"diagnostic.DictationHarvest.the.file.can.t.be.read" = "No se puede leer el archivo.";
 "diagnostic.DictationSession.dictating" = "Dictando";
 "diagnostic.DictationVocabularyImport.handy.s.dictionary.can.t.be.read" = "No se puede leer el diccionario de Handy.";
 "diagnostic.DictationVocabularyImport.quit.wispr.flow.and.try.again" = "Cierra Wispr Flow y vuelve a intentarlo.";

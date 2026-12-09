@@ -290,4 +290,119 @@ public enum DictationHarvest {
         let words = key.split(separator: " ")
         return !words.isEmpty && words.allSatisfy { commonWords.contains(String($0)) }
     }
+
+    static let headBytes = 64 * 1024
+
+    static func unreadable(_ url: URL) -> HarnessFailure? {
+        let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey])
+        return values?.isRegularFile == true ? nil : cantRead()
+    }
+
+    static let windowBytes = 1024 * 1024
+
+    public static func format(of url: URL) -> DictationHarvestFormat? {
+        guard unreadable(url) == nil, let handle = try? FileHandle(forReadingFrom: url.resolvingSymlinksInPath()) else { return nil }
+        defer { try? handle.close() }
+        guard var data = try? handle.read(upToCount: headBytes) else { return nil }
+        if let object = firstObject(data, limit: headBytes) {
+            return kind(object)
+        }
+        guard data.count == headBytes, opensObject(data), let rest = try? handle.read(upToCount: windowBytes - headBytes) else { return nil }
+        data.append(rest)
+        return firstObject(data, limit: windowBytes).flatMap(kind)
+    }
+
+    private static func firstObject(_ data: Data, limit: Int) -> [String: Any]? {
+        var lines = data.split(separator: 10)
+        if data.count == limit, data.last != 10, !lines.isEmpty {
+            lines.removeLast()
+        }
+        for line in lines {
+            if let object = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any] {
+                return object
+            }
+        }
+        return nil
+    }
+
+    private static func opensObject(_ data: Data) -> Bool {
+        var bytes = data[...]
+        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
+            bytes = bytes.dropFirst(3)
+        }
+        return bytes.first(where: { ![9, 10, 13, 32].contains($0) }) == UInt8(ascii: "{")
+    }
+
+    private static func kind(_ object: [String: Any]) -> DictationHarvestFormat? {
+        if object["display"] != nil, object["workspace"] != nil {
+            return .antigravity
+        }
+        if object["display"] != nil, object["pastedContents"] != nil {
+            return .claudeCode
+        }
+        if object["session_id"] != nil, object["text"] != nil {
+            return .codex
+        }
+        return nil
+    }
+
+    static func jsonlReplies(_ url: URL, chunk: Int, cancelled: () -> Bool, _ body: (String) -> Void) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url.resolvingSymlinksInPath())
+        defer { try? handle.close() }
+        var pending = Data()
+        var finished = true
+        try TelegramAssets.readChunks(handle, size: chunk) { data in
+            guard !cancelled() else {
+                finished = false
+                return false
+            }
+            pending.append(data)
+            var start = pending.startIndex
+            while let end = pending[start...].firstIndex(of: 10) {
+                reply(pending[start ..< end], body)
+                start = end + 1
+            }
+            pending = Data(pending[start...])
+            return true
+        }
+        if finished, !pending.isEmpty {
+            reply(pending, body)
+        }
+        return finished
+    }
+
+    private static func reply(_ line: Data, _ body: (String) -> Void) {
+        guard let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], object["type"] == nil,
+              let text = (object["display"] as? String) ?? (object["text"] as? String) else { return }
+        body(text)
+    }
+
+    public static func collect(_ sources: [DictationHarvestSource], existing: [DictationTerm], cancelled: () -> Bool) -> DictationHarvestResult? {
+        collect(sources, existing: existing, cancelled: cancelled, chunk: 1 << 20)
+    }
+
+    static func collect(_ sources: [DictationHarvestSource], existing: [DictationTerm], cancelled: () -> Bool, chunk: Int) -> DictationHarvestResult? {
+        var tally = Tally()
+        var unreadable: [URL: HarnessFailure] = [:]
+        for (index, source) in sources.enumerated() {
+            guard !cancelled() else { return nil }
+            if let failure = Self.unreadable(source.url) {
+                unreadable[source.url] = failure
+                continue
+            }
+            do {
+                guard try jsonlReplies(source.url, chunk: chunk, cancelled: cancelled, { tally.add($0, source: index) }) else { return nil }
+            } catch {
+                unreadable[source.url] = cantRead()
+            }
+        }
+        guard !cancelled() else { return nil }
+        var harvest = result(tally, titles: sources.map(\.format.title), existing: existing)
+        harvest.unreadable = unreadable
+        return harvest
+    }
+
+    private static func cantRead() -> HarnessFailure {
+        HarnessFailure("The file can't be read.")
+    }
 }

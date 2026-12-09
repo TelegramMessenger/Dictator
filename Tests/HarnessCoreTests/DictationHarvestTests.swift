@@ -163,4 +163,160 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(paired.candidates.map(\.term.written), [])
         XCTAssertEqual(paired.total, 0)
     }
+
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("dictation-harvest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let items = FileManager.default.enumerator(atPath: folder.path)?.allObjects as? [String] {
+            for item in items {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.appendingPathComponent(item).path)
+            }
+        }
+        try? FileManager.default.removeItem(at: folder)
+        try super.tearDownWithError()
+    }
+
+    private func write(_ name: String, _ lines: [String]) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try Data(lines.joined(separator: "\n").utf8).write(to: url)
+        return url
+    }
+
+    private func claudeLines(_ text: String = "глянь OlmaBek") -> [String] {
+        ["сейчас", "завтра", "потом"].enumerated().map { index, tail in
+            let extra = index == 0 ? ",\"inlinePastes\":[{\"content\":\"InlineTerm9x InlineTerm9x\",\"slashNameOnly\":false}]" : ""
+            return "{\"display\":\"\(text) \(tail)\",\"pastedContents\":{\"1\":{\"content\":\"PasteTerm9x\",\"contentHash\":\"h\",\"id\":1,\"type\":\"text\"}},\"timestamp\":\(index),\"project\":\"/p\",\"sessionId\":\"s\"\(extra)}"
+        }
+    }
+
+    private func codexLines() -> [String] {
+        ["{\"session_id\":\"a\",\"ts\":1,\"text\":\"положи в S3 сейчас\"}", "{broken", "{\"session_id\":\"a\",\"ts\":2,\"text\":\"положи в S3 завтра\"}", "{\"session_id\":\"a\",\"ts\":3,\"text\":\"положи в S3 потом\"}"]
+    }
+
+    private func antigravityLines() -> [String] {
+        ["сейчас", "завтра", "потом"].flatMap { tail in
+            [
+                "{\"display\":\"открой worktree \(tail)\",\"timestamp\":1,\"workspace\":\"/w\",\"conversationId\":\"c\"}",
+                "{\"display\":\"ShellTerm9x \(tail)\",\"timestamp\":1,\"workspace\":\"/w\",\"type\":\"shell\"}",
+                "{\"display\":\"/plan SlashTerm9x \(tail)\",\"timestamp\":1,\"workspace\":\"/w\",\"type\":\"slash_command\"}"
+            ]
+        }
+    }
+
+    func testJSONLFormats() throws {
+        let claude = try write("history.jsonl", claudeLines())
+        let codex = try write("codex.jsonl", codexLines())
+        let antigravity = try write("antigravity.jsonl", antigravityLines())
+        XCTAssertEqual(DictationHarvest.format(of: claude), .claudeCode)
+        XCTAssertEqual(DictationHarvest.format(of: codex), .codex)
+        XCTAssertEqual(DictationHarvest.format(of: antigravity), .antigravity)
+        let long = "{\"display\":\"\(String(repeating: "а", count: 70_000))\",\"pastedContents\":{}}"
+        let longFile = try write("long.jsonl", [long] + claudeLines())
+        XCTAssertEqual(DictationHarvest.format(of: longFile), .claudeCode)
+        let mixed = "{\"display\":\"x\",\"workspace\":\"/w\",\"pastedContents\":{}}"
+        let mixedFile = try write("mixed.jsonl", [mixed])
+        XCTAssertEqual(DictationHarvest.format(of: mixedFile), .antigravity)
+        let others = [
+            try write("a.json", ["{\"a\":1}"]),
+            try write("auth.json", ["{\"OPENAI_API_KEY\":\"x\"}"]),
+            try write(".env", ["OPENAI_API_KEY=x", "OTHER=y"])
+        ]
+        for url in others {
+            XCTAssertNil(DictationHarvest.format(of: url), url.lastPathComponent)
+        }
+        let zip = folder.appendingPathComponent("history.zip")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-c", "-k", claude.path, zip.path]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+        XCTAssertNil(DictationHarvest.format(of: zip))
+
+        let sources = [
+            DictationHarvestSource(url: claude, format: .claudeCode),
+            DictationHarvestSource(url: codex, format: .codex),
+            DictationHarvestSource(url: antigravity, format: .antigravity)
+        ]
+        for result in [DictationHarvest.collect(sources, existing: [], cancelled: { false }), DictationHarvest.collect(sources, existing: [], cancelled: { false }, chunk: 16)] {
+            let found = try XCTUnwrap(result)
+            XCTAssertEqual(found.candidates.map(\.term.written), ["OlmaBek", "S3", "worktree"])
+            XCTAssertEqual(found.candidates.map(\.origin), ["Claude Code · 3", "Codex · 3", "Antigravity · 3"])
+            XCTAssertEqual(found.unreadable, [:])
+        }
+        var replies: [String] = []
+        XCTAssertTrue(try DictationHarvest.jsonlReplies(antigravity, chunk: 16, cancelled: { false }) { replies.append($0) })
+        XCTAssertEqual(replies, ["открой worktree сейчас", "открой worktree завтра", "открой worktree потом"])
+    }
+
+    func testHarvestedSourceInPreview() {
+        let found = DictationHarvest.result(tally(thrice("глянь OlmaBek") + thrice("положи в S3")), titles: ["Claude Code"], existing: []).candidates
+        XCTAssertEqual(found.map(\.term.written), ["OlmaBek", "S3"])
+        XCTAssertTrue(found.allSatisfy { !$0.checked && $0.reason == nil })
+        let chosen = found.map { candidate -> DictationImportCandidate in
+            var copy = candidate
+            copy.checked = true
+            return copy
+        }
+        XCTAssertEqual(DictationVocabularyImport.adding(chosen, to: [], source: DictationTerm.harvested).map(\.source), [DictationTerm.harvested, DictationTerm.harvested])
+        XCTAssertEqual(DictationVocabularyImport.adding(chosen, to: []).map(\.source), [DictationTerm.imported, DictationTerm.imported])
+    }
+
+    func testCollectCancelAndUnreadable() throws {
+        let claude = try write("history.jsonl", claudeLines())
+        let codex = try write("codex.jsonl", codexLines())
+        let sources = [DictationHarvestSource(url: claude, format: .claudeCode), DictationHarvestSource(url: codex, format: .codex)]
+        var calls = 0
+        XCTAssertNil(DictationHarvest.collect(sources, existing: [], cancelled: {
+            calls += 1
+            return calls > 2
+        }))
+        XCTAssertGreaterThan(calls, 2)
+        calls = 0
+        XCTAssertNil(DictationHarvest.collect(sources, existing: [], cancelled: {
+            calls += 1
+            return calls > 5
+        }, chunk: 16))
+        XCTAssertNotNil(DictationHarvest.collect(sources, existing: [], cancelled: { false }))
+
+        let fifo = folder.appendingPathComponent("pipe")
+        XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
+        let fifoLink = folder.appendingPathComponent("pipe-link.jsonl")
+        try FileManager.default.createSymbolicLink(at: fifoLink, withDestinationURL: fifo)
+        let fileLink = folder.appendingPathComponent("history-link.jsonl")
+        try FileManager.default.createSymbolicLink(at: fileLink, withDestinationURL: claude)
+        let locked = try write("locked.jsonl", claudeLines("глянь HLTB"))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        XCTAssertNil(DictationHarvest.format(of: fifoLink))
+        XCTAssertEqual(DictationHarvest.format(of: fileLink), .claudeCode)
+
+        let mixed = [
+            DictationHarvestSource(url: fifoLink, format: .claudeCode),
+            DictationHarvestSource(url: locked, format: .claudeCode),
+            DictationHarvestSource(url: fileLink, format: .claudeCode),
+            DictationHarvestSource(url: codex, format: .codex)
+        ]
+        let found = try XCTUnwrap(DictationHarvest.collect(mixed, existing: [], cancelled: { false }))
+        XCTAssertEqual(Set(found.unreadable.keys), [fifoLink, locked])
+        XCTAssertEqual(found.unreadable[fifoLink]?.message, "The file can't be read.")
+        XCTAssertEqual(found.unreadable[locked]?.message, "The file can't be read.")
+        XCTAssertEqual(found.candidates.map(\.term.written), ["OlmaBek", "S3"])
+    }
+
+    func testFormatReadWindow() throws {
+        let huge = "{\"display\":\"\(String(repeating: "a", count: 1_100_000))\",\"pastedContents\":{}}"
+        let hugeFile = try write("huge.jsonl", [huge] + claudeLines())
+        XCTAssertNil(DictationHarvest.format(of: hugeFile))
+        let padding = (0..<6000).map { "KEY_\($0)=value" }
+        let env = try write("big.env", ["OPENAI_API_KEY=x"] + padding + ["{\"display\":\"x\",\"pastedContents\":{}}"])
+        let size = (try FileManager.default.attributesOfItem(atPath: env.path)[.size] as? Int) ?? 0
+        XCTAssertGreaterThan(size, DictationHarvest.headBytes)
+        XCTAssertNil(DictationHarvest.format(of: env))
+    }
 }

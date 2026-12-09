@@ -1886,6 +1886,7 @@
 "diagnostic.DictationAudio.the.engine.refused.to.prepare" = "the engine refused to prepare";
 "diagnostic.DictationCleanup.the.agent.isn.t.running.so.its.model.can.t.clean.up.the.text" = "The agent isn't running, so its model can't clean up the text.";
 "diagnostic.DictationEventTap.dictator.listens.for.its.dictation.shortcut" = "Dictator listens for its dictation shortcut";
+"diagnostic.DictationHarvest.the.file.can.t.be.read" = "The file can't be read.";
 "diagnostic.DictationSession.dictating" = "Dictating";
 "diagnostic.DictationVocabularyImport.handy.s.dictionary.can.t.be.read" = "Handy's dictionary can't be read.";
 "diagnostic.DictationVocabularyImport.quit.wispr.flow.and.try.again" = "Quit Wispr Flow and try again.";
