@@ -1877,6 +1877,7 @@
 "diagnostic.DictationCleanup.the.agent.isn.t.running.so.its.model.can.t.clean.up.the.text" = "Агента не запущено, тому його модель не може обробити текст.";
 "diagnostic.DictationEventTap.dictator.listens.for.its.dictation.shortcut" = "Dictator відстежує сполучення клавіш для диктування";
 "diagnostic.DictationHarvest.the.file.can.t.be.read" = "Не вдалося прочитати файл.";
+"diagnostic.DictationHarvest.the.file.is.too.big.export.individual.chats" = "Файл завеликий: експортуйте окремі чати.";
 "diagnostic.DictationSession.dictating" = "Диктування";
 "diagnostic.DictationVocabularyImport.handy.s.dictionary.can.t.be.read" = "Не вдалося прочитати словник Handy.";
 "diagnostic.DictationVocabularyImport.quit.wispr.flow.and.try.again" = "Закрийте Wispr Flow і повторіть.";

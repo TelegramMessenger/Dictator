@@ -1877,6 +1877,7 @@
 "diagnostic.DictationCleanup.the.agent.isn.t.running.so.its.model.can.t.clean.up.the.text" = "L’agente non è in esecuzione, quindi il suo modello non può correggere il testo.";
 "diagnostic.DictationEventTap.dictator.listens.for.its.dictation.shortcut" = "Dictator rileva la scorciatoia di dettatura";
 "diagnostic.DictationHarvest.the.file.can.t.be.read" = "Impossibile leggere il file.";
+"diagnostic.DictationHarvest.the.file.is.too.big.export.individual.chats" = "Il file è troppo grande: esporta le chat singolarmente.";
 "diagnostic.DictationSession.dictating" = "Dettatura";
 "diagnostic.DictationVocabularyImport.handy.s.dictionary.can.t.be.read" = "Impossibile leggere il dizionario di Handy.";
 "diagnostic.DictationVocabularyImport.quit.wispr.flow.and.try.again" = "Chiudi Wispr Flow e riprova.";

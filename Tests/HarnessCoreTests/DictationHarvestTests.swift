@@ -361,4 +361,103 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertTrue(try DictationHarvest.jsonlReplies(url, chunk: 16, cancelled: { false }) { all.append($0) })
         XCTAssertEqual(all.count, 4)
     }
+
+    private func telegramMessage(_ from: String, _ parts: [(String, String)], extra: String = "") -> String {
+        let entities = parts.map { "{\"type\":\"\($0.0)\",\"text\":\"\($0.1)\"}" }.joined(separator: ",")
+        return "{\"id\":1,\"type\":\"message\",\"date\":\"2026-01-01T00:00:00\",\"from\":\"Name\",\"from_id\":\"\(from)\"\(extra),\"text\":\"\",\"text_entities\":[\(entities)]}"
+    }
+
+    private func telegramFull(account: Bool = true) -> String {
+        let own = [
+            telegramMessage("user7", [
+                ("plain", "глянь "), ("bold", "OlmaBek"), ("plain", " сейчас"), ("code", "CodeTerm9x"), ("plain", " "), ("pre", "PreTerm9x"),
+                ("link", "https://LinkTerm9x.io"), ("spoiler", "SpoilerTerm9x"), ("email", "mail@EmailTerm9x.io"), ("phone", "+100500")
+            ]),
+            telegramMessage("user8", [("plain", "глянь OlmaBek чужое")]),
+            "{\"id\":2,\"type\":\"service\",\"from\":\"Name\",\"from_id\":\"user7\",\"action\":\"pin_message\",\"text\":\"\",\"text_entities\":[{\"type\":\"plain\",\"text\":\"ServiceTerm9x\"}]}",
+            telegramMessage("user7", [("plain", "ForwardTerm9x")], extra: ",\"forwarded_from\":\"Other\""),
+            telegramMessage("user7", [("plain", "ForwardNullTerm9x")], extra: ",\"forwarded_from\":null,\"forwarded_from_id\":\"user9\""),
+            telegramMessage("user7", [("plain", "SavedTerm9x")], extra: ",\"saved_from\":\"Other\""),
+            telegramMessage("user7", [("plain", "BotTerm9x")], extra: ",\"via_bot\":\"@bot\""),
+            "{\"id\":3,\"type\":\"message\",\"from\":\"Name\",\"from_id\":\"user7\",\"rich_message\":{\"blocks\":[\"RichTerm9x\"]}}",
+            "{\"id\":4,\"type\":\"unsupported\"}",
+            "{\"id\":5,\"type\":\"message\",\"from\":null,\"from_id\":\"user7\",\"text\":\"\",\"text_entities\":[{\"type\":\"plain\",\"text\":\"глянь OlmaBek завтра\"}]}",
+            "{\"id\":6,\"type\":\"message\",\"from\":\"Name\",\"from_id\":\"user7\",\"text\":\"StringTerm9x\",\"text_entities\":\"StringTerm9x\"}"
+        ]
+        let codes = telegramMessage("user7", [("plain", "LoginTerm9x")])
+        let left = telegramMessage("user7", [("plain", "глянь OlmaBek потом")])
+        let personal = account ? "\"personal_information\":{\"user_id\":7,\"first_name\":\"Me\"}," : ""
+        return """
+        {
+         "about": "Here is the data you requested.",
+         \(personal)
+         "chats": {
+          "about": "This page lists all chats.",
+          "list": [
+           {"name": "Chat", "type": "personal_chat", "id": 1, "messages": [\(own.joined(separator: ","))]},
+           {"type": "verification_codes", "id": 2, "messages": [\(codes)]}
+          ]
+         },
+         "left_chats": {
+          "about": "This page lists all left chats.",
+          "list": [{"name": "Old", "type": "private_supergroup", "id": 3, "messages": [\(left)]}]
+         }
+        }
+        """
+    }
+
+    func testTelegramFullExport() throws {
+        let url = try write("result.json", [telegramFull()])
+        XCTAssertEqual(DictationHarvest.format(of: url), .telegram)
+        var replies: [String] = []
+        XCTAssertTrue(try DictationHarvest.telegramReplies(Data(contentsOf: url), author: nil, cancelled: { false }) { replies.append($0) })
+        XCTAssertEqual(replies.map { $0.split(separator: " ").joined(separator: " ") }, ["глянь OlmaBek сейчас", "глянь OlmaBek завтра", "глянь OlmaBek потом"])
+        for word in ["CodeTerm9x", "PreTerm9x", "LinkTerm9x", "SpoilerTerm9x", "EmailTerm9x", "100500", "чужое"] {
+            XCTAssertFalse(replies.joined(separator: " ").contains(word), word)
+        }
+        for source in [DictationHarvestSource(url: url, format: .telegram), DictationHarvestSource(url: url, format: .telegram, author: "user8")] {
+            let found = try XCTUnwrap(DictationHarvest.collect([source], existing: [], cancelled: { false }))
+            XCTAssertEqual(found.candidates.map(\.term.written), ["OlmaBek"])
+            XCTAssertEqual(found.candidates.map(\.origin), ["Telegram · 3"])
+            XCTAssertEqual(found.unreadable, [:])
+        }
+        let broken = try write("broken.json", ["{\"about\": \"x\", \"chats\": "])
+        let failed = try XCTUnwrap(DictationHarvest.collect([DictationHarvestSource(url: broken, format: .telegram)], existing: [], cancelled: { false }))
+        XCTAssertEqual(failed.unreadable[broken]?.message, "The file can't be read.")
+        var calls = 0
+        XCTAssertFalse(try DictationHarvest.telegramReplies(Data(contentsOf: url), author: nil, cancelled: {
+            calls += 1
+            return calls > 2
+        }) { _ in })
+    }
+
+    func testTelegramFormatByFirstKey() throws {
+        let contacts = (0..<2000).map { "{\"user_id\":\($0),\"first_name\":\"Contact \($0)\",\"phone_number\":\"+100\"}" }.joined(separator: ",\n")
+        let full = """
+        {
+         "about": "Here is the data you requested.",
+         "personal_information": {"user_id": 7},
+         "contacts": {"about": "x", "list": [\(contacts)]},
+         "chats": {"about": "x", "list": []}
+        }
+        """
+        let fullFile = try write("result.json", [full])
+        let size = (try FileManager.default.attributesOfItem(atPath: fullFile.path)[.size] as? Int) ?? 0
+        XCTAssertGreaterThan(size, DictationHarvest.headBytes)
+        XCTAssertEqual(DictationHarvest.format(of: fullFile), .telegram)
+        let chat = try write("chat.json", ["{\n \"name\": \"Chat\",\n \"type\": \"personal_chat\",\n \"id\": 1,\n \"messages\": []\n}"])
+        XCTAssertEqual(DictationHarvest.format(of: chat), .telegramChat)
+        let saved = try write("saved.json", ["{\"type\":\"saved_messages\",\"id\":1,\"messages\":[]}"])
+        XCTAssertEqual(DictationHarvest.format(of: saved), .telegramChat)
+        let others = [
+            try write("value.json", ["{\"x\":\"about\"}"]),
+            try write("named.json", ["{\"name\":\"x\",\"id\":1}"]),
+            try write("late.json", ["{\"id\":1,\"name\":\"x\",\"messages\":[]}"])
+        ]
+        for url in others {
+            XCTAssertNil(DictationHarvest.format(of: url), url.lastPathComponent)
+        }
+        XCTAssertEqual(DictationHarvestFormat.telegram.title, "Telegram")
+        XCTAssertEqual(DictationHarvestFormat.telegramChat.title, "Telegram")
+    }
 }

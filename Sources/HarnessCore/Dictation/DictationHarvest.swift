@@ -1,13 +1,14 @@
 import Foundation
 
 public enum DictationHarvestFormat: String, Sendable {
-    case claudeCode, codex, antigravity
+    case claudeCode, codex, antigravity, telegram, telegramChat
 
     public var title: String {
         switch self {
         case .claudeCode: return "Claude Code"
         case .codex: return "Codex"
         case .antigravity: return "Antigravity"
+        case .telegram, .telegramChat: return "Telegram"
         }
     }
 }
@@ -36,6 +37,7 @@ public enum DictationHarvest {
     public static let minimumSeen = 3
     public static let maximumReplyCharacters = 2000
     public static let maximumShown = 300
+    public static let maximumJSONBytes = 200 * 1024 * 1024
 
     private static let edges = CharacterSet(charactersIn: ".,;:!?()[]{}«»\"'`*_“”„‘’")
     private static let joiners: Set<Character> = [".", "-", "_", "+", "#"]
@@ -306,8 +308,11 @@ public enum DictationHarvest {
         guard unreadable(url) == nil, let handle = try? FileHandle(forReadingFrom: url.resolvingSymlinksInPath()) else { return nil }
         defer { try? handle.close() }
         guard var data = try? handle.read(upToCount: headBytes) else { return nil }
-        if let object = firstObject(data, limit: headBytes) {
-            return kind(object)
+        if let object = firstObject(data, limit: headBytes), let format = kind(object) {
+            return format
+        }
+        if let format = telegramKind(data) {
+            return format
         }
         guard data.count == headBytes, opensObject(data), let rest = try? handle.read(upToCount: windowBytes - headBytes) else { return nil }
         data.append(rest)
@@ -346,6 +351,128 @@ public enum DictationHarvest {
             return .codex
         }
         return nil
+    }
+
+    private static func telegramKind(_ data: Data) -> DictationHarvestFormat? {
+        var bytes = data[...]
+        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
+            bytes = bytes.dropFirst(3)
+        }
+        let blank: Set<UInt8> = [9, 10, 13, 32]
+        guard bytes.first == UInt8(ascii: "{") else { return nil }
+        bytes = bytes.dropFirst().drop { blank.contains($0) }
+        guard bytes.first == UInt8(ascii: "\""), let end = bytes.dropFirst().firstIndex(of: UInt8(ascii: "\"")) else { return nil }
+        let key = String(decoding: bytes[bytes.index(after: bytes.startIndex) ..< end], as: UTF8.self)
+        guard bytes[bytes.index(after: end)...].drop(while: { blank.contains($0) }).first == UInt8(ascii: ":") else { return nil }
+        if key == "about" {
+            return .telegram
+        }
+        if key == "name" || key == "type", data.range(of: Data("\"messages\"".utf8)) != nil {
+            return .telegramChat
+        }
+        return nil
+    }
+
+    struct TelegramExport: Decodable {
+        struct Personal: Decodable {
+            var userID: String?
+
+            enum CodingKeys: String, CodingKey {
+                case userID = "user_id"
+            }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                if let number = try? container.decode(Int64.self, forKey: .userID) {
+                    userID = String(number)
+                } else {
+                    userID = try? container.decode(String.self, forKey: .userID)
+                }
+            }
+        }
+
+        struct Entity: Decodable {
+            var type: String?
+            var text: String?
+        }
+
+        struct Message: Decodable {
+            var type: String?
+            var from: String?
+            var fromID: String?
+            var borrowed = false
+            var entities: [Entity]?
+
+            enum CodingKeys: String, CodingKey {
+                case type, from
+                case fromID = "from_id"
+                case forwardedFrom = "forwarded_from"
+                case forwardedFromID = "forwarded_from_id"
+                case savedFrom = "saved_from"
+                case viaBot = "via_bot"
+                case entities = "text_entities"
+            }
+
+            init(from decoder: Decoder) throws {
+                guard let container = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+                do {
+                    type = try container.decodeIfPresent(String.self, forKey: .type)
+                    from = try container.decodeIfPresent(String.self, forKey: .from)
+                    fromID = try container.decodeIfPresent(String.self, forKey: .fromID)
+                    borrowed = [.forwardedFrom, .forwardedFromID, .savedFrom, .viaBot].contains { container.contains($0) }
+                    entities = try container.decodeIfPresent([Entity].self, forKey: .entities)
+                } catch {
+                    self = Message()
+                }
+            }
+
+            init() {}
+        }
+
+        struct Chat: Decodable {
+            var type: String?
+            var messages: [Message]?
+        }
+
+        struct List: Decodable {
+            var list: [Chat]?
+        }
+
+        var personal: Personal?
+        var chats: List?
+        var leftChats: List?
+        var type: String?
+        var messages: [Message]?
+
+        enum CodingKeys: String, CodingKey {
+            case personal = "personal_information"
+            case chats
+            case leftChats = "left_chats"
+            case type, messages
+        }
+
+        var allChats: [Chat] {
+            if let messages {
+                return [Chat(type: type, messages: messages)]
+            }
+            return (chats?.list ?? []) + (leftChats?.list ?? [])
+        }
+    }
+
+    static let telegramParts: Set<String> = ["plain", "bold", "italic", "underline", "strikethrough", "blockquote", "text_link", "mention_name"]
+
+    static func telegramReplies(_ data: Data, author: String?, cancelled: () -> Bool, _ body: (String) -> Void) throws -> Bool {
+        let export = try JSONDecoder().decode(TelegramExport.self, from: data)
+        guard let author = author ?? export.personal?.userID.map({ "user" + $0 }) else { return true }
+        for chat in export.allChats where chat.type != "verification_codes" {
+            guard !cancelled() else { return false }
+            for message in chat.messages ?? [] {
+                guard !cancelled() else { return false }
+                guard message.type == "message", message.fromID == author, !message.borrowed, let entities = message.entities else { continue }
+                body(entities.map { telegramParts.contains($0.type ?? "") ? $0.text ?? "" : " " }.joined())
+            }
+        }
+        return true
     }
 
     static func jsonlReplies(_ url: URL, chunk: Int, lineLimit: Int = windowBytes, cancelled: () -> Bool, _ body: (String) -> Void) throws -> Bool {
@@ -395,14 +522,15 @@ public enum DictationHarvest {
         body(text)
     }
 
-    public static func collect(_ sources: [DictationHarvestSource], existing: [DictationTerm], cancelled: () -> Bool) -> DictationHarvestResult? {
-        collect(sources, existing: existing, cancelled: cancelled, chunk: 1 << 20)
+    public static func collect(_ sources: [DictationHarvestSource], existing: [DictationTerm], cancelled: () -> Bool, maximumBytes: Int = maximumJSONBytes) -> DictationHarvestResult? {
+        collect(sources, existing: existing, cancelled: cancelled, maximumBytes: maximumBytes, chunk: 1 << 20)
     }
 
     static func collect(
         _ sources: [DictationHarvestSource],
         existing: [DictationTerm],
         cancelled: () -> Bool,
+        maximumBytes: Int = maximumJSONBytes,
         chunk: Int,
         replies: ((URL, (String) -> Void) throws -> Bool)? = nil
     ) -> DictationHarvestResult? {
@@ -417,9 +545,11 @@ public enum DictationHarvest {
             var attempt = tally
             do {
                 let add: (String) -> Void = { attempt.add($0, source: index) }
-                let read = try replies.map { try $0(source.url, add) } ?? jsonlReplies(source.url, chunk: chunk, cancelled: cancelled, add)
+                let read = try replies.map { try $0(source.url, add) } ?? read(source, maximumBytes: maximumBytes, chunk: chunk, cancelled: cancelled, add)
                 guard read else { return nil }
                 tally = attempt
+            } catch let failure as HarnessFailure {
+                unreadable[source.url] = failure
             } catch {
                 unreadable[source.url] = cantRead()
             }
@@ -430,7 +560,29 @@ public enum DictationHarvest {
         return harvest
     }
 
+    private static func read(_ source: DictationHarvestSource, maximumBytes: Int, chunk: Int, cancelled: () -> Bool, _ body: (String) -> Void) throws -> Bool {
+        switch source.format {
+        case .claudeCode, .codex, .antigravity:
+            return try jsonlReplies(source.url, chunk: chunk, cancelled: cancelled, body)
+        case .telegram:
+            return try telegramReplies(json(source.url, maximumBytes: maximumBytes), author: nil, cancelled: cancelled, body)
+        case .telegramChat:
+            return try telegramReplies(json(source.url, maximumBytes: maximumBytes), author: source.author, cancelled: cancelled, body)
+        }
+    }
+
+    static func json(_ url: URL, maximumBytes: Int) throws -> Data {
+        let file = url.resolvingSymlinksInPath()
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        guard size <= maximumBytes else { throw tooBig() }
+        return try Data(contentsOf: file, options: .mappedIfSafe)
+    }
+
     private static func cantRead() -> HarnessFailure {
         HarnessFailure("The file can't be read.")
+    }
+
+    private static func tooBig() -> HarnessFailure {
+        HarnessFailure("The file is too big: export individual chats.")
     }
 }
