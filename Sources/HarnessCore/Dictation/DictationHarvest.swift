@@ -1,7 +1,7 @@
 import Foundation
 
 public enum DictationHarvestFormat: String, Sendable {
-    case claudeCode, codex, antigravity, telegram, telegramChat, geminiCLI, chatGPT
+    case claudeCode, codex, antigravity, telegram, telegramChat, geminiCLI, chatGPT, claudeAI
 
     public var title: String {
         switch self {
@@ -11,6 +11,7 @@ public enum DictationHarvestFormat: String, Sendable {
         case .telegram, .telegramChat: return "Telegram"
         case .geminiCLI: return "Gemini CLI"
         case .chatGPT: return "ChatGPT"
+        case .claudeAI: return "Claude.ai"
         }
     }
 }
@@ -392,6 +393,9 @@ public enum DictationHarvest {
         var found: [(at: Int, format: DictationHarvestFormat)] = []
         if let mapping = position("mapping") {
             found.append((mapping, .chatGPT))
+        }
+        if let messages = position("chat_messages") {
+            found.append((messages, .claudeAI))
         }
         if let session = position("sessionId"), let message = position("messageId") {
             found.append((max(session, message), .geminiCLI))
@@ -810,6 +814,39 @@ public enum DictationHarvest {
         replies.reversed().forEach(body)
     }
 
+    private struct ClaudeAIConversation: Decodable {
+        struct Block: Decodable {
+            var type: String?
+            var text: String?
+        }
+
+        struct Message: Decodable {
+            var sender: String?
+            var text: String?
+            var content: [Block]?
+        }
+
+        var messages: [Message]?
+
+        enum CodingKeys: String, CodingKey {
+            case messages = "chat_messages"
+        }
+    }
+
+    static func claudeAIReplies(_ element: Data, _ body: (String) -> Void) {
+        guard let conversation = try? JSONDecoder().decode(ClaudeAIConversation.self, from: element) else { return }
+        for message in conversation.messages ?? [] where message.sender == "human" {
+            guard let content = message.content, !content.isEmpty else {
+                message.text.map(body)
+                continue
+            }
+            let texts = content.filter { $0.type == "text" }.compactMap(\.text)
+            if !texts.isEmpty {
+                body(texts.joined(separator: "\n"))
+            }
+        }
+    }
+
     public static func collect(_ sources: [DictationHarvestSource], existing: [DictationTerm], cancelled: () -> Bool, maximumBytes: Int = maximumJSONBytes) -> DictationHarvestResult? {
         collect(sources, existing: existing, cancelled: cancelled, maximumBytes: maximumBytes, chunk: 1 << 20)
     }
@@ -866,6 +903,8 @@ public enum DictationHarvest {
             return try arrayElements(source.url, chunk: chunk, maximumBytes: maximumBytes, cancelled: cancelled) { geminiReplies($0, body) }
         case .chatGPT:
             return try arrayElements(source.url, chunk: chunk, maximumBytes: maximumBytes, cancelled: cancelled) { chatGPTReplies($0, body) }
+        case .claudeAI:
+            return try arrayElements(source.url, chunk: chunk, maximumBytes: maximumBytes, cancelled: cancelled) { claudeAIReplies($0, body) }
         }
     }
 

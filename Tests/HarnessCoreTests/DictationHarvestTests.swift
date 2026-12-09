@@ -772,4 +772,49 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(found.candidates.map(\.term.written), ["LastTerm9x"])
         XCTAssertEqual(found.unreadable, [:])
     }
+
+    private func sourceClaudeAI() -> [[String: Any]] {
+        func message(_ sender: String, text: Any? = nil, content: [[String: Any]]? = nil, extra: [String: Any] = [:]) -> [String: Any] {
+            var message: [String: Any] = ["uuid": UUID().uuidString, "sender": sender, "created_at": "2026-01-01T00:00:00Z", "attachments": [], "files": []]
+            message["text"] = text ?? NSNull()
+            message["content"] = content
+            message.merge(extra) { $1 }
+            return message
+        }
+        let first: [String: Any] = [
+            "uuid": "c1", "name": "n", "summary": "", "account": ["uuid": "a"],
+            "chat_messages": [
+                message("human", text: "глянь OlmaBek сейчас", content: [["type": "text", "text": "глянь OlmaBek сейчас"], ["type": "thinking", "thinking": "ThinkTerm9x", "text": "ThinkTerm9x"]]),
+                message("assistant", text: "AssistantTerm9x", content: [["type": "text", "text": "AssistantTerm9x"], ["type": "tool_use", "input": ["q": "ToolUseTerm9x"]]]),
+                message("human", text: "ToolTextTerm9x", content: [["type": "tool_result", "content": [["type": "text", "text": "ResultTerm9x"]]]]),
+                message("human", text: "глянь OlmaBek завтра"),
+                message("human", text: "глянь OlmaBek потом", content: []),
+                message("human")
+            ]
+        ]
+        let second: [String: Any] = [
+            "uuid": "c2", "name": "m",
+            "chat_messages": [
+                message("human", text: "TopTerm9x другой", content: [["type": "text", "text": "глянь ContentTerm9x"], ["type": "token_budget"]]),
+                message("human", text: "глянь ContentTerm9x снова", content: [["type": "text", "text": "глянь ContentTerm9x снова"]], extra: [
+                    "attachments": [["file_name": "a.txt", "extracted_content": "AttachTerm9x"]],
+                    "files": [["file_name": "FileTerm9x.png"]]
+                ])
+            ]
+        ]
+        return [first, second]
+    }
+
+    func testClaudeAI() throws {
+        let url = try sourceArray("conversations.json", sourceClaudeAI())
+        XCTAssertEqual(DictationHarvest.format(of: url), .claudeAI)
+        XCTAssertEqual(DictationHarvestFormat.claudeAI.title, "Claude.ai")
+        var replies: [String] = []
+        XCTAssertTrue(try DictationHarvest.arrayElements(url, chunk: 16, maximumBytes: 1 << 20, cancelled: { false }) { DictationHarvest.claudeAIReplies($0) { replies.append($0) } })
+        XCTAssertEqual(replies, ["глянь OlmaBek сейчас", "глянь OlmaBek завтра", "глянь OlmaBek потом", "глянь ContentTerm9x", "глянь ContentTerm9x снова"])
+        let found = try XCTUnwrap(DictationHarvest.collect([DictationHarvestSource(url: url, format: .claudeAI)], existing: [], cancelled: { false }, chunk: 16))
+        XCTAssertEqual(found.candidates.map(\.term.written), ["OlmaBek"])
+        XCTAssertEqual(found.candidates.map(\.origin), ["Claude.ai · 3"])
+        XCTAssertEqual(found.unreadable, [:])
+    }
 }
