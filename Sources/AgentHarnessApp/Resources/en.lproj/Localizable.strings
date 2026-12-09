@@ -253,6 +253,7 @@
 "dictationPage.vocabulary.format" = "One per line: heard → written, or just a word. New line: Shift+Return.";
 "dictationPage.vocabulary.harvest.button" = "Collect from my texts";
 "dictationPage.vocabulary.harvest.add.file" = "Add file…";
+"dictationPage.vocabulary.harvest.export.hint" = "ChatGPT or Claude.ai export: unzip the archive and choose conversations.json; for ChatGPT, all conversations-NNN.json files";
 "dictationPage.vocabulary.harvest.collect" = "Collect";
 "dictationPage.vocabulary.harvest.nothing" = "Nothing found";
 "dictationPage.vocabulary.harvest.summary" = "Showing %1$d of %2$d · looks like keys and passwords: %3$d, not shown · common words: %4$d, not shown";

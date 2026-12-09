@@ -310,6 +310,8 @@ SettingsPage {
                 Image("mark:chevron.right:gray").frame(width: 8, height: 12)
             }.opacity(harvestAddEnabled ? 1 : 0.45).disabled(!harvestAddEnabled).onTap { emit("addHarvestFile") }.accessibilityLabel(l10n("dictationPage.vocabulary.harvest.add.file")).id("harvest-add-file")
             RowDivider(inset: 14)
+            SettingsRow(title: l10n("dictationPage.vocabulary.harvest.export.hint")).id("harvest-export-hint")
+            RowDivider(inset: 14)
             if harvestUnrecognized != "" {
                 SettingsRow(title: harvestUnrecognized).id("harvest-unrecognized")
                 RowDivider(inset: 14)

@@ -253,6 +253,7 @@
 "dictationPage.vocabulary.format" = "По одній на рядок: «чується → пишеться» або просто слово. Новий рядок – Shift+Return.";
 "dictationPage.vocabulary.harvest.button" = "Зібрати з моїх текстів";
 "dictationPage.vocabulary.harvest.add.file" = "Додати файл…";
+"dictationPage.vocabulary.harvest.export.hint" = "Експорт ChatGPT або Claude.ai: розпакуйте архів і виберіть conversations.json, для ChatGPT – усі conversations-NNN.json";
 "dictationPage.vocabulary.harvest.collect" = "Зібрати";
 "dictationPage.vocabulary.harvest.nothing" = "Нічого не знайдено";
 "dictationPage.vocabulary.harvest.summary" = "Показано %1$d з %2$d · схоже на ключі й паролі: %3$d, не показано · загальні слова: %4$d, не показано";

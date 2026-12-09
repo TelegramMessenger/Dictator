@@ -253,6 +253,7 @@
 "dictationPage.vocabulary.format" = "هر مورد در یک خط: «شنیده‌شده → نوشته‌شده» یا فقط یک واژه. خط جدید: Shift+Return.";
 "dictationPage.vocabulary.harvest.button" = "جمع‌آوری از متن‌های من";
 "dictationPage.vocabulary.harvest.add.file" = "افزودن فایل…";
+"dictationPage.vocabulary.harvest.export.hint" = "خروجی ChatGPT یا Claude.ai: بایگانی را از حالت فشرده خارج کنید و conversations.json را انتخاب کنید؛ برای ChatGPT همهٔ فایل‌های conversations-NNN.json را";
 "dictationPage.vocabulary.harvest.collect" = "جمع‌آوری";
 "dictationPage.vocabulary.harvest.nothing" = "چیزی پیدا نشد";
 "dictationPage.vocabulary.harvest.summary" = "نمایش %1$d از %2$d · شبیه کلید و گذرواژه: %3$d، نمایش داده نشد · واژه‌های رایج: %4$d، نمایش داده نشد";

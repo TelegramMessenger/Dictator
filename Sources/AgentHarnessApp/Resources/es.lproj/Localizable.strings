@@ -253,6 +253,7 @@
 "dictationPage.vocabulary.format" = "Una por línea: «oído → escrito» o solo la palabra. Nueva línea: Shift+Retorno.";
 "dictationPage.vocabulary.harvest.button" = "Recopilar de mis textos";
 "dictationPage.vocabulary.harvest.add.file" = "Añadir archivo…";
+"dictationPage.vocabulary.harvest.export.hint" = "Exportación de ChatGPT o Claude.ai: descomprime el archivo y elige conversations.json; en ChatGPT, todos los conversations-NNN.json";
 "dictationPage.vocabulary.harvest.collect" = "Recopilar";
 "dictationPage.vocabulary.harvest.nothing" = "No se encontró nada";
 "dictationPage.vocabulary.harvest.summary" = "Se muestran %1$d de %2$d · parecen claves y contraseñas: %3$d, no se muestran · palabras comunes: %4$d, no se muestran";

@@ -328,7 +328,8 @@ final class DictationLoomPage: DictatorLoomPage {
     nonisolated static func harvestFiles(home: URL) -> [URL] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
         let folders = [".claude"] + names.filter { $0.hasPrefix(".claude") }.sorted()
-        let paths = folders.map { "\($0)/history.jsonl" } + [".codex/history.jsonl", ".gemini/antigravity-cli/history.jsonl"]
+        let projects = ((try? FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent(".gemini/tmp").path)) ?? []).sorted()
+        let paths = folders.map { "\($0)/history.jsonl" } + [".codex/history.jsonl", ".gemini/antigravity-cli/history.jsonl"] + projects.map { ".gemini/tmp/\($0)/logs.json" }
         var seen = Set<String>()
         return paths.map { home.appendingPathComponent($0) }.filter { url in
             FileManager.default.fileExists(atPath: url.path) && seen.insert(url.resolvingSymlinksInPath().path).inserted

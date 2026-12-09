@@ -457,6 +457,108 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(DictationLoomPage.harvestFiles(home: home.appendingPathComponent("missing")), [])
     }
 
+    private func sourcePage() throws -> DictationLoomPage {
+        let page = DictationLoomPage(controller: HarnessController.preview(try previewState(named: "ready")), store: makeStore(), invalidate: {})
+        page.findHarvestFiles = { [] }
+        page.inspectHarvest = { files, done in done(files.map { DictationHarvestFileInfo(format: DictationHarvest.format(of: $0)) }) }
+        return page
+    }
+
+    private func sourceRows(_ page: DictationLoomPage) -> [Value] {
+        guard case let .list(rows)? = page.makeState()["harvestRows"] else { return [] }
+        return rows
+    }
+
+    func testHarvestFindsGeminiLogs() throws {
+        let home = tempDirectory.appendingPathComponent("home-\(UUID().uuidString)", isDirectory: true)
+        let gemini = home.appendingPathComponent(".gemini", isDirectory: true)
+        let entry = "[{\"sessionId\":\"s\",\"messageId\":0,\"timestamp\":\"t\",\"type\":\"user\",\"message\":\"глянь OlmaBek\"}]"
+        var logs: [URL] = []
+        for name in ["b", "a"] {
+            let folder = gemini.appendingPathComponent("tmp/\(name)", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(entry.utf8).write(to: folder.appendingPathComponent("logs.json"))
+            logs.insert(folder.appendingPathComponent("logs.json"), at: 0)
+        }
+        let chats = gemini.appendingPathComponent("tmp/a/chats", isDirectory: true)
+        try FileManager.default.createDirectory(at: chats, withIntermediateDirectories: true)
+        try Data("{\"type\":\"user\",\"content\":\"x\"}\n".utf8).write(to: chats.appendingPathComponent("session-x.jsonl"))
+        try Data(entry.utf8).write(to: gemini.appendingPathComponent("oauth_creds.json"))
+        try Data(entry.utf8).write(to: gemini.appendingPathComponent("projects.json"))
+
+        let found = DictationLoomPage.harvestFiles(home: home)
+        XCTAssertEqual(found.map { $0.resolvingSymlinksInPath().path }, logs.map { $0.resolvingSymlinksInPath().path })
+        for url in found {
+            XCTAssertEqual(DictationHarvest.format(of: url), .geminiCLI)
+            XCTAssertEqual(DictationHarvest.format(of: url)?.title, "Gemini CLI")
+        }
+
+        let page = try sourcePage()
+        page.findHarvestFiles = { DictationLoomPage.harvestFiles(home: home) }
+        page.handle(event: "startHarvest", args: [])
+        XCTAssertEqual(sourceRows(page).compactMap { recordField("title", in: $0) }, [.string("Gemini CLI"), .string("Gemini CLI")])
+        XCTAssertEqual(sourceRows(page).compactMap { recordField("checked", in: $0) }, [.bool(false), .bool(false)])
+    }
+
+    func testHarvestExportHint() throws {
+        let loom = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/AgentHarnessApp/LoomScreens/dictation.loom")
+        let lines = try String(contentsOf: loom, encoding: .utf8).components(separatedBy: "\n")
+        let hint = try XCTUnwrap(lines.firstIndex { $0.contains(".id(\"harvest-export-hint\")") })
+        XCTAssertTrue(lines[hint].contains("l10n(\"dictationPage.vocabulary.harvest.export.hint\")"), lines[hint])
+        let opening = try XCTUnwrap(lines.firstIndex { $0.trimmingCharacters(in: .whitespaces) == "if showsHarvest {" })
+        let indent = lines[opening].prefix { $0 == " " }.count
+        let closing = try XCTUnwrap(lines[(opening + 1)...].firstIndex { line in
+            line.prefix { $0 == " " }.count == indent && line.trimmingCharacters(in: .whitespaces).hasPrefix("}")
+        })
+        XCTAssertTrue((opening + 1 ..< closing).contains(hint), "\(opening) \(hint) \(closing)")
+        let add = try XCTUnwrap(lines.firstIndex { $0.contains(".id(\"harvest-add-file\")") })
+        XCTAssertGreaterThan(hint, add)
+        XCTAssertNotEqual(L10n.tr("dictationPage.vocabulary.harvest.export.hint"), "dictationPage.vocabulary.harvest.export.hint")
+
+        let folder = tempDirectory.appendingPathComponent("export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let history = folder.appendingPathComponent("history.jsonl")
+        let claude = ["сейчас", "завтра", "потом"].map { "{\"display\":\"глянь OlmaBek \($0)\",\"pastedContents\":{},\"timestamp\":1,\"project\":\"/p\",\"sessionId\":\"s\"}" }
+        try Data(claude.joined(separator: "\n").utf8).write(to: history)
+        let zip = folder.appendingPathComponent("export.zip")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-c", "-k", history.path, zip.path]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+
+        let page = try sourcePage()
+        page.chooseHarvestFiles = { done in done([zip, history]) }
+        var read: [[DictationHarvestSource]] = []
+        page.readHarvest = { sources, _, _, done in
+            read.append(sources)
+            done(nil)
+        }
+        page.handle(event: "startHarvest", args: [])
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(page.makeState()["harvestUnrecognized"], .string(L10n.tr("dictationPage.vocabulary.harvest.unrecognized", 1)))
+        XCTAssertEqual(page.makeState()["harvestCanCollect"], .bool(true))
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(read.map { $0.map(\.url) }, [[history]])
+
+        let conversation = "{\"current_node\":\"u\",\"mapping\":{\"u\":{\"parent\":null,\"message\":{\"author\":{\"role\":\"user\"},\"content\":{\"content_type\":\"text\",\"parts\":[\"глянь OlmaBek %@\"]}}}}}"
+        let export = folder.appendingPathComponent("conversations.json")
+        try Data(("[" + ["сейчас", "завтра", "потом"].map { String(format: conversation, $0) }.joined(separator: ",") + "]").utf8).write(to: export)
+        let chatGPT = try sourcePage()
+        chatGPT.chooseHarvestFiles = { done in done([export]) }
+        chatGPT.readHarvest = { sources, existing, cancel, done in
+            done(DictationHarvest.collect(sources, existing: existing, cancelled: { cancel.isCancelled }))
+        }
+        chatGPT.handle(event: "startHarvest", args: [])
+        chatGPT.handle(event: "addHarvestFile", args: [])
+        chatGPT.handle(event: "collectHarvest", args: [])
+        guard case let .list(rows)? = chatGPT.makeState()["importRows"] else { return XCTFail("Expected the import rows") }
+        XCTAssertEqual(rows.compactMap { recordField("origin", in: $0) }, [.string("ChatGPT · 3")])
+    }
+
     func testHarvestSourcesFoldUnrecognized() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let store = makeStore()
