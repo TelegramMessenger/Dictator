@@ -155,6 +155,7 @@ public enum DictationHarvest {
                 secrets += 1
                 return nil
             }
+            guard hashes.insert(DictationVocabulary.key(kept.compactMap { $0 }.joined(separator: " ")).hashValue).inserted else { return }
             var seen: Set<String> = []
             for term in DictationHarvest.terms(kept) {
                 let key = DictationVocabulary.key(term.written)
@@ -175,12 +176,18 @@ public enum DictationHarvest {
         }
 
         func written(_ key: String) -> String {
-            (spellings[key] ?? [:]).keys.min { spelled[$0, default: 0] < spelled[$1, default: 0] } ?? key
+            let options = spellings[key] ?? [:]
+            return options.keys.min { left, right in
+                options[left] != options[right] ? options[left, default: 0] > options[right, default: 0] : spelled[left, default: 0] < spelled[right, default: 0]
+            } ?? key
         }
 
         func origin(_ key: String, titles: [String]) -> String {
-            let first = (sources[key] ?? []).min().flatMap { titles.indices.contains($0) ? titles[$0] : nil } ?? ""
-            return first + " · \(counts[key, default: 0])"
+            var names: [String] = []
+            for index in (sources[key] ?? []).sorted() where titles.indices.contains(index) && !names.contains(titles[index]) {
+                names.append(titles[index])
+            }
+            return names.joined(separator: ", ") + " · \(counts[key, default: 0])"
         }
     }
 

@@ -64,4 +64,27 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(harvest(thrice("т.е. так")), [])
         XCTAssertEqual(harvest(["Вчера Ромашкин сказал про дом", "Вчера Ромашкин сказал про сад", "Вчера Ромашкин сказал про лес"]), [])
     }
+
+    func testThresholdAndDedup() {
+        let fivefold = "OlmaBek OlmaBek OlmaBek OlmaBek OlmaBek"
+        XCTAssertEqual(harvest(["глянь \(fivefold) сейчас", "глянь \(fivefold) завтра"]), [])
+        XCTAssertEqual(harvest(thrice("глянь OlmaBek")), ["OlmaBek"])
+        XCTAssertEqual(harvest(Array(repeating: "глянь OlmaBek сейчас", count: 3)), [])
+        XCTAssertEqual(harvest(["глянь `OlmaBek` сейчас", "глянь OlmaBek сейчас", "глянь **OlmaBek** сейчас"]), [])
+    }
+
+    func testCaseVariantsAndOrigin() {
+        let replies = ["глянь olmabek утром"] + thrice("глянь OlmaBek")
+        let found = DictationHarvest.result(tally(replies), titles: ["Claude Code"], existing: []).candidates
+        XCTAssertEqual(found.map(\.term.written), ["OlmaBek"])
+        XCTAssertEqual(found.map(\.origin), ["Claude Code · 4"])
+
+        var mixed = DictationHarvest.Tally()
+        mixed.add("глянь HLTB сейчас", source: 0)
+        mixed.add("глянь HLTB завтра", source: 2)
+        mixed.add("глянь HLTB потом", source: 1)
+        mixed.add("глянь HLTB вечером", source: 2)
+        let origins = DictationHarvest.result(mixed, titles: ["Claude Code", "Codex", "Claude Code"], existing: []).candidates.map(\.origin)
+        XCTAssertEqual(origins, ["Claude Code, Codex · 4"])
+    }
 }
