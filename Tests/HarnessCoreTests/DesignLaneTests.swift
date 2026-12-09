@@ -536,6 +536,7 @@ final class DesignLaneTests: XCTestCase {
         XCTAssertTrue(described.text.contains("bigger avatars"))
         let change = ToolCatalog.harness.tools.first { $0["name"] as? String == DesignTools.changeDesign }
         XCTAssertEqual((change?["inputSchema"] as? [String: Any])?["required"] as? [String], ["request"])
+        XCTAssertTrue((change?["description"] as? String)?.contains("mcp__telegram__set_app_appearance") == true, "app accent colours go to the appearance action, not a screen edit")
     }
 
     static var repository: URL {

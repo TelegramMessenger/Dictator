@@ -55,7 +55,7 @@ final class AddonToolsTests: XCTestCase {
     func testScreenChangesGoStraightToTheFastLane() throws {
         let config = HarnessConfig.default
         let guide = GuestFiles.screenChangeGuide
-        for word in ["first and only call is mcp__harness__change_design(request: the user's words)", "Don't read docs, screens or skills first", "don't ask first", "Undo card", "id \"components\"", "one short line", "mcp__telegram__loom_undo(id)", "loom_redo(id)", "loom_goto(id, version: 0 for the original)", "loom_history(id)", "верни как было", "назад на шаг", "the previous version", "loom_revert_components", "telegram-screen skill", "loom_pending_changes"] {
+        for word in ["first and only call is mcp__harness__change_design(request: the user's words)", "Don't read docs, screens or skills first", "don't ask first", "Undo card", "id \"components\"", "one short line", "mcp__telegram__loom_undo(id)", "loom_redo(id)", "loom_goto(id, version: 0 for the original)", "loom_history(id)", "верни как было", "назад на шаг", "the previous version", "loom_revert_components", "telegram-screen skill", "loom_pending_changes", "accent colour", "mcp__telegram__set_app_appearance"] {
             XCTAssertTrue(guide.contains(word), word)
         }
         for word in ["dry_run", "loom_read_screen(id) once", "confirms once", "loom_docs(topic"] {
