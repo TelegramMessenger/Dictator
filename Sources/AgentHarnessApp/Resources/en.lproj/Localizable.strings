@@ -246,7 +246,7 @@
 "dictationPage.vocabulary.hidden" = "Hidden entries: %d";
 "dictationPage.vocabulary.rejected" = "Not applied: %@";
 "dictationPage.vocabulary.title" = "Vocabulary";
-"dictationPage.vocabulary.privacy" = "When AI clean-up is on, the vocabulary is sent to the clean-up model, to the agent's provider.";
+"dictationPage.vocabulary.privacy" = "When “Clean up with AI” is on, the vocabulary is sent to this model, the agent's provider.";
 "dictationPage.volume" = "Volume";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "What you copied comes back a moment after your words are pasted.";
 "dictationPage.which.key.starts.dictation" = "Which %1$@ key starts dictation.";

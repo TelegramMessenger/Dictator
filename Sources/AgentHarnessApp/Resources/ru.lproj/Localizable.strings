@@ -246,7 +246,7 @@
 "dictationPage.vocabulary.hidden" = "Скрыто записей: %d";
 "dictationPage.vocabulary.rejected" = "Не применяются: %@";
 "dictationPage.vocabulary.title" = "Словарь";
-"dictationPage.vocabulary.privacy" = "Если включена чистка ИИ, словарь уходит в модель чистки, к провайдеру агента.";
+"dictationPage.vocabulary.privacy" = "Если включено «Исправлять с помощью ИИ», словарь уходит в эту модель, к провайдеру агента.";
 "dictationPage.volume" = "Громкость";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "Скопированные данные вернутся вскоре после вставки слов.";
 "dictationPage.which.key.starts.dictation" = "Какая клавиша %1$@ запускает диктовку.";
