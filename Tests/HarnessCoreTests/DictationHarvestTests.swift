@@ -120,4 +120,47 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(DictationHarvest.secretRule("PASSWORD:hunter"), 5)
         XCTAssertNil(DictationHarvest.secretRule("hotkey"))
     }
+
+    func testCommonWords() {
+        let file = DictationHarvest.result(tally(["открой file 1", "открой file 2", "открой file 3"]), titles: ["Claude Code"], existing: [])
+        XCTAssertEqual(file.candidates.map(\.term.written), [])
+        XCTAssertEqual(file.common, 1)
+        let replies = thrice("MUST и НЕ трогай") + thrice("открой the file") + thrice("запусти Claude Code") + thrice("поставь git и docker")
+        let found = DictationHarvest.result(tally(replies), titles: ["Claude Code"], existing: [])
+        XCTAssertEqual(Set(found.candidates.map(\.term.written)), ["Claude Code", "git", "docker"])
+        XCTAssertEqual(found.common, 3)
+    }
+
+    func testCommonWordsListHasNoTerms() {
+        let terms: Set<String> = ["git", "go", "rust", "swift", "python", "docker", "slack", "telegram", "api", "sql", "code"]
+        XCTAssertTrue(DictationHarvest.commonWords.isDisjoint(with: terms))
+        XCTAssertTrue(DictationHarvest.commonWords.allSatisfy { $0 == $0.lowercased() })
+        XCTAssertTrue((100 ... 300).contains(DictationHarvest.commonWords.count))
+    }
+
+    func testLimitAndOrder() {
+        let tails = ["сейчас", "завтра", "потом", "вечером", "утром", "ночью"]
+        let terms = (0 ..< 400).map { "Term\($0)x" }
+        let replies = terms.enumerated().flatMap { index, term in
+            tails.prefix(index < 50 ? 6 : (index < 200 ? 4 : 3)).map { "глянь \(term) \($0)" }
+        }
+        let counted = tally(replies)
+        let all = DictationHarvest.result(counted, titles: ["Claude Code"], existing: [])
+        XCTAssertEqual(all.candidates.count, 300)
+        XCTAssertEqual(all.total, 400)
+        XCTAssertEqual(all.candidates.prefix(50).map(\.term.written), Array(terms.prefix(50)))
+        XCTAssertEqual(all.candidates.map(\.term.written), Array(terms.prefix(300)))
+        XCTAssertTrue(all.candidates.allSatisfy { !$0.checked && $0.reason == nil && $0.term.source == DictationTerm.harvested })
+
+        let known = terms.prefix(50).map { DictationTerm(written: $0.lowercased(), heard: [], source: DictationTerm.manual, added: nil) }
+        let rest = DictationHarvest.result(counted, titles: ["Claude Code"], existing: known)
+        XCTAssertEqual(rest.candidates.count, 300)
+        XCTAssertEqual(rest.total, 350)
+        XCTAssertTrue(Set(rest.candidates.map(\.term.written)).isDisjoint(with: terms.prefix(50)))
+
+        let pair = DictationTerm(written: "OlmaBek", heard: ["олма бек"], source: DictationTerm.imported, added: nil)
+        let paired = DictationHarvest.result(tally(thrice("глянь OlmaBek")), titles: ["Claude Code"], existing: [pair])
+        XCTAssertEqual(paired.candidates.map(\.term.written), [])
+        XCTAssertEqual(paired.total, 0)
+    }
 }

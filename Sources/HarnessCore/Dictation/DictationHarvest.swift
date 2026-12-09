@@ -197,11 +197,20 @@ public enum DictationHarvest {
     }
 
     static func result(_ tally: Tally, titles: [String], existing: [DictationTerm], minimumSeen: Int = minimumSeen) -> DictationHarvestResult {
-        let keys = tally.counts.keys.filter { tally.counts[$0, default: 0] >= minimumSeen }.sorted { left, right in
+        var common = 0
+        let present = Set(existing.filter(\.isOwn).map { DictationVocabulary.key($0.written) })
+        let keys = tally.counts.keys.filter { key in
+            guard tally.counts[key, default: 0] >= minimumSeen else { return false }
+            guard !Self.common(key) else {
+                common += 1
+                return false
+            }
+            return !present.contains(key)
+        }.sorted { left, right in
             let counts = (tally.counts[left, default: 0], tally.counts[right, default: 0])
             return counts.0 != counts.1 ? counts.0 > counts.1 : tally.order[left, default: 0] < tally.order[right, default: 0]
         }
-        let found = keys.map { key in
+        let found = keys.prefix(maximumShown).map { key in
             DictationImportCandidate(
                 term: DictationTerm(written: tally.written(key), heard: [], source: DictationTerm.harvested, added: nil),
                 origin: tally.origin(key, titles: titles),
@@ -209,10 +218,10 @@ public enum DictationHarvest {
             )
         }
         return DictationHarvestResult(
-            candidates: found,
+            candidates: DictationVocabularyImport.candidates(Array(found), existing: existing),
             total: keys.count,
             secrets: tally.secrets,
-            common: 0,
+            common: common,
             unreadable: [:]
         )
     }
@@ -257,5 +266,28 @@ public enum DictationHarvest {
         tokens.contains { token in
             markers.contains(token.lowercased()) || (parts && Self.parts(token).contains(where: markers.contains))
         }
+    }
+
+    static let commonWords: Set<String> = [
+        "a", "an", "the", "of", "to", "in", "on", "at", "by", "for", "from", "with", "without", "about", "into", "onto",
+        "over", "under", "up", "down", "out", "off", "as", "than", "then", "so", "if", "or", "and", "but", "nor", "not",
+        "is", "are", "was", "were", "be", "been", "being", "am", "do", "does", "did", "done", "have", "has", "had",
+        "will", "would", "shall", "should", "can", "could", "may", "might", "must", "this", "that", "these", "those",
+        "it", "its", "i", "me", "my", "mine", "you", "your", "yours", "he", "him", "his", "she", "her", "hers", "we",
+        "us", "our", "they", "them", "their", "what", "which", "who", "whom", "whose", "where", "when", "why", "how",
+        "there", "here", "all", "any", "some", "each", "every", "both", "few", "more", "most", "other", "such", "only",
+        "same", "too", "very", "just", "also", "again", "once", "now", "still", "even", "ever", "never", "always",
+        "ok", "okay", "yes", "no", "yeah", "yep", "nope", "please", "thanks", "thank", "sorry", "hi", "hello", "hey",
+        "bye", "cool", "nice", "great", "good", "fine", "sure", "right", "well", "like", "let", "lets", "get", "got",
+        "new", "old", "next", "last", "first", "file", "files", "open", "close", "run", "try", "see", "look", "check",
+        "fix", "add", "show", "find", "work", "need", "want", "know", "think", "way", "thing", "things", "stuff",
+        "one", "two", "three", "line", "lines", "text", "page", "list", "item", "part", "time", "day", "today",
+        "important", "critical", "urgent", "really", "maybe",
+        "не", "важно", "никогда", "всегда", "только", "обязательно", "нельзя"
+    ]
+
+    static func common(_ key: String) -> Bool {
+        let words = key.split(separator: " ")
+        return !words.isEmpty && words.allSatisfy { commonWords.contains(String($0)) }
     }
 }
