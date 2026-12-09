@@ -14,6 +14,7 @@ final class DictationPageState {
     var importReading = false
     var harvestFiles: [DictationHarvestFile]?
     var harvestUnrecognized = 0
+    var harvestRejected: Set<String> = []
     var harvestReading = false
     var harvestCancel: DictationHarvestCancel?
     var harvestResult: DictationHarvestResult?

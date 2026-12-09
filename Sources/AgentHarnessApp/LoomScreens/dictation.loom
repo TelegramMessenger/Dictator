@@ -322,7 +322,7 @@ SettingsPage {
             RowDivider(inset: 14)
             SettingsRow(title: l10n("dictationPage.vocabulary.import.button")) {
                 Image("mark:chevron.right:gray").frame(width: 8, height: 12)
-            }.onTap { emit("startImport") }.accessibilityLabel(l10n("dictationPage.vocabulary.import.button")).id("import-start")
+            }.opacity(harvestStartEnabled ? 1 : 0.45).disabled(!harvestStartEnabled).onTap { emit("startImport") }.accessibilityLabel(l10n("dictationPage.vocabulary.import.button")).id("import-start")
             RowDivider(inset: 14)
             SettingsRow(title: l10n("dictationPage.vocabulary.harvest.button")) {
                 Image("mark:chevron.right:gray").frame(width: 8, height: 12)

@@ -329,7 +329,7 @@ final class DictationLoomPage: DictatorLoomPage {
 
     private func addHarvestFiles(_ urls: [URL], chosen: Bool) {
         guard state.harvestFiles != nil else { return }
-        var present = Set(state.harvestFiles?.map { $0.url.resolvingSymlinksInPath().path } ?? [])
+        var present = Set(state.harvestFiles?.map { $0.url.resolvingSymlinksInPath().path } ?? []).union(state.harvestRejected)
         let added = urls.filter { present.insert($0.resolvingSymlinksInPath().path).inserted }
         guard !added.isEmpty else { return }
         state.harvestFiles? += added.map { url in
@@ -342,7 +342,9 @@ final class DictationLoomPage: DictatorLoomPage {
                 guard let index = state.harvestFiles?.firstIndex(where: { $0.url == url && $0.info == nil }) else { continue }
                 if info.format == nil {
                     state.harvestFiles?.remove(at: index)
-                    state.harvestUnrecognized += 1
+                    if state.harvestRejected.insert(url.resolvingSymlinksInPath().path).inserted {
+                        state.harvestUnrecognized += 1
+                    }
                 } else {
                     let chosen = state.harvestFiles?[index].chosen ?? false
                     state.harvestFiles?[index].info = info
@@ -432,6 +434,7 @@ final class DictationLoomPage: DictatorLoomPage {
             }
             state.harvestFiles = nil
             state.harvestUnrecognized = 0
+            state.harvestRejected = []
             state.harvestResult = result
             state.importCandidates = result.candidates
             state.importError = nil
@@ -693,6 +696,7 @@ final class DictationLoomPage: DictatorLoomPage {
             guard !state.harvestReading, !state.importReading, state.harvestFiles == nil, state.importCandidates == nil else { return }
             state.harvestFiles = []
             state.harvestUnrecognized = 0
+            state.harvestRejected = []
             addHarvestFiles(findHarvestFiles(), chosen: false)
             invalidate()
 
@@ -719,6 +723,7 @@ final class DictationLoomPage: DictatorLoomPage {
             state.harvestCancel?.cancel()
             state.harvestFiles = nil
             state.harvestUnrecognized = 0
+            state.harvestRejected = []
             invalidate()
 
         case "toggleMoreOptions":

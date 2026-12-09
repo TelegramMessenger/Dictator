@@ -319,4 +319,32 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertGreaterThan(size, DictationHarvest.headBytes)
         XCTAssertNil(DictationHarvest.format(of: env))
     }
+
+    func testCollectDropsAFileThatFailsMidway() throws {
+        let broken = try write("broken.jsonl", ["{}"])
+        let fine = try write("fine.jsonl", ["{}"])
+        struct Midway: Error {}
+        let sources = [DictationHarvestSource(url: broken, format: .claudeCode), DictationHarvestSource(url: fine, format: .claudeCode)]
+        let result = try XCTUnwrap(DictationHarvest.collect(sources, existing: [], cancelled: { false }, chunk: 16) { url, body in
+            let word = url == broken ? "OlmaBek" : "GitLab"
+            ["сейчас", "завтра", "потом"].forEach { body("глянь \(word) \($0)") }
+            if url == broken {
+                throw Midway()
+            }
+            return true
+        })
+        XCTAssertEqual(result.candidates.map(\.term.written), ["GitLab"])
+        XCTAssertEqual(Array(result.unreadable.keys), [broken])
+    }
+
+    func testLongLineIsSkipped() throws {
+        let long = "{\"display\":\"глянь LongTerm9x \(String(repeating: "x", count: 80))\"}"
+        let url = try write("long-line.jsonl", ["{\"display\":\"a\"}", long, "{\"display\":\"b\"}", long])
+        var replies: [String] = []
+        XCTAssertTrue(try DictationHarvest.jsonlReplies(url, chunk: 16, lineLimit: 64, cancelled: { false }) { replies.append($0) })
+        XCTAssertEqual(replies, ["a", "b"])
+        var all: [String] = []
+        XCTAssertTrue(try DictationHarvest.jsonlReplies(url, chunk: 16, cancelled: { false }) { all.append($0) })
+        XCTAssertEqual(all.count, 4)
+    }
 }

@@ -346,26 +346,42 @@ public enum DictationHarvest {
         return nil
     }
 
-    static func jsonlReplies(_ url: URL, chunk: Int, cancelled: () -> Bool, _ body: (String) -> Void) throws -> Bool {
+    static func jsonlReplies(_ url: URL, chunk: Int, lineLimit: Int = windowBytes, cancelled: () -> Bool, _ body: (String) -> Void) throws -> Bool {
         let handle = try FileHandle(forReadingFrom: url.resolvingSymlinksInPath())
         defer { try? handle.close() }
         var pending = Data()
+        var skipping = false
         var finished = true
         try TelegramAssets.readChunks(handle, size: chunk) { data in
             guard !cancelled() else {
                 finished = false
                 return false
             }
-            pending.append(data)
+            var data = data[...]
+            if skipping {
+                guard let end = data.firstIndex(of: 10) else { return true }
+                data = data[(end + 1)...]
+                skipping = false
+            }
+            let scanned = pending.count
+            pending.append(contentsOf: data)
             var start = pending.startIndex
-            while let end = pending[start...].firstIndex(of: 10) {
-                reply(pending[start ..< end], body)
+            var from = pending.startIndex + scanned
+            while let end = pending[from...].firstIndex(of: 10) {
+                if end - start <= lineLimit {
+                    reply(pending[start ..< end], body)
+                }
                 start = end + 1
+                from = start
             }
             pending = Data(pending[start...])
+            if pending.count > lineLimit {
+                pending = Data()
+                skipping = true
+            }
             return true
         }
-        if finished, !pending.isEmpty {
+        if finished, !skipping, !pending.isEmpty {
             reply(pending, body)
         }
         return finished
@@ -381,7 +397,13 @@ public enum DictationHarvest {
         collect(sources, existing: existing, cancelled: cancelled, chunk: 1 << 20)
     }
 
-    static func collect(_ sources: [DictationHarvestSource], existing: [DictationTerm], cancelled: () -> Bool, chunk: Int) -> DictationHarvestResult? {
+    static func collect(
+        _ sources: [DictationHarvestSource],
+        existing: [DictationTerm],
+        cancelled: () -> Bool,
+        chunk: Int,
+        replies: ((URL, (String) -> Void) throws -> Bool)? = nil
+    ) -> DictationHarvestResult? {
         var tally = Tally()
         var unreadable: [URL: HarnessFailure] = [:]
         for (index, source) in sources.enumerated() {
@@ -390,8 +412,12 @@ public enum DictationHarvest {
                 unreadable[source.url] = failure
                 continue
             }
+            var attempt = tally
             do {
-                guard try jsonlReplies(source.url, chunk: chunk, cancelled: cancelled, { tally.add($0, source: index) }) else { return nil }
+                let add: (String) -> Void = { attempt.add($0, source: index) }
+                let read = try replies.map { try $0(source.url, add) } ?? jsonlReplies(source.url, chunk: chunk, cancelled: cancelled, add)
+                guard read else { return nil }
+                tally = attempt
             } catch {
                 unreadable[source.url] = cantRead()
             }

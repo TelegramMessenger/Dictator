@@ -673,6 +673,39 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertNil(page.state.importCandidates)
     }
 
+    func testHarvestCountsAnUnrecognizedFileOnce() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let page = DictationLoomPage(controller: controller, store: makeStore(), invalidate: {})
+        let url = tempDirectory.appendingPathComponent("unknown-\(UUID().uuidString).jsonl")
+        try Data("{}\n".utf8).write(to: url)
+        var inspected = 0
+        page.findHarvestFiles = { [] }
+        page.chooseHarvestFiles = { done in done([url]) }
+        page.inspectHarvest = { files, done in
+            inspected += files.count
+            done(files.map { _ in DictationHarvestFileInfo(format: nil) })
+        }
+        page.handle(event: "startHarvest", args: [])
+        page.handle(event: "addHarvestFile", args: [])
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(inspected, 1)
+        XCTAssertEqual(page.makeState()["harvestUnrecognized"], .string(L10n.tr("dictationPage.vocabulary.harvest.unrecognized", 1)))
+        page.handle(event: "cancelHarvest", args: [])
+        page.handle(event: "startHarvest", args: [])
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(inspected, 2)
+        XCTAssertEqual(page.makeState()["harvestUnrecognized"], .string(L10n.tr("dictationPage.vocabulary.harvest.unrecognized", 1)))
+    }
+
+    func testImportStartDimsWhileHarvestReads() throws {
+        let loom = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/AgentHarnessApp/LoomScreens/dictation.loom")
+        let text = try String(contentsOf: loom, encoding: .utf8)
+        let line = try XCTUnwrap(text.components(separatedBy: "\n").first { $0.contains(".id(\"import-start\")") })
+        XCTAssertTrue(line.contains(".opacity(harvestStartEnabled ? 1 : 0.45).disabled(!harvestStartEnabled)"), line)
+    }
+
     func testAddImportRetriesAfterAnExternalEdit() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let store = makeStore()
