@@ -112,6 +112,26 @@ public enum DictationHarvest {
         return found.isEmpty ? nil : found
     }
 
+    public static let agentNotRunning = HarnessFailure("The agent isn't running. Start it in Dictator.")
+    static let refineTimeout = 60
+
+    static func refineTokens(_ count: Int) -> Int {
+        8 * count + 50
+    }
+
+    static func refine(_ terms: [String], phrases: [String: String], router: SmallModelRouter) -> Result<[String: DictationHarvestVerdict], HarnessFailure> {
+        let prompt = refinePrompt(terms, phrases: phrases)
+        let answer = router.run(job: "harvest refine", system: prompt.system, user: prompt.user, input: "", accept: { verdicts($0, terms: terms) == nil ? nil : $0 }).result
+        switch answer {
+        case let .success(raw):
+            return .success(verdicts(raw, terms: terms) ?? [:])
+        case let .failure(failure) where failure.message == "the model didn't give a usable answer":
+            return .success([:])
+        case let .failure(failure):
+            return .failure(failure)
+        }
+    }
+
     static func phrase(_ key: String, in tokens: [String], limit: Int = phraseCharacters) -> String? {
         let first = key.split(separator: " ").first.map(String.init) ?? key
         guard let anchor = tokens.firstIndex(where: { DictationVocabulary.key($0) == first }) else { return nil }

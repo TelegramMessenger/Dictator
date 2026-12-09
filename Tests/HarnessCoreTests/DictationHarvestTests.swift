@@ -179,6 +179,59 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertEqual(DictationHarvest.verdicts("T: OlmaBek | глянь OlmaBek сейчас", terms: terms), ["OlmaBek": .term])
     }
 
+    private final class RouterCalls {
+        var onDevice: [String] = []
+        var main: [String] = []
+    }
+
+    private func refineRouter(onDevice answer: String?, main: Result<String, HarnessFailure>, calls: RouterCalls) -> SmallModelRouter {
+        SmallModelRouter(onDevice: answer.map { answer in
+            { _, user, _ in
+                calls.onDevice.append(user)
+                return .success(answer)
+            }
+        }, supportsLanguage: { _ in
+            XCTFail("the refine pass must not check the language")
+            return true
+        }, detectLanguage: OnDeviceAI.language, main: { _, user in
+            calls.main.append(user)
+            return main
+        })
+    }
+
+    private let refineTerms = ["OlmaBek", "file"]
+    private let refinePhrases = ["olmabek": "глянь OlmaBek сейчас, это хранилище шаблонов для нашего проекта", "file": "open the file and read it to me please"]
+
+    private func refine(onDevice: String?, main: Result<String, HarnessFailure>, calls: RouterCalls = RouterCalls()) -> Result<[String: DictationHarvestVerdict], HarnessFailure> {
+        DictationHarvest.refine(refineTerms, phrases: refinePhrases, router: refineRouter(onDevice: onDevice, main: main, calls: calls))
+    }
+
+    func testRefineRouter() {
+        let user = DictationHarvest.refinePrompt(refineTerms, phrases: refinePhrases).user
+        let good = RouterCalls()
+        XCTAssertEqual(refine(onDevice: "T: OlmaBek\nC: file", main: .success("C: OlmaBek"), calls: good), .success(["OlmaBek": .term, "file": .common]))
+        XCTAssertEqual(good.onDevice, [user])
+        XCTAssertEqual(good.main, [])
+        let bad = RouterCalls()
+        XCTAssertEqual(refine(onDevice: "sure", main: .success("T: OlmaBek"), calls: bad), .success(["OlmaBek": .term]))
+        XCTAssertEqual(bad.onDevice, [user])
+        XCTAssertEqual(bad.main, [user])
+        XCTAssertEqual(DictationHarvest.refineTokens(50), 450)
+        XCTAssertEqual(DictationHarvest.refineTimeout, 60)
+    }
+
+    func testRefineUnclearAndFailure() {
+        let unclear = RouterCalls()
+        XCTAssertEqual(refine(onDevice: "sure", main: .success("I can't tell"), calls: unclear), .success([:]))
+        XCTAssertEqual(unclear.main.count, 1)
+        XCTAssertEqual(refine(onDevice: "sure", main: .failure(DictationHarvest.agentNotRunning)), .failure(DictationHarvest.agentNotRunning))
+        XCTAssertEqual(DictationHarvest.agentNotRunning.message, "The agent isn't running. Start it in Dictator.")
+        let main = RouterCalls()
+        XCTAssertEqual(refine(onDevice: nil, main: .success("C: file"), calls: main), .success(["file": .common]))
+        XCTAssertEqual(main.onDevice, [])
+        XCTAssertEqual(main.main.count, 1)
+    }
+
     func testCaseVariantsAndOrigin() {
         let replies = ["глянь olmabek утром"] + thrice("глянь OlmaBek")
         let found = DictationHarvest.result(tally(replies), titles: ["Claude Code"], existing: []).candidates

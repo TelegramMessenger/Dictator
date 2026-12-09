@@ -185,4 +185,15 @@ extension Harness {
         }
         return DictationCleanup.run(text, router: router, glossary: glossary).result
     }
+
+    public func refineHarvest(_ terms: [String], phrases: [String: String]) -> Result<[String: DictationHarvestVerdict], HarnessFailure> {
+        var router = smallModelRouter
+        router.main = { [weak self] system, user in
+            guard let self, let proxy = self.currentProxy else {
+                return .failure(DictationHarvest.agentNotRunning)
+            }
+            return proxy.quickCompletion(system: system, user: user, maxTokens: DictationHarvest.refineTokens(terms.count), timeout: DictationHarvest.refineTimeout, effort: "low", model: AgentLane.fast.route)
+        }
+        return DictationHarvest.refine(terms, phrases: phrases, router: router)
+    }
 }
