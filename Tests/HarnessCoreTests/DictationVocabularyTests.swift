@@ -189,3 +189,123 @@ extension DictationVocabularyTests {
         XCTAssertEqual(DictationVocabulary(entries: []).apply(text), text)
     }
 }
+
+private struct SplitMix: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+}
+
+extension DictationVocabularyTests {
+    static func typed(_ vocabulary: DictationVocabulary, _ final: String) -> (text: String, halted: Bool) {
+        var live = DictationLiveTyping(previous: nil)
+        var out = ""
+        let words = final.split(separator: " ").map(String.init)
+        for count in words.indices.map({ $0 + 1 }) {
+            if let chunk = live.chunk(committed: vocabulary.apply(vocabulary.holdBack(words.prefix(count).joined(separator: " ")))) {
+                out += chunk
+            }
+        }
+        return (out + live.remainder(final: vocabulary.apply(final)), live.halted)
+    }
+
+    static func squeeze(_ text: String) -> String {
+        text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    func testHoldBack() {
+        let vocabulary = DictationVocabulary(entries: Self.fixture)
+        XCTAssertEqual(vocabulary.holdBack("Блунвор открыл. Порт"), "Блунвор открыл.")
+        XCTAssertEqual(vocabulary.holdBack("Порт открыт"), "Порт открыт")
+        XCTAssertEqual(DictationVocabulary(entries: [Self.pair("claude", "Claude Code")]).holdBack("claude"), "")
+        XCTAssertEqual(DictationVocabulary(entries: []).holdBack("Порт"), "Порт")
+    }
+
+    func testLiveTypingMatchesFinal() {
+        let vocabulary = DictationVocabulary(entries: Self.fixture)
+        var live = DictationLiveTyping(previous: nil)
+        var out = live.chunk(committed: vocabulary.apply(vocabulary.holdBack("Порт"))) ?? ""
+        out += live.chunk(committed: vocabulary.apply(vocabulary.holdBack("Порт 3 через"))) ?? ""
+        out += live.remainder(final: vocabulary.apply("Порт 3 через Glab"))
+        XCTAssertEqual(Self.squeeze(out), "Worktree через glab")
+        XCTAssertFalse(live.halted)
+
+        let claude = DictationVocabulary(entries: [Self.pair("claude", "Claude Code")])
+        let result = Self.typed(claude, "claude code is here")
+        XCTAssertEqual(Self.squeeze(result.text), "Claude Code is here")
+        XCTAssertFalse(result.halted)
+
+        let overlap = DictationVocabulary(entries: [Self.pair("клод код", "Claude Code"), Self.pair("код ревью", "code review")])
+        let third = Self.typed(overlap, "Открой клод код ревью сейчас")
+        XCTAssertEqual(Self.squeeze(third.text), "Открой Claude Code ревью сейчас")
+        XCTAssertFalse(third.halted)
+    }
+
+    func testIdempotentAndLiveOnSyntheticDictionaries() {
+        let tokens = ["a", "b", "c", "d"]
+        for mixed in [false, true] {
+            var rng = SplitMix(state: 42)
+            func phrase(_ count: Int) -> String {
+                (0 ..< count).map { _ in tokens.randomElement(using: &rng)! }.joined(separator: " ")
+            }
+            func cap(_ text: String) -> String {
+                guard mixed else { return text }
+                return text.split(separator: " ").map { Bool.random(using: &rng) ? $0.uppercased() : String($0) }.joined(separator: " ")
+            }
+            for index in 0 ..< 2000 {
+                let pairs = (0 ..< Int.random(in: 1 ... 3, using: &rng)).map { _ in
+                    Self.pair(phrase(Int.random(in: 1 ... 2, using: &rng)), cap(phrase(Int.random(in: 1 ... 2, using: &rng))))
+                }
+                let terms = (0 ..< Int.random(in: 0 ... 2, using: &rng)).map { _ in Self.word(cap(phrase(Int.random(in: 1 ... 2, using: &rng)))) }
+                let vocabulary = DictationVocabulary(entries: terms + pairs)
+                var words = (0 ..< Int.random(in: 1 ... 7, using: &rng)).map { _ in tokens.randomElement(using: &rng)! }
+                for position in words.indices {
+                    if Int.random(in: 0 ..< 5, using: &rng) == 0 { words[position] += "." }
+                    if Int.random(in: 0 ..< 4, using: &rng) == 0 { words[position] = words[position].capitalized }
+                }
+                let text = words.joined(separator: " ")
+                let final = vocabulary.apply(text)
+                let again = vocabulary.apply(final)
+                let label = "#\(index) mixed=\(mixed) terms=\(terms.map { $0.written }) pairs=\(pairs.map { "\($0.heard) -> \($0.written)" }) text=\(text)"
+                if mixed {
+                    XCTAssertEqual(again.lowercased(), final.lowercased(), label)
+                } else {
+                    XCTAssertEqual(again, final, label)
+                }
+                let result = Self.typed(vocabulary, text)
+                XCTAssertFalse(result.halted, label)
+                XCTAssertEqual(Self.squeeze(result.text), Self.squeeze(final), label)
+            }
+        }
+    }
+
+    func testLiveOnFixtureWithSuffixes() {
+        let suffixes = ["а", "ы", "ов", "ка", "ик", "ный", "ство", "ий", "ом", "ах", "ушка"]
+        var entries = Self.fixture
+        for suffix in suffixes {
+            entries += [Self.pair("блунвор\(suffix)", "Lanivor\(suffix)"), Self.pair("порт 3\(suffix)", "worktree\(suffix)"), Self.pair("Glab\(suffix)", "glab\(suffix)"), Self.pair("OlmaBok\(suffix)", "OlmaBek\(suffix)"), Self.pair("холом 2-бит\(suffix)", "HLTB\(suffix)")]
+        }
+        entries = Array(entries.prefix(58))
+        XCTAssertEqual(entries.count, 58)
+        let vocabulary = DictationVocabulary(entries: entries)
+        let phrases = [
+            "Блунвор открыл. Порт 3 через Glab, Secret OlmaBok, время через HLTB.",
+            "Портал 3 блунворый",
+            "claude code и claude",
+            "порт 3 ка и блунворов потом холом 2-бит",
+            "Порт 3ка. Порт 3 ом Glabик, OlmaBokный"
+        ]
+        for phrase in phrases {
+            let final = vocabulary.apply(phrase)
+            XCTAssertEqual(vocabulary.apply(final), final, phrase)
+            let result = Self.typed(vocabulary, phrase)
+            XCTAssertFalse(result.halted, phrase)
+            XCTAssertEqual(Self.squeeze(result.text), Self.squeeze(final), phrase)
+        }
+    }
+}

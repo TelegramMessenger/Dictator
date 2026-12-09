@@ -185,6 +185,7 @@ public struct DictationVocabulary: Equatable, Sendable {
     public let hints: [String]
     let pairs: [Pair]
     private let table: [String: String?]
+    private let phrases: [[String]]
     private let regex: NSRegularExpression?
 
     private static let sentenceStart = try! NSRegularExpression(pattern: "(?:^|[.!?…]\\h+|\\n\\h*)$")
@@ -344,6 +345,7 @@ public struct DictationVocabulary: Equatable, Sendable {
             table[row.heardKey] = .some(row.pair.written)
         }
         self.table = table
+        phrases = table.keys.map { $0.split(separator: " ").map(String.init) }.filter { $0.count > 1 }
         if table.isEmpty {
             regex = nil
         } else {
@@ -404,5 +406,20 @@ public struct DictationVocabulary: Equatable, Sendable {
 
     private static func overlaps(_ term: [String], _ heard: [String]) -> Bool {
         edge(term, heard, top: min(term.count, heard.count) - 1) || (term != heard && heard.count < term.count && contains(term, heard))
+    }
+
+    public func holdBack(_ stable: String) -> String {
+        guard !phrases.isEmpty else { return stable }
+        var words = stable.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        for count in stride(from: min(words.count, Self.maximumWords), through: 1, by: -1) {
+            let tail = words.suffix(count)
+            if tail.dropLast().contains(where: { $0.last.map { ".,!?;:".contains($0) } ?? false }) { continue }
+            let heard = tail.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
+            if phrases.contains(where: { $0.count > count && $0.prefix(count).elementsEqual(heard) }) {
+                words.removeLast(count)
+                return words.joined(separator: " ")
+            }
+        }
+        return stable
     }
 }
