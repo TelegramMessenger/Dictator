@@ -83,8 +83,75 @@ final class DictationHarvestTests: XCTestCase {
         }
         XCTAssertEqual(padded(2001).map(\.count), [2001, 2001, 2001])
         XCTAssertEqual(harvest(padded(2001)), [])
+        XCTAssertTrue(tally(padded(2001)).phrases.isEmpty)
         XCTAssertEqual(padded(2000).map(\.count), [2000, 2000, 2000])
         XCTAssertEqual(harvest(padded(2000)), ["OlmaBek"])
+    }
+
+    func testPhraseComesFromFirstCleanReply() {
+        XCTAssertEqual(tally(thrice("глянь OlmaBek")).phrases, ["olmabek": "глянь OlmaBek сейчас"])
+        let secret = "sk-" + String(repeating: "abcde", count: 6)
+        let second = tally(["глянь OlmaBek \(secret)", "глянь OlmaBek завтра", "глянь OlmaBek потом"])
+        XCTAssertEqual(second.phrases["olmabek"], "глянь OlmaBek завтра")
+        XCTAssertEqual(second.counts["olmabek"], 3)
+        let marked = tally(["пароль OlmaBek сейчас", "глянь OlmaBek завтра"])
+        XCTAssertEqual(marked.secrets, 1)
+        XCTAssertEqual(marked.phrases["olmabek"], "глянь OlmaBek завтра")
+        let dirty = tally(["глянь OlmaBek \(secret)", "глянь OlmaBek \(secret) завтра", "глянь OlmaBek \(secret) потом"])
+        XCTAssertNil(dirty.phrases["olmabek"])
+        let found = DictationHarvest.result(dirty, titles: ["Claude Code"], existing: [])
+        XCTAssertEqual(found.candidates.map(\.term.written), ["OlmaBek"])
+        XCTAssertEqual(found.phrases, [:])
+    }
+
+    func testPhraseWindow() throws {
+        let words = (0 ..< 60).map { "слово\($0)" }
+        let reply = words.prefix(30).joined(separator: " ") + " ```код OlmaBek``` [Pasted text #1 +4 lines]\nOlmaBek\n" + words.suffix(30).joined(separator: " ")
+        XCTAssertGreaterThan(reply.count, 300)
+        let counted = tally([reply])
+        let text = try XCTUnwrap(counted.phrases["olmabek"])
+        XCTAssertLessThanOrEqual(text.count, DictationHarvest.phraseCharacters)
+        XCTAssertGreaterThan(text.count, 100)
+        XCTAssertTrue(text.split(separator: " ").contains("OlmaBek"))
+        let tokens = Set(DictationHarvest.tokens(DictationHarvest.cleaned(reply) ?? ""))
+        XCTAssertTrue(text.split(separator: " ").allSatisfy { tokens.contains(String($0)) })
+        for piece in ["```", "код", "Pasted", "\n", "\t", "  "] {
+            XCTAssertFalse(text.contains(piece), piece)
+        }
+        let start = DictationHarvest.phrase("olmabek", in: ["OlmaBek"] + words)
+        XCTAssertEqual(start.map { String($0.prefix(14)) }, "OlmaBek слово0")
+        XCTAssertGreaterThan(start?.count ?? 0, 100)
+        XCTAssertLessThanOrEqual(start?.count ?? 0, DictationHarvest.phraseCharacters)
+        XCTAssertEqual(DictationHarvest.phrase("claude code", in: ["открой", "Claude", "Code"]), "открой Claude Code")
+        XCTAssertNil(DictationHarvest.phrase("olmabek", in: ["глянь", "сейчас"]))
+    }
+
+    func testPhraseMask() {
+        XCTAssertEqual(DictationHarvest.masked("звони +7 912 345-67-89 сейчас"), "звони +##### сейчас")
+        XCTAssertEqual(DictationHarvest.masked("карта 1234 5678 9012 3456 ок"), "карта ##### ок")
+        XCTAssertEqual(DictationHarvest.masked("H264 в 2026 и S3"), "H264 в 2026 и S3")
+        XCTAssertEqual(tally(["глянь OlmaBek +7 912 345-67-89 сейчас"]).phrases["olmabek"], "глянь OlmaBek +##### сейчас")
+        XCTAssertEqual(tally(["глянь OlmaBek 1234 5678 9012 3456 и H264 в 2026"]).phrases["olmabek"], "глянь OlmaBek ##### и H264 в 2026")
+        let filler = String(repeating: " да", count: 35)
+        let edge = tally(["OlmaBek\(filler) 1234 5678 9012 3456 да да"]).phrases["olmabek"] ?? ""
+        XCTAssertEqual(edge, "OlmaBek\(filler) #####")
+        XCTAssertFalse(edge.contains(where: \.isNumber))
+    }
+
+    func testPhrasesOnlyForShown() {
+        let terms = (0 ..< 302).map { "Term\($0)x" }
+        let counted = tally(terms.flatMap { thrice("глянь \($0)") })
+        let known = [DictationTerm(written: "term0x", heard: [], source: DictationTerm.manual, added: nil)]
+        let found = DictationHarvest.result(counted, titles: ["Claude Code"], existing: known)
+        XCTAssertEqual(found.candidates.count, 300)
+        XCTAssertEqual(counted.phrases.count, 302)
+        XCTAssertEqual(Set(found.phrases.keys), Set(found.candidates.map { DictationVocabulary.key($0.term.written) }))
+        XCTAssertNil(found.phrases["term0x"])
+        XCTAssertNil(found.phrases["term301x"])
+        XCTAssertEqual(found.phrases["term1x"], "глянь Term1x сейчас")
+
+        let small = DictationHarvest.result(tally(thrice("глянь OlmaBek") + thrice("положи в S3")), titles: ["Claude Code"], existing: [])
+        XCTAssertEqual(small.phrases(for: ["OlmaBek", "нет-такого"]), ["olmabek": "глянь OlmaBek сейчас"])
     }
 
     func testCaseVariantsAndOrigin() {
@@ -356,6 +423,8 @@ final class DictationHarvestTests: XCTestCase {
             return true
         })
         XCTAssertEqual(result.candidates.map(\.term.written), ["GitLab"])
+        XCTAssertEqual(Array(result.phrases.keys), ["gitlab"])
+        XCTAssertNil(result.phrases["olmabek"])
         XCTAssertEqual(Array(result.unreadable.keys), [broken])
     }
 

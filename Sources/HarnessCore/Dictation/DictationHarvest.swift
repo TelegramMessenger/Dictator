@@ -40,6 +40,18 @@ public struct DictationHarvestResult: Equatable, Sendable {
     public var secrets: Int
     public var common: Int
     public var unreadable: [URL: HarnessFailure]
+    public var phrases: [String: String] = [:]
+
+    public func phrases(for terms: [String]) -> [String: String] {
+        var found: [String: String] = [:]
+        for term in terms {
+            let key = DictationVocabulary.key(term)
+            if let phrase = phrases[key] {
+                found[key] = phrase
+            }
+        }
+        return found
+    }
 }
 
 public enum DictationHarvest {
@@ -47,6 +59,42 @@ public enum DictationHarvest {
     public static let maximumReplyCharacters = 2000
     public static let maximumShown = 300
     public static let maximumJSONBytes = 200 * 1024 * 1024
+    static let phraseCharacters = 120
+
+    private static let digits = try! NSRegularExpression(pattern: "\\d(?:[ -]?\\d){4,}")
+
+    static func masked(_ text: String) -> String {
+        digits.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "#####")
+    }
+
+    static func phrase(_ key: String, in tokens: [String], limit: Int = phraseCharacters) -> String? {
+        let first = key.split(separator: " ").first.map(String.init) ?? key
+        guard let anchor = tokens.firstIndex(where: { DictationVocabulary.key($0) == first }) else { return nil }
+        var lower = anchor
+        var upper = anchor
+        var length = tokens[anchor].count
+        var left = true
+        var right = true
+        while left || right {
+            if left {
+                if lower > tokens.startIndex, length + 1 + tokens[lower - 1].count <= limit {
+                    lower -= 1
+                    length += 1 + tokens[lower].count
+                } else {
+                    left = false
+                }
+            }
+            if right {
+                if upper + 1 < tokens.endIndex, length + 1 + tokens[upper + 1].count <= limit {
+                    upper += 1
+                    length += 1 + tokens[upper].count
+                } else {
+                    right = false
+                }
+            }
+        }
+        return tokens[lower ... upper].joined(separator: " ")
+    }
 
     private static let edges = CharacterSet(charactersIn: ".,;:!?()[]{}«»\"'`*_“”„‘’")
     private static let joiners: Set<Character> = [".", "-", "_", "+", "#"]
@@ -155,6 +203,7 @@ public enum DictationHarvest {
         var hashes: Set<Int> = []
         var secrets = 0
         var islands: Set<String> = []
+        var phrases: [String: String] = [:]
 
         mutating func add(_ reply: String, source: Int) {
             guard reply.count <= DictationHarvest.maximumReplyCharacters else { return }
@@ -164,16 +213,18 @@ public enum DictationHarvest {
                 secrets += 1
                 return
             }
-            count(tokens, source: source)
+            count(tokens, source: source, text: text)
         }
 
-        mutating func count(_ tokens: [String], source: Int) {
+        mutating func count(_ tokens: [String], source: Int, text: String? = nil) {
             let kept = tokens.map { token -> String? in
                 guard DictationHarvest.secret(token) else { return token }
                 secrets += 1
                 return nil
             }
             guard hashes.insert(DictationVocabulary.key(kept.compactMap { $0 }.joined(separator: " ")).hashValue).inserted else { return }
+            let clean = text != nil && !kept.contains(nil)
+            var window: [String]?
             var seen: Set<String> = []
             for term in DictationHarvest.terms(kept) {
                 let key = DictationVocabulary.key(term.written)
@@ -181,6 +232,11 @@ public enum DictationHarvest {
                     islands.insert(key)
                 }
                 guard seen.insert(key).inserted else { continue }
+                if clean, let text, phrases[key] == nil {
+                    let tokens = window ?? DictationHarvest.tokens(DictationHarvest.masked(text))
+                    window = tokens
+                    phrases[key] = DictationHarvest.phrase(key, in: tokens)
+                }
                 counts[key, default: 0] += 1
                 spellings[key, default: [:]][term.written, default: 0] += 1
                 if spelled[term.written] == nil {
@@ -230,12 +286,18 @@ public enum DictationHarvest {
                 checked: false
             )
         }
+        let candidates = DictationVocabularyImport.candidates(Array(found), existing: existing)
+        let phrases = Dictionary(candidates.compactMap { candidate -> (String, String)? in
+            let key = DictationVocabulary.key(candidate.term.written)
+            return tally.phrases[key].map { (key, $0) }
+        }, uniquingKeysWith: { first, _ in first })
         return DictationHarvestResult(
-            candidates: DictationVocabularyImport.candidates(Array(found), existing: existing),
+            candidates: candidates,
             total: keys.count,
             secrets: tally.secrets,
             common: common,
-            unreadable: [:]
+            unreadable: [:],
+            phrases: phrases
         )
     }
 
