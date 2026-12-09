@@ -270,7 +270,8 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         done
         [ "$ready" = 1 ] || { journalctl -u harness-whisper.service -n 30 --no-pager >>"$LOG"; fail "whisper service did not start"; }
         report "plugin whisper: transcription service ready"
-        """
+        """,
+        previousSignatures: ["c1e5fd6f9edf1e1b"]
     )
 
     public static let desktopId = "desktop"
