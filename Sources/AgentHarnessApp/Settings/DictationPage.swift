@@ -11,6 +11,7 @@ final class DictationPageState {
     var vocabularyPending: DispatchWorkItem?
     var importCandidates: [DictationImportCandidate]?
     var importError: String?
+    var importReading = false
     let shortcut = ShortcutRecorderModel(role: .dictation)
     let cancel = ShortcutRecorderModel(role: .cancel)
 }

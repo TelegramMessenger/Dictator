@@ -494,8 +494,12 @@ final class DictationLoomPage: DictatorLoomPage {
             invalidate()
 
         case "startImport":
-            readImport { [weak self] found, error in
+            guard !state.importReading else { return }
+            state.importReading = true
+            readImport { [weak self, state] found, error in
+                state.importReading = false
                 guard let self else { return }
+                self.flushVocabulary()
                 self.state.importCandidates = DictationVocabularyImport.candidates(found, existing: self.store.vocabulary.entries)
                 self.state.importError = error
                 self.invalidate()

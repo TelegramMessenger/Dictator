@@ -293,6 +293,52 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(store.vocabulary.current.rejected, [])
     }
 
+    func testImportPreviewSeesWhatIsStillBeingTyped() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        page.readImport = { done in
+            done([DictationImportCandidate(term: DictationTerm(written: "GitHub", heard: [], source: DictationTerm.imported, added: nil), origin: "Handy", checked: true)], nil)
+        }
+        page.handle(event: "setVocabulary", args: [.string("GitHub")])
+        XCTAssertNotNil(page.state.vocabularyPending)
+        page.handle(event: "startImport", args: [])
+        XCTAssertNil(page.state.vocabularyPending)
+        XCTAssertEqual(page.state.importCandidates?.map(\.reason), [DictationVocabularyImport.existing])
+        page.handle(event: "addImport", args: [])
+        XCTAssertEqual(store.vocabulary.entries.map(\.written), ["GitHub"])
+    }
+
+    func testImportStartsOnceWhileReading() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let state = DictationPageState()
+        var page: DictationLoomPage? = DictationLoomPage(controller: controller, state: state, store: store, invalidate: {})
+        var reads = 0
+        var finish: [@MainActor @Sendable ([DictationImportCandidate], String?) -> Void] = []
+        page?.readImport = { done in
+            reads += 1
+            finish.append(done)
+        }
+        page?.handle(event: "startImport", args: [])
+        page?.handle(event: "startImport", args: [])
+        XCTAssertEqual(reads, 1)
+        let other = DictationLoomPage(controller: controller, state: state, store: store, invalidate: {})
+        other.readImport = { _ in reads += 1 }
+        other.handle(event: "startImport", args: [])
+        XCTAssertEqual(reads, 1)
+        page = nil
+        finish[0]([], nil)
+        XCTAssertNil(state.importCandidates)
+        other.readImport = { done in
+            reads += 1
+            done([], nil)
+        }
+        other.handle(event: "startImport", args: [])
+        XCTAssertEqual(reads, 2)
+        XCTAssertNotNil(state.importCandidates)
+    }
+
     func testVocabularyFieldPicksUpExternalEdit() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let store = makeStore()
