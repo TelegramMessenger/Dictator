@@ -8,29 +8,39 @@ public final class IntegrityWatch: @unchecked Sendable {
         public var size: Int
         public var link: String
         public var stored: Bool
+        public var authHash: String?
 
-        public init(kind: String, mode: Int = 0, hash: String = "", size: Int = 0, link: String = "", stored: Bool = false) {
+        public init(kind: String, mode: Int = 0, hash: String = "", size: Int = 0, link: String = "", stored: Bool = false, authHash: String? = nil) {
             self.kind = kind
             self.mode = mode
             self.hash = hash
             self.size = size
             self.link = link
             self.stored = stored
+            self.authHash = authHash
         }
 
         init?(_ object: Any?) {
             guard let object = object as? [String: Any], let kind = object["t"] as? String else {
                 return nil
             }
-            self.init(kind: kind, mode: (object["m"] as? NSNumber)?.intValue ?? 0, hash: object["h"] as? String ?? "", size: (object["s"] as? NSNumber)?.intValue ?? 0, link: object["k"] as? String ?? "", stored: object["o"] as? Bool ?? false)
+            self.init(kind: kind, mode: (object["m"] as? NSNumber)?.intValue ?? 0, hash: object["h"] as? String ?? "", size: (object["s"] as? NSNumber)?.intValue ?? 0, link: object["k"] as? String ?? "", stored: object["o"] as? Bool ?? false, authHash: object["a"] as? String)
         }
 
         var json: [String: Any] {
-            return ["t": kind, "m": mode, "h": hash, "s": size, "k": link, "o": stored]
+            var object: [String: Any] = ["t": kind, "m": mode, "h": hash, "s": size, "k": link, "o": stored]
+            if let authHash { object["a"] = authHash }
+            return object
         }
 
-        func same(as other: Entry) -> Bool {
-            return kind == other.kind && mode == other.mode && hash == other.hash && link == other.link
+        func same(as other: Entry, path: String) -> Bool {
+            let contentMatches: Bool
+            if path == ".hermes/auth.json", kind == "f", let authHash, let next = other.authHash {
+                contentMatches = authHash == next
+            } else {
+                contentMatches = hash == other.hash
+            }
+            return kind == other.kind && mode == other.mode && contentMatches && link == other.link
         }
     }
 
@@ -507,7 +517,7 @@ public final class IntegrityWatch: @unchecked Sendable {
         var changed: [Change] = []
         for (path, old) in before {
             let new = after[path]
-            if let new, old.same(as: new) { continue }
+            if let new, old.same(as: new, path: path) { continue }
             changed.append(Change(path: path, before: old, after: new))
         }
         for (path, new) in after where before[path] == nil {
@@ -800,6 +810,7 @@ public final class IntegrityWatch: @unchecked Sendable {
 
     static let template = #"""
 import base64
+import datetime
 import glob
 import hashlib
 import json
@@ -897,6 +908,39 @@ def read(digest):
     return data if hashlib.sha256(data).hexdigest() == digest else None
 
 
+def auth_hash(data):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate auth key")
+            result[key] = value
+        return result
+
+    def invalid_constant(value):
+        raise ValueError("non-finite auth value")
+
+    try:
+        auth = json.loads(data, object_pairs_hook=unique, parse_constant=invalid_constant)
+        if not isinstance(auth, dict) or not isinstance(auth.get("providers"), dict):
+            return None
+        pool = auth.get("credential_pool")
+        rows = pool.get("custom:dictator") if isinstance(pool, dict) else None
+        if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+            return None
+        count = rows[0].get("request_count")
+        stamp = auth.get("updated_at")
+        if type(count) is not int or not 0 <= count <= 2**53 or not isinstance(stamp, str) or len(stamp) > 64:
+            return None
+        if datetime.datetime.fromisoformat(stamp).utcoffset() is None:
+            return None
+        del rows[0]["request_count"]
+        del auth["updated_at"]
+        return hashlib.sha256(json.dumps(auth, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+    except (ValueError, TypeError, UnicodeError, RecursionError, OverflowError):
+        return None
+
+
 def describe(path, keep):
     info = os.lstat(path)
     mode = stat.S_IMODE(info.st_mode)
@@ -912,7 +956,12 @@ def describe(path, keep):
         if info.st_size <= OBJECT_LIMIT:
             data = source.read(OBJECT_LIMIT + 1)
             value = hashlib.sha256(data).hexdigest()
-            return {"t": "f", "m": mode, "h": value, "s": len(data), "k": "", "o": keep(value, data)}
+            entry = {"t": "f", "m": mode, "h": value, "s": len(data), "k": "", "o": keep(value, data)}
+            if path == os.path.join(HOME, ".hermes", "auth.json"):
+                normalized = auth_hash(data)
+                if normalized is not None:
+                    entry["a"] = normalized
+            return entry
         digest = hashlib.sha256(("%d:%d:%d:%d:" % (info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)).encode())
         digest.update(source.read(CHUNK))
         source.seek(max(0, info.st_size - CHUNK))
