@@ -346,7 +346,7 @@ final class DictationLink: @unchecked Sendable {
         guard let harness, started >= cleanUpPausedUntil else {
             return text
         }
-        let result = harness.cleanDictation(text)
+        let result = harness.cleanDictation(text, glossary: vocabulary?.current.hints ?? [])
         let elapsed = Double(DictationClock.saturating(DictationClock.now(), since: started)) / 1_000_000_000
         switch result {
         case .success(let value):
