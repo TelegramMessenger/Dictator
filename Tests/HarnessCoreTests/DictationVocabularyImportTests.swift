@@ -141,6 +141,42 @@ final class DictationVocabularyImportTests: XCTestCase {
         XCTAssertEqual(try listing(liveTemporary), [])
     }
 
+    func testWisprThroughASymlinkLeavesTheOriginalAlone() throws {
+        let live = try folder("symlink-live")
+        let liveFile = live.appendingPathComponent("flow.sqlite")
+        let database = try makeDatabase(at: liveFile)
+        execute(database, "PRAGMA wal_autocheckpoint=0")
+        fill(database)
+        insert(database, "OnlyInWal", manual: true)
+        let real = try folder("symlink-real")
+        let realFile = real.appendingPathComponent("flow.sqlite")
+        try FileManager.default.copyItem(at: liveFile, to: realFile)
+        try FileManager.default.copyItem(at: live.appendingPathComponent("flow.sqlite-wal"), to: real.appendingPathComponent("flow.sqlite-wal"))
+        sqlite3_close(database)
+        let link = try folder("symlink-link")
+        let linkFile = link.appendingPathComponent("flow.sqlite")
+        try FileManager.default.createSymbolicLink(at: linkFile, withDestinationURL: realFile)
+        func stamp(_ name: String) throws -> [AnyHashable] {
+            let attributes = try FileManager.default.attributesOfItem(atPath: real.appendingPathComponent(name).path)
+            return [attributes[.size] as? Int, attributes[.modificationDate] as? Date]
+        }
+        let before = (try stamp("flow.sqlite"), try stamp("flow.sqlite-wal"))
+        let bytes = try Data(contentsOf: realFile)
+        XCTAssertGreaterThan(before.1.first as? Int ?? 0, 0)
+        let temporary = try folder("symlink-temporary")
+        switch DictationVocabularyImport.wisprRows(linkFile, temporary: temporary) {
+        case let .success(rows):
+            XCTAssertEqual(rows.count, 7)
+            XCTAssertEqual(rows.last?.phrase, "OnlyInWal")
+        case let .failure(error): XCTFail(error.message)
+        }
+        XCTAssertEqual(try stamp("flow.sqlite"), before.0)
+        XCTAssertEqual(try stamp("flow.sqlite-wal"), before.1)
+        XCTAssertEqual(try Data(contentsOf: realFile), bytes)
+        XCTAssertEqual(try listing(real), ["flow.sqlite", "flow.sqlite-wal"])
+        XCTAssertEqual(try listing(temporary), [])
+    }
+
     func testWisprFailures() throws {
         let unreadable = "Wispr Flow's dictionary can't be read."
         let missing = try folder("missing-temporary")

@@ -171,12 +171,18 @@ public enum DictationVocabularyImport {
         }
         defer { try? manager.removeItem(at: folder) }
         let copy = folder.appendingPathComponent("flow.sqlite")
+        let source = url.resolvingSymlinksInPath()
         do {
-            try manager.copyItem(at: url, to: copy)
+            try manager.copyItem(at: source, to: copy)
             for suffix in ["-wal", "-shm"] {
-                let side = URL(fileURLWithPath: url.path + suffix)
+                let side = URL(fileURLWithPath: source.path + suffix).resolvingSymlinksInPath()
                 if manager.fileExists(atPath: side.path) {
                     try manager.copyItem(at: side, to: URL(fileURLWithPath: copy.path + suffix))
+                }
+            }
+            for name in try manager.contentsOfDirectory(atPath: folder.path) {
+                guard try folder.appendingPathComponent(name).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                    return .failure(wisprUnreadable())
                 }
             }
         } catch {
