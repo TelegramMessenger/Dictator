@@ -154,11 +154,14 @@ final class DictationLoomPage: DictatorLoomPage {
         let importRows = makeImportRows()
         let importSubtitle = makeImportSubtitle()
         let harvestRows = makeHarvestRows()
-        let harvestUnrecognized = state.harvestFiles != nil && state.harvestUnrecognized > 0
+        let harvestUnrecognized = harvestStepOpen && state.harvestUnrecognized > 0
             ? L10n.tr("dictationPage.vocabulary.harvest.unrecognized", state.harvestUnrecognized)
             : ""
-        let harvestCanCollect = harvestIdle
-            && state.harvestFiles?.contains { Self.harvestSource($0) != nil } == true
+        let harvestHasSource = state.harvestFiles?.contains { Self.harvestSource($0) != nil } == true
+        let harvestCanCollect = harvestStepOpen && harvestIdle && harvestHasSource
+        let harvestTitle = state.harvestCancel != nil
+            ? L10n.tr("dictationPage.vocabulary.harvest.title.reading")
+            : L10n.tr(harvestHasSource ? "dictationPage.vocabulary.harvest.title.ready" : "dictationPage.vocabulary.harvest.title.empty")
 
         let settings = store.settings
         let permissions = makePermissionRecords()
@@ -264,13 +267,14 @@ final class DictationLoomPage: DictatorLoomPage {
             "importRows": .list(importRows),
             "importSubtitle": .string(importSubtitle),
             "importCanAdd": .bool(state.importCandidates?.contains(where: \.checked) ?? false),
-            "showsHarvest": .bool(state.harvestFiles != nil),
+            "showsHarvest": .bool(harvestStepOpen),
             "harvestRows": .list(harvestRows),
             "harvestUnrecognized": .string(harvestUnrecognized),
             "harvestCanCollect": .bool(harvestCanCollect),
+            "harvestTitle": .string(harvestTitle),
             "harvestStartEnabled": .bool(!state.harvestReading),
             "harvestAddEnabled": .bool(harvestIdle),
-            "harvestBusy": .bool(state.harvestFiles != nil && !harvestIdle),
+            "harvestBusy": .bool(harvestStepOpen && (state.harvestCancel != nil || state.harvestFiles?.contains { $0.info == nil } == true)),
             "harvestNote": .string(makeHarvestNote()),
             "moreOptions": .bool(state.moreOptions),
             "microphoneTitle": .string(microphoneTitle),
@@ -403,6 +407,19 @@ final class DictationLoomPage: DictatorLoomPage {
         !state.harvestReading && state.harvestFiles?.allSatisfy { $0.info != nil } != false
     }
 
+    private var harvestStepOpen: Bool {
+        state.harvestFiles != nil && state.harvestResult == nil
+    }
+
+    private func closeHarvest() {
+        state.harvestCancel?.cancel()
+        state.harvestCancel = nil
+        state.harvestFiles = nil
+        state.harvestUnrecognized = 0
+        state.harvestRejected = []
+        state.harvestSkipped = []
+    }
+
     private static func harvestReason(_ file: DictationHarvestFile) -> String? {
         guard let info = file.info else { return nil }
         if let failure = info.failure {
@@ -458,6 +475,7 @@ final class DictationLoomPage: DictatorLoomPage {
     private func makeHarvestNote() -> String {
         guard let result = state.harvestResult else { return "" }
         var lines = result.candidates.isEmpty ? [L10n.tr("dictationPage.vocabulary.harvest.nothing")] : []
+        lines += state.harvestSkipped.map { L10n.tr("dictationPage.vocabulary.harvest.skipped.self", $0.lastPathComponent) }
         lines += result.unreadable
             .sorted { $0.key.path < $1.key.path }
             .map { "\($0.key.lastPathComponent): \(HarnessMessage.text($0.value))" }
@@ -465,9 +483,10 @@ final class DictationLoomPage: DictatorLoomPage {
     }
 
     private func collectHarvest() {
-        guard harvestIdle, let files = state.harvestFiles else { return }
+        guard harvestStepOpen, harvestIdle, let files = state.harvestFiles else { return }
         let sources = files.compactMap(Self.harvestSource)
         guard !sources.isEmpty else { return }
+        let skipped = files.filter { $0.info?.format == .telegramChat && $0.info?.failure == nil && $0.author == nil }.map(\.url)
         flushVocabulary()
         let existing = store.vocabulary.entries
         let cancel = DictationHarvestCancel()
@@ -479,13 +498,11 @@ final class DictationLoomPage: DictatorLoomPage {
             if state.harvestCancel === cancel {
                 state.harvestCancel = nil
             }
-            guard !cancel.isCancelled, let result else {
+            guard !cancel.isCancelled, state.harvestFiles != nil, let result else {
                 self?.invalidate()
                 return
             }
-            state.harvestFiles = nil
-            state.harvestUnrecognized = 0
-            state.harvestRejected = []
+            state.harvestSkipped = skipped
             state.harvestResult = result
             state.importCandidates = result.candidates
             state.importError = nil
@@ -511,6 +528,7 @@ final class DictationLoomPage: DictatorLoomPage {
         state.importCandidates = nil
         state.importError = nil
         state.harvestResult = nil
+        state.harvestSkipped = []
     }
 
     private func addImport() {
@@ -523,6 +541,7 @@ final class DictationLoomPage: DictatorLoomPage {
         }
         if saved {
             closeImport()
+            closeHarvest()
             let kept = state.vocabularyRejected.map(\.line)
             let text = ([DictationVocabulary.render(store.vocabulary.entries)] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
             state.vocabularyDraft = kept.isEmpty ? nil : text
@@ -752,7 +771,7 @@ final class DictationLoomPage: DictatorLoomPage {
             invalidate()
 
         case "addHarvestFile":
-            guard state.harvestFiles != nil, harvestIdle else { return }
+            guard harvestStepOpen, harvestIdle else { return }
             chooseHarvestFiles { [weak self] urls in
                 self?.addHarvestFiles(urls, chosen: true)
                 self?.invalidate()
@@ -761,6 +780,7 @@ final class DictationLoomPage: DictatorLoomPage {
         case "setHarvestSource":
             guard let index = args.first?.asString.flatMap(Int.init),
                   let value = Self.boolArg(args.dropFirst().first),
+                  harvestStepOpen,
                   let files = state.harvestFiles,
                   files.indices.contains(index),
                   files[index].info?.ready == true else { return }
@@ -771,6 +791,7 @@ final class DictationLoomPage: DictatorLoomPage {
             guard let index = args.first?.asString.flatMap(Int.init),
                   let author = args.dropFirst().first?.asString,
                   let value = Self.boolArg(args.dropFirst(2).first),
+                  harvestStepOpen,
                   let files = state.harvestFiles,
                   files.indices.contains(index),
                   let info = files[index].info,
@@ -788,10 +809,13 @@ final class DictationLoomPage: DictatorLoomPage {
             collectHarvest()
 
         case "cancelHarvest":
-            state.harvestCancel?.cancel()
-            state.harvestFiles = nil
-            state.harvestUnrecognized = 0
-            state.harvestRejected = []
+            guard harvestStepOpen else { return }
+            if state.harvestReading {
+                state.harvestCancel?.cancel()
+                state.harvestCancel = nil
+            } else {
+                closeHarvest()
+            }
             invalidate()
 
         case "toggleMoreOptions":

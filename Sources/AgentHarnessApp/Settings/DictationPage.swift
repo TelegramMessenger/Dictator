@@ -18,6 +18,7 @@ final class DictationPageState {
     var harvestReading = false
     var harvestCancel: DictationHarvestCancel?
     var harvestResult: DictationHarvestResult?
+    var harvestSkipped: [URL] = []
     let shortcut = ShortcutRecorderModel(role: .dictation)
     let cancel = ShortcutRecorderModel(role: .cancel)
 }

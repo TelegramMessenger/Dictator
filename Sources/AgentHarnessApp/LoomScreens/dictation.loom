@@ -55,6 +55,7 @@ state showsHarvest = false
 state harvestRows = []
 state harvestUnrecognized = ""
 state harvestCanCollect = false
+state harvestTitle = ""
 state harvestStartEnabled = true
 state harvestAddEnabled = true
 state harvestBusy = false
@@ -317,7 +318,7 @@ SettingsPage {
                 SettingsRow(title: harvestUnrecognized).id("harvest-unrecognized")
                 RowDivider(inset: 14)
             }
-            SettingsRow(title: "") {
+            SettingsRow(title: harvestTitle) {
                 HStack(spacing: 8, alignment: .center) {
                     if harvestBusy {
                         Spinner().id("harvest-spinner")

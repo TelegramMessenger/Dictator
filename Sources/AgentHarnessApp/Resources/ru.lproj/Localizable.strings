@@ -261,6 +261,10 @@
 "dictationPage.vocabulary.harvest.author" = "Это я: %1$@ · сообщений: %2$d";
 "dictationPage.vocabulary.harvest.choose.self" = "Выберите себя";
 "dictationPage.vocabulary.harvest.no.account" = "В экспорте нет данных аккаунта: при экспорте отметьте «Информация об аккаунте»";
+"dictationPage.vocabulary.harvest.title.empty" = "Отметьте, откуда собирать";
+"dictationPage.vocabulary.harvest.title.ready" = "Откуда собрать?";
+"dictationPage.vocabulary.harvest.title.reading" = "Собираю…";
+"dictationPage.vocabulary.harvest.skipped.self" = "%@: Telegram-чат пропущен – не выбрано «Это я»";
 "dictationPage.vocabulary.hidden" = "Скрыто записей: %d";
 "dictationPage.vocabulary.rejected" = "Не применяются: %@";
 "dictationPage.vocabulary.about" = "Слова и имена, которые диктовка должна писать правильно.";

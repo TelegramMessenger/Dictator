@@ -748,10 +748,10 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(reads, 1)
         page.handle(event: "cancelHarvest", args: [])
         XCTAssertTrue(cancels[0].isCancelled)
-        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(true))
         XCTAssertEqual(harvestSlot(page, "harvestStartEnabled"), .bool(false))
         page.handle(event: "startHarvest", args: [])
-        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(false))
+        XCTAssertEqual(harvestRows(page).count, 1)
         page.handle(event: "collectHarvest", args: [])
         XCTAssertEqual(reads, 1)
         let late = DictationHarvestResult(
@@ -942,6 +942,171 @@ final class DictationLoomPageTests: XCTestCase {
         page.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user8"), .bool(true)])
         page.handle(event: "collectHarvest", args: [])
         XCTAssertEqual(sources, [[DictationHarvestSource(url: urls[0], format: .telegramChat, author: "user8")]])
+    }
+
+    func testHarvestPreviewAddNeedsACheckedRow() throws {
+        let store = makeStore()
+        let (page, _) = try harvestPage(store)
+        let candidate = DictationImportCandidate(term: DictationTerm(written: "OlmaBek", heard: [], source: DictationTerm.imported, added: nil), origin: "Claude Code · 3", checked: false)
+        page.readHarvest = { _, _, _, done in
+            done(DictationHarvestResult(candidates: [candidate], total: 1, secrets: 0, common: 0, unreadable: [:]))
+        }
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "importCanAdd"), .bool(false))
+        page.handle(event: "addImport", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(true))
+        XCTAssertNotNil(page.state.harvestResult)
+        XCTAssertEqual(store.vocabulary.entries.map(\.written), [])
+        page.handle(event: "setImportRow", args: [.string("0"), .bool(true)])
+        XCTAssertEqual(harvestSlot(page, "importCanAdd"), .bool(true))
+        page.handle(event: "addImport", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(false))
+        XCTAssertNil(page.state.harvestFiles)
+        XCTAssertEqual(store.vocabulary.entries.map(\.written), ["OlmaBek"])
+    }
+
+    func testHarvestCancelWhileReadingKeepsFilesAndAuthor() throws {
+        let authors = [DictationHarvestAuthor(id: "user7", name: "Аня", messages: 3)]
+        let (page, urls) = try telegramPage([DictationHarvestFileInfo(format: .telegramChat, authors: authors)])
+        var finish: [@MainActor @Sendable (DictationHarvestResult?) -> Void] = []
+        var cancels: [DictationHarvestCancel] = []
+        page.readHarvest = { _, _, cancel, done in
+            cancels.append(cancel)
+            finish.append(done)
+        }
+        page.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user7"), .bool(true)])
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(true))
+        page.handle(event: "cancelHarvest", args: [])
+        XCTAssertTrue(cancels[0].isCancelled)
+        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(false))
+        XCTAssertEqual(page.state.harvestFiles?.map(\.url), [urls[0]])
+        XCTAssertEqual(page.state.harvestFiles?.first?.author, "user7")
+        page.handle(event: "cancelHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(true))
+        finish[0](DictationHarvestResult(candidates: [], total: 0, secrets: 0, common: 0, unreadable: [:]))
+        XCTAssertNil(page.state.harvestResult)
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "harvestCanCollect"), .bool(true))
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(finish.count, 2)
+        finish[1](nil)
+        page.handle(event: "cancelHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(false))
+        XCTAssertNil(page.state.harvestFiles)
+        XCTAssertEqual(harvestSlot(page, "harvestStartEnabled"), .bool(true))
+    }
+
+    func testHarvestPreviewCancelReturnsToTheChosenFiles() throws {
+        let authors = [DictationHarvestAuthor(id: "user7", name: "Аня", messages: 3)]
+        let (page, urls) = try telegramPage([
+            DictationHarvestFileInfo(format: .telegramChat, authors: authors),
+            DictationHarvestFileInfo(format: .claudeCode)
+        ])
+        var sources: [[DictationHarvestSource]] = []
+        page.readHarvest = { chosen, _, _, done in
+            sources.append(chosen)
+            done(DictationHarvestResult(candidates: [], total: 0, secrets: 0, common: 0, unreadable: [:]))
+        }
+        page.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user7"), .bool(true)])
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(false))
+        page.handle(event: "collectHarvest", args: [])
+        page.handle(event: "setHarvestSource", args: [.string("1"), .bool(false)])
+        page.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user7"), .bool(false)])
+        XCTAssertEqual(sources.count, 1)
+
+        page.handle(event: "cancelImport", args: [])
+        XCTAssertEqual(harvestSlot(page, "showsImport"), .bool(false))
+        XCTAssertEqual(harvestSlot(page, "showsHarvest"), .bool(true))
+        XCTAssertEqual(harvestSlot(page, "harvestNote"), .string(""))
+        XCTAssertEqual(harvestRows(page).compactMap { recordField("checked", in: $0) }, [.bool(true), .bool(true), .bool(true)])
+        XCTAssertEqual(harvestSlot(page, "harvestCanCollect"), .bool(true))
+        page.handle(event: "collectHarvest", args: [])
+        let expected = [DictationHarvestSource(url: urls[0], format: .telegramChat, author: "user7"), DictationHarvestSource(url: urls[1], format: .claudeCode)]
+        XCTAssertEqual(sources, [expected, expected])
+    }
+
+    func testHarvestSaysWhenATelegramChatIsSkipped() throws {
+        let authors = [DictationHarvestAuthor(id: "user7", name: "Аня", messages: 3)]
+        let (page, urls) = try telegramPage([
+            DictationHarvestFileInfo(format: .telegramChat, authors: authors),
+            DictationHarvestFileInfo(format: .claudeCode)
+        ])
+        var sources: [[DictationHarvestSource]] = []
+        page.readHarvest = { chosen, _, _, done in
+            sources.append(chosen)
+            done(DictationHarvestResult(candidates: [], total: 0, secrets: 0, common: 0, unreadable: [:]))
+        }
+        page.handle(event: "setHarvestSource", args: [.string("1"), .bool(false)])
+        XCTAssertEqual(harvestSlot(page, "harvestCanCollect"), .bool(false))
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(sources.count, 0)
+
+        page.handle(event: "setHarvestSource", args: [.string("1"), .bool(true)])
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(sources, [[DictationHarvestSource(url: urls[1], format: .claudeCode)]])
+        guard case let .string(note)? = harvestSlot(page, "harvestNote") else { return XCTFail("Expected the harvest note") }
+        XCTAssertTrue(note.contains(L10n.tr("dictationPage.vocabulary.harvest.skipped.self", urls[0].lastPathComponent)), note)
+        XCTAssertNotEqual(L10n.tr("dictationPage.vocabulary.harvest.skipped.self", "x"), "dictationPage.vocabulary.harvest.skipped.self")
+
+        page.handle(event: "cancelImport", args: [])
+        page.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user7"), .bool(true)])
+        page.handle(event: "collectHarvest", args: [])
+        guard case let .string(clean)? = harvestSlot(page, "harvestNote") else { return XCTFail("Expected the harvest note") }
+        XCTAssertFalse(clean.contains(urls[0].lastPathComponent), clean)
+    }
+
+    func testHarvestTelegramAuthorSurvivesASecondFile() throws {
+        let authors = [DictationHarvestAuthor(id: "user7", name: "Аня", messages: 3)]
+        let (page, urls) = try telegramPage([DictationHarvestFileInfo(format: .telegramChat, authors: authors)])
+        let second = tempDirectory.appendingPathComponent("history-\(UUID().uuidString).jsonl")
+        try Data("{}".utf8).write(to: second)
+        var sources: [[DictationHarvestSource]] = []
+        page.readHarvest = { chosen, _, _, _ in sources.append(chosen) }
+        page.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user7"), .bool(true)])
+        page.chooseHarvestFiles = { done in done([second]) }
+        page.inspectHarvest = { files, done in done(files.map { _ in DictationHarvestFileInfo(format: .claudeCode) }) }
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(harvestRows(page).count, 3)
+        XCTAssertEqual(page.state.harvestFiles?.first?.author, "user7")
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(sources, [[
+            DictationHarvestSource(url: urls[0], format: .telegramChat, author: "user7"),
+            DictationHarvestSource(url: second, format: .claudeCode)
+        ]])
+    }
+
+    func testHarvestActionsTitle() throws {
+        let loom = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/AgentHarnessApp/LoomScreens/dictation.loom")
+        let lines = try String(contentsOf: loom, encoding: .utf8).components(separatedBy: "\n")
+        let spinner = try XCTUnwrap(lines.firstIndex { $0.contains(".id(\"harvest-spinner\")") })
+        let row = try XCTUnwrap(lines[..<spinner].lastIndex { $0.contains("SettingsRow(") })
+        XCTAssertTrue(lines[row].contains("SettingsRow(title: harvestTitle)"), lines[row])
+
+        let authors = [DictationHarvestAuthor(id: "user7", name: "Аня", messages: 3)]
+        let (page, _) = try telegramPage([DictationHarvestFileInfo(format: .telegramChat, authors: authors)])
+        var finish: [@MainActor @Sendable (DictationHarvestResult?) -> Void] = []
+        page.readHarvest = { _, _, _, done in finish.append(done) }
+        let empty = L10n.tr("dictationPage.vocabulary.harvest.title.empty")
+        let ready = L10n.tr("dictationPage.vocabulary.harvest.title.ready")
+        let reading = L10n.tr("dictationPage.vocabulary.harvest.title.reading")
+        XCTAssertEqual(Set([empty, ready, reading]).count, 3)
+        XCTAssertFalse([empty, ready, reading].contains { $0.hasPrefix("dictationPage.") || $0.contains("%") })
+        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(empty))
+        page.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user7"), .bool(true)])
+        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(ready))
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(reading))
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(true))
+        finish[0](nil)
+        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(ready))
     }
 
     func testHarvestTelegramWithoutAccountHint() throws {
