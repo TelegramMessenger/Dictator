@@ -332,7 +332,18 @@ final class DictationLoomPage: DictatorLoomPage {
     }
 
     private static func rejectionReason(_ reason: DictationVocabulary.Rejection) -> String {
-        L10n.tr("dictationPage.vocabulary.reason.\(reason.rawValue)")
+        switch reason {
+        case .lines: return L10n.tr("dictationPage.vocabulary.reason.lines")
+        case .length: return L10n.tr("dictationPage.vocabulary.reason.length")
+        case .words: return L10n.tr("dictationPage.vocabulary.reason.words")
+        case .empty: return L10n.tr("dictationPage.vocabulary.reason.empty")
+        case .duplicate: return L10n.tr("dictationPage.vocabulary.reason.duplicate")
+        case .chain: return L10n.tr("dictationPage.vocabulary.reason.chain")
+        case .nested: return L10n.tr("dictationPage.vocabulary.reason.nested")
+        case .overlap: return L10n.tr("dictationPage.vocabulary.reason.overlap")
+        case .conflict: return L10n.tr("dictationPage.vocabulary.reason.conflict")
+        case .arrows: return L10n.tr("dictationPage.vocabulary.reason.arrows")
+        }
     }
 
     private static func vocabularySubtitle(draftRejected: [(line: String, reason: DictationVocabulary.Rejection)], vocabulary: DictationVocabulary) -> String {
