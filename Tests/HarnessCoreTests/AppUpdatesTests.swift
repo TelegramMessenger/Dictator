@@ -562,13 +562,28 @@ final class AppUpdatesTests: XCTestCase {
     }
 
     func testTheSwapScriptWaitsMovesAndRelaunches() {
-        let script = AppUpdates.swapScript(pid: 4242, current: URL(fileURLWithPath: "/Applications/Dictator.app"), staged: URL(fileURLWithPath: "/Users/me/it's/Dictator.app"))
+        let script = AppUpdates.swapScript(pid: 4242, current: URL(fileURLWithPath: "/Applications/Dictator.app"), staged: URL(fileURLWithPath: "/Users/me/it's/Dictator.app"), exchanger: URL(fileURLWithPath: "/Applications/Dictator.app/Contents/MacOS/Dictator"))
         XCTAssertTrue(script.contains("kill -0 4242"))
+        XCTAssertTrue(script.contains("if '/Applications/Dictator.app/Contents/MacOS/Dictator' exchange-installed-app '/Applications/Dictator.app' '/Users/me/it'\\''s/Dictator.app'; then\n  rm -rf '/Users/me/it'\\''s/Dictator.app'\nelif mv '/Applications/Dictator.app' '/Applications/Dictator.app.previous'"), "the installed app is exchanged in one rename, and moved only when that fails: \(script)")
         XCTAssertTrue(script.contains("mv '/Applications/Dictator.app' '/Applications/Dictator.app.previous'"))
         XCTAssertTrue(script.contains("'/Users/me/it'\\''s/Dictator.app'"))
         XCTAssertTrue(script.contains("open '/Applications/Dictator.app'"))
         XCTAssertTrue(script.contains("xattr -dr com.apple.quarantine '/Users/me/it'\\''s/Dictator.app'"))
         XCTAssertTrue(script.contains("rm -rf '/Applications/Dictator.app'\n    mv '/Applications/Dictator.app.previous' '/Applications/Dictator.app'"), "a half-finished move is cleared and the old app put back: \(script)")
+    }
+
+    func testTheExchangeNeverLeavesTheInstalledPathMissing() throws {
+        let current = folder.appendingPathComponent("Applications/Dictator.app", isDirectory: true)
+        let staged = folder.appendingPathComponent("updates/3978/unpacked/Dictator.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: current, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: current.appendingPathComponent("build"))
+        try Data("new".utf8).write(to: staged.appendingPathComponent("build"))
+        XCTAssertTrue(AppUpdates.exchange(current: current, staged: staged))
+        XCTAssertEqual(try String(contentsOf: current.appendingPathComponent("build"), encoding: .utf8), "new")
+        XCTAssertEqual(try String(contentsOf: staged.appendingPathComponent("build"), encoding: .utf8), "old")
+        XCTAssertFalse(AppUpdates.exchange(current: current, staged: folder.appendingPathComponent("missing.app")), "a failed exchange is reported, so the script falls back to moving")
+        XCTAssertEqual(try String(contentsOf: current.appendingPathComponent("build"), encoding: .utf8), "new")
     }
 
     func testATranslocatedAppIsUpdatedWhereItReallyIs() throws {
@@ -591,7 +606,7 @@ final class AppUpdatesTests: XCTestCase {
     }
 
     func testAnUpdateLandsOnTheAppThatIsInstalledWhateverItIsCalled() {
-        let script = AppUpdates.swapScript(pid: 7, current: URL(fileURLWithPath: "/Applications/Teleharness.app"), staged: URL(fileURLWithPath: "/tmp/unpacked/Dictator.app"))
+        let script = AppUpdates.swapScript(pid: 7, current: URL(fileURLWithPath: "/Applications/Teleharness.app"), staged: URL(fileURLWithPath: "/tmp/unpacked/Dictator.app"), exchanger: URL(fileURLWithPath: "/Applications/Teleharness.app/Contents/MacOS/Dictator"))
         XCTAssertTrue(script.contains("mv '/Applications/Teleharness.app' '/Applications/Teleharness.app.previous'"))
         XCTAssertTrue(script.contains("mv '/tmp/unpacked/Dictator.app' '/Applications/Teleharness.app'"), "the renamed build replaces the installed copy in place: \(script)")
         XCTAssertTrue(script.contains("open '/Applications/Teleharness.app'"))

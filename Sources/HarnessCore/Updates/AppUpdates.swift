@@ -765,7 +765,13 @@ public final class AppUpdates {
         return process.terminationStatus == 0
     }
 
-    public static func swapScript(pid: Int32, current: URL, staged: URL) -> String {
+    public static let exchangeArgument = "exchange-installed-app"
+
+    public static func exchange(current: URL, staged: URL) -> Bool {
+        return renamex_np(staged.path, current.path, UInt32(RENAME_SWAP)) == 0
+    }
+
+    public static func swapScript(pid: Int32, current: URL, staged: URL, exchanger: URL) -> String {
         func quoted(_ path: String) -> String {
             return "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
         }
@@ -776,7 +782,9 @@ public final class AppUpdates {
         while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
         xattr -dr com.apple.quarantine \(stagedPath) 2>/dev/null
         rm -rf \(backupPath)
-        if mv \(currentPath) \(backupPath); then
+        if \(quoted(exchanger.path)) \(exchangeArgument) \(currentPath) \(stagedPath); then
+          rm -rf \(stagedPath)
+        elif mv \(currentPath) \(backupPath); then
           if mv \(stagedPath) \(currentPath); then
             rm -rf \(backupPath)
           else

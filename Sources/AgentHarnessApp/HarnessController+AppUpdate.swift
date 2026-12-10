@@ -161,7 +161,7 @@ extension HarnessController {
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", AppUpdates.swapScript(pid: ProcessInfo.processInfo.processIdentifier, current: current, staged: staged)]
+        process.arguments = ["-c", AppUpdates.swapScript(pid: ProcessInfo.processInfo.processIdentifier, current: current, staged: staged, exchanger: Bundle.main.executableURL ?? URL(fileURLWithPath: "/usr/bin/false"))]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do {
