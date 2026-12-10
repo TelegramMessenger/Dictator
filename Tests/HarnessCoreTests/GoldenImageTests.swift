@@ -294,7 +294,7 @@ final class GoldenImageTests: XCTestCase {
 
     func testChannelsAndGoldenTimeEstimate() {
         XCTAssertEqual(GoldenImage.feed(build: "42", beta: false).absoluteString, "https://osx.telegram.org/updates/dictator-golden/42/manifest.json")
-        XCTAssertEqual(GoldenImage.feed(build: "42", beta: true).absoluteString, "https://osx.telegram.org/updates/beta/dictator-golden/42/manifest.json")
+        XCTAssertEqual(GoldenImage.feed(build: "42", beta: true).absoluteString, "https://osx.telegram.org/beta/dictator-golden/42/manifest.json")
         var progress = SetupProgress(background: HarnessPlugins.defaults)
         progress.beginGolden()
         XCTAssertEqual(SetupProgress.goldenMinutes, 3)
