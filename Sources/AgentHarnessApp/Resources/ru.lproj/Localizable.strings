@@ -253,6 +253,7 @@
 "dictationPage.vocabulary.format" = "По одной на строку: «слышится → пишется» или просто слово. Новая строка – Shift+Return.";
 "dictationPage.vocabulary.hidden" = "Скрыто записей: %d";
 "dictationPage.vocabulary.rejected" = "Не применяются: %@";
+"dictationPage.vocabulary.about" = "Слова и имена, которые диктовка должна писать правильно.";
 "dictationPage.vocabulary.reason.lines" = "больше 300 строк";
 "dictationPage.vocabulary.reason.length" = "длиннее 100 символов";
 "dictationPage.vocabulary.reason.words" = "больше 5 слов";

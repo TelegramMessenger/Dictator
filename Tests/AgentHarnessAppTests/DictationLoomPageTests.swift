@@ -134,6 +134,39 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertTrue(subtitle.contains("-> F"), subtitle)
     }
 
+    func testVocabularyCardHasTitleAndExplanationAboveTheField() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let page = DictationLoomPage(controller: controller, store: makeStore(), invalidate: {})
+        let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 600))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+
+        var order: [String] = []
+        func walk(_ element: Element) {
+            if !element.style.id.isEmpty {
+                order.append(element.style.id)
+            }
+            element.children.forEach(walk)
+        }
+        walk(view.loomView.runtime.root)
+        let header = try XCTUnwrap(order.firstIndex(of: "vocabulary-header"), "\(order)")
+        let field = try XCTUnwrap(order.firstIndex(of: "dictation-vocabulary"), "\(order)")
+        XCTAssertLessThan(header, field)
+
+        var texts: [String] = []
+        func collect(_ element: Element) {
+            if !element.style.text.isEmpty {
+                texts.append(element.style.text)
+            }
+            element.children.forEach(collect)
+        }
+        collect(try XCTUnwrap(view.loomView.element(id: "vocabulary-header")))
+        let title = L10n.tr("dictationPage.vocabulary.title")
+        let about = L10n.tr("dictationPage.vocabulary.about")
+        XCTAssertNotEqual(about, "dictationPage.vocabulary.about")
+        XCTAssertEqual(texts, [title, about])
+    }
+
     func testVocabularyWriteSurvivesLeavingThePage() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let store = makeStore()

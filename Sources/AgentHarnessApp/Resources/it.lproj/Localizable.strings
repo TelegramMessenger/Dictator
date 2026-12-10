@@ -253,6 +253,7 @@
 "dictationPage.vocabulary.format" = "Una per riga: «sentito → scritto» oppure solo la parola. A capo: Maiusc+Invio.";
 "dictationPage.vocabulary.hidden" = "Voci nascoste: %d";
 "dictationPage.vocabulary.rejected" = "Non applicate: %@";
+"dictationPage.vocabulary.about" = "Parole e nomi che la dettatura deve scrivere correttamente.";
 "dictationPage.vocabulary.reason.lines" = "più di 300 righe";
 "dictationPage.vocabulary.reason.length" = "più di 100 caratteri";
 "dictationPage.vocabulary.reason.words" = "più di 5 parole";

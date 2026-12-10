@@ -253,6 +253,7 @@
 "dictationPage.vocabulary.format" = "Una por línea: «oído → escrito» o solo la palabra. Nueva línea: Shift+Retorno.";
 "dictationPage.vocabulary.hidden" = "Entradas ocultas: %d";
 "dictationPage.vocabulary.rejected" = "No se aplican: %@";
+"dictationPage.vocabulary.about" = "Palabras y nombres que el dictado debe escribir bien.";
 "dictationPage.vocabulary.reason.lines" = "más de 300 líneas";
 "dictationPage.vocabulary.reason.length" = "más de 100 caracteres";
 "dictationPage.vocabulary.reason.words" = "más de 5 palabras";

@@ -253,6 +253,7 @@
 "dictationPage.vocabulary.format" = "هر مورد در یک خط: «شنیده‌شده → نوشته‌شده» یا فقط یک واژه. خط جدید: Shift+Return.";
 "dictationPage.vocabulary.hidden" = "موارد پنهان: %d";
 "dictationPage.vocabulary.rejected" = "اعمال نمی‌شود: %@";
+"dictationPage.vocabulary.about" = "واژه‌ها و نام‌هایی که گفتارنویسی باید درست بنویسد.";
 "dictationPage.vocabulary.reason.lines" = "بیش از ۳۰۰ خط";
 "dictationPage.vocabulary.reason.length" = "بیش از ۱۰۰ نویسه";
 "dictationPage.vocabulary.reason.words" = "بیش از ۵ واژه";

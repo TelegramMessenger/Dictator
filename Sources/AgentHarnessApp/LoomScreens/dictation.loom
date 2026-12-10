@@ -253,6 +253,8 @@ SettingsPage {
 
     SectionGap()
     SettingsCard {
+        SettingsRow(title: l10n("dictationPage.vocabulary.title"), subtitle: l10n("dictationPage.vocabulary.about")).id("vocabulary-header")
+        RowDivider(inset: 14)
         HStack(spacing: 8, alignment: .center) {
             TextField(l10n("dictationPage.vocabulary.title"), text: $vocabulary)
                 .lineLimit(8)
