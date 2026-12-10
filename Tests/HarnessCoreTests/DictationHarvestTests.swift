@@ -848,4 +848,25 @@ final class DictationHarvestTests: XCTestCase {
             XCTAssertNil(DictationHarvest.format(of: url), url.lastPathComponent)
         }
     }
+
+    func testEmptyIsOnlyAnEmptyArray() throws {
+        let bom = folder.appendingPathComponent("bom.json")
+        try Data([0xEF, 0xBB, 0xBF] + Array("[]".utf8)).write(to: bom)
+        let yes = [try write("a.json", ["[]"]), try write("b.json", ["", "[ ]", ""]), bom]
+        for url in yes {
+            XCTAssertTrue(DictationHarvest.empty(url), url.lastPathComponent)
+        }
+        let no = [
+            try write("zero.json", []),
+            try write("object.json", ["{}"]),
+            try write("full.json", ["[{\"sessionId\":\"a\",\"messageId\":0}]"]),
+            try write("junk.json", ["junk"]),
+            try write("oauth_creds.json", ["[]"]),
+            folder.appendingPathComponent("missing.json")
+        ]
+        for url in no {
+            XCTAssertFalse(DictationHarvest.empty(url), url.lastPathComponent)
+        }
+        XCTAssertTrue(DictationHarvest.forbidden(folder.appendingPathComponent("oauth_creds.json")))
+    }
 }

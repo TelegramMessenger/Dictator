@@ -316,8 +316,21 @@ public enum DictationHarvest {
         "settings.json", ".env", "auth.json", ".credentials.json"
     ]
 
-    static func forbidden(_ url: URL) -> Bool {
+    public static func forbidden(_ url: URL) -> Bool {
         [url, url.resolvingSymlinksInPath()].contains { forbiddenNames.contains($0.lastPathComponent.lowercased()) }
+    }
+
+    public static func empty(_ url: URL) -> Bool {
+        guard !forbidden(url), unreadable(url) == nil,
+              let handle = try? FileHandle(forReadingFrom: url.resolvingSymlinksInPath()) else { return false }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: headBytes + 1), data.count <= headBytes else { return false }
+        var bytes = Array(data)
+        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
+            bytes.removeFirst(3)
+        }
+        let content = bytes.filter { ![9, 10, 13, 32].contains($0) }
+        return content == Array("[]".utf8)
     }
 
     static let windowBytes = 1024 * 1024

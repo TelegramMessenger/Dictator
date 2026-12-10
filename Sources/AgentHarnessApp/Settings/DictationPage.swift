@@ -33,6 +33,7 @@ struct DictationHarvestFile {
 
 struct DictationHarvestFileInfo: Sendable {
     var format: DictationHarvestFormat?
+    var empty: Bool = false
     var own: String? = nil
     var authors: [DictationHarvestAuthor] = []
     var failure: HarnessFailure? = nil

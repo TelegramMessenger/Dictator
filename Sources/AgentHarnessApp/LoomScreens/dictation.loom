@@ -57,6 +57,7 @@ state harvestUnrecognized = ""
 state harvestCanCollect = false
 state harvestStartEnabled = true
 state harvestAddEnabled = true
+state harvestBusy = false
 state harvestNote = ""
 
 state moreOptions = false
@@ -318,6 +319,9 @@ SettingsPage {
             }
             SettingsRow(title: "") {
                 HStack(spacing: 8, alignment: .center) {
+                    if harvestBusy {
+                        Spinner().id("harvest-spinner")
+                    }
                     SecondaryButton(title: l10n("hUDLabView.cancel")).onTap { emit("cancelHarvest") }.accessibilityLabel(l10n("hUDLabView.cancel")).id("harvest-cancel")
                     SecondaryButton(title: l10n("dictationPage.vocabulary.harvest.collect"), enabled: harvestCanCollect).onTap { emit("collectHarvest") }.accessibilityLabel(l10n("dictationPage.vocabulary.harvest.collect")).id("harvest-collect")
                 }

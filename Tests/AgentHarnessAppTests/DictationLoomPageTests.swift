@@ -108,6 +108,7 @@ final class DictationLoomPageTests: XCTestCase {
             "harvestCanCollect",
             "harvestStartEnabled",
             "harvestAddEnabled",
+            "harvestBusy",
             "harvestNote"
         ]
         XCTAssertTrue(expected.isSubset(of: slotNames))
@@ -642,6 +643,85 @@ final class DictationLoomPageTests: XCTestCase {
         page.handle(event: "startHarvest", args: [])
         page.handle(event: "addHarvestFile", args: [])
         return (page, url)
+    }
+
+    func testHarvestSkipsForbiddenNamesWithoutOpeningThem() throws {
+        let store = makeStore()
+        let (page, _) = try harvestPage(store)
+        let secret = tempDirectory.appendingPathComponent("oauth_creds.json")
+        try Data("{}".utf8).write(to: secret)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: secret.path)
+        var inspected: [URL] = []
+        page.inspectHarvest = { files, done in
+            inspected += files
+            done(files.map { _ in DictationHarvestFileInfo(format: .claudeCode) })
+        }
+        page.chooseHarvestFiles = { done in done([secret]) }
+        let before = harvestRows(page).count
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(inspected, [])
+        XCTAssertEqual(harvestRows(page).count, before)
+        XCTAssertEqual(harvestSlot(page, "harvestUnrecognized"), .string(""))
+    }
+
+    func testHarvestSilentlyDropsEmptyFilesButCountsOtherUnrecognized() throws {
+        let store = makeStore()
+        let (page, _) = try harvestPage(store)
+        let blank = tempDirectory.appendingPathComponent("logs.json")
+        let junk = tempDirectory.appendingPathComponent("junk.json")
+        try Data("[]".utf8).write(to: blank)
+        try Data("junk".utf8).write(to: junk)
+        var inspected: [URL] = []
+        page.inspectHarvest = { files, done in
+            inspected += files
+            done(files.map { DictationHarvestFileInfo(format: nil, empty: $0 == blank) })
+        }
+        let before = harvestRows(page).count
+        page.chooseHarvestFiles = { done in done([blank]) }
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(inspected, [blank])
+        XCTAssertEqual(harvestRows(page).count, before)
+        XCTAssertEqual(harvestSlot(page, "harvestUnrecognized"), .string(""))
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(inspected, [blank])
+        page.chooseHarvestFiles = { done in done([junk]) }
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(inspected, [blank, junk])
+        XCTAssertEqual(harvestRows(page).count, before)
+        XCTAssertEqual(harvestSlot(page, "harvestUnrecognized"), .string(L10n.tr("dictationPage.vocabulary.harvest.unrecognized", 1)))
+    }
+
+    func testHarvestBusyWhileInspectingOrReading() throws {
+        let store = makeStore()
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        let url = tempDirectory.appendingPathComponent("history-\(UUID().uuidString).jsonl")
+        try Data("{}".utf8).write(to: url)
+        page.findHarvestFiles = { [] }
+        page.chooseHarvestFiles = { done in done([url]) }
+        var answer: (@MainActor @Sendable ([DictationHarvestFileInfo]) -> Void)?
+        page.inspectHarvest = { _, done in answer = done }
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(false))
+        page.handle(event: "startHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(false))
+        page.handle(event: "addHarvestFile", args: [])
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(true))
+        answer?([DictationHarvestFileInfo(format: .claudeCode)])
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(false))
+
+        var finish: (@MainActor @Sendable (DictationHarvestResult?) -> Void)?
+        page.readHarvest = { _, _, _, done in finish = done }
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(true))
+        finish?(nil)
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(false))
+
+        page.handle(event: "startHarvest", args: [])
+        page.handle(event: "addHarvestFile", args: [])
+        page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(true))
+        page.handle(event: "cancelHarvest", args: [])
+        XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(false))
     }
 
     private func harvestSlot(_ page: DictationLoomPage, _ name: String) -> Value? {

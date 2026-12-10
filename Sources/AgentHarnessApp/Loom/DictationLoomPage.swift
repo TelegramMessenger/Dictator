@@ -101,6 +101,7 @@ final class DictationLoomPage: DictatorLoomPage {
             DispatchQueue.global().async {
                 let infos = urls.map { url -> DictationHarvestFileInfo in
                     let format = DictationHarvest.format(of: url)
+                    guard format != nil else { return DictationHarvestFileInfo(format: nil, empty: DictationHarvest.empty(url)) }
                     guard format == .telegram || format == .telegramChat else { return DictationHarvestFileInfo(format: format) }
                     switch DictationHarvest.telegramAuthors(url) {
                     case let .success(found): return DictationHarvestFileInfo(format: format, own: found.own, authors: found.authors)
@@ -269,6 +270,7 @@ final class DictationLoomPage: DictatorLoomPage {
             "harvestCanCollect": .bool(harvestCanCollect),
             "harvestStartEnabled": .bool(!state.harvestReading),
             "harvestAddEnabled": .bool(harvestIdle),
+            "harvestBusy": .bool(state.harvestFiles != nil && !harvestIdle),
             "harvestNote": .string(makeHarvestNote()),
             "moreOptions": .bool(state.moreOptions),
             "microphoneTitle": .string(microphoneTitle),
@@ -339,7 +341,7 @@ final class DictationLoomPage: DictatorLoomPage {
     private func addHarvestFiles(_ urls: [URL], chosen: Bool) {
         guard state.harvestFiles != nil else { return }
         var present = Set(state.harvestFiles?.map { $0.url.resolvingSymlinksInPath().path } ?? []).union(state.harvestRejected)
-        let added = urls.filter { present.insert($0.resolvingSymlinksInPath().path).inserted }
+        let added = urls.filter { !DictationHarvest.forbidden($0) }.filter { present.insert($0.resolvingSymlinksInPath().path).inserted }
         guard !added.isEmpty else { return }
         state.harvestFiles? += added.map { url in
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
@@ -351,7 +353,7 @@ final class DictationLoomPage: DictatorLoomPage {
                 guard let index = state.harvestFiles?.firstIndex(where: { $0.url == url && $0.info == nil }) else { continue }
                 if info.format == nil {
                     state.harvestFiles?.remove(at: index)
-                    if state.harvestRejected.insert(url.resolvingSymlinksInPath().path).inserted {
+                    if state.harvestRejected.insert(url.resolvingSymlinksInPath().path).inserted, !info.empty {
                         state.harvestUnrecognized += 1
                     }
                 } else {
