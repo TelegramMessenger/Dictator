@@ -157,11 +157,14 @@ final class DictationLoomPage: DictatorLoomPage {
         let harvestUnrecognized = harvestStepOpen && state.harvestUnrecognized > 0
             ? L10n.tr("dictationPage.vocabulary.harvest.unrecognized", state.harvestUnrecognized)
             : ""
-        let harvestHasSource = state.harvestFiles?.contains { Self.harvestSource($0) != nil } == true
+        let harvestSourceCount = state.harvestFiles?.compactMap(Self.harvestSource).count ?? 0
+        let harvestHasSource = harvestSourceCount > 0
         let harvestCanCollect = harvestStepOpen && harvestIdle && harvestHasSource
         let harvestTitle = state.harvestCancel != nil
             ? L10n.tr("dictationPage.vocabulary.harvest.title.reading")
-            : L10n.tr(harvestHasSource ? "dictationPage.vocabulary.harvest.title.ready" : "dictationPage.vocabulary.harvest.title.empty")
+            : harvestHasSource
+            ? L10n.tr("dictationPage.vocabulary.harvest.title.checked", harvestSourceCount)
+            : L10n.tr("dictationPage.vocabulary.harvest.title.empty")
 
         let settings = store.settings
         let permissions = makePermissionRecords()

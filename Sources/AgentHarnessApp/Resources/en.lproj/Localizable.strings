@@ -262,7 +262,7 @@
 "dictationPage.vocabulary.harvest.choose.self" = "Choose yourself";
 "dictationPage.vocabulary.harvest.no.account" = "The export has no account data: when exporting, check “Account information”";
 "dictationPage.vocabulary.harvest.title.empty" = "Choose where to collect from";
-"dictationPage.vocabulary.harvest.title.ready" = "Where to collect from?";
+"dictationPage.vocabulary.harvest.title.checked" = "Sources checked: %d";
 "dictationPage.vocabulary.harvest.title.reading" = "Collecting…";
 "dictationPage.vocabulary.harvest.skipped.self" = "%@: Telegram chat skipped – “This is me” is not chosen";
 "dictationPage.vocabulary.hidden" = "Hidden entries: %d";

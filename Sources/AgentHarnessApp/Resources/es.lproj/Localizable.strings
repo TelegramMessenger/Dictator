@@ -262,7 +262,7 @@
 "dictationPage.vocabulary.harvest.choose.self" = "Elige quién eres";
 "dictationPage.vocabulary.harvest.no.account" = "La exportación no tiene datos de la cuenta: al exportar, marca «Información de la cuenta»";
 "dictationPage.vocabulary.harvest.title.empty" = "Marca de dónde recopilar";
-"dictationPage.vocabulary.harvest.title.ready" = "¿De dónde recopilar?";
+"dictationPage.vocabulary.harvest.title.checked" = "Fuentes marcadas: %d";
 "dictationPage.vocabulary.harvest.title.reading" = "Recopilando…";
 "dictationPage.vocabulary.harvest.skipped.self" = "%@: chat de Telegram omitido – no se eligió «Soy yo»";
 "dictationPage.vocabulary.hidden" = "Entradas ocultas: %d";

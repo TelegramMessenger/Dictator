@@ -1091,22 +1091,44 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertTrue(lines[row].contains("SettingsRow(title: harvestTitle)"), lines[row])
 
         let authors = [DictationHarvestAuthor(id: "user7", name: "Аня", messages: 3)]
-        let (page, _) = try telegramPage([DictationHarvestFileInfo(format: .telegramChat, authors: authors)])
-        var finish: [@MainActor @Sendable (DictationHarvestResult?) -> Void] = []
-        page.readHarvest = { _, _, _, done in finish.append(done) }
         let empty = L10n.tr("dictationPage.vocabulary.harvest.title.empty")
-        let ready = L10n.tr("dictationPage.vocabulary.harvest.title.ready")
         let reading = L10n.tr("dictationPage.vocabulary.harvest.title.reading")
-        XCTAssertEqual(Set([empty, ready, reading]).count, 3)
-        XCTAssertFalse([empty, ready, reading].contains { $0.hasPrefix("dictationPage.") || $0.contains("%") })
-        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(empty))
+        let one = L10n.tr("dictationPage.vocabulary.harvest.title.checked", 1)
+        let two = L10n.tr("dictationPage.vocabulary.harvest.title.checked", 2)
+        XCTAssertEqual(Set([empty, one, two, reading]).count, 4)
+        XCTAssertFalse([empty, one, two, reading].contains { $0.hasPrefix("dictationPage.") || $0.contains("%") })
+        XCTAssertTrue(one.contains("1") && two.contains("2"), "\(one) \(two)")
+
+        let (single, _) = try telegramPage([DictationHarvestFileInfo(format: .telegramChat, authors: authors)])
+        XCTAssertEqual(harvestSlot(single, "harvestTitle"), .string(empty))
+        XCTAssertEqual(harvestSlot(single, "harvestCanCollect"), .bool(false))
+        single.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user7"), .bool(true)])
+        XCTAssertEqual(harvestSlot(single, "harvestTitle"), .string(one))
+
+        let (page, _) = try telegramPage([
+            DictationHarvestFileInfo(format: .telegramChat, authors: authors),
+            DictationHarvestFileInfo(format: .claudeCode)
+        ])
+        var finish: [@MainActor @Sendable (DictationHarvestResult?) -> Void] = []
+        var sources: [[DictationHarvestSource]] = []
+        page.readHarvest = { chosen, _, _, done in
+            sources.append(chosen)
+            finish.append(done)
+        }
+        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(one), "a chat without “This is me” is not counted")
         page.handle(event: "setHarvestAuthor", args: [.string("0"), .string("user7"), .bool(true)])
-        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(ready))
+        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(two))
+        page.handle(event: "setHarvestSource", args: [.string("1"), .bool(false)])
+        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(one))
+        page.handle(event: "setHarvestSource", args: [.string("1"), .bool(true)])
+        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(two))
+        XCTAssertEqual(harvestSlot(page, "harvestCanCollect"), .bool(true))
         page.handle(event: "collectHarvest", args: [])
+        XCTAssertEqual(sources.map(\.count), [2])
         XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(reading))
         XCTAssertEqual(harvestSlot(page, "harvestBusy"), .bool(true))
         finish[0](nil)
-        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(ready))
+        XCTAssertEqual(harvestSlot(page, "harvestTitle"), .string(two))
     }
 
     func testHarvestTelegramWithoutAccountHint() throws {

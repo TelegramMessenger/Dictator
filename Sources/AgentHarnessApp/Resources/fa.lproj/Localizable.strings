@@ -262,7 +262,7 @@
 "dictationPage.vocabulary.harvest.choose.self" = "خودتان را انتخاب کنید";
 "dictationPage.vocabulary.harvest.no.account" = "خروجی داده‌های حساب را ندارد: هنگام خروجی گرفتن، «اطلاعات حساب» را علامت بزنید";
 "dictationPage.vocabulary.harvest.title.empty" = "مشخص کنید از کجا جمع‌آوری شود";
-"dictationPage.vocabulary.harvest.title.ready" = "از کجا جمع‌آوری شود؟";
+"dictationPage.vocabulary.harvest.title.checked" = "منابع انتخاب‌شده: %d";
 "dictationPage.vocabulary.harvest.title.reading" = "در حال جمع‌آوری…";
 "dictationPage.vocabulary.harvest.skipped.self" = "%@: گفت‌وگوی تلگرام رد شد – «این منم» انتخاب نشده است";
 "dictationPage.vocabulary.hidden" = "موارد پنهان: %d";
