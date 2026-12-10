@@ -10,6 +10,7 @@ public enum GuestGuardian {
     public static let updateEnvironment = GuestScripts.gatewayEnvironment.map { String($0.dropFirst("Environment=".count)) } + ["TERM=dumb", "LANG=C.UTF-8"]
     public static let blockedMarker = "/var/lib/harness-guardian/gateway-blocked"
     public static let gatewayStaysOff = "guardian: the gateway stays off"
+    public static let clockRoute = "/harness/clock"
 
     public static func jobParams(mode: String, input: Data?) -> [String: Any] {
         guard let input else {
@@ -555,6 +556,9 @@ MOVES_LOCK = threading.Lock()
 CONNECTOR_READY = threading.Event()
 MANAGERS = ("/usr/lib/systemd/systemd", "/lib/systemd/systemd")
 PENDING_FORKS = {}
+CLOCK_ROUTE = "\#(clockRoute)"
+CLOCK_CHECK_SECONDS = 15
+CLOCK_TOLERANCE_SECONDS = 1.0
 
 
 def log(text):
@@ -1139,6 +1143,33 @@ def serve(job):
         pass
 
 
+def set_clock(seconds):
+    time.clock_settime(time.CLOCK_REALTIME, seconds)
+
+
+def sync_clock():
+    asked = time.monotonic()
+    status, data = privileged("GET", CLOCK_ROUTE, timeout=5)
+    mac_now = json.loads(data.decode()).get("now") if status == 200 else None
+    if not isinstance(mac_now, (int, float)):
+        return 0.0
+    mac_now += (time.monotonic() - asked) / 2
+    drift = mac_now - time.time()
+    if abs(drift) > CLOCK_TOLERANCE_SECONDS:
+        set_clock(mac_now)
+        log("set the VM clock to the Mac's time; it was %.0f s %s" % (abs(drift), "behind" if drift > 0 else "ahead"))
+    return drift
+
+
+def clock_keeper():
+    while True:
+        try:
+            sync_clock()
+        except Exception:
+            pass
+        time.sleep(CLOCK_CHECK_SECONDS)
+
+
 def main():
     os.makedirs(STORE, mode=0o700, exist_ok=True)
     os.chmod(STATE_DIR, 0o700)
@@ -1151,6 +1182,7 @@ def main():
     threading.Thread(target=connector, daemon=True).start()
     CONNECTOR_READY.wait(1)
     threading.Thread(target=scanner, daemon=True).start()
+    threading.Thread(target=clock_keeper, daemon=True).start()
     open("/run/harness-guardian.ready", "w").close()
     log("started as root (pid %d); talking to Dictator from a reserved vsock port" % os.getpid())
     while True:
@@ -1288,6 +1320,7 @@ if __name__ == "__main__":
         sysctl -q -w kernel.yama.ptrace_scope=1 >/dev/null 2>&1 || echo "guardian: couldn't restrict ptrace" | /usr/local/bin/harness-log
         \(resolverScript)
         \(CallerBridge.bootScript)
+        systemctl mask --now systemd-timesyncd.service >/dev/null 2>&1 || true
         rm -f /run/harness-guardian.ready
         systemctl daemon-reload
         \(resolverStart)

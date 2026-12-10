@@ -672,7 +672,7 @@ public final class ProxyServer {
         return (strictest, nil)
     }
 
-    static let rootOnly: Set<String> = ["/harness/egress", ProxyServer.tunnelPath, GuestNameLookup.route, "/harness/guardian/next", "/harness/guardian/result", "/harness/guardian/claim"]
+    static let rootOnly: Set<String> = ["/harness/egress", ProxyServer.tunnelPath, GuestNameLookup.route, "/harness/guardian/next", "/harness/guardian/result", "/harness/guardian/claim", GuestGuardian.clockRoute]
     private var rootSeen = Set<String>()
 
     private func handleHarness(_ request: HTTPRequest, writer: SocketWriter) {
@@ -885,6 +885,8 @@ public final class ProxyServer {
             let caller = tools.builtinCaller(agentSession: object["session_id"] as? String ?? "", conversation: object["conversation_id"] as? String ?? "", running: tools.running())
             let refusal = guardian.builtin(session: caller.session, scope: caller.scope, tool: tool, arguments: object["args"] as? [String: Any] ?? [:], callId: object["tool_call_id"] as? String ?? "")
             writer.respondJSON(status: 200, refusal.map { ["allow": false, "message": $0] } ?? ["allow": true])
+        case ("GET", GuestGuardian.clockRoute):
+            writer.respondJSON(status: 200, ["now": Date().timeIntervalSince1970])
         case ("GET", "/harness/ping"):
             writer.respond(status: 200, contentType: "text/plain", body: Data("pong\n".utf8))
         case ("POST", let path) where path.hasPrefix("/harness/"):
