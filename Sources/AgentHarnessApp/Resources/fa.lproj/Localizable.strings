@@ -253,6 +253,16 @@
 "dictationPage.vocabulary.format" = "هر مورد در یک خط: «شنیده‌شده → نوشته‌شده» یا فقط یک واژه. خط جدید: Shift+Return.";
 "dictationPage.vocabulary.hidden" = "موارد پنهان: %d";
 "dictationPage.vocabulary.rejected" = "اعمال نمی‌شود: %@";
+"dictationPage.vocabulary.reason.lines" = "بیش از ۳۰۰ خط";
+"dictationPage.vocabulary.reason.length" = "بیش از ۱۰۰ نویسه";
+"dictationPage.vocabulary.reason.words" = "بیش از ۵ واژه";
+"dictationPage.vocabulary.reason.empty" = "پیش یا پس از فلش چیزی نیست";
+"dictationPage.vocabulary.reason.duplicate" = "تکراری";
+"dictationPage.vocabulary.reason.chain" = "زنجیرهٔ فلش";
+"dictationPage.vocabulary.reason.nested" = "درون خطی دیگر";
+"dictationPage.vocabulary.reason.overlap" = "با خطی دیگر هم‌پوشانی دارد";
+"dictationPage.vocabulary.reason.conflict" = "با خطی دیگر در تضاد است";
+"dictationPage.vocabulary.reason.arrows" = "بیش از یک فلش";
 "dictationPage.vocabulary.title" = "واژگان";
 "dictationPage.vocabulary.privacy" = "وقتی «ویرایش با هوش مصنوعی» روشن باشد، واژگان به این مدل، یعنی ارائه‌دهندهٔ عامل، فرستاده می‌شود.";
 "dictationPage.volume" = "بلندی صدا";

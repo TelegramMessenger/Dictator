@@ -7,7 +7,7 @@ final class DictationPageState {
     var showsLog = false
     var ticks = false
     var vocabularyDraft: String?
-    var vocabularyRejected: [String] = []
+    var vocabularyRejected: [(line: String, reason: DictationVocabulary.Rejection)] = []
     var vocabularyPending: DispatchWorkItem?
     var importCandidates: [DictationImportCandidate]?
     var importError: String?

@@ -253,6 +253,16 @@
 "dictationPage.vocabulary.format" = "По одній на рядок: «чується → пишеться» або просто слово. Новий рядок – Shift+Return.";
 "dictationPage.vocabulary.hidden" = "Приховано записів: %d";
 "dictationPage.vocabulary.rejected" = "Не застосовуються: %@";
+"dictationPage.vocabulary.reason.lines" = "понад 300 рядків";
+"dictationPage.vocabulary.reason.length" = "понад 100 символів";
+"dictationPage.vocabulary.reason.words" = "понад 5 слів";
+"dictationPage.vocabulary.reason.empty" = "порожньо до або після стрілки";
+"dictationPage.vocabulary.reason.duplicate" = "повтор";
+"dictationPage.vocabulary.reason.chain" = "ланцюжок стрілок";
+"dictationPage.vocabulary.reason.nested" = "входить в інший рядок";
+"dictationPage.vocabulary.reason.overlap" = "перетинається з іншим рядком";
+"dictationPage.vocabulary.reason.conflict" = "суперечить іншому рядку";
+"dictationPage.vocabulary.reason.arrows" = "більше однієї стрілки";
 "dictationPage.vocabulary.title" = "Словник";
 "dictationPage.vocabulary.privacy" = "Якщо ввімкнено «Виправляти за допомогою ШІ», словник надсилається до цієї моделі, до провайдера агента.";
 "dictationPage.volume" = "Гучність";

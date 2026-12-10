@@ -253,6 +253,16 @@
 "dictationPage.vocabulary.format" = "Una por línea: «oído → escrito» o solo la palabra. Nueva línea: Shift+Retorno.";
 "dictationPage.vocabulary.hidden" = "Entradas ocultas: %d";
 "dictationPage.vocabulary.rejected" = "No se aplican: %@";
+"dictationPage.vocabulary.reason.lines" = "más de 300 líneas";
+"dictationPage.vocabulary.reason.length" = "más de 100 caracteres";
+"dictationPage.vocabulary.reason.words" = "más de 5 palabras";
+"dictationPage.vocabulary.reason.empty" = "nada antes o después de la flecha";
+"dictationPage.vocabulary.reason.duplicate" = "repetida";
+"dictationPage.vocabulary.reason.chain" = "cadena de flechas";
+"dictationPage.vocabulary.reason.nested" = "dentro de otra línea";
+"dictationPage.vocabulary.reason.overlap" = "se solapa con otra línea";
+"dictationPage.vocabulary.reason.conflict" = "contradice otra línea";
+"dictationPage.vocabulary.reason.arrows" = "más de una flecha";
 "dictationPage.vocabulary.title" = "Vocabulario";
 "dictationPage.vocabulary.privacy" = "Si «Corregir con IA» está activado, el vocabulario se envía a este modelo, al proveedor del agente.";
 "dictationPage.volume" = "Volumen";

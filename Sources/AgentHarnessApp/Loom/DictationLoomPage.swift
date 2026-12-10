@@ -215,6 +215,7 @@ final class DictationLoomPage: DictatorLoomPage {
             "showsImport": .bool(state.importCandidates != nil),
             "importRows": .list(importRows),
             "importSubtitle": .string(importSubtitle),
+            "importCanAdd": .bool(state.importCandidates?.contains(where: \.checked) ?? false),
             "moreOptions": .bool(state.moreOptions),
             "microphoneTitle": .string(microphoneTitle),
             "avoidBluetoothMicrophone": .bool(settings.avoidBluetoothMicrophone),
@@ -241,7 +242,7 @@ final class DictationLoomPage: DictatorLoomPage {
 
     private static func saveVocabulary(state: DictationPageState, store: DictationSettingsStore) {
         let text = state.vocabularyDraft ?? ""
-        let parsed = DictationVocabulary.parse(text, now: Date())
+        let parsed = DictationVocabulary.parseDetailed(text, now: Date())
         let saved = store.vocabulary.update { DictationVocabulary.merged(parsed.entries, into: $0) }
         state.vocabularyRejected = parsed.rejected
         if !saved {
@@ -323,16 +324,23 @@ final class DictationLoomPage: DictatorLoomPage {
         }
         if saved {
             closeImport()
-            state.vocabularyDraft = nil
+            let kept = state.vocabularyRejected.map(\.line)
+            let text = ([DictationVocabulary.render(store.vocabulary.entries)] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
+            state.vocabularyDraft = kept.isEmpty ? nil : text
         }
         invalidate()
     }
 
-    private static func vocabularySubtitle(draftRejected: [String], vocabulary: DictationVocabulary) -> String {
+    private static func rejectionReason(_ reason: DictationVocabulary.Rejection) -> String {
+        L10n.tr("dictationPage.vocabulary.reason.\(reason.rawValue)")
+    }
+
+    private static func vocabularySubtitle(draftRejected: [(line: String, reason: DictationVocabulary.Rejection)], vocabulary: DictationVocabulary) -> String {
         var lines = [L10n.tr("dictationPage.vocabulary.format")]
-        let rejected = draftRejected + vocabulary.rejected
+        let rejected = (draftRejected + zip(vocabulary.rejected, vocabulary.rejectedReasons).map { (line: $0, reason: $1) })
+            .map { "\($0.line) – \(rejectionReason($0.reason))" }
         if !rejected.isEmpty {
-            let shown = rejected.prefix(3).joined(separator: ", ")
+            let shown = rejected.prefix(3).joined(separator: "; ")
             let more = rejected.count > 3 ? " +\(rejected.count - 3)" : ""
             lines.append(L10n.tr("dictationPage.vocabulary.rejected", shown + more))
         }
@@ -518,6 +526,7 @@ final class DictationLoomPage: DictatorLoomPage {
             invalidate()
 
         case "addImport":
+            guard state.importCandidates?.contains(where: \.checked) == true else { return }
             addImport()
 
         case "cancelImport":

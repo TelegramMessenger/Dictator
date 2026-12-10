@@ -244,6 +244,45 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(store.vocabulary.entries.count, 3)
     }
 
+    func testRejectedLineSurvivesImportAndKeepsItsReason() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        page.readImport = { done in
+            done([DictationImportCandidate(term: DictationTerm(written: "Lanivor", heard: [], source: DictationTerm.imported, added: nil), origin: "Handy", checked: true)], nil)
+        }
+        let chain = "клод → Claude → Claude Code"
+        page.handle(event: "setVocabulary", args: [.string("гит -> git\n\(chain)\nодин два три четыре пять шесть -> six")])
+        page.flushVocabulary()
+        page.handle(event: "startImport", args: [])
+        page.handle(event: "addImport", args: [])
+        let state = page.makeState()
+        guard case let .string(text)? = state["vocabulary"], case let .string(subtitle)? = state["vocabularySubtitle"] else {
+            return XCTFail("Expected the vocabulary slots")
+        }
+        XCTAssertTrue(text.contains(chain), text)
+        XCTAssertTrue(text.contains("Lanivor"), text)
+        XCTAssertFalse(store.vocabulary.entries.contains { $0.written.contains("Claude Code") })
+        XCTAssertTrue(subtitle.contains("\(chain) – \(L10n.tr("dictationPage.vocabulary.reason.arrows"))"), subtitle)
+        XCTAssertTrue(subtitle.contains(L10n.tr("dictationPage.vocabulary.reason.words")), subtitle)
+    }
+
+    func testAddCheckedIsDisabledUntilSomethingIsChecked() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        page.readImport = { done in
+            done([DictationImportCandidate(term: DictationTerm(written: "Lanivor", heard: [], source: DictationTerm.imported, added: nil), origin: "Handy", checked: false)], nil)
+        }
+        page.handle(event: "startImport", args: [])
+        XCTAssertEqual(page.makeState()["importCanAdd"], .bool(false))
+        page.handle(event: "addImport", args: [])
+        XCTAssertEqual(page.makeState()["showsImport"], .bool(true))
+        guard case let .list(rows)? = page.makeState()["importRows"], case let .string(id)? = recordField("id", in: rows[0]) else { return XCTFail("Expected a row") }
+        page.handle(event: "setImportRow", args: [.string(id), .bool(true)])
+        XCTAssertEqual(page.makeState()["importCanAdd"], .bool(true))
+    }
+
     func testImportPreviewExplainsAConflict() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let store = makeStore()

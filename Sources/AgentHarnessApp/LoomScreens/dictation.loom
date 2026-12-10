@@ -50,6 +50,7 @@ state vocabularySubtitle = ""
 state showsImport = false
 state importRows = []
 state importSubtitle = ""
+state importCanAdd = false
 
 state moreOptions = false
 
@@ -274,7 +275,7 @@ SettingsPage {
             SettingsRow(title: importSubtitle) {
                 HStack(spacing: 8, alignment: .center) {
                     SecondaryButton(title: l10n("hUDLabView.cancel")).onTap { emit("cancelImport") }.accessibilityLabel(l10n("hUDLabView.cancel")).id("import-cancel")
-                    SecondaryButton(title: l10n("dictationPage.vocabulary.import.add")).onTap { emit("addImport") }.accessibilityLabel(l10n("dictationPage.vocabulary.import.add")).id("import-add")
+                    SecondaryButton(title: l10n("dictationPage.vocabulary.import.add"), enabled: importCanAdd).onTap { emit("addImport") }.accessibilityLabel(l10n("dictationPage.vocabulary.import.add")).id("import-add")
                 }
             }.id("import-preview")
             RowDivider(inset: 14)

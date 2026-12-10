@@ -134,6 +134,10 @@ public struct DictationVocabulary: Equatable, Sendable {
     public static let maximumLines = 300
     public static let maximumLength = 100
     public static let maximumWords = 5
+
+    public enum Rejection: String, Sendable, CaseIterable {
+        case lines, length, words, empty, duplicate, chain, nested, overlap, conflict, arrows
+    }
     static let maximumHints = 100
 
     struct Pair: Equatable, Sendable {
@@ -187,6 +191,7 @@ public struct DictationVocabulary: Equatable, Sendable {
 
     public let terms: [String]
     public let rejected: [String]
+    public let rejectedReasons: [Rejection]
     public let hidden: Int
     public let hints: [String]
     let pairs: [Pair]
@@ -202,6 +207,11 @@ public struct DictationVocabulary: Equatable, Sendable {
 
     public init(entries: [DictationTerm]) {
         var rejected: [String] = []
+        var reasons: [Rejection] = []
+        func reject(_ text: String, _ reason: Rejection) {
+            rejected.append(text)
+            reasons.append(reason)
+        }
         var hidden = 0
         var lines: [(heard: String?, written: String)] = []
         for entry in entries {
@@ -226,7 +236,8 @@ public struct DictationVocabulary: Equatable, Sendable {
                 && !Self.key(label).isEmpty
                 && !Self.key(line.written).isEmpty
             guard fits else {
-                rejected.append(label)
+                let reason: Rejection = number >= Self.maximumLines ? .lines : (label.count > Self.maximumLength || line.written.count > Self.maximumLength ? .length : .empty)
+                reject(label, reason)
                 continue
             }
             if let heard = line.heard {
@@ -237,15 +248,16 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
         terms = terms.filter { term in
             guard Self.words(term).count > Self.maximumWords else { return true }
-            rejected.append(term)
+            reject(term, .words)
             return false
         }
         var rows: [Row] = []
         var seen = Set<String>()
         for pair in heardPairs {
             let row = Row(pair)
-            if row.heard.count > Self.maximumWords || row.written.count > Self.maximumWords || !seen.insert(row.heardKey).inserted {
-                rejected.append(pair.heard)
+            let long = row.heard.count > Self.maximumWords || row.written.count > Self.maximumWords
+            if long || !seen.insert(row.heardKey).inserted {
+                reject(pair.heard, long ? .words : .duplicate)
                 continue
             }
             rows.append(row)
@@ -257,7 +269,7 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
         rows = rows.enumerated().filter { index, row in
             let chained = (byWritten[row.heardKey] ?? []).contains { $0 != index && rows[$0].writtenKey != row.writtenKey }
-            if chained { rejected.append(row.pair.heard) }
+            if chained { reject(row.pair.heard, .chain) }
             return !chained
         }.map(\.element)
 
@@ -279,7 +291,7 @@ public struct DictationVocabulary: Equatable, Sendable {
                 }
                 return false
             }
-            if nested { rejected.append(row.pair.heard) }
+            if nested { reject(row.pair.heard, .nested) }
             return !nested
         }.map(\.element)
 
@@ -288,7 +300,7 @@ public struct DictationVocabulary: Equatable, Sendable {
         for row in rows {
             let overlaps = Self.selfOverlap(row.heard) || accepted.near(row.heard).contains { Self.edge(row.heard, $0.words, top: min(row.heard.count, $0.words.count) - 1) }
             if overlaps {
-                rejected.append(row.pair.heard)
+                reject(row.pair.heard, .overlap)
             } else {
                 accepted.add(row.heard, owner: kept.count)
                 kept.append(row)
@@ -303,7 +315,7 @@ public struct DictationVocabulary: Equatable, Sendable {
         terms = terms.filter { term in
             let words = Self.words(term)
             let blocked = heards.near(words).contains { Self.overlaps(words, $0.words) }
-            if blocked { rejected.append(term) }
+            if blocked { reject(term, .overlap) }
             return !blocked
         }
 
@@ -318,7 +330,7 @@ public struct DictationVocabulary: Equatable, Sendable {
                 alternatives.near(words).contains { Self.edge(words, $0.words, top: min(words.count, $0.words.count) - 1) }
             }
             if blocked {
-                rejected.append(row.pair.heard)
+                reject(row.pair.heard, .conflict)
                 continue
             }
             for words in mine {
@@ -330,13 +342,14 @@ public struct DictationVocabulary: Equatable, Sendable {
         terms = terms.filter { term in
             let words = Self.words(term)
             let blocked = alternatives.near(words).contains { Self.overlaps(words, $0.words) }
-            if blocked { rejected.append(term) }
+            if blocked { reject(term, .conflict) }
             return !blocked
         }
 
         self.terms = terms
         self.pairs = kept.map(\.pair)
         self.rejected = rejected
+        self.rejectedReasons = reasons
         self.hidden = hidden
         var hinted = Set<String>()
         hints = Array((terms + kept.map(\.pair.written)).filter { hinted.insert(Self.key($0)).inserted }.prefix(Self.maximumHints))
@@ -442,8 +455,13 @@ public struct DictationVocabulary: Equatable, Sendable {
     }
 
     public static func parse(_ text: String, now: Date) -> (entries: [DictationTerm], rejected: [String]) {
+        let result = parseDetailed(text, now: now)
+        return (result.entries, result.rejected.map(\.line))
+    }
+
+    public static func parseDetailed(_ text: String, now: Date) -> (entries: [DictationTerm], rejected: [(line: String, reason: Rejection)]) {
         var entries: [DictationTerm] = []
-        var rejected: [String] = []
+        var rejected: [(line: String, reason: Rejection)] = []
         let blanks = CharacterSet.whitespaces
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: blanks)
@@ -455,7 +473,7 @@ public struct DictationVocabulary: Equatable, Sendable {
             let heard = line[..<arrow.lowerBound].trimmingCharacters(in: blanks)
             let written = line[arrow.upperBound...].trimmingCharacters(in: blanks)
             guard !heard.isEmpty, !written.isEmpty, firstArrow(in: line[arrow.upperBound...]) == nil else {
-                rejected.append(line)
+                rejected.append((line, heard.isEmpty || written.isEmpty ? .empty : .arrows))
                 continue
             }
             entries.append(DictationTerm(written: written, heard: [heard], source: DictationTerm.manual, added: now))

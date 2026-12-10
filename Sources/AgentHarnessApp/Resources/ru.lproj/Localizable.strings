@@ -253,6 +253,16 @@
 "dictationPage.vocabulary.format" = "По одной на строку: «слышится → пишется» или просто слово. Новая строка – Shift+Return.";
 "dictationPage.vocabulary.hidden" = "Скрыто записей: %d";
 "dictationPage.vocabulary.rejected" = "Не применяются: %@";
+"dictationPage.vocabulary.reason.lines" = "больше 300 строк";
+"dictationPage.vocabulary.reason.length" = "длиннее 100 символов";
+"dictationPage.vocabulary.reason.words" = "больше 5 слов";
+"dictationPage.vocabulary.reason.empty" = "пусто до или после стрелки";
+"dictationPage.vocabulary.reason.duplicate" = "повтор";
+"dictationPage.vocabulary.reason.chain" = "цепочка стрелок";
+"dictationPage.vocabulary.reason.nested" = "входит в другую строку";
+"dictationPage.vocabulary.reason.overlap" = "пересекается с другой строкой";
+"dictationPage.vocabulary.reason.conflict" = "противоречит другой строке";
+"dictationPage.vocabulary.reason.arrows" = "больше одной стрелки";
 "dictationPage.vocabulary.title" = "Словарь";
 "dictationPage.vocabulary.privacy" = "Если включено «Исправлять с помощью ИИ», словарь уходит в эту модель, к провайдеру агента.";
 "dictationPage.volume" = "Громкость";
