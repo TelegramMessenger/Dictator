@@ -176,7 +176,7 @@ public enum DictationClipboard {
     }
 
     public static func capture(pasteboardNamed name: String, slow: ((String, TimeInterval) -> Void)? = nil) throws -> DictationClipboardSnapshot {
-        let pasteboard = try open(name)
+        let pasteboard = try reader(name)
         _ = PasteboardSynchronize(pasteboard)
         var count = 0
         try check(PasteboardGetItemCount(pasteboard, &count), "count the clipboard items")
@@ -251,6 +251,20 @@ public enum DictationClipboard {
                 try check(status, "restore a clipboard format")
             }
         }
+    }
+
+    private static let readersLock = NSLock()
+    private static var readers: [String: Pasteboard] = [:]
+
+    static func reader(_ name: String) throws -> Pasteboard {
+        readersLock.lock()
+        defer { readersLock.unlock() }
+        if let pasteboard = readers[name] {
+            return pasteboard
+        }
+        let pasteboard = try open(name)
+        readers[name] = pasteboard
+        return pasteboard
     }
 
     static func open(_ name: String) throws -> Pasteboard {
