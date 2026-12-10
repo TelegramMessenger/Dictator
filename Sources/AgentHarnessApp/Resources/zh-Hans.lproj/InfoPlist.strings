@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "Dictator 使用自动化功能查找和读取你的备忘录。创建或追加备忘录前会先征得你的同意，也会运行你批准的 Mac 脚本。";
+"NSMicrophoneUsageDescription" = "Dictator 使用麦克风进行听写。语音会在这台 Mac 上转换为文字，音频不会被保留。";
+"NSSpeechRecognitionUsageDescription" = "Dictator 在这台 Mac 上将听写内容，以及你与助手共享的音频和视频中的语音，转换为文字。";
+"NSAccessibilityUsageDescription" = "Dictator 使用辅助功能识别各个应用中的听写快捷键并粘贴文字。";
+"NSCalendarsFullAccessUsageDescription" = "Dictator 读取日程以显示你的安排和查找空闲时间。创建、更改或删除日程前会先征得你的同意。";
+"NSRemindersFullAccessUsageDescription" = "Dictator 读取你的提醒事项。创建、更改或删除提醒事项前会先征得你的同意。";
+"NSContactsUsageDescription" = "Dictator 搜索联系人和群组。创建、更改或删除联系人前会先征得你的同意。";
