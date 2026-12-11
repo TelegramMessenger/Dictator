@@ -101,8 +101,8 @@ public enum DictatorGuide {
         3. Telegram app (`telegram_app`). If it needs the user, ask them to install or open the Telegram build for
            Dictator; `dictator setup open telegram` shows them the page with the download.
         4. Model (`model`). Ask the user how the agent should think, for example: "Dictator needs an AI model. Do
-           you have an API key for OpenRouter, Anthropic, OpenAI, xAI or Ollama Cloud, a ChatGPT Plus or Pro plan,
-           or Ollama or LM Studio on this Mac?"
+           you have an API key for OpenRouter, Anthropic, OpenAI, xAI, Ollama Cloud or AI/ML API, a ChatGPT Plus or
+           Pro plan, or Ollama or LM Studio on this Mac?"
            - An API key: let the user paste it, then pass it on standard input so it never lands in a command line
              or a log: `printf %s "$KEY" | dictator setup provider --provider anthropic --api-key-stdin`
              (MCP: `dictator_set_provider`). The `docs` field lists where each provider's keys are made.

@@ -21,7 +21,7 @@ final class ProviderTests: XCTestCase {
     }
 
     func testCatalogCoversCloudAndLocalProviders() {
-        XCTAssertEqual(LLMProviders.all.map(\.id), ["openrouter", "anthropic", "openai", "chatgpt", "xai", "ollama-cloud", "ollama", "lmstudio"])
+        XCTAssertEqual(LLMProviders.all.map(\.id), ["openrouter", "anthropic", "openai", "chatgpt", "xai", "ollama-cloud", "aimlapi", "ollama", "lmstudio"])
         for provider in LLMProviders.all {
             XCTAssertTrue(provider.isLocal ? LLMProviders.isLocalAddress(provider.baseURL) : provider.baseURL.hasPrefix("https://"), provider.id)
             XCTAssertNotNil(URL(string: provider.keyPage))

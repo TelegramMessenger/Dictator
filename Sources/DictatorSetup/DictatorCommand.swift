@@ -70,7 +70,7 @@ public enum DictatorCLI {
       setup provision                 set up the agent's computer, retry a failed setup, or start the agent
       setup provider --provider <id> [--model <id>] [--base-url <local url>] [--api-key-stdin | --api-key-env <NAME>]
                                       connect a model provider with a key the user gave you
-                                      (openrouter, anthropic, openai, xai, ollama-cloud, ollama, lmstudio)
+                                      (openrouter, anthropic, openai, xai, ollama-cloud, aimlapi, ollama, lmstudio)
       setup chatgpt [--model <id>]    open the ChatGPT sign-in in the browser; the user signs in
       setup connect                   ask Telegram to connect; the user clicks Allow in Telegram
       setup open <target>             open a Dictator page or a System Settings pane for the user

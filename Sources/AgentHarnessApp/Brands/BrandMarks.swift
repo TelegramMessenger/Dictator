@@ -55,7 +55,7 @@ enum BrandMarks {
     ]
 
     static let fallbacks = Set([
-        "monday", "granola", "canva", "slack", "playwright", "files", "mac-apps", "weather", "pdf", "calendar",
+        "monday", "granola", "canva", "aimlapi", "slack", "playwright", "files", "mac-apps", "weather", "pdf", "calendar",
         "toolbox", "memory", "whisper", "tinyasr", "speech", "devkit", "browser", "search", "desktop", "telegram-miniapp"
     ] + MacAppPlugin.allCases.map(\.rawValue))
 

@@ -652,6 +652,7 @@ final class ModelLoomPage: DictatorLoomPage {
         case "openai": return "icon:circle.hexagongrid.fill:gray"
         case "xai": return "icon:xmark:gray"
         case "ollama-cloud": return "icon:cloud.fill:telegram"
+        case "aimlapi": return "icon:square.stack.3d.up.fill:violet"
         case "ollama": return "icon:desktopcomputer:telegram"
         case "lmstudio": return "icon:laptopcomputer:violet"
         case LLMProviders.omniRouteId: return "icon:point.3.connected.trianglepath.dotted:dictation"

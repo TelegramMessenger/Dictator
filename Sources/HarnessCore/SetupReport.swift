@@ -303,7 +303,7 @@ public struct SetupReport: Equatable {
                 .next(.setupCommand, command("chatgpt"))
         }
         return Step("model", title, .needsHuman, "No model is connected yet.", required: true)
-            .human("Choose how the agent thinks: give an API key (OpenRouter, Anthropic, OpenAI, xAI or Ollama Cloud), sign in with a ChatGPT plan, or run Ollama or LM Studio on this Mac.")
+            .human("Choose how the agent thinks: give an API key (OpenRouter, Anthropic, OpenAI, xAI, Ollama Cloud or AI/ML API), sign in with a ChatGPT plan, or run Ollama or LM Studio on this Mac.")
             .next(.setupCommand, command("provider --provider <id> --api-key-stdin"))
             .docs(keyPages)
     }

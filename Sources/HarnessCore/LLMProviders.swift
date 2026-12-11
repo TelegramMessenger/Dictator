@@ -13,6 +13,7 @@ public struct LLMProvider: Equatable {
     public var api: CustomLLMEndpoint.API = .auto
     public var sendsEffort: Bool = true
     public var publicModelList: Bool = false
+    public var chatModelType: String? = nil
 
     public static let localKey = "local"
 
@@ -32,6 +33,20 @@ public struct LLMProvider: Equatable {
             break
         }
         return headers
+    }
+
+    public func chatModelIds(fromResponse body: Data) -> [String] {
+        guard let chatModelType else {
+            return ResponsesBridge.modelIds(fromResponse: body)
+        }
+        let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+        var seen = Set<String>()
+        return (object?["data"] as? [[String: Any]] ?? []).compactMap { row in
+            guard row["type"] as? String == chatModelType, let id = row["id"] as? String, seen.insert(id).inserted else {
+                return nil
+            }
+            return id
+        }
     }
 
     public func pickModel(from available: [String]) -> String {
@@ -153,6 +168,16 @@ public enum LLMProviders {
             preferredModels: ["glm-5.3", "kimi-k3", "deepseek-v4.1-flash", "gpt-oss:120b"],
             keyPage: "https://ollama.com/settings/keys",
             publicModelList: true
+        ),
+        LLMProvider(
+            id: "aimlapi",
+            title: "AI/ML API",
+            baseURL: "https://api.aimlapi.com/v1",
+            defaultModel: "anthropic/claude-sonnet-5.5",
+            preferredModels: ["anthropic/claude-sonnet-5.5", "anthropic/claude-opus-5.5", "openai/gpt-5-5", "google/gemini-3.8-flash", "anthropic/claude-sonnet"],
+            keyPage: "https://aimlapi.com/app/keys",
+            publicModelList: true,
+            chatModelType: "openai/chat-completions"
         ),
         LLMProvider(
             id: "ollama",
@@ -304,7 +329,7 @@ public struct LLMKeyValidator {
         guard response.status == 200 else {
             return .failure(HarnessFailure(response.status == 401 || response.status == 403 ? CoreL10n.message("modelConnection.rejected.this.key", provider.title) : CoreL10n.message("modelConnection.answered.try.again.later", provider.title, response.status)))
         }
-        return .success((ResponsesBridge.modelIds(fromResponse: response.body), ModelEffortCatalog.parse(provider: provider.id, body: response.body)))
+        return .success((provider.chatModelIds(fromResponse: response.body), ModelEffortCatalog.parse(provider: provider.id, body: response.body)))
     }
 
     public func validateLocal(provider: LLMProvider, baseURL: String) -> KeyValidation {
@@ -338,8 +363,7 @@ public struct LLMKeyValidator {
         }
         switch response.status {
         case 200:
-            let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]
-            let ids = (object?["data"] as? [[String: Any]])?.compactMap { $0["id"] as? String } ?? []
+            let ids = provider.chatModelType == nil ? ((try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]).flatMap { $0["data"] as? [[String: Any]] }?.compactMap { $0["id"] as? String } ?? [] : provider.chatModelIds(fromResponse: response.body)
             let model = provider.pickModel(from: ids)
             return provider.publicModelList ? probeKey(provider: provider, key: trimmed, model: model) : .valid(model: model)
         case 401, 403:

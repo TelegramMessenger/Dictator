@@ -37,6 +37,23 @@ final class MCPRemoteTests: XCTestCase {
         XCTAssertEqual(reopened.get("b")?.refreshToken, "rb1")
     }
 
+    func testAIMLAPIIsAHostedAppTheUserConnectsThemselves() throws {
+        let app = try XCTUnwrap(RemoteMCPApp.catalog.first { $0.id == "aimlapi" })
+        XCTAssertEqual(app.url, "https://mcp.aimlapi.com/mcp")
+        XCTAssertEqual(URL(string: app.url)?.host, "mcp.aimlapi.com")
+        XCTAssertTrue(app.server.isRemote)
+        XCTAssertFalse(app.server.isInLocalApp)
+        XCTAssertEqual(app.server.command, "", "nothing runs on the Mac")
+        XCTAssertTrue(app.summary.contains("billed"), "the row says that tool runs cost money")
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aimlapi-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = MacMCPServers(url: folder.appendingPathComponent("mcp.json"), journal: Journal(url: nil))
+        XCTAssertTrue(store.availablePresets.contains { $0.id == "aimlapi" }, "it is offered in the catalog")
+        XCTAssertFalse(store.all.contains { $0.id == "aimlapi" }, "it is never connected until the user picks it")
+    }
+
     func testFigmaTalksToItsDesktopAppBecauseItsOnlineServerAdmitsOnlyApprovedApps() throws {
         let figma = try XCTUnwrap(RemoteMCPApp.catalog.first { $0.id == "figma" })
         XCTAssertEqual(figma.url, "http://127.0.0.1:3845/mcp")

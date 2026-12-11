@@ -1218,6 +1218,7 @@
 "mcp.webflow.summary" = "Siti, pagine e raccolte CMS.";
 "mcp.huggingface.summary" = "Cerca modelli, dataset e Spaces.";
 "mcp.speko.summary" = "Narrazione con voci naturali in molte lingue, trascrizione, chiamate dal tuo numero e receptionist IA.";
+"mcp.aimlapi.summary" = "Ricerca web, scansione di pagine, analisi di documenti, dati social e SEO, e modelli di chat, immagini, video e voce. La ricerca dei modelli e il controllo dell’account sono gratuiti; le esecuzioni degli strumenti e le generazioni sono addebitate sul tuo account AI/ML API.";
 "setup.retry" = "Nuovo tentativo, %1$@ di %2$@";
 "setup.checkImage" = "Ricerca dell’ultima immagine Debian";
 "setup.cachedImage" = "La copia salvata è aggiornata";
