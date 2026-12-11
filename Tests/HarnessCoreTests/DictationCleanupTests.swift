@@ -30,6 +30,22 @@ final class DictationCleanupTests: XCTestCase {
         XCTAssertLessThanOrEqual(capped.count, 2200)
     }
 
+    func testTermsDoNotCountForTheLanguageOfTheAnswer() {
+        let glossary = ["Lanivor", "worktree", "glab", "CLAUDE.md", "Claude Code"]
+        func run(_ original: String, _ answer: String, _ glossary: [String]) -> Result<String, HarnessFailure> {
+            return DictationCleanup.run(original, router: router(onDevice: nil, main: { .success(answer) }), glossary: glossary).result
+        }
+        for (original, answer) in [("Лунвор открыл work 3 через глав.", "Lanivor открыл worktree через glab."), ("Открой файл CodMD в Claude Code.", "Открой файл CLAUDE.md в Claude Code.")] {
+            XCTAssertEqual(try? run(original, answer, glossary).get(), answer)
+            if case .success = run(original, answer, []) {
+                XCTFail("without a glossary the language check must still reject: \(answer)")
+            }
+        }
+        if case .success = run("Секрет лежит в Олмабик.", "The secret is in OlmaBek.", ["OlmaBek"]) {
+            XCTFail("a translation must still be rejected")
+        }
+    }
+
     func testGlossaryTermsAreAcceptedButAnswersAreNot() {
         let glossary = ["HLTB", "CLAUDE.md", "Lanivor", "worktree", "glab"]
         func accept(_ original: String, _ answer: String) -> String? {

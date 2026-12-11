@@ -113,10 +113,19 @@ public enum DictationCleanup {
     }
 
     public static func run(_ text: String, router: SmallModelRouter, glossary: [String] = []) -> (result: Result<String, HarnessFailure>, route: SmallModelRouter.Route) {
-        let language = router.detectLanguage(text)
-        return router.run(job: "dictation clean-up", system: system(glossary: glossary), user: prompt(text), input: text, accept: { answer in
-            accept(original: text, answer: answer, glossary: glossary).flatMap { router.sameLanguage($0, as: language) ? $0 : nil }
+        let bare = withoutTerms(text, glossary)
+        let language = router.detectLanguage(bare)
+        return router.run(job: "dictation clean-up", system: system(glossary: glossary), user: prompt(text), input: bare, accept: { answer in
+            accept(original: text, answer: answer, glossary: glossary).flatMap { router.sameLanguage(withoutTerms($0, glossary), as: language) ? $0 : nil }
         })
+    }
+
+    private static func withoutTerms(_ text: String, _ glossary: [String]) -> String {
+        var result = text
+        for term in glossary.sorted(by: { $0.count > $1.count }) where !term.isEmpty {
+            result = result.replacingOccurrences(of: term, with: " ", options: .caseInsensitive)
+        }
+        return result
     }
 
     static func words(_ text: String) -> [String] {
