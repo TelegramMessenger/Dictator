@@ -91,6 +91,29 @@ final class ResumedImageDownloadTests: XCTestCase {
 }
 
 final class RebuildBackupTests: XCTestCase {
+    func testFailedExtractionRemovesStagedFilesAndKeepsTheWorkingDisk() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? manager.removeItem(at: root) }
+        let paths = HarnessPaths(root: root)
+        try manager.createDirectory(at: paths.cache, withIntermediateDirectories: true)
+        try manager.createDirectory(at: paths.vm, withIntermediateDirectories: true)
+        let store = ImageStore(paths: paths, journal: Journal(url: nil))
+        let working = Data("working disk".utf8)
+        try working.write(to: paths.disk)
+        try Data("incomplete".utf8).write(to: root.appendingPathComponent("partial"))
+        try store.run("/usr/bin/tar", ["-cJf", paths.imageArchive.path, "-C", root.path, "partial"])
+
+        XCTAssertThrowsError(try store.installVerifiedImage(sizeGB: 0)) { error in
+            guard case HarnessError.provisioning("disk.raw is missing from the image archive") = error else {
+                return XCTFail("unexpected error: \(error)")
+            }
+        }
+        XCTAssertFalse(manager.fileExists(atPath: paths.cache.appendingPathComponent("extract").path))
+        XCTAssertTrue(manager.fileExists(atPath: paths.imageArchive.path))
+        XCTAssertEqual(try Data(contentsOf: paths.disk), working)
+    }
+
     func testRebuildingASetUpVMKeepsTheAgentsDiskAside() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("rebuild-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
