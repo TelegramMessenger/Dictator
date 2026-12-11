@@ -163,12 +163,16 @@ public final class TelegramBotReplyStream {
         show(content, source: nil)
     }
 
-    public func finish(_ reply: String) {
+    public func finish(_ reply: String, fileDelivered: Bool = false) {
         if rich, phase != .done, TelegramBotMarkdown.wantsRich(reply, limit: limit), let markdown = TelegramBotMarkdown.richMarkdown(reply), sendRich(markdown) {
             return
         }
         let parts = TelegramBotReplyStream.parts(reply, limit: limit)
-        settle(parts.isEmpty ? [TelegramBotFormatted(TelegramBotReplyStream.emptyReply)] : parts)
+        if parts.isEmpty && !fileDelivered {
+            settle([TelegramBotFormatted(TelegramBotReplyStream.emptyReply)])
+        } else {
+            settle(parts)
+        }
     }
 
     public func stop(_ note: String) {

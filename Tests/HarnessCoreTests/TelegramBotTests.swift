@@ -1503,6 +1503,36 @@ final class TelegramBotMediaRunnerTests: XCTestCase {
         XCTAssertFalse(transport.snapshot().contains { $0.method == "download" && ($0.parameters["path"] as? String)?.contains("quiet") == true })
     }
 
+    func testDeliveredFileOnlySuppressesTheEmptyReplyForItsOwnTurn() {
+        runner.ask = { [weak runner] request, _ in
+            if request.text == "send report" {
+                runner?.deliver(params: ["chat": TelegramBotRunner.chat, "file": [
+                    "name": "report.pdf", "mime": "application/pdf", "data": "AQ=="
+                ]])
+            }
+            return .success(request.text == "barrier" ? "finished" : "")
+        }
+        start()
+        transport.push(.success([BotUpdates.message(1, text: "send report"), BotUpdates.message(2, text: "empty"), BotUpdates.message(3, text: "barrier")]))
+        XCTAssertTrue(transport.wait { $0.contains { $0.parameters["text"] as? String == "finished" } })
+        XCTAssertEqual(transport.forms.map(\.method), ["sendDocument"])
+        XCTAssertEqual(transport.sent().filter { $0.text == TelegramBotReplyStream.emptyReply }.count, 1)
+    }
+
+    func testFailedFileUploadIsVisibleWhenTheTurnHasNoText() {
+        transport.script("sendDocument", .failure(.refused(code: 400, description: "invalid document")))
+        runner.ask = { [weak runner] _, _ in
+            runner?.deliver(params: ["chat": TelegramBotRunner.chat, "file": [
+                "name": "report.pdf", "mime": "application/pdf", "data": "AQ=="
+            ]])
+            return .success("")
+        }
+        start()
+        transport.push(.success([BotUpdates.message(1, text: "send report")]))
+        XCTAssertTrue(transport.wait { $0.contains { ($0.parameters["text"] as? String)?.contains("invalid document") == true } })
+        XCTAssertFalse(transport.sent().contains { $0.text == TelegramBotReplyStream.emptyReply })
+    }
+
     func testMediaFromTheAgentGoesToTheOwnerAsUploads() {
         start()
         runner.deliver(params: ["chat": TelegramBotRunner.chat, "text": "here", "file": ["name": "chart.png", "mime": "image/png", "data": Data([1, 2]).base64EncodedString()]])

@@ -179,6 +179,18 @@ public final class TelegramBotRunner {
     public var serverlessConsent: TelegramBotServerlessConsent?
     private var activeChat: String?
     private var turnThread: Int64?
+    private final class TurnFiles {
+        let chat: String
+        let pending = DispatchGroup()
+        var delivered = false
+        var failure: String?
+
+        init(chat: String) {
+            self.chat = chat
+        }
+    }
+    private var turnFiles: TurnFiles?
+    static let fileWait: TimeInterval = 120
     private var topicsPending: TelegramBotTopics?
     private var turnConfirmations: Set<String> = []
     private var asks: [String: PendingAsk] = [:]
@@ -537,6 +549,8 @@ public final class TelegramBotRunner {
         let target = owner
         let api = token.map { TelegramBotAPI(transport: transport, token: $0) }
         let running = machine.isRunning
+        let files = running && target != nil && api != nil && params["file"] != nil && turnFiles?.chat == chat ? turnFiles : nil
+        files?.pending.enter()
         condition.unlock()
         guard let target, let api, running else {
             journal.log("telegram-bot", "dropped a file or widget for the bot chat: the bot is off or not paired")
@@ -547,7 +561,11 @@ public final class TelegramBotRunner {
             journal.log("telegram-bot", "dropped a file for the bot chat: its data couldn't be read")
         }
         outbox.async { [weak self] in
-            self?.post(steps, to: target.chatId, thread: thread, api: api)
+            defer { files?.pending.leave() }
+            if steps.isEmpty {
+                files?.failure = CoreL10n.tr("diagnostic.fileTransfer.unreadable")
+            }
+            self?.post(steps, to: target.chatId, thread: thread, api: api, files: files)
         }
         return true
     }
@@ -1147,6 +1165,7 @@ public final class TelegramBotRunner {
     private func endTurn() {
         condition.lock()
         turnRunning = false
+        turnFiles = nil
         activeChat = nil
         turnThread = nil
         upcoming = nil
@@ -1202,8 +1221,12 @@ public final class TelegramBotRunner {
         let stream = TelegramBotReplyStream(api: api, chat: target.chatId, thread: thread, journal: journal, now: now, thinking: true, rich: true, allowed: { [weak self] in
             self?.isCurrent(owner: target, generation: current) ?? false
         })
+        let files = TurnFiles(chat: prepared.request?.chat ?? TelegramBotRunner.chat)
         var result: Result<String, HarnessFailure>?
         if let request = prepared.request, beginTurn(asking: request.chat ?? TelegramBotRunner.chat, active: nil, thread: thread, owner: target, generation: current) {
+            condition.lock()
+            turnFiles = files
+            condition.unlock()
             let tick = DispatchSource.makeTimerSource(queue: replies)
             tick.schedule(deadline: .now() + TelegramBotReplyStream.tick, repeating: TelegramBotReplyStream.tick)
             tick.setEventHandler { [weak self] in
@@ -1242,13 +1265,23 @@ public final class TelegramBotRunner {
             journal.log("telegram-bot", "dropped a reply: the bot was stopped or unpaired while the agent answered")
             return
         }
-        replies.sync {
-            switch result {
-            case let .success(reply):
-                stream.finish(reply)
-            case let .failure(failure):
-                stream.stop(TelegramBotRunner.note(for: failure))
+        switch result {
+        case let .success(reply) where reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+            guard files.pending.wait(timeout: .now() + TelegramBotRunner.fileWait) == .success else {
+                replies.sync { stream.finish(reply) }
+                break
             }
+            replies.sync {
+                if let failure = files.failure {
+                    stream.stop("⚠️ " + failure)
+                } else {
+                    stream.finish(reply, fileDelivered: files.delivered)
+                }
+            }
+        case let .success(reply):
+            replies.sync { stream.finish(reply) }
+        case let .failure(failure):
+            replies.sync { stream.stop(TelegramBotRunner.note(for: failure)) }
         }
         if let change = designChange?(prepared.request?.chat ?? TelegramBotRunner.chat) {
             postDesignCard(change, owner: target, thread: thread, api: api)
@@ -1413,18 +1446,23 @@ public final class TelegramBotRunner {
         return message.hasPrefix("⏳") ? message : "⚠️ \(message)"
     }
 
-    private func post(_ steps: [TelegramBotOutgoing.Step], to chat: Int64, thread: Int64?, api: TelegramBotAPI) {
+    private func post(_ steps: [TelegramBotOutgoing.Step], to chat: Int64, thread: Int64?, api: TelegramBotAPI, files: TurnFiles?) {
         for step in steps {
             switch step {
             case let .text(text):
                 send(TelegramBotReplyStream.parts(text), to: chat, thread: thread, api: api)
             case let .upload(method, form):
-                upload(method, form: form, api: api)
+                switch upload(method, form: form, api: api) {
+                case .success:
+                    files?.delivered = true
+                case let .failure(error):
+                    files?.failure = TelegramBotRedaction.redact(error.description)
+                }
             }
         }
     }
 
-    private func upload(_ method: String, form: TelegramBotForm, api: TelegramBotAPI) {
+    private func upload(_ method: String, form: TelegramBotForm, api: TelegramBotAPI) -> Result<Void, TelegramBotAPIError> {
         var method = method
         var form = form
         var attempt = 0
@@ -1432,7 +1470,7 @@ public final class TelegramBotRunner {
             switch api.upload(method, form: form) {
             case .success:
                 journal.log("telegram-bot", "sent \(form.file.name) (\(form.file.data.count) bytes) with \(method)")
-                return
+                return .success(())
             case let .failure(error) where error.retryAfter != nil && attempt < 2:
                 attempt += 1
                 Thread.sleep(forTimeInterval: min(error.retryAfter ?? 1, 30))
@@ -1445,7 +1483,7 @@ public final class TelegramBotRunner {
                 form = TelegramBotOutgoing.asDocument(form)
             case let .failure(error):
                 journal.log("telegram-bot", "couldn't send \(form.file.name): \(error.description)")
-                return
+                return .failure(error)
             }
         }
     }
