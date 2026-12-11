@@ -7,9 +7,12 @@ from . import history_markers
 
 EXPAND = "mcp__harness__expand_history"
 TURN_BUDGET = 96 * 1024
+DISCOVERY_BUDGET = 8 * 1024
 CATALOG = "\n\nDeferred tool catalog (call schemas via "
 REASONING_ECHO = ("reasoning_content", "reasoning")
-CORE_WIDGET_TOOLS = frozenset({
+DISCOVERY_TOOLS = {"tool_search", "tool_describe"}
+CORE_TOOLS = frozenset({
+    "mcp__telegram__search_messages",
     "mcp__widgets__widget_docs",
     "mcp__widgets__check_widget",
     "mcp__widgets__preview_widget",
@@ -130,6 +133,76 @@ def batch_end(messages, start):
     return end if len(set(ids)) == len(ids) == len(results) and set(ids) == set(results) else start
 
 
+def discovery_round(row):
+    calls = row.get("tool_calls") or []
+    return bool(calls) and all(call["function"]["name"] in DISCOVERY_TOOLS for call in calls)
+
+
+def telegram_lookups(name, args):
+    if name == "tool_call":
+        entries = args.get("calls", [args])
+        if isinstance(entries, str):
+            entries = json.loads(entries)
+        if isinstance(entries, dict):
+            entries = [entries]
+        for entry in entries:
+            arguments = entry.get("arguments", {})
+            yield from telegram_action(entry["name"], json.loads(arguments) if isinstance(arguments, str) else arguments)
+    else:
+        yield from telegram_action(name, args)
+
+
+def telegram_action(name, args):
+    prefix = "mcp__telegram__"
+    if not name.startswith(prefix):
+        yield None, None
+    elif name == prefix + "batch":
+        for entry in args["calls"][:10]:
+            action = entry["name"].removeprefix(prefix)
+            yield action, entry.get("arguments", {}).get("chat")
+    else:
+        yield name[len(prefix):], args.get("chat")
+
+
+def scoped_lookup_only(rounds):
+    chats = set()
+    searched = False
+    for row in rounds:
+        if discovery_round(row):
+            continue
+        for call in row["tool_calls"]:
+            fn = call["function"]
+            try:
+                for action, chat in telegram_lookups(fn["name"], json.loads(fn["arguments"])):
+                    if action in ("current_screen", "search_chats"):
+                        continue
+                    if not chat or action not in ("search_messages", "export_chat", "chat_info", "get_messages", "read_messages", "message_context"):
+                        return False
+                    chats.add(str(chat))
+                    if action == "search_messages":
+                        searched = True
+            except (AttributeError, KeyError, TypeError, ValueError):
+                return False
+    return searched and len(chats) == 1
+
+
+def limit_discovery(projected, messages, local_batches):
+    current = next((i for i in reversed(range(len(messages))) if messages[i]["role"] == "user"), None)
+    if current is None:
+        return
+    rounds = [row for row in messages[current + 1:] if row.get("tool_calls") and row["role"] == "assistant"]
+    if len(rounds) < 3:
+        return
+    if sum(discovery_round(row) for row in rounds) >= 6 and scoped_lookup_only(rounds):
+        folded = {projected["messages"][start]["tool_calls"][0]["id"] for start, _, _ in local_batches}
+        if any(row["tool_calls"][0].get("id") not in folded and scoped_lookup_only([row]) for row in rounds):
+            projected["tool_choice"] = "none"
+            return
+    elif not all(discovery_round(row) for row in rounds[-3:]):
+        return
+    projected["tools"] = [t for t in projected["tools"] if t.get("function", {}).get("name") not in DISCOVERY_TOOLS]
+
+
 def turn_folds(messages, current, tail, recent):
     spans = []
     i = current
@@ -142,10 +215,18 @@ def turn_folds(messages, current, tail, recent):
             i += 1
     total = sum(size for _, size in spans)
     folds = set()
+    lookups = [(start, size) for start, size in spans if discovery_round(messages[start])]
+    lookup_bytes = sum(size for _, size in lookups)
+    for start, size in lookups:
+        if lookup_bytes <= DISCOVERY_BUDGET:
+            break
+        folds.add(start)
+        lookup_bytes -= size
+        total -= size
     for start, size in spans:
         if total <= TURN_BUDGET:
             return folds
-        if start < recent and size > 1024:
+        if start not in folds and start < recent and size > 1024:
             folds.add(start)
             total -= size
     for start, size in spans:
@@ -293,6 +374,8 @@ def project(request, **kwargs):
     automatic = request.get("tool_choice", "auto") in (None, "auto", "required")
     local_batches = []
     projected["messages"] = history(messages, local_batches) if can_expand and automatic else messages
+    if has_bridge and request.get("tool_choice") in (None, "auto"):
+        limit_discovery(projected, messages, local_batches)
     if local_batches:
         projected["extra_body"] = dict(request.get("extra_body") or {}, dictator_fold_batches=local_batches)
     return {"request": projected}
@@ -306,5 +389,5 @@ def register(ctx):
     except ImportError:
         return
     core_tool_names = getattr(tool_search, "_core_tool_names", None)
-    if core_tool_names is not None and not CORE_WIDGET_TOOLS <= core_tool_names():
-        tool_search._core_tool_names = lambda: core_tool_names() | CORE_WIDGET_TOOLS
+    if core_tool_names is not None and not CORE_TOOLS <= core_tool_names():
+        tool_search._core_tool_names = lambda: core_tool_names() | CORE_TOOLS

@@ -118,6 +118,35 @@ final class RequestContextTests: XCTestCase {
         XCTAssertEqual(compact[6]["content"] as? String, original)
     }
 
+    func testOnlyIdenticalDiscoveryOutputsShareAReferenceWithinTheTurn() throws {
+        let schema = String(repeating: "schema", count: 200)
+        var rows: [[String: Any]] = [["role": "user", "content": "search"]]
+        func append(_ name: String, _ id: String, _ output: String) {
+            let function = ["name": name, "arguments": "{}"]
+            rows.append(["role": "assistant", "tool_calls": [["id": id, "function": function]]])
+            rows.append(["role": "tool", "tool_call_id": id, "content": output])
+        }
+        append("tool_describe", "first", schema)
+        append("tool_search", "different-tool", schema)
+        append("tool_describe", "changed", schema + "updated")
+        append("mcp__telegram__search_messages", "hit", schema)
+        append("tool_describe", "repeat", schema)
+        rows.append(["role": "user", "content": "next"])
+        append("tool_describe", "fresh", schema)
+        append("tool_describe", "latest", schema)
+        var request: [String: Any] = ["messages": rows, "tools": [["type": "function", "function": ["name": "tool_search"]]]]
+        LLMRequestJSON.project(&request)
+        let messages = try XCTUnwrap(request["messages"] as? [[String: Any]])
+        for (before, after) in zip(rows, messages) {
+            switch before["tool_call_id"] as? String {
+            case "repeat": XCTAssertEqual(after["content"] as? String, "[Identical full tool output above at call_id first.]")
+            case "latest": XCTAssertEqual(after["content"] as? String, "[Identical full tool output above at call_id fresh.]")
+            default: XCTAssertEqual(before as NSDictionary, after as NSDictionary)
+            }
+        }
+        XCTAssertEqual(messages.count, rows.count)
+    }
+
     func testFoldedBatchKeepsTheReasoningEcho() throws {
         let call: [String: Any] = ["id": "a", "function": ["name": "read_file", "arguments": "{}"]]
         let rows: [[String: Any]] = [

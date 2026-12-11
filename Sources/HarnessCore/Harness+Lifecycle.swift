@@ -673,12 +673,14 @@ extension Harness {
             guardian.onPersistDone = { [weak integrity] session, kind in
                 integrity?.persistDone(session: session, kind: kind)
             }
-            link.onTurnBegan = { [weak self, weak integrity, weak guardian] key in
+            link.onTurnBegan = { [weak self, weak integrity, weak guardian, weak proxy] key in
                 let session = self?.tasks?.guardSession(forRunKey: key) ?? key
+                proxy?.tools.beginTelegramTurn(key, session: session)
                 guardian?.turnBegan(session)
                 integrity?.began(key)
             }
-            link.onTurnEnded = { [weak self, weak integrity, weak guardian] key in
+            link.onTurnEnded = { [weak self, weak integrity, weak guardian, weak proxy] key in
+                proxy?.tools.endTelegramTurn(key)
                 let session = self?.tasks?.guardSession(forRunKey: key) ?? key
                 let window = guardian?.turnEnded(session)
                 integrity?.ended(key, window: window)

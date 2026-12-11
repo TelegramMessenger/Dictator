@@ -159,6 +159,7 @@ public enum ToolCatalog {
 public final class ToolRouter {
     private let lock = NSLock()
     private var handlers: [String: ToolHandler] = [:]
+    private var exportTurns: [String: (session: String, exports: TelegramExportTurn)] = [:]
     public var onCall: ((String, String, TimeInterval, ToolReply) -> Void)?
     public var lockdown: () -> Bool = { false }
     public var appTools: () -> Set<String>? = { nil }
@@ -197,6 +198,25 @@ public final class ToolRouter {
     public static let hostOnlyParameters: Set<String> = [InjectionGuard.taintedParameter, InjectionGuard.saidParameter, InjectionGuard.sourceParameter, InjectionGuard.hostRunParameter, "_host", RedirectGates.parameter]
 
     public init() {}
+
+    func beginTelegramTurn(_ key: String, session: String) {
+        lock.lock()
+        exportTurns[key] = (session, TelegramExportTurn())
+        lock.unlock()
+    }
+
+    func endTelegramTurn(_ key: String) {
+        lock.lock()
+        exportTurns.removeValue(forKey: key)
+        lock.unlock()
+    }
+
+    private func exports(for session: String) -> TelegramExportTurn? {
+        lock.lock()
+        defer { lock.unlock() }
+        let turns = exportTurns.values.filter { $0.session == session }
+        return turns.count == 1 ? turns[0].exports : nil
+    }
 
     public func register(_ service: String, _ handler: ToolHandler?) {
         lock.lock()
@@ -269,7 +289,15 @@ public final class ToolRouter {
         }
         let fitted = ToolSchemas.fit(body, tool: tool, in: spec)
         let scoped = guardian.scopedCall(session: session, service: service, tool: tool, body: fitted)
-        var reply = handler.call(tool, body: ToolRouter.marked(fitted, extra))
+        let marked = ToolRouter.marked(fitted, extra)
+        var reply: ToolReply
+        if service == "telegram", tool == "export_chat" || tool == "batch" {
+            let attributed = caller.session == session && !caller.ambiguous && (caller.exact || busy == [session])
+            let turn = attributed ? exports(for: session) : nil
+            reply = (turn ?? TelegramExportTurn()).call(tool, params: ToolArguments(fitted).object) { handler.call(tool, body: marked) }
+        } else {
+            reply = handler.call(tool, body: marked)
+        }
         var effect = guardian.effect(service: service, tool: tool)
         if scoped, let checked = guardian.scopedReply(session: session, service: service, tool: tool, reply: reply) {
             reply = checked

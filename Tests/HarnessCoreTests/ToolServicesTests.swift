@@ -41,7 +41,7 @@ final class ToolServicesTests: XCTestCase {
         XCTAssertTrue(bootstrap.contains("hermes config set compression.threshold 0.25"), "long chats are compressed early so every model call stays small and fast")
         XCTAssertTrue(bootstrap.contains("hermes config set model.context_length "), "Hermes skips probing the proxy for the context window, which cost seconds before every new chat")
         XCTAssertTrue(bootstrap.contains("hermes config set auxiliary.compression.context_length "))
-        XCTAssertTrue(bootstrap.contains("hermes config set tools.tool_search.listing_max_tokens 12000"), "the deferred catalog keeps every tool's arguments so the model skips tool_describe")
+        XCTAssertTrue(bootstrap.contains("hermes config set tools.tool_search.listing_max_tokens 12000"), "Hermes retains the listing for local discovery before request projection")
         XCTAssertTrue(bootstrap.contains("auxiliary.compression.base_url"), "the summarizer goes through the harness proxy")
         XCTAssertTrue(legacyBootstrap.contains("hermes config set memory.memory_enabled false\nhermes config set memory.user_profile_enabled false"))
     }

@@ -109,7 +109,7 @@ def replay(root, guest, context):
             assert context.requested_history(restore) == {inner["ref"]}
         soul = guest["soul"] if after else guest["handbook"]
         if not after:
-            soul = soul.replace("Use tool_call directly for known deferred names and arguments. Use tool_search to find others and tool_describe for their schemas.",
+            soul = soul.replace("Use tool_call directly for known deferred names and arguments. Reuse earlier tool descriptions. Search for unknown tools and describe only missing parameters.",
                                 "When tools sit behind tool_search, the catalog lists each tool's arguments in parentheses (* = required): call tool_call directly with those names (chat takes a chat id, @username or title), without tool_describe; describe a tool only if a call fails.")
         parts, identity = system_prompt(soul, tools, home)
         if not after:

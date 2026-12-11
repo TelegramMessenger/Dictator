@@ -31,21 +31,46 @@ enum LLMRequestJSON {
         let tools = request["tools"] as? [[String: Any]] ?? []
         let hasHistoryTool = tools.contains { tool in
             let name = (tool["function"] as? [String: Any])?["name"] as? String
-            return name == "tool_search" || name == "mcp__harness__expand_history"
+            return name == "tool_search" || name == "tool_call" || name == "mcp__harness__expand_history"
         }
-        if !hasHistoryTool {
-            let latest = messages.lastIndex { $0["role"] as? String == "assistant" } ?? 0
-            var originals: [Data: String] = [:]
-            for index in 0..<latest where messages[index]["role"] as? String == "tool" {
-                guard let output = messages[index]["content"] as? String, output.utf8.count > 2048,
-                      let id = messages[index]["tool_call_id"] as? String, !id.isEmpty, id.utf8.count <= 128,
+        var originals: [Data: String] = [:]
+        var discoveryOutputs: [String: [Data: String]] = [:]
+        var discoveryCalls: [String: String] = [:]
+        for index in messages.indices {
+            let message = messages[index]
+            switch message["role"] as? String {
+            case "user":
+                discoveryOutputs.removeAll()
+                discoveryCalls.removeAll()
+            case "assistant":
+                discoveryCalls.removeAll()
+                for call in message["tool_calls"] as? [[String: Any]] ?? [] {
+                    if let id = call["id"] as? String, let function = call["function"] as? [String: Any],
+                       let name = function["name"] as? String, name == "tool_search" || name == "tool_describe" {
+                        discoveryCalls[id] = name
+                    }
+                }
+            case "tool":
+                guard let id = message["tool_call_id"] as? String,
+                      discoveryCalls[id] != nil || (!hasHistoryTool && index < latest),
+                      let output = message["content"] as? String,
+                      output.utf8.count > (discoveryCalls[id] == nil ? 2048 : 256),
+                      !id.isEmpty, id.utf8.count <= 128,
                       id.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95 }) else { continue }
                 let bytes = Data(output.utf8)
-                if let original = originals[bytes] {
-                    messages[index]["content"] = "[Identical full tool output above at call_id \(original).]"
+                let original: String?
+                if let name = discoveryCalls[id] {
+                    original = discoveryOutputs[name]?[bytes]
+                    if original == nil { discoveryOutputs[name, default: [:]][bytes] = id }
                 } else {
-                    originals[bytes] = id
+                    original = originals[bytes]
+                    if original == nil { originals[bytes] = id }
                 }
+                if let original {
+                    messages[index]["content"] = "[Identical full tool output above at call_id \(original).]"
+                }
+            default:
+                continue
             }
         }
         request["messages"] = messages

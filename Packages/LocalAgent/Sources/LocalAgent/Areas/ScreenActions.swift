@@ -71,7 +71,7 @@ extension LocalAgentActionDispatcher {
 
     static let screenHints: [String: String] = [
         "profile": "profile_photo with this chat shows the avatar as an image; common_groups and read_messages tell how the user knows them.",
-        "chat": "read_messages or export_chat with this chat reads more history, e.g. to summarize the latest 100 messages.",
+        "chat": "Pass this chat's id to search_messages to find posted content, or to read_messages to read recent history.",
         "chat_list": "list_chats, unread_chats and search_chats work on the chat list.",
         "ai_assistant": "The user is looking at this AI Assistant chat itself."
     ]

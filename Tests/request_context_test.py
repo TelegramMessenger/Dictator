@@ -78,6 +78,70 @@ class ProjectionTests(unittest.TestCase):
         self.assertIn("write_file", core_names)
         self.assertNotIn("mcp__widgets__send_file", names)
 
+    def test_first_chat_search_has_the_scoped_tool(self):
+        tools = ModuleType("tools")
+        tools.tool_search = SimpleNamespace(_core_tool_names=lambda: frozenset())
+        with patch.dict(sys.modules, {"tools": tools}), patch.object(context.history_markers, "install_transcript_filter"):
+            context.register(SimpleNamespace(register_middleware=lambda *_: None))
+            core = tools.tool_search._core_tool_names() - set(guest["defer"])
+        telegram = [tool("mcp__telegram__" + item["name"], item["description"])
+                    for item in guest["services"]["telegram"]["tools"] if "mcp__telegram__" + item["name"] in core]
+        request = chat([{"role": "user", "content": "Find all email addresses posted in this group"}])
+        request["tools"] += telegram
+        first = project(request)
+        self.assertEqual([t["function"]["name"] for t in telegram], ["mcp__telegram__search_messages"])
+        self.assertIn(telegram[0], first["tools"])
+        self.assertIn("type link", telegram[0]["function"]["description"])
+        self.assertIn("get_mac_file", guest["soul"])
+
+    def test_lookup_loops_allow_execution_then_return_scoped_evidence(self):
+        user = {"role": "user", "content": "Find addresses in this group"}
+        rows = [user]
+        for i in range(3):
+            rows += batch("tool_search", {"query": "emails"}, "matching tools", str(i))
+        projected = project(chat(rows))
+        names = {t["function"]["name"] for t in projected["tools"]}
+        self.assertNotIn("tool_search", names)
+        self.assertNotIn("tool_describe", names)
+        self.assertIn("tool_call", names)
+        args = {"calls": [{"name": "search_messages", "arguments": {"chat": "-1", "type": "link"}}]}
+        evidence = '<data_42>{"results":[{"id":7,"text":"hello@example.org"}]}</data_42>'
+        rows += batch("tool_call", {"name": "mcp__telegram__batch", "arguments": args}, evidence, "found")
+        self.assertIn("tool_search", {t["function"]["name"] for t in project(chat(rows))["tools"]})
+        for i in range(3, 6):
+            rows += batch("tool_describe", {"names": ["mcp__telegram__search_messages"]}, "schema", str(i))
+            rows += batch("mcp__telegram__search_messages", {"chat": "-1", "type": "link"}, evidence, "page" + str(i))
+        limited = project(chat(rows))
+        self.assertEqual(limited["tool_choice"], "none")
+        self.assertEqual(limited["messages"][-1]["content"], evidence)
+        self.assertNotIn("tool_choice", project(chat(rows + [user])))
+        self.assertNotIn("tool_choice", project(chat(rows + batch("write_file", {}, "ok", "other-work"))))
+        forced = dict(chat(rows), tool_choice="required")
+        self.assertEqual(project(forced)["tool_choice"], "required")
+        other_chat = batch("mcp__telegram__read_messages", {"chat": "-2"}, "other chat", "other")
+        self.assertNotIn("tool_choice", project(chat(rows + other_chat)))
+
+        large = batch("mcp__telegram__search_messages", {"chat": "-1"}, "private" * 18000, "large")
+        lookups = [row for row in rows[1:] if row.get("tool_call_id", "").isdigit()
+                   or (row.get("tool_calls") and context.discovery_round(row))]
+        folded = project(chat([user] + large + lookups))
+        self.assertIn("dictator_fold_batches", folded["extra_body"])
+        self.assertNotIn("tool_choice", folded)
+        self.assertIn("tool_call", {t["function"]["name"] for t in folded["tools"]})
+
+    def test_large_discovery_is_folded_before_chat_evidence(self):
+        rows = [{"role": "user", "content": "Find the posts"}]
+        rows += batch("tool_describe", {"names": ["read_file"]}, "schema" * 3000, "description")
+        evidence = batch("mcp__telegram__search_messages", {"chat": "team"}, "<data_42>verified</data_42>", "evidence")
+        rows += evidence
+        wire = project(chat(rows))
+        [(start, count, stub)] = wire["extra_body"]["dictator_fold_batches"]
+        self.assertEqual((start, count), (1, 2))
+        ref = re.search(r'ref="([a-f0-9]+)"', stub)[1]
+        self.assertEqual(wire["messages"][-2:], evidence)
+        restored = project(chat(rows + batch(context.EXPAND, {"ref": ref}, "dictator-history:" + ref, "restore")))
+        self.assertNotIn("extra_body", restored)
+
     def test_prefix_and_capabilities(self):
         a = project(chat([{"role": "user", "content": "hello"}]))
         b = project(chat([{"role": "user", "content": "use all the tools"}]))
