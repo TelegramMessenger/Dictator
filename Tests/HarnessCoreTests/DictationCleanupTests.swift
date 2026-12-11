@@ -40,6 +40,12 @@ final class DictationCleanupTests: XCTestCase {
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? Lanivor."))
         XCTAssertNil(accept("tell me about lanivor", "Tell me about Lanivor. Lanivor is a store."))
         XCTAssertNil(accept("open the cloud md file now", "Open the CLAUDE.md file now. CLAUDE.md"))
+        let live = ["OlmaBek", "HLTB"]
+        XCTAssertEqual(DictationCleanup.accept(original: "Секрет лежит в Олмабик.", answer: "Секрет лежит в OlmaBek.", glossary: live), "Секрет лежит в OlmaBek.")
+        XCTAssertEqual(DictationCleanup.accept(original: "Время прохождения смотрю на ХЛТБ.", answer: "Время прохождения смотрю на HLTB.", glossary: live), "Время прохождения смотрю на HLTB.")
+        XCTAssertNil(self.accept("Секрет лежит в Олмабик.", "Секрет лежит в OlmaBek."))
+        XCTAssertNil(self.accept("Время прохождения смотрю на ХЛТБ.", "Время прохождения смотрю на HLTB."))
+        XCTAssertNil(accept("скажи привет миру", "Скажи привет Lanivor."))
     }
 
     func testOnlyOneWordHintsThatReachThePromptBecomeTerms() {

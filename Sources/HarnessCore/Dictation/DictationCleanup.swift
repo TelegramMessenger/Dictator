@@ -99,7 +99,7 @@ public enum DictationCleanup {
         guard known[0] || known.prefix(3).filter({ $0 }).count >= 2 else {
             return nil
         }
-        guard let last = after.last, before.suffix(3).contains(where: { close($0, last) }) || (terms.contains(last) && after.count < before.count && before.last.map { !written.contains(stem($0)) } == true) else {
+        guard let last = after.last, before.suffix(3).contains(where: { close($0, last) }) || (terms.contains(last) && after.count <= before.count && before.last.map { !written.contains(stem($0)) } == true && (after.count < before.count || before.last.map { close(latin($0), latin(last)) } == true)) else {
             return nil
         }
         var foreign = 0
@@ -132,6 +132,11 @@ public enum DictationCleanup {
 
     private static func stem(_ word: String) -> String {
         return word.count <= 4 ? word : String(word.prefix(4))
+    }
+
+    private static func latin(_ word: String) -> String {
+        let converted = word.applyingTransform(StringTransform("Any-Latin; Latin-ASCII; Lower"), reverse: false) ?? word
+        return String(converted.filter { $0.isLetter || $0.isNumber })
     }
 
     private static func close(_ first: String, _ second: String) -> Bool {
