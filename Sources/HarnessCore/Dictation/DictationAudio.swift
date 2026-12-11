@@ -230,8 +230,16 @@ public struct DictationClip: Equatable, Sendable {
         put(UInt16(16))
         data.append(contentsOf: Array("data".utf8))
         put(bytes)
-        for sample in samples {
-            put(Int16((max(-1, min(1, sample)) * 32767).rounded()))
+        let blockSize = 32_768
+        var pcm = [UInt8](repeating: 0, count: min(blockSize, samples.count) * 2)
+        for start in stride(from: 0, to: samples.count, by: blockSize) {
+            let count = min(blockSize, samples.count - start)
+            for index in 0..<count {
+                let value = Int16((max(-1, min(1, samples[start + index])) * 32767).rounded())
+                pcm[2 * index] = UInt8(truncatingIfNeeded: value)
+                pcm[2 * index + 1] = UInt8(truncatingIfNeeded: value >> 8)
+            }
+            data.append(contentsOf: pcm.prefix(count * 2))
         }
         return data
     }
