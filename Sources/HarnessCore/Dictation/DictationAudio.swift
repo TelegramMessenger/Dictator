@@ -211,8 +211,12 @@ public struct DictationClip: Equatable, Sendable {
         DictationClipStats(samples: samples.count, loudestDBFS: released.isEmpty ? -120 : DictationLevels.loudestWindowDBFS(released), voicedSeconds: DictationLevels.voicedSeconds(released))
     }
 
+    static func wavByteCount(samples: Int) -> Int {
+        44 + samples * 2
+    }
+
     public static func wav(_ samples: [Float], sampleRate: Int = Int(DictationAudioFormat.sampleRate)) -> Data {
-        var data = Data(capacity: 44 + samples.count * 2)
+        var data = Data(capacity: wavByteCount(samples: samples.count))
         func put<T: FixedWidthInteger>(_ value: T) {
             withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
         }
