@@ -35,11 +35,14 @@ final class TelegramLoomPageTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let url = TelegramActivityLog.url(root: folder)
         let outcomes = ["done", "declined", "blocked", "failed"]
-        let lines = (0 ..< count).map { index in
+        let formatter = ISO8601DateFormatter()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let lines = try (0 ..< count).map { index in
             let outcome = outcomes[index % outcomes.count]
-            let hour = (index / 60) % 24
-            let minute = index % 60
-            return #"{"action":"send_message","chat":"Chat \#(index)","date":"2026-11-06T\#(String(format: "%02d:%02d", hour, minute)):00Z","agent":3,"outcome":"\#(outcome)","source":"agent"}"#
+            let daysAgo = (count - 1 - index) / 2
+            let day = try XCTUnwrap(calendar.date(byAdding: .day, value: -daysAgo, to: today))
+            return #"{"action":"send_message","chat":"Chat \#(index)","date":"\#(formatter.string(from: day))","agent":3,"outcome":"\#(outcome)","source":"agent"}"#
         }
         try Data(lines.joined(separator: "\n").utf8).write(to: url)
         let feed = TelegramActivityFeed(url: url)
@@ -552,6 +555,16 @@ final class TelegramLoomPageTests: XCTestCase {
 
         guard case let .list(days)? = view.loomView.runtime.value(of: "activityDays") else {
             return XCTFail("Expected activityDays list")
+        }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        formatter.doesRelativeDateFormatting = true
+        let expected = TelegramActivityLog.days(Array(activityFeed.snapshot.entries.prefix(TelegramActivityPage.pageSize)))
+        XCTAssertEqual(days.count, 30)
+        for (day, group) in zip(days, expected) {
+            guard case let .record(record) = day else { return XCTFail("Expected day record") }
+            XCTAssertEqual(record["title"], .string(formatter.string(from: group.day)))
         }
         let shownEntries = days.flatMap { day -> [Value] in
             guard case let .record(record) = day,

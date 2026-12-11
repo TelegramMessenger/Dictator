@@ -225,6 +225,10 @@ final class TelegramLoomPage: DictatorLoomPage {
         let timeFormatter = DateFormatter()
         timeFormatter.dateStyle = .none
         timeFormatter.timeStyle = .short
+        let dayFormatter = DateFormatter()
+        dayFormatter.dateStyle = .medium
+        dayFormatter.timeStyle = .none
+        dayFormatter.doesRelativeDateFormatting = true
         let shown = state.showAll ? snapshot.entries : Array(snapshot.entries.prefix(TelegramActivityPage.pageSize))
         var ordinal = total
         let activityDays: [Value] = TelegramActivityLog.days(shown).map { day, items in
@@ -239,7 +243,7 @@ final class TelegramLoomPage: DictatorLoomPage {
             }
             return .record([
                 "id": .string("day.\(Int(day.timeIntervalSince1970))"),
-                "title": .string(TelegramActivityPage.dayTitle(day)),
+                "title": .string(dayFormatter.string(from: day)),
                 "items": .list(entryRecords)
             ])
         }
