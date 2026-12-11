@@ -231,7 +231,7 @@ public final class MediaWorker: @unchecked Sendable {
         let path = request["path"] as? String ?? ""
         switch request["op"] as? String {
         case "image":
-            if let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let result = MediaAnalyzer.analyzeHere(data: data, options: options) {
+            if let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe), let result = MediaAnalyzer.analyzeHere(data: data, options: options) {
                 reply["result"] = sanitized(result)
             }
         case "video":
