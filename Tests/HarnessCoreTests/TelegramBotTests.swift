@@ -359,6 +359,8 @@ final class TelegramBotRulesTests: XCTestCase {
         XCTAssertEqual(TelegramBotInbox.classify(BotUpdates.message(4, text: nil, extra: ["photo": [[:]]]), owner: owner, now: now), .ownerNotice(.unsupported))
         XCTAssertEqual(TelegramBotInbox.classify(BotUpdates.message(5, text: "old", date: now.addingTimeInterval(-TelegramBotInbox.staleAfter - 5)), owner: owner, now: now), .ownerNotice(.stale))
         XCTAssertEqual(TelegramBotInbox.classify(BotUpdates.message(6, text: "   "), owner: owner, now: now), .ownerNotice(.unsupported))
+        XCTAssertEqual(TelegramBotInbox.classify(BotUpdates.message(8, text: nil, extra: ["forum_topic_created": ["name": "New chat", "icon_color": 7322096], "message_thread_id": 8, "is_topic_message": true]), owner: owner, now: now), .ignore("service message"), "a new conversation's topic-created notice isn't answered as an unsupported message")
+        XCTAssertEqual(TelegramBotInbox.classify(BotUpdates.message(9, text: nil, extra: ["pinned_message": ["message_id": 3]]), owner: owner, now: now), .ignore("service message"))
     }
 
     func testStrangersAreLoggedAtMostOncePerSenderInAWhile() {

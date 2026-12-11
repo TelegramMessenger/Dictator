@@ -166,6 +166,7 @@ public enum TelegramBotInbound: Equatable {
 public enum TelegramBotInbox {
     public static let staleAfter: TimeInterval = 600
     public static let ephemeralStale: TimeInterval = 60
+    static let serviceKeys = ["forum_topic_created", "forum_topic_edited", "forum_topic_closed", "forum_topic_reopened", "general_forum_topic_hidden", "general_forum_topic_unhidden", "pinned_message", "new_chat_title", "new_chat_photo", "delete_chat_photo", "message_auto_delete_timer_changed", "chat_background_set", "write_access_allowed", "users_shared", "chat_shared", "boost_added", "gift", "unique_gift"]
     static let forwardKeys = ["forward_origin", "forward_from", "forward_from_chat", "forward_sender_name", "forward_date", "forward_signature", "is_automatic_forward"]
 
     public static func updateId(_ update: [String: Any]) -> Int64? {
@@ -208,6 +209,9 @@ public enum TelegramBotInbox {
             return .stranger(user: sender.id, chat: chatId)
         }
         let thread = topic(message)
+        if serviceKeys.contains(where: { message[$0] != nil }) {
+            return .ignore("service message")
+        }
         if viaBot {
             return .ownerNotice(.viaBot, thread: thread)
         }
