@@ -27,7 +27,7 @@ struct GoldenImage {
     }
 
     static func feed(build: String, beta: Bool) -> URL {
-        let directory = beta ? updates.appendingPathComponent("beta") : updates
+        let directory = beta ? updates.deletingLastPathComponent().appendingPathComponent("beta") : updates
         return directory.appendingPathComponent("dictator-golden/\(build)/\(manifestName)")
     }
 
