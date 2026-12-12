@@ -262,7 +262,7 @@ final class HarnessToolHandler: ToolHandler {
         switch tool {
         case "add_mac_server":
             var server: MacMCPServer
-            if let preset = servers.availablePresets.first(where: { $0.id == id }) {
+            if let preset = servers.availablePreset(id: id) {
                 server = preset
             } else if !arguments.trimmed("url").isEmpty {
                 server = MacMCPServer(id: id, name: arguments.trimmed("name").isEmpty ? id : arguments.trimmed("name"), command: "", args: [], url: arguments.trimmed("url"))
@@ -278,7 +278,7 @@ final class HarnessToolHandler: ToolHandler {
                     return .fail(error.message)
                 }
                 if let presetId = parsed.presetId {
-                    guard let preset = servers.availablePresets.first(where: { $0.id == presetId }) else {
+                    guard let preset = servers.availablePreset(id: presetId) else {
                         return .fail("\(presetId) isn't a preset; give name and command (or url) for a custom server")
                     }
                     server = preset

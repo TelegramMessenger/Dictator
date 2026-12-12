@@ -134,6 +134,31 @@ final class PluginManifestTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("plugins/coda.md").path))
     }
 
+    func testPresetLookupKeepsCatalogPriorityAndReadsUpdatedLocalFiles() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let plugins = root.appendingPathComponent("plugins")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: plugins, withIntermediateDirectories: true)
+        func write(_ id: String, command: String) throws {
+            let text = "---\nid: \(id)\nname: Fixture\nkind: mcp\ncommand: \(command)\n---\nGuide."
+            try text.write(to: plugins.appendingPathComponent("\(id).md"), atomically: true, encoding: .utf8)
+        }
+        let servers = MacMCPServers(url: root.appendingPathComponent("mcp.json"), journal: Journal(url: nil))
+        for id in ["blender", "notion", "sample"] {
+            try write(id, command: "local")
+        }
+        XCTAssertEqual(servers.availablePreset(id: "blender"), MacMCPServers.presets.first { $0.id == "blender" })
+        XCTAssertEqual(servers.availablePreset(id: "notion"), RemoteMCPApp.catalog.first { $0.id == "notion" }?.server)
+        XCTAssertEqual(servers.availablePreset(id: "sample")?.command, "local")
+        XCTAssertNil(servers.availablePreset(id: "absent"))
+        try write("sample", command: "updated")
+        XCTAssertEqual(servers.availablePreset(id: "sample")?.command, "updated")
+        let all = servers.availablePresets
+        for id in ["blender", "notion", "sample"] {
+            XCTAssertEqual(all.filter { $0.id == id }, [try XCTUnwrap(servers.availablePreset(id: id))])
+        }
+    }
+
     func testInstalledPluginCommandsUseManifestOrderAndCurrentInstallState() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("command-list-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

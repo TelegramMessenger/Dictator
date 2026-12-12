@@ -405,7 +405,7 @@ final class PluginToolHandler: ToolHandler {
             if let app = MacAppPlugin(rawValue: id) { return connectApp(app) }
             if id == "googlecalendar" || id == "maccalendar" { return connectCalendar(id) }
             guard let plugin = integrations.find(id) else {
-                if let server = macMCP()?.availablePresets.first(where: { $0.id == id }) {
+                if let server = macMCP()?.availablePreset(id: id) {
                     return .fail("\(server.name) is an MCP server on the Mac, not a VM plugin: add it with mcp__harness__add_mac_server (id \(server.id)).")
                 }
                 return .fail("no plugin \(id); call list_plugins")
@@ -440,7 +440,7 @@ final class PluginToolHandler: ToolHandler {
             if let manifest = integrations.manifest(id) {
                 return .ok(["id": manifest.id, "markdown": manifest.markdown])
             }
-            if let server = macMCP()?.availablePresets.first(where: { $0.id == id }) ?? macMCP()?.find(id) {
+            if let server = macMCP()?.availablePreset(id: id) ?? macMCP()?.find(id) {
                 return .ok(["id": server.id, "markdown": PluginManifest(id: server.id, name: server.name, summary: "", kind: .mcp, command: [server.command] + server.args, guide: server.setupHint).markdown])
             }
             return .fail("no plugin \(id); call list_plugins")
