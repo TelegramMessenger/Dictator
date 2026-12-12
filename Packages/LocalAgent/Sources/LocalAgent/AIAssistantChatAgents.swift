@@ -56,8 +56,10 @@ public enum AIAssistantChatAgents {
                 return (agent.id, body.isEmpty ? trimmed : body)
             }
         }
-        let words = trimmed.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        for word in words where word.hasPrefix("@") {
+        guard trimmed.contains("@") else {
+            return nil
+        }
+        for word in trimmed.split(whereSeparator: \.isWhitespace) where word.hasPrefix("@") {
             let handle = fold(String(word.dropFirst()).trimmingCharacters(in: CharacterSet(charactersIn: ",.:!?")))
             if let agent = sorted.first(where: { fold($0.name).replacingOccurrences(of: " ", with: "") == handle }) {
                 return (agent.id, trimmed)
@@ -67,15 +69,12 @@ public enum AIAssistantChatAgents {
     }
 
     public static func kickTarget(_ text: String) -> String? {
-        var words = text.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        guard let first = words.first else {
-            return nil
-        }
+        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(maxSplits: 1, whereSeparator: \.isWhitespace)
         let verbs: Set<String> = ["/kick", "kick", "remove", "убери", "удали", "выгони"]
-        guard verbs.contains(fold(first)) else {
+        guard parts.count == 2, verbs.contains(fold(String(parts[0]))) else {
             return nil
         }
-        words.removeFirst()
+        var words = parts[1].split(whereSeparator: \.isWhitespace).map(String.init)
         let tails: [[String]] = [["from", "this", "chat"], ["from", "the", "chat"], ["from", "chat"], ["из", "этого", "чата"], ["из", "чата"]]
         for tail in tails where words.count > tail.count && words.suffix(tail.count).map(fold) == tail {
             words.removeLast(tail.count)
