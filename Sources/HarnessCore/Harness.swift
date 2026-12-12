@@ -98,6 +98,7 @@ public final class Harness {
     public var onPluginInstallProgress: ((PluginInstallProgress?) -> Void)?
     public var onPairingChanged: (() -> Void)?
     public var onUnresponsive: (() -> Void)?
+    public var onSetDictationHistoryLimit: ((DictationHistoryLimit) -> Bool)?
     public var onShowWindow: ((String) -> Void)?
     public var onRestartRequested: (() -> Void)?
     public var keyValidator = LLMKeyValidator()

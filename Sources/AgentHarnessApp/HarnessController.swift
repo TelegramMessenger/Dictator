@@ -314,6 +314,11 @@ final class HarnessController {
                 self.ensureRunning(restart: true)
             }
         }
+        harness?.onSetDictationHistoryLimit = { limit in
+            HarnessController.onMain {
+                DictationSettingsStore.shared.update { $0.historyLimit = limit }
+            } ?? false
+        }
         harness?.onShowWindow = { section in
             Task { @MainActor in
                 SettingsWindow.route(section)

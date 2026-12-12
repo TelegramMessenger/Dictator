@@ -39,6 +39,23 @@ final class StatusPanelTests: XCTestCase {
         XCTAssertEqual(copied, "recover me")
     }
 
+    func testRecentDictationsOpensHistoryFromTheMenuBar() throws {
+        let history = DictationHistory()
+        history.limit = .five
+        history.record("one", outcome: .typed, secure: false)
+        history.record("two", outcome: .typed, secure: false)
+        var opened: Section?
+        var focus: String?
+        let panel = StatusPanelModel.make(HarnessController.preview(ready()), history: history) {
+            opened = $0
+            focus = $1
+        }
+        let command = try XCTUnwrap(panel.groups.joined().first { $0.role == .recentDictations })
+        command.run()
+        XCTAssertEqual(opened, .dictation)
+        XCTAssertEqual(focus, "dictation.history")
+    }
+
     func testARunningAgentOffersToStopAndKeepsThePanelOpen() {
         let panel = model(ready())
         XCTAssertEqual(panel.shape, [[.stop, .open], [.check, .quit]])

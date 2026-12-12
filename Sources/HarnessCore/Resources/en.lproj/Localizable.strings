@@ -187,6 +187,8 @@
 "harness.TelegramBot.dictator.isn.t.ready.to.take.messages.yet" = "Dictator isn't ready to take messages yet.";
 "harness.TelegramBot.stopped" = "Stopped.";
 "harness.TelegramBot.this.is.taking.a.while.the.answer.will" = "⏳ This is taking a while. The answer will come here when it's ready.";
+"dictationHistory.confirm" = "Change dictation history?";
+"dictationHistory.detail" = "Keep up to %1$@ dictations in memory. Zero clears history and turns it off. Reducing the limit removes older entries.";
 "harnessTools.change.the.rule.from.to" = "Change the rule from %1$@ to %2$@.";
 "harnessTools.change.the.telegram.rule.from.to" = "Change the Telegram rule from %1$@ to %2$@.";
 "harnessTools.connect" = "Connect %1$@";

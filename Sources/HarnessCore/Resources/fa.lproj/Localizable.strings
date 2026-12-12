@@ -178,6 +178,8 @@
 "harness.TelegramBot.dictator.isn.t.ready.to.take.messages.yet" = "Dictator هنوز آمادهٔ دریافت پیام نیست.";
 "harness.TelegramBot.stopped" = "متوقف شد.";
 "harness.TelegramBot.this.is.taking.a.while.the.answer.will" = "⏳ کمی طول می‌کشد. پاسخ پس از آماده شدن همین‌جا می‌آید.";
+"dictationHistory.confirm" = "تاریخچهٔ گفتارنویسی تغییر کند؟";
+"dictationHistory.detail" = "تا %1$@ مورد در حافظه نگه داشته می‌شود. صفر تاریخچه را پاک و غیرفعال می‌کند. با کاهش تعداد، موارد قدیمی‌تر حذف می‌شوند.";
 "harnessTools.change.the.rule.from.to" = "تغییر قانون از %1$@ به %2$@.";
 "harnessTools.change.the.telegram.rule.from.to" = "تغییر قانون Telegram از %1$@ به %2$@.";
 "harnessTools.connect" = "اتصال %1$@";

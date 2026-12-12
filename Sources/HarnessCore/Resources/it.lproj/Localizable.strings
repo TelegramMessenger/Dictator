@@ -178,6 +178,8 @@
 "harness.TelegramBot.dictator.isn.t.ready.to.take.messages.yet" = "Dictator non è ancora pronto a ricevere messaggi.";
 "harness.TelegramBot.stopped" = "Fermato.";
 "harness.TelegramBot.this.is.taking.a.while.the.answer.will" = "⏳ Ci vuole un po’. La risposta arriverà qui quando sarà pronta.";
+"dictationHistory.confirm" = "Modificare la cronologia delle dettature?";
+"dictationHistory.detail" = "Conserva fino a %1$@ dettature in memoria. Zero cancella e disattiva la cronologia. Ridurre il limite elimina le voci più vecchie.";
 "harnessTools.change.the.rule.from.to" = "Cambia la regola da %1$@ a %2$@.";
 "harnessTools.change.the.telegram.rule.from.to" = "Cambia la regola Telegram da %1$@ a %2$@.";
 "harnessTools.connect" = "Connetti %1$@";

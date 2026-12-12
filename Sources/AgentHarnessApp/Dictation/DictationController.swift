@@ -386,7 +386,9 @@ final class DictationLink: @unchecked Sendable {
             let secure = passwordField || Self.passwordField(target, secure: false)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    DictationHistory.shared.record(text, outcome: outcome, secure: secure)
+                    if settings.historyLimit != .off {
+                        DictationHistory.shared.record(text, outcome: outcome, secure: secure)
+                    }
                     DictationController.shared.pasted(job: id, outcome: outcome)
                 }
             }
@@ -576,6 +578,7 @@ final class DictationController: ObservableObject {
         link.journal = harness?.journal
         link.vocabulary = store.vocabulary
         link.stopped = false
+        DictationHistory.shared.limit = store.settings.historyLimit
         previous = store.settings
         link.settings = store.settings
         DictationKeyLayoutCache.shared.start()
@@ -1361,6 +1364,7 @@ final class DictationController: ObservableObject {
     }
 
     private func settingsChanged(_ settings: DictationSettings) {
+        DictationHistory.shared.limit = settings.historyLimit
         let delta = DictationSettingsDelta.between(previous, settings)
         previous = settings
         link.settings = settings

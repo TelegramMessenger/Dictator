@@ -72,6 +72,9 @@ extension Harness {
         }
         let design = makeDesignLane()
         controls.design = { design }
+        controls.setDictationHistoryLimit = { [weak self] limit in
+            self?.onSetDictationHistoryLimit?(limit) ?? false
+        }
         controls.showWindow = { [weak self] section in
             guard let show = self?.onShowWindow else { return false }
             show(section)

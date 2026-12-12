@@ -11,6 +11,7 @@ struct StatusPanelCommand {
         case stop
         case open
         case copyDictation
+        case recentDictations
         case restart
         case check
         case quit
@@ -73,6 +74,9 @@ struct StatusPanelModel {
         let history = history ?? .shared
         if history.lastText != nil {
             agent.append(StatusPanelCommand(role: .copyDictation, symbol: "doc.on.doc", color: SettingsColors.accent, title: L10n.tr("dictationHistory.copyLast"), run: { history.copyLast() }))
+        }
+        if history.entries.count > 1 {
+            agent.append(StatusPanelCommand(role: .recentDictations, symbol: "clock", color: SettingsColors.accent, title: L10n.tr("dictationHistory.title"), run: { open(.dictation, "dictation.history") }))
         }
         var app: [StatusPanelCommand] = []
         if let update = controller.appUpdateReady {

@@ -178,6 +178,8 @@
 "harness.TelegramBot.dictator.isn.t.ready.to.take.messages.yet" = "Dictator ещё не готов принимать сообщения.";
 "harness.TelegramBot.stopped" = "Остановлено.";
 "harness.TelegramBot.this.is.taking.a.while.the.answer.will" = "⏳ Это займёт больше времени. Ответ придёт сюда, когда будет готов.";
+"dictationHistory.confirm" = "Изменить историю диктовок?";
+"dictationHistory.detail" = "Хранить в памяти до %1$@ диктовок. Ноль очищает и отключает историю. При уменьшении лимита старые записи удаляются.";
 "harnessTools.change.the.rule.from.to" = "Изменить правило с %1$@ на %2$@.";
 "harnessTools.change.the.telegram.rule.from.to" = "Изменить правило Telegram с %1$@ на %2$@.";
 "harnessTools.connect" = "Подключить %1$@";

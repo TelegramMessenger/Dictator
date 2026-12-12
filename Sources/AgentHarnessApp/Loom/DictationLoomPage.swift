@@ -16,6 +16,9 @@ final class DictationLoomPage: DictatorLoomPage {
     private let controller: HarnessController
     let state: DictationPageState
     private let store: DictationSettingsStore
+    private let history: DictationHistory
+    private var expandedEntry: String?
+    private var showingHistory = false
     private let invalidate: () -> Void
 
     var isListenerFailed: @MainActor () -> Bool
@@ -43,11 +46,13 @@ final class DictationLoomPage: DictatorLoomPage {
         state: DictationPageState? = nil,
         store: DictationSettingsStore? = nil,
         dictation: DictationController? = nil,
+        history: DictationHistory? = nil,
         invalidate: @escaping () -> Void
     ) {
         let state = state ?? DictationPageState()
         let store = store ?? DictationSettingsStore.shared
         let dictation = dictation ?? DictationController.shared
+        self.history = history ?? .shared
         self.controller = controller
         self.state = state
         self.store = store
@@ -227,8 +232,27 @@ final class DictationLoomPage: DictatorLoomPage {
             "processingLookTitle": .string(processingLookTitle),
             "typeAsYouSpeak": .bool(settings.typesAsYouSpeak),
             "restoreClipboard": .bool(settings.restoreClipboard),
-            "copyOnly": .bool(settings.copyOnly)
+            "copyOnly": .bool(settings.copyOnly),
+            "historyLimit": .string(Self.limitTitle(settings.historyLimit)),
+            "hasHistory": .bool(!history.entries.isEmpty),
+            "showingHistory": .bool(showingHistory && !history.entries.isEmpty),
+            "historyRows": .list(showingHistory ? history.entries.map { entry in
+                .record([
+                    "id": .string(entry.id),
+                    "time": .string(entry.time),
+                    "text": .string(entry.text),
+                    "expanded": .bool(expandedEntry == entry.id)
+                ])
+            } : [])
         ]
+    }
+
+    private static func limitTitle(_ limit: DictationHistoryLimit) -> String {
+        switch limit {
+        case .off: return L10n.tr("dictationPage.off")
+        case .last: return L10n.tr("dictationHistory.last")
+        case .five, .ten: return L10n.tr("dictationHistory.count", L10n.argument(limit.rawValue))
+        }
     }
 
     func flushVocabulary() {
@@ -636,6 +660,43 @@ final class DictationLoomPage: DictatorLoomPage {
             store.update { $0.restoreClipboard = value }
             invalidate()
 
+        case "openHistoryMenu":
+            presentMenu(DictationHistoryLimit.allCases.map { limit in
+                DictatorLoomMenuItem(Self.limitTitle(limit), selected: store.settings.historyLimit == limit) { [weak self] in
+                    guard let self else { return }
+                    store.update { $0.historyLimit = limit }
+                    history.limit = limit
+                    if limit == .off { showingHistory = false }
+                    invalidate()
+                }
+            })
+
+        case "toggleHistory":
+            showingHistory.toggle()
+            expandedEntry = nil
+            invalidate()
+
+        case "expandEntry":
+            guard let id = args.first?.asString else { return }
+            expandedEntry = expandedEntry == id ? nil : id
+            invalidate()
+
+        case "copyEntry":
+            guard let id = args.first?.asString else { return }
+            history.copyEntry(id: id)
+
+        case "removeEntry":
+            guard let id = args.first?.asString else { return }
+            history.remove(id: id)
+            if history.entries.isEmpty { showingHistory = false }
+            invalidate()
+
+        case "clearHistory":
+            history.clear()
+            showingHistory = false
+            expandedEntry = nil
+            invalidate()
+
         case "setCopyOnly":
             guard let value = Self.boolArg(args.first) else { return }
             store.update { $0.copyOnly = value }
@@ -647,6 +708,9 @@ final class DictationLoomPage: DictatorLoomPage {
     }
 
     func reveal(_ focus: String) {
+        if focus == "dictation.history" {
+            showingHistory = !history.entries.isEmpty
+        }
         if focus.hasPrefix("dictation.microphone") {
             state.moreOptions = true
         }

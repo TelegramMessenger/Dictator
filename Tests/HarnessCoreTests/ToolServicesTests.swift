@@ -257,6 +257,33 @@ final class ToolServicesTests: XCTestCase {
         XCTAssertEqual(ProxyServer.toolLine(service: "x", tool: "y", reply: .fail(String(repeating: "a", count: 300))).count, "x/y ← error: ".count + 160)
     }
 
+    func testHistoryLimitRequiresLocalConfirmationAndNeverReturnsText() {
+        var controls = HarnessControls()
+        var changes: [DictationHistoryLimit] = []
+        var prompts = 0
+        var allowed = false
+        controls.confirm = { request in
+            prompts += 1
+            XCTAssertFalse(request.remembers)
+            return allowed
+        }
+        controls.setDictationHistoryLimit = { changes.append($0); return true }
+        let handler = HarnessToolHandler(controls: controls, journal: Journal(url: nil))
+        func change(_ value: String) -> [String: Any] {
+            handler.call("set_dictation_history_limit", body: Data("{\"limit\":\(value)}".utf8)).body
+        }
+        for invalid in ["true", "5.1", "2", "-1", "11"] {
+            XCTAssertNotNil(change(invalid)["error"])
+        }
+        XCTAssertEqual(prompts, 0)
+        XCTAssertNotNil(change("10")["error"])
+        XCTAssertTrue(changes.isEmpty)
+        allowed = true
+        XCTAssertEqual(change("5")["result"] as? [String: Int], ["limit": 5])
+        XCTAssertEqual(changes, [.five])
+        XCTAssertEqual(prompts, 2)
+    }
+
     func testShowWindowOpensOnlyKnownSections() {
         var controls = HarnessControls()
         let handler = HarnessToolHandler(controls: controls, journal: Journal(url: nil))

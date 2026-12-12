@@ -9,6 +9,7 @@ extension ToolCatalog {
         tool("list_models", "Models the user's provider offers, to pick one for set_model.", [:]),
         tool("set_model", "Switch the model and/or reasoning effort for every chat right away, like the model chip in the chat input. effort: \"\" (the model's default) or one of the levels the model supports (status lists them); an unsupported level is sent as the nearest one the model has.",
              ["model": ["type": "string", "description": "Model id from list_models, e.g. anthropic/claude-sonnet-5.5."], "effort": ["type": "string", "enum": ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"]], "priority": ["type": "boolean", "description": "ChatGPT plan only: priority processing, about a quarter faster per step but it uses the plan's limits faster."]]),
+        tool("set_dictation_history_limit", "Set how many recent dictations stay in memory until Dictator quits. Requires confirmation on the Mac. Zero clears and disables history. Dictated text is never returned.", ["limit": ["type": "integer", "enum": DictationHistoryLimit.allCases.map(\.rawValue)]], required: ["limit"]),
         tool("set_daily_limit", "Change how many AI requests the agent may make per day (a spending cap); 0 removes the cap. Raising it or removing the cap asks the user on the Mac.", ["limit": ["type": "integer", "minimum": 0, "maximum": 100000]], required: ["limit"]),
         tool("set_vm_resources", "Change your VM's CPUs, memory or disk (omit what stays). The disk can only grow, and growing it asks the user on the Mac. The VM restarts on its own once your reply and running background tasks finish; tell the user.", ["cpus": ["type": "integer", "minimum": 1], "memory_gb": ["type": "integer", "minimum": 2], "disk_gb": ["type": "integer", "maximum": 512]]),
         tool("set_internet", "Give your VM internet access or take it away (AI requests and Telegram actions keep working without it). Turning it on asks the user on the Mac. The VM restarts on its own once your reply and running background tasks finish; tell the user.", ["enabled": ["type": "boolean"]], required: ["enabled"]),
@@ -38,6 +39,7 @@ public struct HarnessControls {
     public var models: () -> Result<[String], HarnessFailure> = { .failure(HarnessFailure("models are not available")) }
     public var setModel: (String?, String?) -> Result<(model: String, effort: String), HarnessFailure> = { _, _ in .failure(HarnessFailure("the model can't be changed in this mode")) }
     public var setPriority: (Bool) -> Result<Bool, HarnessFailure> = { _ in .failure(HarnessFailure("priority speed can't be changed in this mode")) }
+    public var setDictationHistoryLimit: ((DictationHistoryLimit) -> Bool)?
     public var dailyLimit: () -> Int = { HarnessConfig.default.dailyRequestLimit }
     public var setDailyLimit: (Int) -> Result<Int, HarnessFailure> = { _ in .failure(HarnessFailure("the limit can't be changed in this mode")) }
     public var confirm: (MacConfirmation) -> Bool = { _ in false }
@@ -182,6 +184,18 @@ final class HarnessToolHandler: ToolHandler {
                 return .fail("give model, effort, priority or a mix")
             }
             return .from(controls.setModel(model, effort)) { ["model": $0.model, "effort": $0.effort.isEmpty ? "auto" : $0.effort, "message": "Every chat uses it from the next message."] }
+        case "set_dictation_history_limit":
+            guard let set = controls.setDictationHistoryLimit else {
+                return .fail("dictation settings are only available in the Mac app")
+            }
+            guard let number = arguments["limit"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  let limit = DictationHistoryLimit(rawValue: number.intValue), number == NSNumber(value: limit.rawValue) else {
+                return .fail("limit must be 0, 1, 5 or 10")
+            }
+            guard approve(CoreL10n.tr("dictationHistory.confirm"), CoreL10n.tr("dictationHistory.detail", CoreL10n.argument(limit.rawValue)), remembers: false) else {
+                return .fail("the user declined changing dictation history")
+            }
+            return set(limit) ? .ok(["limit": limit.rawValue]) : .fail("could not save the dictation history limit")
         case "set_daily_limit":
             guard let limit = arguments.int("limit"), UsageCounter.isValid(limit: limit) else {
                 return .fail("limit must be 0 (no cap) or between 10 and 100000")
