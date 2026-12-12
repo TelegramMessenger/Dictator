@@ -37,9 +37,14 @@ public struct ImageStore {
             journal.log("image", "checksum verified")
         }
 
+        try installVerifiedImage(sizeGB: sizeGB)
+    }
+
+    func installVerifiedImage(sizeGB: UInt64) throws {
         let extractDirectory = paths.cache.appendingPathComponent("extract", isDirectory: true)
         try? FileManager.default.removeItem(at: extractDirectory)
         try FileManager.default.createEnterableDirectory(at: extractDirectory)
+        defer { try? FileManager.default.removeItem(at: extractDirectory) }
         journal.log("image", "extracting disk image")
         onStage?(.extracting)
         try run("/usr/bin/tar", ["-xJf", paths.imageArchive.path, "-C", extractDirectory.path])
@@ -50,7 +55,6 @@ public struct ImageStore {
         try keepPreviousDisk()
         try? FileManager.default.removeItem(at: paths.disk)
         try FileManager.default.moveItem(at: raw, to: paths.disk)
-        try? FileManager.default.removeItem(at: extractDirectory)
 
         let handle = try FileHandle(forWritingTo: paths.disk)
         let target = sizeGB * 1024 * 1024 * 1024
