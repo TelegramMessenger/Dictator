@@ -216,6 +216,12 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertEqual(UserMemory.normalized("Prefers answers in Russian!"), UserMemory.normalized("prefers answers in russian"))
     }
 
+    func testNormalizationKeepsCombiningMarksNextToSeparators() {
+        let input = "\r\n\u{0345}π — Cafe\u{301} / 東京 ٤١"
+        let expected = " \u{0345}π cafe\u{301} 東京 ٤١"
+        XCTAssertEqual(Array(UserMemory.normalized(input).utf8), Array(expected.utf8))
+    }
+
     func testNormalizationPreservesASCIIAndUnicodeMatching() {
         XCTAssertEqual(UserMemory.normalized("  PART-42\r\n\tNext... "), "part 42 next")
         XCTAssertEqual(UserMemory.normalized("\u{00}\t---"), "")
