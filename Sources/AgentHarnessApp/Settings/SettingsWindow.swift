@@ -379,6 +379,36 @@ private struct SettingsEffects {
 }
 
 @MainActor
+@Observable
+final class SettingsPageObservation {
+    private final class Subscription: Sendable {}
+
+    @ObservationIgnored private var current: Subscription?
+    private var revision = 0
+
+    func cancel() {
+        current = nil
+        revision += 1
+    }
+
+    func track<T>(_ read: () -> T, onChange: @escaping @MainActor () -> Void) -> T {
+        cancel()
+        let subscription = Subscription()
+        current = subscription
+        return withObservationTracking {
+            _ = revision
+            return read()
+        } onChange: { [weak subscription] in
+            guard subscription != nil else { return }
+            DispatchQueue.main.async { [weak subscription] in
+                guard subscription != nil else { return }
+                onChange()
+            }
+        }
+    }
+}
+
+@MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private static var shared: SettingsWindow?
 
@@ -443,7 +473,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private var observers: Set<AnyCancellable> = []
     private var reloadScheduled = false
     private var onboarding: NSWindow?
-    private var tracking = 0
+    private let tracking = SettingsPageObservation()
     private var appearance: NSKeyValueObservation?
     private var appliedPaletteName = SettingsTheme.palette.name
     private var history: [Section] = []
@@ -656,6 +686,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         poller?.invalidate()
         poller = nil
         model.key = ""
+        tracking.cancel()
         SettingsWindow.shared = nil
     }
 
@@ -808,18 +839,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     private func reload(rebuild: Bool = false) {
-        tracking += 1
-        let generation = tracking
         let stage = staged
-        let (sidebarState, message) = withObservationTracking {
+        let (sidebarState, message) = tracking.track {
             let state = makeSidebarState(for: stage)
             loomPageView?.syncState()
             return (state, stage.message)
         } onChange: { [weak self] in
-            DispatchQueue.main.async {
-                guard let self, self.tracking == generation else { return }
-                self.reload()
-            }
+            self?.reload()
         }
         root.sidebarView.update(sidebarState)
         if rebuild {
