@@ -330,12 +330,11 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
 
     func filter(_ text: String) {
         query = text
-        let terms = text.split(whereSeparator: \.isWhitespace)
-        results = options.filter { option in
-            terms.allSatisfy { term in
-                let needle = String(term)
-                return option.title.localizedStandardContains(needle)
-                    || option.id.localizedStandardContains(needle)
+        let terms = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        results = terms.isEmpty ? options : options.filter { option in
+            terms.allSatisfy { needle in
+                option.title.localizedStandardContains(needle)
+                    || (option.id.compare(option.title, options: .literal) != .orderedSame && option.id.localizedStandardContains(needle))
                     || (!option.subtitle.isEmpty && option.subtitle.localizedStandardContains(needle))
             }
         }
