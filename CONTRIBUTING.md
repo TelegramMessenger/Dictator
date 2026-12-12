@@ -40,6 +40,13 @@ From the Telegram checkout, `tools/tgdocs/tgdocs search "<words>"` searches thes
 | Limits, VM resources and disk | `Harness+Controls.swift` | `ToolServicesTests` |
 | The remote control bot (Bot API polling, pairing, owner filter, streamed replies, media both ways, ephemeral group commands, inline answers) | `Sources/HarnessCore/TelegramBot/` | `TelegramBotEphemeralRulesTests`, `TelegramBotSingleReplyTests`, `TelegramBotEphemeralRunnerTests`, `TelegramBotSendGlueTests`, `TelegramBotRulesTests`, `TelegramBotRunnerTests`, `TelegramBotStreamTests`, `TelegramBotStreamingRunnerTests`, `TelegramBotIncomingMediaTests`, `TelegramBotOutgoingMediaTests`, `TelegramBotMediaRunnerTests`, `TelegramBotDeliveryDivertTests`, `TelegramBotHarnessTests` |
 
+## Agent health checks
+
+After local or remote startup, schedule the first health check after 15 seconds. Schedule the next one only
+when the previous check finishes so slow checks cannot overlap. The delay keeps the counters for this run
+without holding a worker thread or retaining the agent link. Check that the link is still current before
+doing any work, since a restart can replace it during the delay.
+
 ## Plugins
 
 A plugin is one Markdown file: front matter, a guide, and an optional `bash setup` block. See

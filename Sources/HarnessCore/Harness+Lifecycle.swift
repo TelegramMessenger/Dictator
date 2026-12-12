@@ -929,18 +929,29 @@ extension Harness {
         }
     }
 
-    private func watch(_ link: AgentLink) {
-        let remote = runsRemoteBackend
+    private struct HealthWatchState {
+        let remote: Bool
         var failures = 0
         var ticks = 0
         var consoleSize: UInt64 = 0
         var lastProbe = ProcessInfo.processInfo.systemUptime
-        while isCurrent(link) {
-            Thread.sleep(forTimeInterval: Harness.healthInterval)
+    }
+
+    func watch(_ link: AgentLink) {
+        scheduleWatch(link, state: HealthWatchState(remote: runsRemoteBackend))
+    }
+
+    private func scheduleWatch(_ link: AgentLink, state: HealthWatchState) {
+        guard isCurrent(link) else { return }
+        DispatchQueue.global().asyncAfter(deadline: .now() + Harness.healthInterval) { [weak self, weak link] in
+            guard let self, let link else { return }
+            var state = state
             let keepWatching = autoreleasepool {
-                watchTick(link, remote: remote, failures: &failures, ticks: &ticks, consoleSize: &consoleSize, lastProbe: &lastProbe)
+                self.watchTick(link, remote: state.remote, failures: &state.failures, ticks: &state.ticks, consoleSize: &state.consoleSize, lastProbe: &state.lastProbe)
             }
-            guard keepWatching else { return }
+            if keepWatching {
+                self.scheduleWatch(link, state: state)
+            }
         }
     }
 
