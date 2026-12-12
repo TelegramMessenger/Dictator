@@ -73,10 +73,6 @@ public enum TelegramActivityLog {
         let bytes: Int
         let digest: SHA256Digest
         let total: Int
-
-        func matches(_ data: Data) -> Bool {
-            bytes <= data.count && SHA256.hash(data: data.prefix(bytes)) == digest
-        }
     }
 
     public struct Reader: Sendable {
@@ -88,9 +84,21 @@ public enum TelegramActivityLog {
             var next: [URL: Prefix] = [:]
             let snapshots = urls.compactMap { url -> TelegramActivitySnapshot? in
                 guard let data = try? Data(contentsOf: url) else { return nil }
-                let snapshot = parse(data, limit: limit, previous: prefixes[url])
+                var hash = SHA256()
+                var hashed = 0
+                var verified: Prefix?
+                if let previous = prefixes[url], previous.bytes <= data.count {
+                    hashed = previous.bytes
+                    hash.update(data: data.prefix(hashed))
+                    let checkpoint = hash
+                    if checkpoint.finalize() == previous.digest {
+                        verified = previous
+                    }
+                }
+                let snapshot = parse(data, limit: limit, verified: verified)
                 if snapshot.total > limit, data.last == UInt8(ascii: "\n") {
-                    next[url] = Prefix(bytes: data.count, digest: SHA256.hash(data: data), total: snapshot.total)
+                    hash.update(data: data.dropFirst(hashed))
+                    next[url] = Prefix(bytes: data.count, digest: hash.finalize(), total: snapshot.total)
                 }
                 return snapshot
             }
@@ -100,14 +108,13 @@ public enum TelegramActivityLog {
     }
 
     public static func parse(_ data: Data, limit: Int = shown) -> TelegramActivitySnapshot {
-        parse(data, limit: limit, previous: nil)
+        parse(data, limit: limit, verified: nil)
     }
 
-    private static func parse(_ data: Data, limit: Int, previous: Prefix?) -> TelegramActivitySnapshot {
+    private static func parse(_ data: Data, limit: Int, verified: Prefix?) -> TelegramActivitySnapshot {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         var entries: [TelegramActivityEntry] = []
-        let verified = previous.flatMap { $0.matches(data) ? $0 : nil }
         var total = verified?.total ?? 0
         let prefixEnd = data.startIndex + (verified?.bytes ?? 0)
         let newline = UInt8(ascii: "\n")

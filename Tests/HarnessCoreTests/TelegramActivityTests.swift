@@ -102,6 +102,26 @@ final class TelegramActivityTests: XCTestCase {
         try check("\(next)\n")
     }
 
+    func testActivityReaderRechecksAppendedRowsAfterAnEqualSizeEdit() throws {
+        let url = TelegramActivityLog.url(root: try folder())
+        let row = #"{"action":"read","date":"2026-01-01T00:00:00Z"}"# + "\n"
+        let invalid = row.replacingOccurrences(of: "date", with: "time")
+        var reader = TelegramActivityLog.Reader()
+        func check(_ text: String, total: Int) throws {
+            try Data(text.utf8).write(to: url, options: .atomic)
+            let snapshot = reader.read([url], limit: 1)
+            XCTAssertEqual(snapshot.total, total)
+            XCTAssertEqual(snapshot.entries.map(\.action), ["read"])
+        }
+
+        let initial = row + row
+        try check(initial, total: 2)
+        try check(initial + row, total: 3)
+        try check(initial + row + row, total: 4)
+        try check(initial + invalid + row, total: 3)
+        try check(initial + invalid + row + row, total: 4)
+    }
+
     func testActivitySlicesKeepBothEndsAndSkipEmptyLines() {
         let first = #"{"action":"first","date":"2026-01-01T00:00:00Z"}"#
         let last = #"{"action":"last","date":"2026-01-02T00:00:00Z"}"#
