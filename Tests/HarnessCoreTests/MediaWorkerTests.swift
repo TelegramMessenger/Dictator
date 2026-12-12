@@ -47,6 +47,18 @@ final class MediaWorkerTests: XCTestCase {
         XCTAssertEqual((viaWorker["labels"] as? [String])?.count, (here["labels"] as? [String])?.count)
     }
 
+    func testImageAttachmentKeepsTheBriefWithoutTheFullAnalysis() throws {
+        for (image, expected) in [(MediaToolsTests.textImage(["Invoice 4821", "Total 129.50 EUR"]), "4821"),
+                                  (MediaToolsTests.qrImage("brief-fixture"), "codes: brief-fixture")] {
+            let full = try XCTUnwrap(worker.image(image, options: .brief) ?? nil)
+            let summary = try XCTUnwrap(worker.image(image, options: .attachment) ?? nil)
+            XCTAssertTrue(MediaAnalyzer.brief(full).contains(expected))
+            XCTAssertEqual(MediaAnalyzer.brief(summary), MediaAnalyzer.brief(full))
+            XCTAssertNotNil(full["colors"])
+            XCTAssertNil(summary["colors"])
+        }
+    }
+
     func testTheWorkerQuitsWhenIdleAndAKilledWorkerIsReplaced() throws {
         let image = MediaToolsTests.textImage(["Hello"])
         XCTAssertNotNil(MediaAnalyzer.analyze(data: image, options: .frame, worker: worker))

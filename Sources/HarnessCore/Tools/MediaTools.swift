@@ -22,6 +22,7 @@ public enum MediaAnalyzer {
         public var accurate = true
         public var labels = 10
         public var details = true
+        var briefOnly = false
 
         public init() {}
 
@@ -35,6 +36,12 @@ public enum MediaAnalyzer {
         public static let brief: Options = {
             var options = Options()
             options.labels = 6
+            return options
+        }()
+
+        static let attachment: Options = {
+            var options = Options.brief
+            options.briefOnly = true
             return options
         }()
     }
@@ -117,7 +124,11 @@ public enum MediaAnalyzer {
             requests.append(classify)
         }
         if options.details {
-            requests += [barcodes, faces, humans, animals, document, saliency, bodies, hands]
+            if options.briefOnly {
+                requests += [barcodes, faces, animals]
+            } else {
+                requests += [barcodes, faces, humans, animals, document, saliency, bodies, hands]
+            }
         }
         let handler = VNImageRequestHandler(cgImage: image, orientation: orientation, options: [:])
         for request in requests {
@@ -133,7 +144,7 @@ public enum MediaAnalyzer {
             let text = readingOrder(lines).joined(separator: "\n")
             if !text.isEmpty {
                 result["text"] = text.count > textLimit ? String(text.prefix(textLimit)) + "…" : text
-                if options.details {
+                if options.details && !options.briefOnly {
                     let insight = OnDeviceAI.analyzeText(text, sentiment: false)
                     if let language = insight["language"] {
                         result["text_language"] = language
@@ -170,10 +181,6 @@ public enum MediaAnalyzer {
         if !faceBoxes.isEmpty {
             result["faces"] = ["count": faceBoxes.count, "boxes": Array(faceBoxes.prefix(8))]
         }
-        let people = (humans.results ?? []).count
-        if people > 0 {
-            result["people"] = people
-        }
         let found = (animals.results ?? []).compactMap { observation -> [String: Any]? in
             guard let label = observation.labels.first else {
                 return nil
@@ -182,6 +189,13 @@ public enum MediaAnalyzer {
         }
         if !found.isEmpty {
             result["animals"] = found
+        }
+        if options.briefOnly {
+            return result
+        }
+        let people = (humans.results ?? []).count
+        if people > 0 {
+            result["people"] = people
         }
         if let outline = document.results?.first, outline.confidence >= 0.8 {
             result["document"] = box(outline.boundingBox)
@@ -366,7 +380,7 @@ public enum MediaAnalyzer {
 
     public static func brief(_ upload: Upload) -> String? {
         if upload.mimeType.hasPrefix("image/") {
-            guard let result = analyze(data: upload.data, options: .brief) else {
+            guard let result = analyze(data: upload.data, options: .attachment) else {
                 return nil
             }
             return brief(result)
