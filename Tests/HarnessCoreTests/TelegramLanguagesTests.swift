@@ -286,6 +286,13 @@ final class TextLanguageTests: XCTestCase {
         XCTAssertTrue(TextLanguage.functionWords(in: "zeig mir die Nachrichten").isEmpty, "a language NaturalLanguage can't tag keeps every word")
     }
 
+    func testLatinKeepsCaseAndWidthFoldingForPlainAndMixedText() {
+        XCTAssertEqual(TextLanguage.latin("Team-42 / NEW"), "team-42 / new")
+        XCTAssertEqual(TextLanguage.latin("Ｔｅａｍ ４２"), "team 42")
+        XCTAssertEqual(TextLanguage.latin("CAFE\u{301} Team"), "cafe team")
+        XCTAssertEqual(TextLanguage.latin("Team Работа"), TextLanguage.latin("team rabota"))
+    }
+
     func testTelegramIsRecognizedByHowItSoundsInAnyScript() {
         for text in ["what's unread in Telegram", "что нового в телеграме", "телеграмм", "テレグラムの未読", "텔레그램 안 읽은", "Telegram'da okunmamış", "تلگرام", "تيليجرام", "טלגרם", "τελεγκραμ", "टेलीग्राम"] {
             XCTAssertTrue(TelegramVocabulary.namesTelegram(text), text)
