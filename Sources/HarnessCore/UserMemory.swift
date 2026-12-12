@@ -309,6 +309,7 @@ public final class UserMemory {
     func rank(_ query: String, _ texts: [String], dates: [Date]) -> [(offset: Int, keyword: Int, semantic: Double?)] {
         let words = Set(UserMemory.keywords(query)).subtracting(TextLanguage.functionWords(in: query))
         let keywords = texts.map { text -> Int in
+            guard !words.isEmpty else { return 0 }
             let tokens = UserMemory.keywords(text)
             return words.reduce(0) { total, word in total + (tokens.contains { $0 == word || ($0.hasPrefix(word) && word.count > 3) } ? (word.count > 5 ? 3 : 2) : 0) }
         }

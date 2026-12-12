@@ -23,6 +23,22 @@ final class MemoryIndexTests: XCTestCase {
         }
     }
 
+    func testShortQueryStillRanksSemanticMatchesWithoutKeywords() {
+        let memory = UserMemory(url: nil, journal: Journal(url: nil))
+        let texts = ["Project notes", "Other notes"]
+        let dates = [Date(), Date()]
+        XCTAssertTrue(memory.rank("UI", texts, dates: dates).isEmpty)
+
+        let embedder = Embedder(model: "test") { inputs in
+            .success(inputs.map { $0 == "Other notes" ? [0, 1] : [1, 0] })
+        }
+        memory.index = MemoryIndex(url: nil, journal: Journal(url: nil), embedder: embedder)
+        let hits = memory.rank("UI", texts, dates: dates)
+        XCTAssertEqual(hits.map(\.offset), [0])
+        XCTAssertEqual(hits.first?.keyword, 0)
+        XCTAssertEqual(hits.first?.semantic, 1)
+    }
+
     func testMeaningFindsWhatKeywordsMiss() throws {
         let memory = UserMemory(url: nil, journal: Journal(url: nil))
         _ = memory.remember("Has a corgi named Max", kind: .fact, source: "chat")
