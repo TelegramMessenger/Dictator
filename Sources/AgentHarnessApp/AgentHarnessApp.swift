@@ -10,10 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
     }
 
+    @MainActor
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
-        MainActor.assumeIsolated {
-            DictationHistory.shared.dockMenu()
-        }
+        DictationHistory.shared.dockMenu()
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
