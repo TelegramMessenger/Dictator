@@ -78,6 +78,27 @@ final class ClaudeCodeHostRunTests: XCTestCase {
         XCTAssertTrue(arguments.contains("Bash"))
     }
 
+    func testALargeOutputLineKeepsItsStepAndTheFollowingResult() throws {
+        always()
+        let runner = servers.claudeCode
+        let fake = root.appendingPathComponent("emit-events")
+        try "#!/bin/sh\n/bin/cat events.jsonl\n".write(to: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+        runner.binaryPath = { fake.path }
+        let padding = String(repeating: "x", count: 256 * 1024)
+        let events = """
+        {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"text":"\(padding)","file_path":"Sample.swift"}}]}}
+        {"type":"result","result":"finished"}
+
+        """
+        try events.write(to: project.appendingPathComponent("events.jsonl"), atomically: true, encoding: .utf8)
+        let job = try runner.start(task: "check the sample", folder: project.path, session: nil).get()
+        _ = runner.wait(job.id, seconds: 5)
+        let result = runner.result(job)
+        XCTAssertEqual(result["steps"] as? [String], ["Read Sample.swift"])
+        XCTAssertEqual(result["summary"] as? String, "finished")
+    }
+
     func testAnApprovedOwnerSessionThatBecomesTaintedIsAskedWithTheTaskAndTheShellIsSaidOutLoud() throws {
         always()
         XCTAssertEqual(call(task: "add a line to the README")?["ok"] as? Bool, true)
