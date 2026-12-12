@@ -102,6 +102,19 @@ final class TelegramActivityTests: XCTestCase {
         try check("\(next)\n")
     }
 
+    func testActivitySlicesKeepBothEndsAndSkipEmptyLines() {
+        let first = #"{"action":"first","date":"2026-01-01T00:00:00Z"}"#
+        let last = #"{"action":"last","date":"2026-01-02T00:00:00Z"}"#
+        for ending in ["", "\n\n"] {
+            let data = Data("skip\(first)\r\n\ninvalid\n\n\(last)\(ending)".utf8).dropFirst(4)
+            let snapshot = TelegramActivityLog.parse(data)
+            XCTAssertEqual(snapshot.entries.map(\.action), ["last", "first"])
+            let limited = TelegramActivityLog.parse(data, limit: 1)
+            XCTAssertEqual(limited.total, 2)
+            XCTAssertEqual(limited.entries.map(\.action), ["last"])
+        }
+    }
+
     func testEntriesAreGroupedByDayInOrder() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
