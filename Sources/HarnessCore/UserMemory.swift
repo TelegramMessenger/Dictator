@@ -309,7 +309,11 @@ public final class UserMemory {
         return turn.isTainted ? "User: \(turn.user.prefix(600))" : "User: \(turn.user.prefix(600))\nAssistant: \(turn.reply.prefix(600))"
     }
 
-    func rank(_ query: String, _ texts: [String], dates: [Date], index: MemoryIndex.Snapshot?) -> [(offset: Int, keyword: Int, semantic: Double?)] {
+    func rank(_ query: String, _ texts: [String], dates: [Date]) -> [(offset: Int, keyword: Int, semantic: Double?)] {
+        rank(query, texts, dates: dates, index: index?.snapshot)
+    }
+
+    private func rank(_ query: String, _ texts: [String], dates: [Date], index: MemoryIndex.Snapshot?) -> [(offset: Int, keyword: Int, semantic: Double?)] {
         let words = Set(UserMemory.keywords(query)).subtracting(TextLanguage.functionWords(in: query))
         let keywords = texts.map { text -> Int in
             let tokens = UserMemory.keywords(text)
