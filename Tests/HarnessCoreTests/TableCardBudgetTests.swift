@@ -26,6 +26,17 @@ final class TableCardBudgetTests: XCTestCase {
         }
     }
 
+    func testSkippedRowsStillDetermineShrinkStepsAndAlignment() throws {
+        let row = [String(repeating: "x", count: 150), "1"]
+        var rows = Array(repeating: row, count: 300)
+        rows[299][1] = "pending"
+        let state = TableCard(rows: rows).state
+        let visible = try XCTUnwrap(state["rows"] as? [[String]])
+        XCTAssertEqual(visible, Array(rows.prefix(89)))
+        XCTAssertEqual(state["hidden"] as? Int, 211)
+        XCTAssertEqual(state["numeric"] as? [Bool], [false, false])
+    }
+
     func testExhaustedRowBudgetLeavesTheTableEmpty() {
         let card = TableCard(title: String(repeating: "x", count: LoomWidget.maxStateBytes), rows: [["row"]])
         XCTAssertEqual(card.state["rows"] as? [[String]], [])
