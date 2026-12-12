@@ -17,6 +17,21 @@ final class AIAssistantThinkingRunsTests: LocalAgentTestCase {
         XCTAssertEqual(runs, AIAssistantThinkingRuns(agents: [2: [10, 11, 12]], hidden: [3, 4]))
     }
 
+    func testSeparateRunsKeepTheirOwnAgentOrderAndRecordIds() {
+        let records = [
+            agent(2, 12), agent(5, 12), agent(9, 10),
+            AIAssistantRecord(id: 11, outgoing: true, text: "Next", date: 0),
+            agent(14, 11), agent(20, 10), agent(25, 11), agent(31, 10),
+        ]
+        var checked: [Int32] = []
+        let runs = AIAssistantHistory.thinkingRuns(records) { record in
+            checked.append(record.id)
+            return record.id != 14
+        }
+        XCTAssertEqual(checked, [2, 5, 9, 14, 20, 25, 31])
+        XCTAssertEqual(runs, AIAssistantThinkingRuns(agents: [2: [12, 10], 20: [10, 11]], hidden: [5, 9, 25, 31]))
+    }
+
     func testALoneThinkingAgentStaysItsOwnRow() {
         let records = [agent(2, 10), agent(3, 11)]
         let runs = AIAssistantHistory.thinkingRuns(records, thinking: { $0.id == 3 })
