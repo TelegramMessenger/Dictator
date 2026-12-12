@@ -339,11 +339,17 @@ public final class UserMemory {
     }
 
     private func rank(_ query: String, _ texts: [String], dates: [Date], index: MemoryIndex.Snapshot?) -> [(offset: Int, keyword: Int, semantic: Double?)] {
-        let words = Set(UserMemory.keywords(query)).subtracting(TextLanguage.functionWords(in: query))
+        let words = Set(UserMemory.keywords(query)).subtracting(TextLanguage.functionWords(in: query)).map { word in
+            let length = word.count
+            return (text: word, allowsPrefix: length > 3, weight: length > 5 ? 3 : 2)
+        }
         let keywords = texts.map { text -> Int in
             guard !words.isEmpty else { return 0 }
             let tokens = UserMemory.keywords(text)
-            return words.reduce(0) { total, word in total + (tokens.contains { $0 == word || ($0.hasPrefix(word) && word.count > 3) } ? (word.count > 5 ? 3 : 2) : 0) }
+            return words.reduce(0) { total, word in
+                let matches = tokens.contains { $0 == word.text || (word.allowsPrefix && $0.hasPrefix(word.text)) }
+                return total + (matches ? word.weight : 0)
+            }
         }
         let semantic = texts.isEmpty ? nil : index?.similarities(query, to: texts)
         let best = semantic?.max() ?? 0
