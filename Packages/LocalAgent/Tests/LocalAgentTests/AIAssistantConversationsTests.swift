@@ -150,6 +150,23 @@ final class AIAssistantConversationsTests: LocalAgentTestCase {
         XCTAssertFalse(store.delete(0))
     }
 
+    func testLongFirstMessageFlattensCRLFAndKeepsWholeCharacters() {
+        let store = AIAssistantConversations(directory: directory)
+        let chat = store.create()
+        let letter = "e\u{301}"
+        let message = "  Line\r\n" + String(repeating: letter, count: 500)
+        store.touch(chat.id, firstMessage: message)
+        XCTAssertEqual(store.conversation(chat.id)?.title, "Line  " + String(repeating: letter, count: 34) + "…")
+        XCTAssertEqual(AIAssistantConversations.clean(message), "Line  " + String(repeating: letter, count: 74))
+    }
+
+    func testLongWhitespaceDoesNotHideTitleContent() {
+        let spaces = String(repeating: " ", count: 500)
+        XCTAssertNil(AIAssistantConversations.clean(spaces))
+        XCTAssertEqual(AIAssistantConversations.title(from: spaces + "Notes"), "Notes")
+        XCTAssertEqual(AIAssistantConversations.clean("Notes" + spaces + "end"), "Notes" + String(repeating: " ", count: 75))
+    }
+
     func testCreateSelectPersistAndDelete() throws {
         let store = AIAssistantConversations(directory: directory)
         let chat = store.create(project: " Trip ")
