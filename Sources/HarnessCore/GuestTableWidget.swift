@@ -55,7 +55,12 @@ public struct TableCard {
     private static let linkPattern = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\(([^)\s]+)\)"#)
 
     static func cell(_ text: String) -> String {
-        let plain = linkPattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1")
+        let plain: String
+        if text.utf8.contains(UInt8(ascii: "[")) {
+            plain = linkPattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1")
+        } else {
+            plain = text
+        }
         return plain.count > maxCell ? String(plain.prefix(maxCell - 1)) + "…" : plain
     }
 
@@ -64,8 +69,13 @@ public struct TableCard {
     }
 
     func numeric(_ column: Int) -> Bool {
-        let values = rows.compactMap { column < $0.count ? $0[column] : nil }.filter { !$0.isEmpty }
-        return !values.isEmpty && values.allSatisfy { Double($0.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "%", with: "")) != nil }
+        let values = rows.lazy.compactMap { column < $0.count ? $0[column] : nil }.filter { !$0.isEmpty }
+        return !values.isEmpty && values.allSatisfy { value in
+            if value.utf8.contains(UInt8(ascii: ",")) || value.utf8.contains(UInt8(ascii: "%")) {
+                return Double(value.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "%", with: "")) != nil
+            }
+            return Double(value) != nil
+        }
     }
 
     private static func fittingRows(_ rows: [[String]], budget: Int) -> [[String]] {

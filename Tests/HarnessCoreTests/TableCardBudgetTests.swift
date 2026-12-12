@@ -31,4 +31,21 @@ final class TableCardBudgetTests: XCTestCase {
         XCTAssertEqual(card.state["rows"] as? [[String]], [])
         XCTAssertEqual(card.state["hidden"] as? Int, 1)
     }
+
+    func testPlainCellsStillClipAndMarkdownLinksStillKeepTheirLabels() {
+        let prefix = String(repeating: "e\u{301}", count: TableCard.maxCell - 1)
+        XCTAssertEqual(TableCard.cell(prefix + "a"), prefix + "a")
+        XCTAssertEqual(TableCard.cell(prefix + "ab"), prefix + "…")
+        XCTAssertEqual(TableCard.cell("see [one](first) and [two](next)"), "see one and two")
+        XCTAssertEqual(TableCard.cell("keep [unfinished"), "keep [unfinished")
+        XCTAssertEqual(TableCard.cell("[\u{301}mark](target)"), "\u{301}mark")
+    }
+
+    func testNumericAlignmentUsesAllNonemptyValuesIncludingHiddenRows() {
+        let rows = [["1,000", "12%", "", "-2.4", "3e2"], ["2", "", "", "text"], ["", "8.5"]]
+        XCTAssertEqual(TableCard(rows: rows).state["numeric"] as? [Bool], [true, true, false, false, true])
+        var long = Array(repeating: ["1"], count: TableCard.maxRows)
+        long.append(["other"])
+        XCTAssertEqual(TableCard(rows: long).state["numeric"] as? [Bool], [false])
+    }
 }
