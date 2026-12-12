@@ -91,6 +91,25 @@ final class ChatTimersTests: XCTestCase {
         XCTAssertFalse(posted)
     }
 
+    func testLateRegistrationSkipsCancelledAndAlreadyArmedTimers() throws {
+        let timers = ChatTimers(url: nil, journal: journal()) { _ in
+            XCTFail("Neither timer is due")
+            return false
+        }
+        let cancelled = try timers.set(seconds: 3600, message: "Cancel", chat: "fixture").get()
+        let kept = try timers.set(seconds: 3600, message: "Keep", chat: "fixture").get()
+        let pending = timers.all.map(\.id)
+        XCTAssertFalse(timers.armIfPending(kept.id))
+        XCTAssertTrue(timers.cancel(id: cancelled.id, chat: "fixture"))
+        timers.start()
+
+        for id in pending {
+            XCTAssertFalse(timers.armIfPending(id))
+        }
+        XCTAssertEqual(timers.all, [kept])
+        XCTAssertTrue(timers.cancel(id: kept.id, chat: "fixture"))
+    }
+
     func testTimersSurviveARestartAndCanBeCancelled() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("timers-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

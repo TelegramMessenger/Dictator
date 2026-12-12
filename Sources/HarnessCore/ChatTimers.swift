@@ -98,9 +98,11 @@ public final class ChatTimers {
             return
         }
         started = true
-        let pending = items
+        let pending = items.map(\.id)
         lock.unlock()
-        pending.forEach(arm)
+        for id in pending {
+            armIfPending(id)
+        }
     }
 
     public func set(seconds: Int?, message rawMessage: String, chat: String?, now: Date = Date()) -> Result<ChatTimer, HarnessFailure> {
@@ -123,13 +125,10 @@ public final class ChatTimers {
         }
         let timer = ChatTimer(id: ids.take(after: items.map(\.id)), chat: chat, message: String(message.prefix(2000)), due: due, created: now)
         items.append(timer)
-        let armed = started
         lock.unlock()
         save()
         journal.log("timers", "#\(timer.id) set for \(seconds)s, rings in \(String(format: "%.1f", due.timeIntervalSince(now)))s")
-        if armed {
-            arm(timer)
-        }
+        armIfPending(timer.id)
         return .success(timer)
     }
 
@@ -153,17 +152,21 @@ public final class ChatTimers {
         return true
     }
 
-    private func arm(_ timer: ChatTimer) {
+    @discardableResult
+    func armIfPending(_ id: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard started, sources[id] == nil, let timer = items.first(where: { $0.id == id }) else {
+            return false
+        }
         let source = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
         source.schedule(wallDeadline: .now() + max(0, timer.due.timeIntervalSinceNow), leeway: .milliseconds(5))
         source.setEventHandler { [weak self] in
-            self?.ring(timer.id)
+            self?.ring(id)
         }
-        lock.lock()
-        sources[timer.id]?.cancel()
-        sources[timer.id] = source
-        lock.unlock()
+        sources[id] = source
         source.resume()
+        return true
     }
 
     private func ring(_ id: Int) {
