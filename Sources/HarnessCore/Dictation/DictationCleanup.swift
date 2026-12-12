@@ -19,7 +19,10 @@ public enum DictationCleanup {
     }
 
     public static func worthCleaning(_ text: String) -> Bool {
-        return text.count <= maximumCharacters && words(text).count >= minimumWords
+        if text.utf8.count > maximumCharacters && !text.dropFirst(maximumCharacters).isEmpty {
+            return false
+        }
+        return words(text, limit: minimumWords).count >= minimumWords
     }
 
     public static func maxTokens(for text: String) -> Int {
@@ -78,13 +81,17 @@ public enum DictationCleanup {
         })
     }
 
-    static func words(_ text: String) -> [String] {
+    static func words(_ text: String, limit: Int = .max) -> [String] {
+        guard limit > 0 else { return [] }
         var result: [String] = []
-        text.enumerateSubstrings(in: text.startIndex ..< text.endIndex, options: .byWords) { word, _, _, _ in
+        text.enumerateSubstrings(in: text.startIndex ..< text.endIndex, options: .byWords) { word, _, _, stop in
             guard let word, word.contains(where: { $0.isLetter || $0.isNumber }) else {
                 return
             }
             result.append(word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter { $0 != "'" && $0 != "’" })
+            if result.count == limit {
+                stop = true
+            }
         }
         return result
     }
