@@ -260,7 +260,8 @@ public final class TelegramChatNames {
         }
         var words: [Word] = []
         for piece in pieces {
-            let parts = piece.text.split(whereSeparator: { $0 == "'" || $0 == "’" }).map { fold(String($0)) }.filter { !$0.isEmpty }
+            let components = piece.text.split { $0 == "'" || $0 == "’" }
+            let parts = components.count > 1 ? components.map { fold(String($0)) }.filter { !$0.isEmpty } : []
             let word = Word(folded: fold(piece.text), exact: TextLanguage.exact(piece.text), parts: parts.count > 1 ? parts : [], script: piece.script, capitalized: piece.text.first?.isUppercase == true, first: words.isEmpty, lemma: lemmaAt[piece.range].map(fold))
             if !word.folded.isEmpty {
                 words.append(word)

@@ -36,6 +36,12 @@ final class TelegramRouterTests: XCTestCase {
         XCTAssertEqual(TelegramChatNames.mentions(of: [group], in: prompt), [])
     }
 
+    func testOnlyWordsWithMultiplePartsExposeApostropheMatches() {
+        let words = TelegramChatNames.tokens("Café ’Team’ Work'ten Work’ten Web''Club")
+        XCTAssertEqual(words.map(\.folded), ["cafe", "team", "workten", "workten", "webclub"])
+        XCTAssertEqual(words.map(\.parts), [[], [], ["work", "ten"], ["work", "ten"], ["web", "club"]])
+    }
+
     func testOrdinaryWordsAndSharedFirstNamesDoNotCount() {
         XCTAssertEqual(TelegramChatNames.mentions(of: chats, in: "start the engine"), [], "Art is not inside start")
         XCTAssertEqual(TelegramChatNames.mentions(of: chats, in: "a word about it"), [], "word is not Work")
