@@ -429,13 +429,15 @@ public final class LocalAgentMessageHooks {
                     ids = transaction.messageIdsInRange(peerId: peerId, namespace: Namespaces.Message.Cloud, range: 1 ... top.id, limit: LocalAgentHookCatchUp.firstScanLimit, fromUpperBound: true)
                     ids.reverse()
                 }
+                let title = peer.debugDisplayTitle
+                let watched = WatchedEvents(watches, chat: chat, kind: kind)
                 let candidates = ids.compactMap { id -> LocalAgentHookCandidate? in
                     guard let message = transaction.getMessage(id) else {
                         return nil
                     }
-                    return LocalAgentMessageHooks.candidate(message, peer: peer, kind: kind, accountPeerId: accountPeerId)
+                    return LocalAgentMessageHooks.candidate(message, title: title, accountPeerId: accountPeerId, watched: watched)
                 }
-                scans.append(Scan(chat: chat, kind: kind, title: peer.debugDisplayTitle, candidates: candidates, cursor: cursor, top: top.id, full: full, peerId: peerId))
+                scans.append(Scan(chat: chat, kind: kind, title: title, candidates: candidates, cursor: cursor, top: top.id, full: full, peerId: peerId))
             }
             return scans
         } |> deliverOn(queue)).start(next: { [weak self] scans in
@@ -586,25 +588,46 @@ public final class LocalAgentMessageHooks {
         return false
     }
 
-    static func candidate(_ message: Message, peer: Peer, kind: String, accountPeerId: PeerId) -> LocalAgentHookCandidate {
+    struct WatchedEvents {
+        let messages: Bool
+        let mentions: Bool
+        let voice: Bool
+        let gifts: Bool
+        let joins: Bool
+
+        init(_ watches: [LocalAgentHookWatch], chat: Int64, kind: String) {
+            func covers(_ event: LocalAgentAppHook.Event) -> Bool {
+                watches.contains { $0.covers(event, chat: chat, kind: kind) }
+            }
+            messages = covers(.messageReceived)
+            mentions = kind == "group" && covers(.mentionReceived)
+            voice = covers(.voiceReceived)
+            gifts = covers(.giftReceived)
+            joins = kind == "group" && covers(.memberJoined)
+        }
+    }
+
+    static func candidate(_ message: Message, title: String, accountPeerId: PeerId, watched: WatchedEvents) -> LocalAgentHookCandidate {
         guard message.flags.contains(.Incoming), message.author?.id != accountPeerId else {
             return LocalAgentHookCandidate(id: message.id.id, date: message.timestamp, events: [], payload: [:])
         }
-        var events: [LocalAgentAppHook.Event] = [.messageReceived]
-        if kind == "group", LocalAgentMessageHooks.mentionsUser(message, accountPeerId: accountPeerId) {
+        var events: [LocalAgentAppHook.Event] = watched.messages ? [.messageReceived] : []
+        if watched.mentions, LocalAgentMessageHooks.mentionsUser(message, accountPeerId: accountPeerId) {
             events.append(.mentionReceived)
         }
         let duration = LocalAgentMessageHooks.voiceDuration(message)
-        if duration != nil {
+        if watched.voice, duration != nil {
             events.append(.voiceReceived)
         }
-        if LocalAgentMessageHooks.isGift(message) {
+        if watched.gifts, LocalAgentMessageHooks.isGift(message) {
             events.append(.giftReceived)
         }
-        if kind == "group", LocalAgentMessageHooks.joined(message) {
+        if watched.joins, LocalAgentMessageHooks.joined(message) {
             events.append(.memberJoined)
         }
-        let title = peer.debugDisplayTitle
+        guard !events.isEmpty else {
+            return LocalAgentHookCandidate(id: message.id.id, date: message.timestamp, events: [], payload: [:])
+        }
         var payload: [String: Any] = ["id": Int(message.id.id), "from": message.author?.debugDisplayTitle ?? title, "text": String(TelegramAgentEnvironment.describe(message).prefix(2_000))]
         if let duration {
             payload["seconds"] = Int(duration)
