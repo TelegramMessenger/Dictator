@@ -81,4 +81,20 @@ final class MacContactTests: XCTestCase {
         XCTAssertEqual(store.saves, 0)
         XCTAssertTrue(try fixture.catalog().isEmpty)
     }
+
+    func testSearchOrdersTiedDisplayNamesAcrossPages() throws {
+        let ids = (0..<26).map { "row-\($0)" }.sorted()
+        store.records = ids.reversed().map { MacContact(id: $0, names: ["given_name": "Match"]) }
+        store.records.append(MacContact(id: "first", names: ["organization": "A Match"]))
+        store.records.append(MacContact(id: "last", names: ["family_name": "Z Match"]))
+
+        let first = try fixture.result("contacts_search", ["query": "match"])
+        let next = try XCTUnwrap(first["nextPageToken"])
+        let second = try fixture.result("contacts_search", ["query": "match", "page_token": next])
+        let firstRows = try XCTUnwrap(first["items"] as? [[String: Any]])
+        let secondRows = try XCTUnwrap(second["items"] as? [[String: Any]])
+        XCTAssertEqual(firstRows.count, 25)
+        XCTAssertEqual((firstRows + secondRows).compactMap { $0["contact_id"] as? String }, ["first"] + ids + ["last"])
+        XCTAssertNil(second["nextPageToken"])
+    }
 }

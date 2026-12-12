@@ -30,8 +30,10 @@ struct MacContactTools: MacAppService {
         switch tool {
         case "contacts_search":
             return MacAppOperation {
-                let rows = try store.search(args.trimmed("query")).sorted { ($0.display, $0.id ?? "") < ($1.display, $1.id ?? "") }
-                return try MacAppTools.page(rows, args, json: \.summary)
+                let contacts = try store.search(args.trimmed("query"))
+                let names = contacts.map(\.display)
+                let order = contacts.indices.sorted { (names[$0], contacts[$0].id ?? "") < (names[$1], contacts[$1].id ?? "") }
+                return try MacAppTools.page(order, args) { contacts[$0].summary }
             }
         case "contacts_list_groups":
             return MacAppOperation {
