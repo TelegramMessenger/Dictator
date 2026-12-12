@@ -36,7 +36,23 @@ final class LongLivedThreadTests: XCTestCase {
         automations.start()
         defer { automations.stop() }
         XCTAssertEqual(probe.ticked.wait(timeout: .now() + 5), .success)
-        XCTAssertTrue(probe.released(within: 2), "the loop thread lives for the app's lifetime, so a tick must drain its own pool")
+        XCTAssertTrue(probe.released(within: 2), "each automation tick must drain its own pool before the next check")
+    }
+
+    func testStoppingAfterTheFirstTickReleasesTheSchedulerBeforeTheNextInterval() {
+        let started = expectation(description: "first tick")
+        var scheduler: Automations? = Automations(url: nil, journal: Journal(url: nil), isReady: {
+            started.fulfill()
+            return false
+        }, readMessages: { _, _ in .success(("", [])) }, run: { _, _ in .success("") }, deliver: { _ in true })
+        let released = XCTNSPredicateExpectation(predicate: NSPredicate { [weak scheduler] _, _ in
+            scheduler == nil
+        }, object: nil)
+        scheduler?.start()
+        wait(for: [started], timeout: 2)
+        scheduler?.stop()
+        scheduler = nil
+        wait(for: [released], timeout: 2)
     }
 
     func testAChatLoopTickReleasesWhatItAutoreleasedWhileTheLoopKeepsRunning() {

@@ -67,7 +67,7 @@ public final class Automations {
     private var items: [Automation] = []
     private let ids: IdCounter
     private var outbox: [(chat: String, text: String)] = []
-    private var running = false
+    private var timer: DispatchSourceTimer?
     private var busy = Set<Int>()
     private var lastWaitNote: Date?
     public var onChange: (() -> Void)?
@@ -277,30 +277,30 @@ public final class Automations {
 
     public func start() {
         lock.lock()
-        guard !running else {
-            lock.unlock()
-            return
-        }
-        running = true
-        lock.unlock()
-        Thread.detachNewThread { [weak self] in
-            while let self, self.isRunning {
-                autoreleasepool { self.tick() }
-                Thread.sleep(forTimeInterval: Automations.tickInterval)
+        defer { lock.unlock() }
+        guard timer == nil else { return }
+        let source = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        source.setEventHandler { [weak self, weak source] in
+            guard let self, let source, !source.isCancelled else { return }
+            autoreleasepool { self.tick() }
+            if !source.isCancelled {
+                source.schedule(deadline: .now() + Automations.tickInterval)
             }
         }
+        timer = source
+        source.schedule(deadline: .now())
+        source.activate()
     }
 
     public func stop() {
         lock.lock()
-        running = false
+        timer?.cancel()
+        timer = nil
         lock.unlock()
     }
 
-    private var isRunning: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return running
+    deinit {
+        timer?.cancel()
     }
 
     public func tick() {
