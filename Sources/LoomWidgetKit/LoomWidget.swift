@@ -148,21 +148,20 @@ public enum LoomWidget {
     }
 
     public static func render(_ source: String, width: Int = 360, height: Int = 0, dark: Bool = false, state: [String: Any] = [:], actions: [[String: Any]] = []) -> Result<Preview, Diagnostic> {
-        let document: Document
-        let warnings: [Diagnostic]
-        switch compileWithWarnings(source) {
-        case let .success(compiled):
-            document = compiled.document
-            warnings = compiled.warnings
-        case let .failure(diagnostic):
-            return .failure(diagnostic)
+        compileWithWarnings(source).flatMap { compiled in
+            if let problem = stateProblem(state) {
+                return .failure(problem)
+            }
+            return render(compiled, width: width, height: height, dark: dark, state: state, actions: actions)
         }
-        if let problem = stateProblem(state) {
-            return .failure(problem)
-        }
+    }
+
+    private typealias Compiled = (document: Document, warnings: [Diagnostic])
+
+    private static func render(_ compiled: Compiled, width: Int, height: Int, dark: Bool, state: [String: Any], actions: [[String: Any]] = []) -> Result<Preview, Diagnostic> {
         let work = { () -> Result<Preview, Diagnostic> in
             LoomView.withSoftwareSnapshot {
-                renderNow(document, warnings: warnings, width: width, height: height, dark: dark, state: state, actions: actions)
+                renderNow(compiled.document, warnings: compiled.warnings, width: width, height: height, dark: dark, state: state, actions: actions)
             }
         }
         if Thread.isMainThread {
@@ -247,8 +246,15 @@ public enum LoomWidget {
         if let problem = stateProblem(state) {
             return problem
         }
+        let compiled: Compiled
+        switch compileWithWarnings(source) {
+        case let .success(result):
+            compiled = result
+        case let .failure(problem):
+            return problem
+        }
         for dark in [false, true] {
-            switch render(source, width: width == 0 ? 360 : width, height: height, dark: dark, state: state ?? [:]) {
+            switch render(compiled, width: width == 0 ? 360 : width, height: height, dark: dark, state: state ?? [:]) {
             case let .failure(problem):
                 return problem
             case let .success(preview):

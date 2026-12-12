@@ -89,6 +89,30 @@ final class LoomWidgetTests: WidgetCompilerTestCase {
         XCTAssertNotNil(LoomWidget.stateProblem(["a": String(repeating: "x", count: LoomWidget.maxStateBytes)]))
     }
 
+    func testVerificationChecksStateFirstWhilePreviewReportsSourceErrorsFirst() throws {
+        let source = "VStack {"
+        let state = ["invalid": Date(timeIntervalSince1970: 0)]
+        let stateError = try XCTUnwrap(LoomWidget.stateProblem(state))
+        XCTAssertEqual(LoomWidget.verify(source, state: state, width: 0, height: 0), stateError)
+        let sourceError = try XCTUnwrap(LoomWidget.check(source))
+        XCTAssertThrowsError(try LoomWidget.render(source, state: state).get()) { error in
+            XCTAssertEqual(error as? LoomWidget.Diagnostic, sourceError)
+        }
+        XCTAssertThrowsError(try LoomWidget.render("Text(\"Ready\")", state: state).get()) { error in
+            XCTAssertEqual(error as? LoomWidget.Diagnostic, stateError)
+        }
+    }
+
+    func testVerificationPreservesTheLocationOfACompilerWarning() throws {
+        let source = "state rows = []\nVStack { for row in rows key row { Text(row) } }"
+        let warning = try XCTUnwrap(LoomWidget.compileWithWarnings(source).get().warnings.first)
+        XCTAssertGreaterThan(warning.line, 0)
+        let issue = try XCTUnwrap(LoomWidget.verify(source, state: nil, width: 0, height: 80))
+        XCTAssertEqual(issue.message, "fix this warning first: " + warning.message)
+        XCTAssertEqual(issue.line, warning.line)
+        XCTAssertEqual(issue.column, warning.column)
+    }
+
     func testPreviewTapsAndReportsEvents() throws {
         let preview = try LoomWidget.render(LoomWidget.example("counter") ?? "", actions: [["tap": "plus"], ["tap": "plus"]]).get()
         XCTAssertEqual(preview.state["count"] as? Int, 2)
