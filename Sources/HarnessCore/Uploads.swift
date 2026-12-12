@@ -22,12 +22,18 @@ public final class UploadStore {
 
     private let lock = NSLock()
     private var uploads: [Upload] = []
+    private var expiryTimer: DispatchSourceTimer?
+    private var nextExpiry: Date?
     private let lifetime: TimeInterval
     private let capacity: Int
 
     public init(lifetime: TimeInterval = 24 * 60 * 60, capacity: Int = 256 * 1024 * 1024) {
         self.lifetime = lifetime
         self.capacity = capacity
+    }
+
+    deinit {
+        expiryTimer?.cancel()
     }
 
     @discardableResult
@@ -41,7 +47,37 @@ public final class UploadStore {
         while uploads.reduce(0, { $0 + $1.data.count }) > capacity, uploads.count > 1 {
             uploads.removeFirst()
         }
+        scheduleExpiryLocked(for: now)
         return upload
+    }
+
+    private func scheduleExpiryLocked(for date: Date) {
+        guard lifetime.isFinite, !uploads.isEmpty else { return }
+        let expiry = date.addingTimeInterval(lifetime)
+        if let nextExpiry, nextExpiry <= expiry { return }
+        nextExpiry = expiry
+        if expiryTimer == nil {
+            let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+            timer.setEventHandler { [weak self] in self?.expireUploads() }
+            expiryTimer = timer
+            timer.resume()
+        }
+        let delay = max(0.1, expiry.timeIntervalSinceNow)
+        expiryTimer?.schedule(wallDeadline: .now() + delay, leeway: .milliseconds(100))
+    }
+
+    private func expireUploads() {
+        lock.lock()
+        defer { lock.unlock() }
+        let now = Date()
+        uploads.removeAll { now.timeIntervalSince($0.date) > lifetime }
+        nextExpiry = nil
+        if let oldest = uploads.lazy.map(\.date).min() {
+            scheduleExpiryLocked(for: oldest)
+        } else {
+            expiryTimer?.cancel()
+            expiryTimer = nil
+        }
     }
 
     public func upload(id: String, now: Date = Date()) -> Upload? {
