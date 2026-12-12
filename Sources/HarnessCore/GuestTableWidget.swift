@@ -78,17 +78,26 @@ public struct TableCard {
         }
     }
 
-    private static func fittingRows(_ rows: [[String]], budget: Int) -> [[String]] {
+    private static func fittingRows(_ source: ArraySlice<[String]>, width: Int, budget: Int) -> [[String]] {
+        var rows: [[String]] = []
+        rows.reserveCapacity(source.count)
+        var cellBytes = 0
+        for row in source {
+            let cells = (0..<width).map { $0 < row.count ? cell(row[$0]) : "" }
+            cellBytes += cells.reduce(0) { $0 + $1.utf8.count }
+            guard cellBytes <= budget else { break }
+            rows.append(cells)
+        }
         guard !rows.isEmpty else { return rows }
-        if let encoded = try? JSONSerialization.data(withJSONObject: rows), encoded.count <= budget {
+        if rows.count == source.count, let encoded = try? JSONSerialization.data(withJSONObject: rows), encoded.count <= budget {
             return rows
         }
 
-        var counts = [rows.count]
+        var counts = [source.count]
         while let last = counts.last, last > 0 {
             counts.append(last - max(1, last / 10))
         }
-        var tooLarge = 0
+        var tooLarge = counts.lastIndex(where: { $0 > rows.count }) ?? 0
         var fits = counts.count - 1
         while fits - tooLarge > 1 {
             let middle = tooLarge + (fits - tooLarge) / 2
@@ -104,9 +113,8 @@ public struct TableCard {
 
     public var state: [String: Any] {
         let width = self.width
-        let prepared = rows.prefix(TableCard.maxRows).map { row in (0..<width).map { $0 < row.count ? TableCard.cell(row[$0]) : "" } }
         let budget = LoomWidget.maxStateBytes - 2_048 - title.utf8.count - note.utf8.count - columns.joined().utf8.count
-        let shown = TableCard.fittingRows(prepared, budget: budget)
+        let shown = TableCard.fittingRows(rows.prefix(TableCard.maxRows), width: width, budget: budget)
         let header = columns.contains(where: { !$0.isEmpty }) ? (0..<width).map { $0 < columns.count ? TableCard.text(columns[$0]) : "" } : []
         return [
             "title": title.isEmpty ? "\(rows.count) items" : title,
