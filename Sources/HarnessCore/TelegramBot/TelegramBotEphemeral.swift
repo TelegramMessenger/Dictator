@@ -489,7 +489,7 @@ public enum TelegramBotGuestHost {
         }
         let lines = messages.map { message -> String in
             let from = TelegramBotGuestMessage.visible(message["from"] as? String ?? "someone")
-            let text = TelegramBotGuestMessage.visible(message["text"] as? String ?? "").replacingOccurrences(of: "\n", with: " ")
+            let text = TelegramBotGuestMessage.visible(message["text"] as? String ?? "")
             return "\(from.prefix(64)): \(text.prefix(1000))"
         }
         return lines.joined(separator: "\n")
