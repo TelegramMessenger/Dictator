@@ -55,6 +55,41 @@ final class LongLivedThreadTests: XCTestCase {
         wait(for: [released], timeout: 2)
     }
 
+    func testAnIdleChatLoopSchedulerCanBeReleasedBeforeItsNextTick() {
+        let started = expectation(description: "first tick")
+        var loops: ChatLoops? = ChatLoops(url: nil, journal: Journal(url: nil), isReady: {
+            started.fulfill()
+            return false
+        }, run: { _, _ in .success("") }, deliver: { _, _ in })
+        addTeardownBlock { [weak loops] in loops?.stopTicking() }
+        let released = XCTNSPredicateExpectation(predicate: NSPredicate { [weak loops] _, _ in
+            loops == nil
+        }, object: nil)
+        loops?.start()
+        wait(for: [started], timeout: 2)
+        loops = nil
+        wait(for: [released], timeout: 2)
+    }
+
+    func testStartingALoopDuringATickWakesTheSchedulerAgain() throws {
+        let tick = DispatchSemaphore(value: 0)
+        let resume = DispatchSemaphore(value: 0)
+        let loops = ChatLoops(url: nil, journal: Journal(url: nil), isReady: {
+            tick.signal()
+            _ = resume.wait(timeout: .now() + 5)
+            return false
+        }, run: { _, _ in .success("") }, deliver: { _, _ in })
+        defer {
+            loops.stopTicking()
+            resume.signal()
+        }
+        loops.start()
+        XCTAssertEqual(tick.wait(timeout: .now() + 2), .success)
+        _ = try loops.start(chat: "sample", agent: nil, session: "sample", prompt: "check", interval: 60).get()
+        resume.signal()
+        XCTAssertEqual(tick.wait(timeout: .now() + 2), .success)
+    }
+
     func testAChatLoopTickReleasesWhatItAutoreleasedWhileTheLoopKeepsRunning() {
         let probe = Probe()
         let loops = ChatLoops(url: nil, journal: Journal(url: nil), isReady: {
