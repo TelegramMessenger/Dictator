@@ -6,7 +6,7 @@ import XCTest
 import HarnessCore
 
 final class LocalizationTests: XCTestCase {
-    private let languages = ["en", "ru", "uk", "es", "it", "fa"]
+    private let languages = ["en", "ru", "uk", "es", "it", "fa", "zh-Hans"]
 
     private var package: URL {
         URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -85,7 +85,7 @@ final class LocalizationTests: XCTestCase {
             for language in languages {
                 let translated = try plurals(directory(module, language).appendingPathComponent("Localizable.stringsdict"))
                 XCTAssertEqual(Set(base.keys), Set(translated.keys))
-                let categories: Set<String> = ["ru", "uk"].contains(language) ? ["one", "few", "many", "other"] : ["es", "it"].contains(language) ? ["one", "many", "other"] : ["one", "other"]
+                let categories: Set<String> = ["ru", "uk"].contains(language) ? ["one", "few", "many", "other"] : ["es", "it"].contains(language) ? ["one", "many", "other"] : language == "zh-Hans" ? ["other"] : ["one", "other"]
                 for (key, entry) in translated {
                     let rule = try XCTUnwrap(entry["count"] as? [String: String], key)
                     XCTAssertEqual(rule["NSStringFormatSpecTypeKey"], "NSStringPluralRuleType")
