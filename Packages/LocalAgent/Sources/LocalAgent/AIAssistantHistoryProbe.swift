@@ -17,15 +17,15 @@ extension AIAssistantHistory {
         let file = directory.appendingPathComponent("history.json")
         AIAssistantHistorySaver.flushIfRegistered(file)
         let hasDraft = FileManager.default.fileExists(atPath: directory.appendingPathComponent("composer.json").path)
-        let keptAside = !AIAssistantDamagedFile.copies(of: file).isEmpty
+        lazy var keptAside = !AIAssistantDamagedFile.copies(of: file).isEmpty
         guard FileManager.default.fileExists(atPath: file.path) else {
-            return AIAssistantHistoryProbe(blank: !keptAside && !hasDraft, empty: !hasDraft, attention: false)
+            return AIAssistantHistoryProbe(blank: !hasDraft && !keptAside, empty: !hasDraft, attention: false)
         }
         guard let data = try? AIAssistantEncryptedStorage.read(from: file), !data.isEmpty, let stored = try? JSONDecoder().decode(AIAssistantLossyArray<AIAssistantRecord>.self, from: data), stored.dropped == 0 else {
             return nil
         }
         var records = stored.elements
-        let blank = !hasDraft && !keptAside && !records.contains { $0.outgoing || $0.speaker != nil }
+        let blank = !hasDraft && !records.contains { $0.outgoing || $0.speaker != nil } && !keptAside
         var needsAttention = records.contains { $0.delivery != nil }
         if let attention {
             var pages = AIAssistantWidgetPages(directory: directory)

@@ -136,6 +136,28 @@ final class AIAssistantDamagedStorageTests: LocalAgentTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: pages.path).filter { $0.hasSuffix(".html") }.count, 0)
     }
 
+    func testHistoryProbeKeepsAnOtherwiseBlankChatWithACopy() throws {
+        let file = directory.appendingPathComponent("history.json")
+        let copy = directory.appendingPathComponent("history.damaged-1.json")
+        XCTAssertEqual(AIAssistantHistory.probe(directory: directory)?.blank, true)
+        try Data("[]".utf8).writeAssistantFixture(to: copy)
+        XCTAssertEqual(AIAssistantHistory.probe(directory: directory), AIAssistantHistoryProbe(blank: false, empty: true, attention: false))
+
+        let incoming = AIAssistantRecord(id: 1, outgoing: false, text: "Welcome", date: 1)
+        try JSONEncoder().encode([incoming]).writeAssistantFixture(to: file)
+        XCTAssertEqual(AIAssistantHistory.probe(directory: directory)?.blank, false)
+        try FileManager.default.removeItem(at: copy)
+        XCTAssertEqual(AIAssistantHistory.probe(directory: directory)?.blank, true)
+    }
+
+    func testHistoryProbeStillChecksAttentionForANonblankChat() throws {
+        let file = directory.appendingPathComponent("history.json")
+        let outgoing = AIAssistantRecord(id: 1, outgoing: true, text: "Question", date: 1)
+        try JSONEncoder().encode([outgoing]).writeAssistantFixture(to: file)
+        let probe = AIAssistantHistory.probe(directory: directory) { $0.first?.text == "Question" }
+        XCTAssertEqual(probe, AIAssistantHistoryProbe(blank: false, empty: false, attention: true))
+    }
+
     func testAChatWhoseHistoryWasKeptAsideIsNotBlank() throws {
         XCTAssertTrue(AIAssistantHistory(directory: directory).isBlank, "a chat nobody wrote in")
         try Data("{\"this is\": not a history".utf8).writeAssistantFixture(to: directory.appendingPathComponent("history.json"))
