@@ -265,6 +265,17 @@ final class AIAssistantHistoryTests: LocalAgentTestCase {
         XCTAssertEqual(history.records.first?.text, "5")
     }
 
+    func testPreviewFlattensLineFeedsAfterLimitingUTF16() {
+        let record = AIAssistantRecord(id: 1, outgoing: false, text: "e\u{301}\r\n🌙", date: 1)
+        let raw = AIAssistantPreview(records: [record])
+        XCTAssertTrue(raw.text.utf8.elementsEqual("e\u{301}\r 🌙".utf8))
+        let prefix = String(repeating: "a", count: 399_998)
+        let whole = AIAssistantPreview(records: [record], parsedText: prefix + "🌙")
+        XCTAssertEqual(whole.text, prefix + "🌙")
+        let split = AIAssistantPreview(records: [record], parsedText: prefix + "\n🌙")
+        XCTAssertEqual(split.text, prefix + " \u{FFFD}")
+    }
+
     func testPreviewDescribesVoiceAndStripsMarkdown() {
         XCTAssertEqual(AIAssistantPreview(records: [AIAssistantRecord(id: 1, outgoing: true, text: "", date: 1, voice: .init(fileName: "a", duration: 1, waveform: nil, size: 1))]).text, "Voice message")
         XCTAssertEqual(AIAssistantPreview(records: [AIAssistantRecord(id: 1, outgoing: false, text: "**Done**\nnext", date: 1)], parsedText: "Done\nnext").text, "Done next")

@@ -1627,7 +1627,10 @@ public struct AIAssistantPreview: Equatable {
         } else if let speaker = last.speaker ?? last.sender?.name {
             self.text = speaker + ": " + last.text.replacingOccurrences(of: "\n", with: " ")
         } else {
-            self.text = String(decoding: (parsedText ?? last.text).utf16.prefix(400_000), as: UTF16.self).replacingOccurrences(of: "\n", with: " ")
+            let source = parsedText ?? last.text
+            let prefix = source.utf16.prefix(400_000)
+            let clipped = prefix.endIndex == source.endIndex ? source : String(decoding: prefix, as: UTF16.self)
+            self.text = clipped.utf16.contains(0x0A) ? clipped.replacingOccurrences(of: "\n", with: " ") : clipped
         }
         self.timestamp = last.date
     }
