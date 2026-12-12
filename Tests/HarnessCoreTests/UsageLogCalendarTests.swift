@@ -36,6 +36,26 @@ final class UsageLogCalendarTests: XCTestCase {
         XCTAssertEqual(log.digests(after: "2025-03-09").map(\.day), ["2025-03-10"])
     }
 
+    func testRecentSummaryUsesOnlyTheRequestedCompletedDaysWithEvents() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2025-04-20T12:00:00Z"))
+        let log = UsageLog(url: nil, journal: Journal(url: nil), calendar: calendar, now: { now })
+        log.setEnabled(true)
+        let events = (0 ... 18).filter { $0 != 2 }.map { offset in
+            UsageEvent(kind: .feature, name: "Sample \(offset)", date: now.addingTimeInterval(-Double(offset) * 86400))
+        }
+        XCTAssertEqual(log.record(events), events.count)
+
+        let all = log.digests(after: nil)
+        XCTAssertEqual(all.count, UsageLog.digestDays)
+        XCTAssertEqual(all.suffix(2).map(\.day), ["2025-04-17", "2025-04-19"])
+        XCTAssertEqual(log.recentSummary(days: 2), all.suffix(2).map(\.digest).joined(separator: "\n\n"))
+        XCTAssertEqual(log.recentSummary(days: 30), all.map(\.digest).joined(separator: "\n\n"))
+        XCTAssertNil(log.recentSummary(days: 0))
+        XCTAssertTrue(log.digests(after: "2025-04-19").isEmpty)
+    }
+
     func testDaysAreGregorianWhateverCalendarTheMacUses() throws {
         let formatter = ISO8601DateFormatter()
         let opened = try XCTUnwrap(formatter.date(from: "2026-10-28T18:30:00Z"))
