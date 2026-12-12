@@ -322,11 +322,12 @@ public final class MCPStdioClient: MCPConnection {
         let previouslyScannedBytes = buffer.count
         buffer.append(data)
         heard += 1
-        var searchStart = buffer.startIndex + previouslyScannedBytes
+        var lineStart = buffer.startIndex
+        var searchStart = lineStart + previouslyScannedBytes
         while let newline = buffer[searchStart...].firstIndex(of: 0x0a) {
-            let line = buffer[buffer.startIndex ..< newline]
-            buffer.removeSubrange(buffer.startIndex ... newline)
-            searchStart = buffer.startIndex
+            let line = buffer[lineStart ..< newline]
+            lineStart = buffer.index(after: newline)
+            searchStart = lineStart
             guard let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else {
                 continue
             }
@@ -343,6 +344,9 @@ public final class MCPStdioClient: MCPConnection {
             } else if let message = (object["error"] as? [String: Any])?["message"] as? String {
                 serverError = message
             }
+        }
+        if lineStart > buffer.startIndex {
+            buffer = Data(buffer[lineStart...])
         }
         condition.broadcast()
         condition.unlock()
