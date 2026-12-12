@@ -8,6 +8,23 @@ final class UserMemoryTests: XCTestCase {
         return UserMemory(url: url, journal: Journal(url: nil), now: { [unowned self] in self.clock })
     }
 
+    func testShortFirstMessagesStillLimitRememberedSessions() throws {
+        for opener in ["Hi", "/command argument", "[Agent Harness] update"] {
+            let memory = make()
+            let note = "The project checklist includes a build review"
+            _ = try memory.remember(note, source: "fixture").get()
+            let chats = (0 ..< UserMemory.sessionsRemembered).map { "chat-\($0)" }
+            for chat in chats {
+                XCTAssertNil(memory.context(for: opener, chat: chat, includeMemories: false))
+            }
+            XCTAssertNil(memory.context(for: opener, chat: "extra", includeMemories: false))
+            memory.forgetShown(chat: "extra")
+
+            let repeated = chats.compactMap { memory.context(for: note, chat: $0, includeMemories: true) }
+            XCTAssertEqual(repeated.count, 1, "one previous session should have left the cache for \(opener)")
+        }
+    }
+
     func testMarkersNeverEnterRollingMemoryAndLegacyTurnsAreScrubbedOnce() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }

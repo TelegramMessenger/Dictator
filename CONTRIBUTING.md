@@ -227,6 +227,8 @@ sending is paused while it runs. Custom agents keep one memory shared by their c
 Long-term memory about the user (`UserMemory`, `memory.json`) is shared by every chat, agent, task and automation.
 The agent writes it with the `memory` tools, a daily review of recorded turns adds and corrects items, and new
 sessions start with `card()`. The Memory page in the app and the chat tools edit the same store.
+The in-memory cache of notes already shown to a session is capped at `UserMemory.sessionsRemembered` even when
+the first message skips recall. Evicting a session from that cache leaves the saved notes intact.
 
 Deep memory (`DeepMemory.swift`) is the Hindsight plugin plus its Mac-side client. `HarnessPlugins.defaults` installs
 it in the provisioning boot, next to Hermes, like the toolbox. `DeepMemory.sync` sends unsent turns, changed or forgotten facts and
