@@ -258,6 +258,7 @@ final class MemoryLoomPageTests: XCTestCase {
         ready.running = true
         let controller = HarnessController.preview(ready)
         controller.deepPaused = true
+        controller.memories = makeMemories(count: 2)
         controller.learnedFacts = makeFacts(count: 22)
 
         var invalidations = 0
@@ -277,6 +278,7 @@ final class MemoryLoomPageTests: XCTestCase {
         let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 600))
         view.layoutSubtreeIfNeeded()
         view.loomView.updateNow()
+        XCTAssertEqual(view.loomView.runtime.value(of: "learnedFacts"), .list([]))
 
         // Switch to Learned tab resets showAll.
         page.handle(event: "selectTab", args: [.int(1)])
@@ -287,6 +289,8 @@ final class MemoryLoomPageTests: XCTestCase {
 
         XCTAssertEqual(view.loomView.runtime.value(of: "learnedTab"), .bool(true))
         XCTAssertEqual(view.loomView.runtime.value(of: "deepEnabled"), .bool(false))
+        XCTAssertEqual(view.loomView.runtime.value(of: "savedGroups"), .list([]))
+        XCTAssertEqual(view.loomView.runtime.value(of: "learnedFacts"), .list([]))
         XCTAssertEqual(
             view.loomView.runtime.value(of: "learnedOffNote"),
             .string(L10n.tr("memoryPage.deep.memory.is.off.turn.it.on.above"))
@@ -324,8 +328,10 @@ final class MemoryLoomPageTests: XCTestCase {
         XCTAssertEqual(initialFacts.count, 20)
 
         // Show all learned facts.
+        controller.memories = makeMemories(count: 3)
         page.handle(event: "showAll", args: [])
         view.syncState()
+        XCTAssertEqual(view.loomView.runtime.value(of: "savedGroups"), .list([]))
         XCTAssertEqual(view.loomView.runtime.value(of: "moreLearnedCount"), .int(0))
         guard case let .list(allFacts)? = view.loomView.runtime.value(of: "learnedFacts") else {
             return XCTFail("Expected full learnedFacts list")
@@ -347,6 +353,11 @@ final class MemoryLoomPageTests: XCTestCase {
         view.reveal("memory.list")
         XCTAssertFalse(pageState.learned)
         XCTAssertEqual(view.loomView.runtime.value(of: "learnedTab"), .bool(false))
+        XCTAssertEqual(view.loomView.runtime.value(of: "learnedFacts"), .list([]))
+        guard case let .list(groups)? = view.loomView.runtime.value(of: "savedGroups") else {
+            return XCTFail("Expected saved groups after returning to Saved")
+        }
+        XCTAssertEqual(groups.count, 3)
     }
 
     func testTopCardControlsInvokeExpectedCallbacks() throws {
