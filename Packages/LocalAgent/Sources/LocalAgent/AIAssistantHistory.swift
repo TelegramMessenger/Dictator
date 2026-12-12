@@ -694,26 +694,23 @@ public final class AIAssistantHistory {
 
     public static func thinkingRuns(_ records: [AIAssistantRecord], thinking: (AIAssistantRecord) -> Bool) -> AIAssistantThinkingRuns {
         var runs = AIAssistantThinkingRuns()
-        var run: [AIAssistantRecord] = []
+        var ids: [Int32] = []
+        var agents: [Int] = []
         func close() {
-            var agents: [Int] = []
-            for record in run {
-                if let agent = record.agent, !agents.contains(agent) {
+            if agents.count > 1, let first = ids.first {
+                runs.agents[first] = agents
+                runs.hidden.formUnion(ids.dropFirst())
+            }
+            ids = []
+            agents = []
+        }
+        for index in records.indices {
+            if let agent = records[index].agent, thinking(records[index]) {
+                ids.append(records[index].id)
+                if !agents.contains(agent) {
                     agents.append(agent)
                 }
-            }
-            if run.count > 1, agents.count > 1, let first = run.first {
-                runs.agents[first.id] = agents
-                for record in run.dropFirst() {
-                    runs.hidden.insert(record.id)
-                }
-            }
-            run = []
-        }
-        for record in records {
-            if record.agent != nil, thinking(record) {
-                run.append(record)
-            } else {
+            } else if !ids.isEmpty {
                 close()
             }
         }
