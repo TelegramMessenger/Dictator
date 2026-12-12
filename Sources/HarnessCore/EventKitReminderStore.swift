@@ -24,12 +24,22 @@ struct MacReminder: Equatable {
     var recurring = false
     var alarmCount = 0
 
-    var json: [String: Any] {
+    final class DueFormatter {
+        private lazy var timed = ISO8601DateFormatter()
+
+        func string(_ due: DateComponents) -> String? {
+            guard let date = due.date else { return nil }
+            if due.hour == nil {
+                return String(format: "%04d-%02d-%02d", due.year ?? 0, due.month ?? 0, due.day ?? 0)
+            }
+            return timed.string(from: date)
+        }
+    }
+
+    func json(using formatter: DueFormatter = .init()) -> [String: Any] {
         var result: [String: Any] = ["list_id": list, "title": MacAppTools.bounded(title, 512), "notes": MacAppTools.bounded(notes, 2048), "priority": priority, "completed": completed, "recurring": recurring, "alarm_count": alarmCount]
         result["reminder_id"] = id
-        if let due, let date = due.date {
-            result["due"] = due.hour == nil ? String(format: "%04d-%02d-%02d", due.year ?? 0, due.month ?? 0, due.day ?? 0) : ISO8601DateFormatter().string(from: date)
-        }
+        result["due"] = due.flatMap(formatter.string)
         return result
     }
 

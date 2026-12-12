@@ -78,4 +78,26 @@ final class MacReminderTests: XCTestCase {
         XCTAssertEqual(try fixture.call("reminders_list")["ok"] as? Bool, false)
         XCTAssertTrue(store.records.isEmpty)
     }
+
+    func testDueRangeIncludesItsStartAndExcludesItsEndAndUndatedItems() throws {
+        let start = "2027-03-15T10:00:00Z"
+        let end = "2027-03-15T11:00:00Z"
+        store.records = try [
+            MacReminder(id: "a", list: "work", title: "First", due: MacReminder.date(start)),
+            MacReminder(id: "b", list: "work", title: "Middle", due: MacReminder.date("2027-03-15T10:45:00Z")),
+            MacReminder(id: "c", list: "work", title: "Last", due: MacReminder.date(end)),
+            MacReminder(id: "d", list: "work", title: "Undated")
+        ]
+        func rows(_ args: [String: Any]) throws -> [[String: Any]] {
+            let result = try fixture.result("reminders_list", args)
+            return try XCTUnwrap(result["items"] as? [[String: Any]])
+        }
+        let matches = try rows(["due_from": start, "due_before": end])
+        XCTAssertEqual(matches.compactMap { $0["due"] as? String }, [start, "2027-03-15T10:45:00Z"])
+        XCTAssertEqual(try rows(["due_from": end]).compactMap { $0["reminder_id"] as? String }, ["c"])
+        XCTAssertTrue(try rows(["due_before": start]).isEmpty)
+        let unfiltered = try rows([:])
+        XCTAssertEqual(unfiltered.count, 4)
+        XCTAssertNil(unfiltered.last?["due"])
+    }
 }
