@@ -93,6 +93,22 @@ final class ChatHistorySeedTests: XCTestCase {
         XCTAssertEqual(ChatTurn.list([["role": "user", "text": "a"], ["role": "bot", "text": "b"], ["text": "c"], ["role": "summary", "text": "s"]]), [ChatTurn(role: "user", text: "a"), ChatTurn(role: "assistant", text: "b"), ChatTurn(role: "summary", text: "s")])
     }
 
+    func testSeedClipsAtCharacterBoundariesAndHashesTheKeptSummary() throws {
+        let summary = String(repeating: "e\u{301}", count: AgentLink.summaryLimit)
+        let message = String(repeating: "x", count: 1999) + "👩\u{200D}💻"
+        for extra in ["", "tail"] {
+            let seed = try XCTUnwrap(AgentLink.seed([
+                ChatTurn(role: "summary", text: summary + extra),
+                ChatTurn(role: "user", text: message + extra)
+            ]))
+            let suffix = extra.isEmpty ? "" : "…"
+            let earlier = "Summary of the earlier conversation:\n\(summary)\(suffix)"
+            let ref = InjectionGuard.fingerprint(Data(earlier.utf8)).prefix(20)
+            let expected = "[Dictator earlier turns \(earlier.unicodeScalars.count) \(ref)]\n\(earlier)\nUser: \(message)\(suffix)\n]"
+            XCTAssertTrue(seed.utf8.suffix(expected.utf8.count).elementsEqual(expected.utf8))
+        }
+    }
+
     func testSummaryLeadsTheSeedAndSurvivesTrimming() throws {
         let long = [ChatTurn(role: "summary", text: "Goal: ship the weather bot.")] + (0 ..< 40).map { ChatTurn(role: $0 % 2 == 0 ? "user" : "assistant", text: "turn \($0) " + String(repeating: "x", count: 1500)) }
         let seed = try XCTUnwrap(AgentLink.seed(long))
