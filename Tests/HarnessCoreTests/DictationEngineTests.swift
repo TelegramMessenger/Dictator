@@ -28,7 +28,7 @@ final class DictationEngineTests: XCTestCase {
     func testWhisperAcceptsTheExactWAVLimitAndRejectsOneExtraSample() async throws {
         let limit = WhisperVMRecognizer.maximumBytes
         let sampleLimit = (limit - 44) / 2
-        let whisper = WhisperVMRecognizer(languages: []) { data, _, _ in
+        let whisper = WhisperVMRecognizer(languages: []) { data, _, _, _ in
             XCTAssertEqual(data.count, limit)
             return .success(HarnessTranscript(text: "ok", language: "en"))
         }
