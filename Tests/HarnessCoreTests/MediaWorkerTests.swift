@@ -105,6 +105,18 @@ final class MediaWorkerTests: XCTestCase {
         XCTAssertNil(local.processIdentifier)
     }
 
+    func testImageAttachmentKeepsTheBriefWithoutTheFullAnalysis() throws {
+        for (image, expected) in [(MediaToolsTests.textImage(["Invoice 4821", "Total 129.50 EUR"]), "4821"),
+                                  (MediaToolsTests.qrImage("brief-fixture"), "codes: brief-fixture")] {
+            let full = try XCTUnwrap(worker.image(image, options: .brief) ?? nil)
+            let summary = try XCTUnwrap(worker.image(image, options: .attachment) ?? nil)
+            XCTAssertTrue(MediaAnalyzer.brief(full).contains(expected))
+            XCTAssertEqual(MediaAnalyzer.brief(summary), MediaAnalyzer.brief(full))
+            XCTAssertNotNil(full["colors"])
+            XCTAssertNil(summary["colors"])
+        }
+    }
+
     func testRepliesStayValidJSON() {
         let reply = MediaWorker.sanitized(["score": NSNumber(value: Double.nan), "ok": true, "boxes": [[NSNumber(value: 0.5)]], "name": "x"]) as? [String: Any]
         XCTAssertNotNil(reply)

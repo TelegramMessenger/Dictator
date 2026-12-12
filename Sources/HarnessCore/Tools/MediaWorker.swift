@@ -271,7 +271,7 @@ public final class MediaWorker: @unchecked Sendable {
 
 extension MediaAnalyzer.Options {
     var json: [String: Any] {
-        ["text": text, "accurate": accurate, "labels": labels, "details": details]
+        ["text": text, "accurate": accurate, "labels": labels, "details": details, "briefOnly": briefOnly]
     }
 
     init(json: [String: Any]?) {
@@ -281,5 +281,6 @@ extension MediaAnalyzer.Options {
         accurate = (json["accurate"] as? NSNumber)?.boolValue ?? accurate
         labels = (json["labels"] as? NSNumber)?.intValue ?? labels
         details = (json["details"] as? NSNumber)?.boolValue ?? details
+        briefOnly = (json["briefOnly"] as? NSNumber)?.boolValue ?? briefOnly
     }
 }
