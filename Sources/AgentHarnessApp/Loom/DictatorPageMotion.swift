@@ -53,9 +53,27 @@ enum DictatorPageMotion {
         return window.isVisible && window.occlusionState.contains(.visible)
     }
 
-    /// Crops `area` (in the flipped content view's coordinates) out of a shot of the whole window.
     static func capture(_ area: NSRect, in root: NSView) -> CGImage? {
-        guard active(root), root.window?.contentView === root, let image = root.window?.windowImageShot() else { return nil }
+        guard active(root), root.window?.contentView === root else { return nil }
+        return pageImage(area, in: root)
+    }
+
+    private static func canCachePage(_ area: NSRect, in root: NSView) -> Bool {
+        guard let view = root.subviews.last as? DictatorLoomPageView, view.frame == area,
+              view.loomView.subviews.isEmpty, flying?.superlayer == nil else { return false }
+        return !(view.page is HomeLoomPage || view.page is ComputerLoomPage || view.page is SetupLabLoomPage)
+    }
+
+    static func pageImage(_ area: NSRect, in root: NSView) -> CGImage? {
+        let bounds = root.convertToBacking(root.bounds)
+        let pixels = root.convertToBacking(area)
+        if canCachePage(area, in: root), !area.isEmpty, root.bounds.contains(area),
+           bounds == bounds.integral, pixels == pixels.integral,
+           let bitmap = root.bitmapImageRepForCachingDisplay(in: area) {
+            root.cacheDisplay(in: area, to: bitmap)
+            if let image = bitmap.cgImage { return image }
+        }
+        guard let image = root.window?.windowImageShot() else { return nil }
         let scale = CGFloat(image.width) / max(1, root.bounds.width)
         return image.cropping(to: CGRect(x: area.minX * scale, y: area.minY * scale, width: area.width * scale, height: area.height * scale))
     }
