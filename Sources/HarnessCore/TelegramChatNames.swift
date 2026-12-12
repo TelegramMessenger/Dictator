@@ -167,7 +167,7 @@ public final class TelegramChatNames {
         let taken = Set(full.flatMap { $0.start ..< $0.start + $0.length })
         var partial: [Int: [String]] = [:]
         for name in loose {
-            if let position = words.indices.first(where: { index in !taken.contains(index) && name.words.contains { $0.capitalized && $0.folded.count >= 3 && sameWord($0, words[index]) } }) {
+            if let position = words.indices.first(where: { index in !taken.contains(index) && name.words.contains { $0.canMatchAsPartialName && sameWord($0, words[index]) } }) {
                 partial[position, default: []].append(name.title)
             }
         }
@@ -190,6 +190,7 @@ public final class TelegramChatNames {
         let parts: [String]
         let script: Script
         let capitalized: Bool
+        let canMatchAsPartialName: Bool
         let first: Bool
         let lemma: String?
     }
@@ -262,7 +263,18 @@ public final class TelegramChatNames {
         for piece in pieces {
             let components = piece.text.split { $0 == "'" || $0 == "’" }
             let parts = components.count > 1 ? components.map { fold(String($0)) }.filter { !$0.isEmpty } : []
-            let word = Word(folded: fold(piece.text), exact: TextLanguage.exact(piece.text), parts: parts.count > 1 ? parts : [], script: piece.script, capitalized: piece.text.first?.isUppercase == true, first: words.isEmpty, lemma: lemmaAt[piece.range].map(fold))
+            let folded = fold(piece.text)
+            let capitalized = piece.text.first?.isUppercase == true
+            let word = Word(
+                folded: folded,
+                exact: TextLanguage.exact(piece.text),
+                parts: parts.count > 1 ? parts : [],
+                script: piece.script,
+                capitalized: capitalized,
+                canMatchAsPartialName: capitalized && folded.count >= minimumSkeleton,
+                first: words.isEmpty,
+                lemma: lemmaAt[piece.range].map(fold)
+            )
             if !word.folded.isEmpty {
                 words.append(word)
             }
@@ -318,6 +330,9 @@ public final class TelegramChatNames {
         }
         let word = textWord.folded
         let common = zip(title, word).prefix(while: { $0 == $1 }).count
+        guard common >= minimumSkeleton else {
+            return false
+        }
         let ending = word.count - common
         guard ending >= 1, ending <= (textWord.first ? 1 : maximumEnding) else {
             return false
