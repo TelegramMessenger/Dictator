@@ -36,6 +36,22 @@ final class DictationAudioTests: XCTestCase {
         XCTAssertEqual(clip.stats.samples, 11_200)
     }
 
+    func testOnlyLoudnessIncludesTheLastPartialWindow() throws {
+        let window = DictationLevels.windowSamples
+        var samples = [Float](repeating: 0, count: 3 * window)
+        samples += tone(0.1, window)
+        samples += [-0.5, 0.5]
+        samples += tone(1, window)
+        let clip = DictationClip(id: 1, start: 0, samples: samples, tailSamples: window)
+        let stats = clip.stats
+        XCTAssertEqual(stats.samples, samples.count)
+        XCTAssertEqual(stats.loudestDBFS, -6.0206, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(stats.voicedSeconds), 0.03, accuracy: 0.0001)
+
+        let tailOnly = DictationClip(id: 2, start: 0, samples: samples, tailSamples: samples.count)
+        XCTAssertEqual(tailOnly.stats, DictationClipStats(samples: samples.count, loudestDBFS: -120, voicedSeconds: 0))
+    }
+
     func testTheMeterSplitsTenMillisecondBlocksAndGoesStale() {
         let blocks = DictationLevels.blocks([Float](repeating: 0.5, count: 1_600) + [Float](repeating: 0, count: 80))
         XCTAssertEqual(blocks.count, 11)

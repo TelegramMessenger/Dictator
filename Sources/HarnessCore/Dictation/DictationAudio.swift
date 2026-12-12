@@ -10,6 +10,10 @@ public enum DictationLevels {
     public static let blockSamples = 160
 
     public static func loudestWindowDBFS(_ samples: ArraySlice<Float>) -> Float {
+        loudestWindowDBFS(samples, onFullWindow: { _ in })
+    }
+
+    private static func loudestWindowDBFS(_ samples: ArraySlice<Float>, onFullWindow: (Double) -> Void) -> Float {
         var loudest: Double = 0
         var start = samples.startIndex
         while start < samples.endIndex {
@@ -18,7 +22,11 @@ public enum DictationLevels {
             let count = Double(window.count)
             let mean = window.reduce(0) { $0 + Double($1) } / count
             let variance = window.reduce(0) { $0 + (Double($1) - mean) * (Double($1) - mean) } / count
-            loudest = max(loudest, variance.squareRoot())
+            let rms = variance.squareRoot()
+            loudest = max(loudest, rms)
+            if window.count == windowSamples {
+                onFullWindow(rms)
+            }
             start = end
         }
         return Float(20 * log10(max(loudest, 1e-6)))
@@ -32,22 +40,22 @@ public enum DictationLevels {
     public static let voicedMinimumDBFS: Float = -60
 
     public static func voicedSeconds(_ samples: ArraySlice<Float>) -> Double {
+        clipLevels(samples).voiced
+    }
+
+    fileprivate static func clipLevels(_ samples: ArraySlice<Float>) -> (loudest: Float, voiced: Double) {
         var levels: [Float] = []
-        var start = samples.startIndex
-        while start + windowSamples <= samples.endIndex {
-            let window = samples[start..<(start + windowSamples)]
-            let mean = window.reduce(0) { $0 + Double($1) } / Double(windowSamples)
-            let variance = window.reduce(0) { $0 + (Double($1) - mean) * (Double($1) - mean) } / Double(windowSamples)
-            levels.append(Float(20 * log10(max(variance.squareRoot(), 1e-6))))
-            start += windowSamples
+        levels.reserveCapacity(samples.count / windowSamples)
+        let loudest = loudestWindowDBFS(samples) { rms in
+            levels.append(Float(20 * log10(max(rms, 1e-6))))
         }
         guard !levels.isEmpty else {
-            return 0
+            return (loudest, 0)
         }
         let floor = levels.sorted()[levels.count / 5]
         let threshold = max(floor + voicedAboveFloor, voicedMinimumDBFS)
         let voiced = levels.filter { $0 >= threshold }.count
-        return Double(voiced * windowSamples) / DictationAudioFormat.sampleRate
+        return (loudest, Double(voiced * windowSamples) / DictationAudioFormat.sampleRate)
     }
 
     public static func dbfs(_ value: Float) -> Float {
@@ -208,7 +216,8 @@ public struct DictationClip: Equatable, Sendable {
     }
 
     public var stats: DictationClipStats {
-        DictationClipStats(samples: samples.count, loudestDBFS: released.isEmpty ? -120 : DictationLevels.loudestWindowDBFS(released), voicedSeconds: DictationLevels.voicedSeconds(released))
+        let levels = DictationLevels.clipLevels(released)
+        return DictationClipStats(samples: samples.count, loudestDBFS: levels.loudest, voicedSeconds: levels.voiced)
     }
 
     static func wavByteCount(samples: Int) -> Int {
