@@ -58,10 +58,17 @@ enum DictatorPageMotion {
         return pageImage(area, in: root)
     }
 
+    private static func canCachePage(_ area: NSRect, in root: NSView) -> Bool {
+        guard let view = root.subviews.last as? DictatorLoomPageView, view.frame == area,
+              view.loomView.subviews.isEmpty, flying?.superlayer == nil else { return false }
+        return !(view.page is HomeLoomPage || view.page is ComputerLoomPage || view.page is SetupLabLoomPage)
+    }
+
     static func pageImage(_ area: NSRect, in root: NSView) -> CGImage? {
         let bounds = root.convertToBacking(root.bounds)
         let pixels = root.convertToBacking(area)
-        if !area.isEmpty, root.bounds.contains(area), bounds == bounds.integral, pixels == pixels.integral,
+        if canCachePage(area, in: root), !area.isEmpty, root.bounds.contains(area),
+           bounds == bounds.integral, pixels == pixels.integral,
            let bitmap = root.bitmapImageRepForCachingDisplay(in: area) {
             root.cacheDisplay(in: area, to: bitmap)
             if let image = bitmap.cgImage { return image }
