@@ -211,8 +211,8 @@ public final class UserMemory {
             stored.items[index].updated = now()
             let item = stored.items[index]
             saveLocked()
-            lock.unlock()
             self.index?.warm([item.text])
+            lock.unlock()
             onChange?()
             return .success(item)
         }
@@ -229,9 +229,9 @@ public final class UserMemory {
             }
         }
         saveLocked()
+        index?.warm([item.text])
         lock.unlock()
         journal.log("memory", "remembered #\(item.id) (\(kind.rawValue)) from \(item.source)")
-        index?.warm([item.text])
         onChange?()
         return .success(item)
     }
@@ -254,8 +254,8 @@ public final class UserMemory {
         stored.items[index].updated = now()
         let item = stored.items[index]
         saveLocked()
-        lock.unlock()
         self.index?.warm([item.text])
+        lock.unlock()
         onChange?()
         return .success(item)
     }
@@ -284,8 +284,11 @@ public final class UserMemory {
         recallGeneration &+= 1
         lateRecalls.removeAll()
         shownInSession.removeAll()
+        let index = self.index
+        index?.invalidateAndClear()
         saveLocked()
         lock.unlock()
+        index?.flush()
         journal.log("memory", "cleared")
         onChange?()
     }
@@ -306,7 +309,7 @@ public final class UserMemory {
         return turn.isTainted ? "User: \(turn.user.prefix(600))" : "User: \(turn.user.prefix(600))\nAssistant: \(turn.reply.prefix(600))"
     }
 
-    func rank(_ query: String, _ texts: [String], dates: [Date]) -> [(offset: Int, keyword: Int, semantic: Double?)] {
+    func rank(_ query: String, _ texts: [String], dates: [Date], index: MemoryIndex.Snapshot?) -> [(offset: Int, keyword: Int, semantic: Double?)] {
         let words = Set(UserMemory.keywords(query)).subtracting(TextLanguage.functionWords(in: query))
         let keywords = texts.map { text -> Int in
             let tokens = UserMemory.keywords(text)
@@ -336,18 +339,24 @@ public final class UserMemory {
     public func searchScored(_ query: String, limit: Int = 10) -> [(item: MemoryItem, relevance: Double?)] {
         lock.lock()
         let items = stored.items
+        let generation = recallGeneration
+        let snapshot = index?.snapshot
         lock.unlock()
         let scored: [(item: MemoryItem, relevance: Double?)]
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             scored = items.sorted { $0.updated > $1.updated }.prefix(limit).map { ($0, nil) }
         } else {
-            scored = rank(query, items.map(\.text), dates: items.map(\.updated)).prefix(limit).map { (items[$0.offset], $0.semantic) }
+            scored = rank(query, items.map(\.text), dates: items.map(\.updated), index: snapshot).prefix(limit).map { (items[$0.offset], $0.semantic) }
         }
         let hits = scored.map(\.item)
         guard !hits.isEmpty else {
             return []
         }
         lock.lock()
+        guard generation == recallGeneration else {
+            lock.unlock()
+            return []
+        }
         for hit in hits {
             if let index = stored.items.firstIndex(where: { $0.id == hit.id }) {
                 stored.items[index].uses += 1
@@ -364,8 +373,11 @@ public final class UserMemory {
         }
         lock.lock()
         let turns = stored.turns.filter { chat == nil || $0.chat != chat }
+        let generation = recallGeneration
+        let snapshot = index?.snapshot
         lock.unlock()
-        return rank(query, turns.map(UserMemory.turnText), dates: turns.map(\.date)).prefix(limit).map { turns[$0.offset] }
+        let hits = rank(query, turns.map(UserMemory.turnText), dates: turns.map(\.date), index: snapshot).prefix(limit).map { turns[$0.offset] }
+        return lock.withLock { generation == recallGeneration ? hits : [] }
     }
 
     final class LinesBox {
@@ -521,11 +533,12 @@ public final class UserMemory {
     func keywordContextLines(for text: String) -> [String] {
         lock.lock()
         let items = stored.items
+        let snapshot = index?.snapshot
         lock.unlock()
         guard !items.isEmpty else {
             return []
         }
-        let ranked = rank(text, items.map(\.text), dates: items.map(\.updated))
+        let ranked = rank(text, items.map(\.text), dates: items.map(\.updated), index: snapshot)
         return ranked.filter { $0.keyword >= 4 }.sorted { $0.keyword > $1.keyword }.prefix(3).map { "- #\(items[$0.offset].id) \(items[$0.offset].text)" }
     }
 
@@ -536,6 +549,7 @@ public final class UserMemory {
         lock.lock()
         let items = stored.items
         let turns = stored.turns.filter { $0.chat != chat }
+        let snapshot = index.snapshot
         lock.unlock()
         let texts = items.map(\.text) + turns.map(UserMemory.turnText)
         guard !texts.isEmpty else {
@@ -544,7 +558,7 @@ public final class UserMemory {
         var found: [Double]?
         let done = DispatchSemaphore(value: 0)
         DispatchQueue.global(qos: .userInitiated).async {
-            found = index.similarities(text, to: texts)
+            found = snapshot.similarities(text, to: texts)
             done.signal()
         }
         guard done.wait(timeout: .now() + wait) == .success, let scores = found else {
@@ -564,9 +578,10 @@ public final class UserMemory {
     public func warmIndex() {
         lock.lock()
         let texts = stored.items.map(\.text) + stored.turns.map(UserMemory.turnText)
+        let snapshot = index?.snapshot
         lock.unlock()
-        index?.prune(keeping: texts)
-        index?.warm(texts)
+        snapshot?.prune(keeping: texts)
+        snapshot?.warm(texts)
     }
 
     public func card(limit: Int = UserMemory.cardLimit) -> String? {
@@ -620,8 +635,8 @@ public final class UserMemory {
             stored.turns.removeFirst(stored.turns.count - UserMemory.maxTurns)
         }
         scheduleSaveLocked()
-        lock.unlock()
         index?.warm([UserMemory.turnText(turn)])
+        lock.unlock()
     }
 
     public var dueForReflection: Bool {
