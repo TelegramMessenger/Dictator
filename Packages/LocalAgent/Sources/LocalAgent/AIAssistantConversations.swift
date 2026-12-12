@@ -510,8 +510,16 @@ public final class AIAssistantConversations {
     }
 
     static func clean(_ value: String) -> String? {
-        let line = value.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-        return line.isEmpty ? nil : String(line.prefix(80))
+        let limit = 80
+        func flattened(_ text: String) -> String {
+            text.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let sample = value.utf8.count > limit * 2 ? value.prefix(limit * 2) : value[...]
+        var line = flattened(String(sample))
+        if sample.endIndex < value.endIndex && line.count <= limit {
+            line = flattened(value)
+        }
+        return line.isEmpty ? nil : String(line.prefix(limit))
     }
 
     static func title(from message: String) -> String? {
