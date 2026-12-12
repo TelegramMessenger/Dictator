@@ -150,7 +150,7 @@ extension ClientServer {
                 writer.respondJSON(status: 404, ["error": "memory is not available"])
                 return true
             }
-            var reply: [String: Any] = ["memories": memory.all.map(\.json), "learnUsage": appUsage?.isEnabled ?? false]
+            var reply: [String: Any] = ["memories": MemoryItem.json(for: memory.all), "learnUsage": appUsage?.isEnabled ?? false]
             if let deepMemory, deepMemory.isInstalled {
                 reply["deep"] = deepMemory.status(memory: memory).json.merging(["paused": deepMemory.isPaused]) { $1 }
             }

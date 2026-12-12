@@ -68,6 +68,39 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertTrue(normal?.contains("deep memory line") == true)
     }
 
+    func testMemoryListsKeepItemTimestampsAndOptionalRelevance() throws {
+        let memory = make()
+        let first = try memory.remember("Review sample headings", kind: .project, source: "Teleharness").get()
+        clock.addTimeInterval(86_403)
+        let second = try memory.remember("Publish a test fixture", kind: .fact, source: "fixture").get()
+        let handler = MemoryToolHandler(memory: memory) { .success(0) }
+
+        func rows(_ tool: String, _ arguments: String) throws -> [[String: Any]] {
+            let response = handler.call(tool, body: Data(arguments.utf8))
+            let result = try XCTUnwrap(response.body["result"] as? [String: Any])
+            return try XCTUnwrap(result["memories"] as? [[String: Any]])
+        }
+
+        let all = try rows("list_memory", "{}")
+        XCTAssertEqual(all as NSArray, [first.json, second.json] as NSArray)
+        XCTAssertEqual(all.compactMap { $0["updated"] as? String }, ["2027-01-15T08:00:00Z", "2027-01-16T08:00:03Z"])
+        let project = try rows("list_memory", #"{"kind":"project"}"#)
+        XCTAssertEqual(project as NSArray, [first.json] as NSArray)
+        let recent = try rows("recall", #"{"query":""}"#)
+        XCTAssertEqual(recent as NSArray, [second.json, first.json] as NSArray)
+
+        let embedder = Embedder(model: "fixture") { texts in
+            .success(texts.map { text in
+                if text == first.text { return [1, 0] }
+                return text == second.text ? [1, 2] : [0, 1]
+            })
+        }
+        memory.index = MemoryIndex(url: nil, journal: Journal(url: nil), embedder: embedder)
+        let hit = try XCTUnwrap(rows("recall", #"{"query":"sample"}"#).first { $0["id"] as? Int == second.id })
+        XCTAssertEqual(hit["relevance"] as? NSDecimalNumber, NSDecimalNumber(string: "0.89"))
+        XCTAssertEqual(hit["updated"] as? String, second.json["updated"] as? String)
+    }
+
     func testAMemorySavedBeforeTheRenameIsShownUnderTheNewName() throws {
         let memory = make()
         let old = try memory.remember("Prefers short answers", kind: .preference, source: "Teleharness").get()

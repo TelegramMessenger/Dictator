@@ -23,7 +23,17 @@ public struct MemoryItem: Codable, Equatable {
     }
 
     public var json: [String: Any] {
-        return ["id": id, "text": text, "kind": kind.rawValue, "source": shownSource, "updated": ISO8601DateFormatter().string(from: updated)]
+        json(using: ISO8601DateFormatter())
+    }
+
+    static func json(for items: [MemoryItem]) -> [[String: Any]] {
+        guard !items.isEmpty else { return [] }
+        let formatter = ISO8601DateFormatter()
+        return items.map { $0.json(using: formatter) }
+    }
+
+    func json(using formatter: ISO8601DateFormatter) -> [String: Any] {
+        return ["id": id, "text": text, "kind": kind.rawValue, "source": shownSource, "updated": formatter.string(from: updated)]
     }
 }
 
