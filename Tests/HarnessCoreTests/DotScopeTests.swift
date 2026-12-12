@@ -212,6 +212,18 @@ final class DotScopeSimulationTests: XCTestCase {
         scope.dots.reduce(0) { $0 + $1.x }
     }
 
+    func testOverlappingTracesBlendWithoutLightingTheNextDot() {
+        var scope = DotScopeSimulation(tuning: fixed())
+        let count = scope.dots.count
+        scope.head[0] = 0.25
+        scope.head[count] = 0.5
+        scope.head[count + scope.columns] = 0.5
+        scope.beam(0)
+        XCTAssertEqual(scope.dots[0].x, 0.625)
+        XCTAssertEqual(scope.dots[scope.columns].x, 0.5)
+        XCTAssertEqual(scope.dots[1].x, 0)
+    }
+
     func testSilenceDrawsARestingBraidAndTheVoiceWidensIt() {
         var quiet = DotScopeSimulation(tuning: fixed())
         run(&quiet, 1.5, recording(0))
