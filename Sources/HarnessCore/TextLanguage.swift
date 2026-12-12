@@ -115,6 +115,9 @@ public enum TextLanguage {
 
     public static func latin(_ text: String) -> String {
         let folded = text.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+        if folded.utf8.allSatisfy({ $0 < 128 }) {
+            return folded.lowercased()
+        }
         let transliterated = folded.applyingTransform(.toLatin, reverse: false) ?? folded
         let plain = transliterated.applyingTransform(.stripDiacritics, reverse: false) ?? transliterated
         return plain.lowercased()
