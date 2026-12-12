@@ -143,7 +143,13 @@ public final class UserMemory {
             }
             return String(decoding: output, as: UTF8.self)
         }
-        return String(text.lowercased().map { $0.isLetter || $0.isNumber ? $0 : " " }).split(separator: " ").joined(separator: " ")
+        let lowercased = text.lowercased()
+        var mapped = String()
+        mapped.reserveCapacity(lowercased.utf8.count)
+        for character in lowercased {
+            mapped.append(character.isLetter || character.isNumber ? character : " ")
+        }
+        return mapped.split(separator: " ").joined(separator: " ")
     }
 
     public static let recallQueryLimit = 240
