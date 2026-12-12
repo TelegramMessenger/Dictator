@@ -207,6 +207,6 @@ public enum TelegramRouter {
 
     public static func considers(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty && trimmed.count <= maximumText && !trimmed.contains("\n") && !trimmed.hasPrefix("/")
+        return !trimmed.isEmpty && trimmed.dropFirst(maximumText).isEmpty && !trimmed.contains("\n") && !trimmed.hasPrefix("/")
     }
 }
