@@ -205,14 +205,15 @@ public enum AIShortcutScript {
         case let .success(value):
             lines = value
         }
-        let byName = Dictionary(tools.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        lazy var indexByName = Dictionary(tools.indices.lazy.map { (tools[$0].name, $0) }, uniquingKeysWith: { first, _ in first })
         for line in lines {
             guard case let .run(action, params) = line.step else {
                 continue
             }
-            guard let tool = byName[LocalAgentActionDispatcher.actionName(action)] else {
+            guard let index = indexByName[LocalAgentActionDispatcher.actionName(action)] else {
                 return AIShortcutScriptError(line: line.number, message: L.aiShortcut.unknownAction(action))
             }
+            let tool = tools[index]
             let object = (params.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
             if let unknown = object.keys.sorted().first(where: { !tool.parameters.contains($0) }) {
                 return AIShortcutScriptError(line: line.number, message: L.aiShortcut.unknownParameter(action, unknown, tool.signature))
