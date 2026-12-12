@@ -290,6 +290,20 @@ final class AIAssistantEncryptedStorageTests: LocalAgentTestCase {
         XCTAssertEqual(try String(contentsOf: materialized), "second")
     }
 
+    func testLargeAttachmentsKeepTheirFirstAndLastBytesAcrossBlockBoundaries() throws {
+        let size = 1024 * 1024
+        for count in [size - 1, size, size + 1] {
+            let file = directory.appendingPathComponent("file-\(count).bin")
+            var bytes = Data(repeating: 0x5a, count: count)
+            bytes[0] = 0x01
+            bytes[count - 1] = 0xff
+            try AIAssistantEncryptedStorage.write(bytes, to: file)
+            XCTAssertEqual(try AIAssistantEncryptedStorage.read(from: file), bytes)
+            let preview = AIAssistantEncryptedStorage.materializedURL(for: file)
+            XCTAssertEqual(try Data(contentsOf: preview), bytes)
+        }
+    }
+
     func testBackgroundMigrationIncludesUnopenedAccountsAndLeavesOtherFilesAlone() throws {
         let account = directory.appendingPathComponent("account-123")
         let assistant = account.appendingPathComponent("ai-assistant/chat-9")

@@ -657,7 +657,7 @@ public enum AIAssistantEncryptedStorage {
         guard authenticates(data, key: key, binding: binding) else { throw Failure.authentication }
         let start = data.startIndex + marker.count
         let iv = Data(data[start ..< start + kCCBlockSizeAES128])
-        let ciphertext = Data(data[start + kCCBlockSizeAES128 ..< data.endIndex - Int(CC_SHA256_DIGEST_LENGTH)])
+        let ciphertext = data[start + kCCBlockSizeAES128 ..< data.endIndex - Int(CC_SHA256_DIGEST_LENGTH)]
         return (try crypt(ciphertext, key: authenticate(Data("encryption".utf8), key: key), iv: iv, operation: CCOperation(kCCDecrypt)), data.starts(with: legacyMarker))
     }
 
