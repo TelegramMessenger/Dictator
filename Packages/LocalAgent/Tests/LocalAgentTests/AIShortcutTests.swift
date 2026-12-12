@@ -50,6 +50,17 @@ final class AIShortcutScriptTests: LocalAgentTestCase {
         }
     }
 
+    func testCheckUsesTheFirstMatchingToolForPrefixedAndRepeatedActions() {
+        let first = LocalAgentTool(name: "cafe\u{301}", group: "", title: "Sample", subtitle: "", rule: .allow, parameters: ["item"], required: ["item"])
+        let second = LocalAgentTool(name: "café", group: "", title: "Other", subtitle: "", rule: .allow, parameters: ["other"], required: ["other"])
+        let repeated = "run: telegram__café {\"item\":1}\nrun: café {\"item\":2}"
+        let other = "say: Ready\nrun: café {\"other\":1}"
+        XCTAssertNil(AIShortcutScript.check("say: Ready", tools: []))
+        XCTAssertNil(AIShortcutScript.check(repeated, tools: [first, second]))
+        XCTAssertEqual(AIShortcutScript.check(other, tools: [first, second])?.line, 2)
+        XCTAssertNil(AIShortcutScript.check(other, tools: [second, first]))
+    }
+
     func testCheckCatchesWrongActionsAndParameters() throws {
         let tools = LocalAgentCatalog.tools
         let read = try XCTUnwrap(tools.first { $0.name == "read_messages" })
