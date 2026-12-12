@@ -11,6 +11,22 @@ final class PlanModeTests: XCTestCase {
         XCTAssertNil(PlanMode.task("plan my week"))
     }
 
+    func testGoalAndPlanAcceptOnlyLeadingCommandsAfterWhitespace() {
+        let planning = ClientServer.goalOrPlan("\u{3000}\t/PLAN   проверить Café")
+        XCTAssertEqual(planning.plan, "проверить Café")
+        XCTAssertNil(planning.goal)
+
+        let setting = ClientServer.goalOrPlan("\u{00A0}/GOAL finish --turns=4\n\n[context]")
+        XCTAssertEqual(setting.goal, .set(condition: "finish", turns: 4, seconds: GoalCommand.defaultSeconds))
+        XCTAssertNil(setting.plan)
+
+        for text in ["Review /plan later", "\u{200D}/goal status", "／plan draft", " \n ", "/planner task"] {
+            let result = ClientServer.goalOrPlan(text)
+            XCTAssertNil(result.goal)
+            XCTAssertNil(result.plan)
+        }
+    }
+
     func testPlanPromptAsksForTheParseableFormatBeforeTheTask() {
         let prompt = PlanMode.prompt("book a table")
         XCTAssertTrue(prompt.hasPrefix("[Plan mode"))
