@@ -328,6 +328,20 @@ final class DictationAnchoredRemainderTests: XCTestCase {
 }
 
 final class DictationRangeTranscriptEdgeTests: XCTestCase {
+    func testVolatileTailIsDroppedOnlyWhenEveryWordMatchesTheFinalSuffix() {
+        var transcript = DictationRangeTranscript()
+        transcript.add("Meet at noon.", start: 0, end: 2, final: true, confidence: 0.9)
+        transcript.add("AT noon!", start: 2, end: 3, final: false, confidence: nil)
+        XCTAssertEqual(transcript.volatile, "")
+        XCTAssertEqual(transcript.text, "Meet at noon.")
+
+        transcript.add("at night", start: 2, end: 3, final: false, confidence: nil)
+        XCTAssertEqual(transcript.volatile, "at night")
+        transcript.add("meet at noon tomorrow", start: 2, end: 4, final: false, confidence: nil)
+        XCTAssertEqual(transcript.volatile, "meet at noon tomorrow")
+        XCTAssertEqual(transcript.committed, "Meet at noon.")
+    }
+
     func testAVolatileTailRepeatingTheFinalIsDropped() {
         var transcript = DictationRangeTranscript()
         transcript.add("before the meeting starts", start: 2, end: 4.6, final: false, confidence: nil)

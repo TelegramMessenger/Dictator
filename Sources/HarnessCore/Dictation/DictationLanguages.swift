@@ -21,8 +21,16 @@ public enum DictationLanguageText {
         return head + " " + tail
     }
 
+    private static let wordEdgeCharacters = CharacterSet.punctuationCharacters.union(.symbols)
+
     static func comparable(_ word: Substring) -> String {
-        String(word).lowercased().trimmingCharacters(in: .punctuationCharacters.union(.symbols))
+        String(word).lowercased().trimmingCharacters(in: wordEdgeCharacters)
+    }
+
+    static func repeatsSuffix(_ text: String, of previous: String) -> Bool {
+        let words = text.split(whereSeparator: { $0.isWhitespace })
+        let tail = previous.split(whereSeparator: { $0.isWhitespace }).suffix(words.count)
+        return tail.count == words.count && tail.elementsEqual(words) { comparable($0) == comparable($1) }
     }
 
     static func anchoredRemainder(_ transcript: String, after consumed: String) -> String? {
@@ -470,11 +478,8 @@ public struct DictationRangeTranscript: Equatable, Sendable {
         var result = ""
         var previous: Segment?
         for segment in segments {
-            if let previous, !segment.final {
-                let tail = DictationLiveWords.split(previous.text).suffix(DictationLiveWords.split(segment.text).count).map { DictationLanguageText.comparable(Substring($0)) }
-                if tail == DictationLiveWords.split(segment.text).map({ DictationLanguageText.comparable(Substring($0)) }) {
-                    continue
-                }
+            if let previous, !segment.final, DictationLanguageText.repeatsSuffix(segment.text, of: previous.text) {
+                continue
             }
             result = DictationLanguageText.join(result, segment.text)
             previous = segment
