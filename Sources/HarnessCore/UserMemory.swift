@@ -399,6 +399,13 @@ public final class UserMemory {
     static let followUpLength = 60
     private var lateRecalls: [String: (lines: [String], query: String, date: Date)] = [:]
 
+    private func rememberShownLocked(_ shown: Set<String>, chat: String) {
+        shownInSession[chat] = shown
+        if shownInSession.count > UserMemory.sessionsRemembered, let other = shownInSession.keys.first(where: { $0 != chat }) {
+            shownInSession.removeValue(forKey: other)
+        }
+    }
+
     public func forgetShown(chat: String) {
         lock.lock()
         shownInSession.removeValue(forKey: chat)
@@ -440,7 +447,7 @@ public final class UserMemory {
             let card = Set(cardItems().map { UserMemory.normalized("- #\($0.id) \($0.text)") })
             lock.lock()
             if generation == recallGeneration {
-                shownInSession[chat] = card
+                rememberShownLocked(card, chat: chat)
             }
             lock.unlock()
         }
@@ -496,10 +503,7 @@ public final class UserMemory {
             bytes += length
         }
         lines = selected
-        shownInSession[chat] = shown
-        if shownInSession.count > UserMemory.sessionsRemembered, let other = shownInSession.keys.first(where: { $0 != chat }) {
-            shownInSession.removeValue(forKey: other)
-        }
+        rememberShownLocked(shown, chat: chat)
         lock.unlock()
         guard !lines.isEmpty else {
             return nil
