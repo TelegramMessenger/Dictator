@@ -67,6 +67,23 @@ final class MacMCPServerProcessTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: starts, encoding: .utf8), "started\n")
     }
 
+    func testAllowedCallsStillShowSortedArgumentsWhenAsked() throws {
+        let servers = MacMCPServers(url: nil, journal: Journal(url: nil))
+        defer { servers.stopAll() }
+        let server = MacMCPServer(id: "echo", name: "Echo", command: "python3", args: ["-c", Self.server], rules: ["echo": "allow"])
+        _ = try servers.save(server).get()
+        var asked: [MacConfirmation] = []
+        servers.confirm = { confirmation in
+            asked.append(confirmation)
+            return false
+        }
+        let arguments: [String: Any] = ["z": 3, "text": "sample", "a": 1, MacControl.agentArgument: "ignored"]
+        XCTAssertEqual(try servers.call(server: "echo", tool: "echo", arguments: arguments).get(), "sample")
+        XCTAssertTrue(asked.isEmpty)
+        XCTAssertThrowsError(try servers.call(server: "echo", tool: "echo", arguments: arguments, askAllowed: true).get())
+        XCTAssertEqual(asked, [MacConfirmation(script: "mcp:echo.echo", title: "Echo: echo", text: #"{"a":1,"text":"sample","z":3}"#, remembers: false)])
+    }
+
     func testARealStdioServerIsListedCalledAndReachedFromChat() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-process-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
