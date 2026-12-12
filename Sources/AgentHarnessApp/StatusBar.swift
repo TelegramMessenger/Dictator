@@ -16,8 +16,7 @@ enum AppPresence {
     }
 
     static func opensWindowAtLaunch(_ controller: HarnessController) -> Bool {
-        let done = HomeSettingsPage.setupDone(controller)
-        return !(done && (menuBarOnly || launchedAtLogin))
+        policy.opensWindowAtLaunch(launchedAtLogin: launchedAtLogin, setupDone: HomeSettingsPage.setupDone(controller))
     }
 
     static func refreshLoginItem(_ controller: HarnessController) {
@@ -74,9 +73,8 @@ enum AppPresence {
         }
     }
 
-    static func hidesFromDock(_ controller: HarnessController) -> Bool {
-        let done = HomeSettingsPage.setupDone(controller)
-        return menuBarOnly && done
+    private static var policy: AppPresencePolicy {
+        AppPresencePolicy(menuBarOnly: menuBarOnly)
     }
 
     static func setMenuBarOnly(_ value: Bool) {
@@ -86,7 +84,7 @@ enum AppPresence {
     }
 
     static func sync(_ controller: HarnessController) {
-        let wanted: NSApplication.ActivationPolicy = hidesFromDock(controller) ? .accessory : .regular
+        let wanted = policy.activationPolicy
         guard NSApp.activationPolicy() != wanted else { return }
         let front = NSApp.isActive ? NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.last { $0.isVisible && $0.canBecomeMain } : nil
         NSApp.setActivationPolicy(wanted)
