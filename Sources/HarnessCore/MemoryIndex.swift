@@ -126,9 +126,35 @@ public final class MemoryIndex {
         }
     }
 
-    private var modelContext: ModelContext? {
-        return lock.withLock {
-            activeEmbedder.map { ModelContext(embedder: $0, generation: modelGeneration) }
+    struct Snapshot {
+        fileprivate let index: MemoryIndex
+        fileprivate let generation: Int
+        fileprivate let embedder: Embedder?
+
+        func similarities(_ query: String, to texts: [String]) -> [Double]? {
+            guard let embedder else { return nil }
+            return index.similarities(query, to: texts, model: ModelContext(embedder: embedder, generation: generation))
+        }
+
+        func warm(_ texts: [String]) {
+            guard let embedder, !texts.isEmpty else { return }
+            index.warm(texts, model: ModelContext(embedder: embedder, generation: generation))
+        }
+
+        func prune(keeping texts: [String]) {
+            let prefix = Embedder.prefixes(model: embedder?.model ?? "").document
+            index.prune(keeping: texts, prefix: prefix, generation: generation)
+        }
+    }
+
+    var snapshot: Snapshot {
+        lock.withLock { Snapshot(index: self, generation: modelGeneration, embedder: activeEmbedder) }
+    }
+
+    func invalidateAndClear() {
+        lock.withLock {
+            modelGeneration &+= 1
+            stored.vectors.removeAll()
         }
     }
 
@@ -239,7 +265,10 @@ public final class MemoryIndex {
     }
 
     public func similarities(_ query: String, to texts: [String]) -> [Double]? {
-        guard let model = modelContext else { return nil }
+        snapshot.similarities(query, to: texts)
+    }
+
+    private func similarities(_ query: String, to texts: [String], model: ModelContext) -> [Double]? {
         let prefixes = model.prefixes
         let target = prefixes.query + query
         let documents = texts.map { prefixes.document + $0 }
@@ -250,9 +279,10 @@ public final class MemoryIndex {
     }
 
     public func warm(_ texts: [String]) {
-        guard let model = modelContext, !texts.isEmpty else {
-            return
-        }
+        snapshot.warm(texts)
+    }
+
+    private func warm(_ texts: [String], model: ModelContext) {
         let prefix = model.prefixes.document
         let documents = texts.map { prefix + $0 }
         queue.async { [weak self] in
@@ -265,7 +295,10 @@ public final class MemoryIndex {
     }
 
     public func prune(keeping texts: [String]) {
-        let (prefix, generation) = lock.withLock { (Embedder.prefixes(model: activeEmbedder?.model ?? "").document, modelGeneration) }
+        snapshot.prune(keeping: texts)
+    }
+
+    private func prune(keeping texts: [String], prefix: String, generation: Int) {
         let keys = Set(texts.map { MemoryIndex.key(prefix + $0) })
         lock.lock()
         guard generation == modelGeneration else {

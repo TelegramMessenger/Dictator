@@ -107,6 +107,80 @@ final class MemoryIndexTests: XCTestCase {
         XCTAssertEqual(reloaded.count, 0)
     }
 
+    func testClearingMemoryDropsStoredAndPendingVectors() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("vectors.json")
+        let journal = Journal(url: nil)
+        let started = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let embedder = MemoryIndexTests.fakeEmbedder(calls: { texts in
+            if texts.contains("pending") {
+                started.signal()
+                XCTAssertEqual(release.wait(timeout: .now() + 5), .success)
+            }
+        })
+        let index = MemoryIndex(url: url, journal: journal, embedder: embedder)
+        let memory = UserMemory(url: nil, journal: journal)
+        memory.index = index
+        _ = try memory.remember("saved", source: "fixture").get()
+        index.waitForWarmUp()
+        index.flush()
+        XCTAssertEqual(MemoryIndex(url: url, journal: journal).count, 1)
+
+        _ = try memory.remember("pending", source: "fixture").get()
+        XCTAssertEqual(started.wait(timeout: .now() + 2), .success)
+        _ = try memory.remember("queued", source: "fixture").get()
+        memory.clear()
+        XCTAssertEqual(index.count, 0)
+        XCTAssertEqual(MemoryIndex(url: url, journal: journal).count, 0)
+        _ = try memory.remember("sushi", source: "fixture").get()
+        XCTAssertEqual(memory.search("food").map(\.text), ["sushi"])
+        release.signal()
+        index.waitForWarmUp()
+        index.flush()
+        XCTAssertEqual(index.count, 2)
+        let reopened = MemoryIndex(url: url, journal: journal, embedder: MemoryIndexTests.fakeEmbedder(calls: { _ in
+            XCTFail("the new query and document should still be cached")
+        }))
+        XCTAssertEqual(reopened.count, 2)
+        XCTAssertNotNil(reopened.similarities("food", to: ["sushi"]))
+    }
+
+    func testClearDuringSearchDropsKeywordMatchesToo() throws {
+        for conversations in [false, true] {
+            let journal = Journal(url: nil)
+            let memory = UserMemory(url: nil, journal: journal)
+            _ = try memory.remember("fixture phrase", source: "fixture").get()
+            memory.record(chat: "fixture", user: "fixture phrase", reply: "reply")
+            let embedder = MemoryIndexTests.fakeEmbedder(calls: { [weak memory] _ in memory?.clear() })
+            memory.index = MemoryIndex(url: nil, journal: journal, embedder: embedder)
+            if conversations {
+                XCTAssertTrue(memory.searchConversations("fixture phrase").isEmpty)
+            } else {
+                XCTAssertTrue(memory.search("fixture phrase").isEmpty)
+            }
+            XCTAssertTrue(memory.all.isEmpty)
+        }
+    }
+
+    func testOldIndexSnapshotCannotChangeNewMemory() throws {
+        let journal = Journal(url: nil)
+        let index = MemoryIndex(url: nil, journal: journal, embedder: MemoryIndexTests.fakeEmbedder())
+        let memory = UserMemory(url: nil, journal: journal)
+        memory.index = index
+        let old = index.snapshot
+        memory.clear()
+        _ = try memory.remember("new", source: "fixture").get()
+        index.waitForWarmUp()
+        old.prune(keeping: ["old"])
+        XCTAssertEqual(index.count, 1)
+        old.warm(["old"])
+        index.waitForWarmUp()
+        XCTAssertNil(old.similarities("query", to: ["old"]))
+        XCTAssertEqual(index.count, 1)
+    }
+
     func testOldEmbeddingCannotFillTheIndexAfterChangingModels() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("memory-model-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: file) }
