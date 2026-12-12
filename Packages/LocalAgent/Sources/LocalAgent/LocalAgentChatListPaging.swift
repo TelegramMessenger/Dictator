@@ -173,7 +173,8 @@ extension LocalAgentActionDispatcher {
             }
             return .failure(.failed("the chat list didn't load; try again in a few seconds"))
         }
-        var result: [String: Any] = ["chats": page.chats.map { $0.json }, "done": page.done]
+        lazy var dateFormatter = ISO8601DateFormatter()
+        var result: [String: Any] = ["chats": page.chats.map { $0.json(dateFormatter: dateFormatter) }, "done": page.done]
         if !page.done, let next = page.next ?? start {
             result["next_cursor"] = LocalAgentChatListCursors.shared.save(next, list: list)
         } else if !page.done {

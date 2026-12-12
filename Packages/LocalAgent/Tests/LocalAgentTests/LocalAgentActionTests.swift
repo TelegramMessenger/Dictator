@@ -92,6 +92,29 @@ final class LocalAgentDispatcherTests: LocalAgentTestCase {
         return nil
     }
 
+    func testChatListsPreserveDatesAndMissingLastMessages() throws {
+        let fields: [(Bool?, Int32?)] = [(true, -1), (false, nil), (nil, 0), (false, 1)]
+        environment.chats = fields.enumerated().map { index, field in
+            var chat = LocalAgentChat(id: "\(index + 1)", title: "Chat \(index + 1)", kind: .group, username: nil, unread: 1)
+            (chat.lastOutgoing, chat.lastDate) = field
+            return chat
+        }
+        let actions: [(String, [String: Any])] = [
+            ("list_chats", [:]),
+            ("list_chats", ["cursor": "start"]),
+            ("search_chats", ["query": "Chat"]),
+            ("unread_chats", ["messages": 0])
+        ]
+        for (action, params) in actions {
+            let result = try dispatcher.perform(action: action, params: params).get()
+            let rows = (result as? [String: Any])?["chats"] ?? result
+            let chats = try XCTUnwrap(rows as? [[String: Any]])
+            let last = chats.map { $0["last_message"] as? [String: Any] }
+            XCTAssertEqual(last.map { $0?["date"] as? String }, ["1969-12-31T23:59:59Z", nil, nil, "1970-01-01T00:00:01Z"], action)
+            XCTAssertEqual(last.map { $0?["from_me"] as? Bool }, [true, nil, nil, false], action)
+        }
+    }
+
     func testListChatsHidesSecretServiceAndBlockedChats() throws {
         permissions.blockedChats = ["-100"]
         let chats = try XCTUnwrap(dispatcher.perform(action: "list_chats", params: [:]).get() as? [[String: Any]])
