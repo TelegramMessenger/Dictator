@@ -640,8 +640,16 @@ final class PluginsLoomPage: DictatorLoomPage {
         ]
     }
 
-    private func matches(_ query: String, _ fields: String...) -> Bool {
-        query.isEmpty || fields.contains { $0.localizedCaseInsensitiveContains(query) }
+    private func matches(
+        _ query: String,
+        _ name: @autoclosure () -> String,
+        _ summary: @autoclosure () -> String? = nil,
+        _ detail: @autoclosure () -> String? = nil
+    ) -> Bool {
+        query.isEmpty
+            || name().localizedCaseInsensitiveContains(query)
+            || summary()?.localizedCaseInsensitiveContains(query) == true
+            || detail()?.localizedCaseInsensitiveContains(query) == true
     }
 
     private func emptyMessage(_ query: String) -> String {
