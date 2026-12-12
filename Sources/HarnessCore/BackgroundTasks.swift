@@ -116,58 +116,65 @@ public struct BackgroundTask: Equatable, Codable {
         return json
     }
 
-    static func record(_ step: [String: Any], into entries: inout [Entry], now: Date = Date()) {
+    @discardableResult
+    static func record(_ step: [String: Any], into entries: inout [Entry], now: Date = Date()) -> Bool {
         switch step["type"] as? String {
         case "tool":
             guard let call = step["id"] as? String else {
-                return
+                return false
             }
             let finished = step["status"] as? String == "completed"
             if let index = entries.lastIndex(where: { $0.kind == .tool && $0.call == call }) {
+                var changed = false
                 if finished, entries[index].ended == nil {
                     entries[index].ended = now
+                    changed = true
                 }
                 if let label = step["label"] as? String, !label.isEmpty, entries[index].text.isEmpty {
                     entries[index].text = label
+                    changed = true
                 }
-                return
+                return changed
             }
             entries.append(Entry(kind: .tool, text: step["label"] as? String ?? "", tool: step["tool"] as? String ?? "", call: call, emoji: step["emoji"] as? String, started: now, ended: finished ? now : nil))
         case "tool_io":
             guard let call = step["id"] as? String, let output = step["output"] as? String, let index = entries.lastIndex(where: { $0.kind == .tool && $0.call == call }) else {
-                return
+                return false
             }
             let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
             entries[index].output = trimmed.count > BackgroundTask.maxEntryOutput ? String(trimmed.prefix(BackgroundTask.maxEntryOutput)) + "…" : trimmed
-            return
+            return true
         case "status":
             guard let text = step["text"] as? String, !text.isEmpty, entries.last(where: { $0.kind == .status })?.text != text else {
-                return
+                return false
             }
             entries.append(Entry(kind: .status, text: text, started: now, ended: now))
         default:
-            return
+            return false
         }
         if entries.count > BackgroundTask.maxEntries {
             entries.removeFirst(entries.count - BackgroundTask.maxEntries)
         }
+        return true
     }
 
-    static func record(text chunk: String, into entries: inout [Entry], now: Date = Date()) {
+    @discardableResult
+    static func record(text chunk: String, into entries: inout [Entry], now: Date = Date()) -> Bool {
         guard !chunk.isEmpty else {
-            return
+            return false
         }
         if let last = entries.indices.last, entries[last].kind == .text {
             if entries[last].text.count < BackgroundTask.maxEntryText {
                 entries[last].text += chunk
             }
             entries[last].ended = now
-            return
+            return true
         }
         entries.append(Entry(kind: .text, text: chunk, started: now, ended: now))
         if entries.count > BackgroundTask.maxEntries {
             entries.removeFirst(entries.count - BackgroundTask.maxEntries)
         }
+        return true
     }
 
     static func settle(_ entries: inout [Entry], result: String?, now: Date = Date()) {
@@ -339,6 +346,7 @@ public final class BackgroundTasks {
     public var sentFiles: SentFiles?
     var deliveryPause: TimeInterval = 5
     private var saveScheduled = false
+    private var needsSave = true
     private(set) var writes = 0
     var deliveryAnswer: DeliveryAnswer?
 
@@ -451,7 +459,12 @@ public final class BackgroundTasks {
         var stored = Stored(tasks: tasks, outbox: outbox, nextId: nextId)
         stored.turnReceipts = turnReceipts.isEmpty ? nil : turnReceipts
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(stored).write(to: url, options: .atomic)
+        do {
+            try JSONEncoder().encode(stored).write(to: url, options: .atomic)
+            needsSave = false
+        } catch {
+            needsSave = true
+        }
     }
 
     public var hasPendingDeliveries: Bool {
@@ -910,7 +923,7 @@ public final class BackgroundTasks {
         return tasks.first(where: { $0.id == id })
     }
 
-    private func transcribe(_ id: Int, save: Bool = false, _ update: (inout [BackgroundTask.Entry]) -> Void) {
+    private func transcribe(_ id: Int, save: Bool = false, _ update: (inout [BackgroundTask.Entry]) -> Bool) {
         condition.lock()
         defer { condition.unlock() }
         guard let index = tasks.firstIndex(where: { $0.id == id }), tasks[index].status == .running else {
@@ -918,9 +931,12 @@ public final class BackgroundTasks {
         }
         if tasks[index].transcript == nil {
             tasks[index].transcript = []
+            needsSave = true
         }
-        update(&tasks[index].transcript!)
-        if save {
+        if update(&tasks[index].transcript!) {
+            needsSave = true
+        }
+        if save && needsSave {
             scheduleSaveLocked()
         }
     }
