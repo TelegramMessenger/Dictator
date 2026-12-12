@@ -18,9 +18,11 @@ public struct LocalAgentUsageEvent: Equatable {
     public let kind: Kind
     public let name: String
     public let type: ChatType?
+    public let account: Int64?
     public let at: TimeInterval
 
-    public init(kind: Kind, name: String, type: ChatType? = nil, at: TimeInterval = Date().timeIntervalSince1970) {
+    public init(kind: Kind, name: String, type: ChatType? = nil, account: Int64? = nil, at: TimeInterval = Date().timeIntervalSince1970) {
+        self.account = account
         self.kind = kind
         self.name = name
         self.type = kind == .chat ? type : nil
@@ -36,7 +38,7 @@ public struct LocalAgentUsageEvent: Equatable {
     }
 
     func repeats(_ other: LocalAgentUsageEvent) -> Bool {
-        return kind == other.kind && name == other.name && type == other.type && abs(at - other.at) < LocalAgentUsageCollector.repeatWindow
+        return account == other.account && kind == other.kind && name == other.name && type == other.type && abs(at - other.at) < LocalAgentUsageCollector.repeatWindow
     }
 }
 
@@ -92,17 +94,17 @@ public final class LocalAgentUsageCollector {
 
     public func record(_ event: LocalAgentUsageEvent) {
         let name = event.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else {
+        guard !name.isEmpty, let account = event.account ?? LocalAgentActionService.shared.foregroundAccount else {
             return
         }
-        let event = LocalAgentUsageEvent(kind: event.kind, name: name, type: event.type, at: event.at)
+        let event = LocalAgentUsageEvent(kind: event.kind, name: name, type: event.type, account: account, at: event.at)
         queue.async { [weak self] in
             self?.append(event)
         }
     }
 
-    public func recordChat(name: String, type: LocalAgentUsageEvent.ChatType) {
-        record(LocalAgentUsageEvent(kind: .chat, name: name, type: type))
+    public func recordChat(name: String, type: LocalAgentUsageEvent.ChatType, account: Int64? = nil) {
+        record(LocalAgentUsageEvent(kind: .chat, name: name, type: type, account: account))
     }
 
     public func recordFeature(_ name: String) {
@@ -123,7 +125,7 @@ public final class LocalAgentUsageCollector {
 
     private func append(_ event: LocalAgentUsageEvent) {
         guard isLearning() else {
-            buffer.removeAll()
+            buffer.removeAll { $0.account == event.account }
             return
         }
         if let last = buffer.last, last.repeats(event) {
@@ -139,26 +141,24 @@ public final class LocalAgentUsageCollector {
         guard !flushing, !buffer.isEmpty, !passcodeGate.isLocked else {
             return
         }
-        guard isLearning() else {
-            buffer.removeAll()
-            return
-        }
         flushing = true
         defer {
             flushing = false
         }
-        let client = makeClient()
+        var client = makeClient()
         guard client.isAvailable else {
             return
         }
-        let access = LocalAgentOperationAccess(gates: [passcodeGate])
-        while !buffer.isEmpty {
-            let batch = Array(buffer.prefix(LocalAgentUsageCollector.batchSize))
+        while let first = buffer.first {
+            client.account = first.account
+            let gates = [passcodeGate] + (first.account.map { [LocalAgentAccountLifecycle.gate(for: $0)] } ?? [])
+            let access = LocalAgentOperationAccess(gates: gates)
+            let batch = Array(buffer.prefix(LocalAgentUsageCollector.batchSize).prefix { $0.account == first.account })
             switch access.perform({ client.recordUsage(batch.map { $0.json }, timeout: timeout) }) {
             case let .success(learnUsage):
                 buffer.removeFirst(batch.count)
                 if !learnUsage {
-                    buffer.removeAll()
+                    buffer.removeAll { $0.account == first.account }
                     AIAssistantService.shared.refresh()
                 }
             case .failure:

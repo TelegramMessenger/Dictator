@@ -82,6 +82,7 @@ public final class ActionBroker {
     public var policy: (() -> [String: Any])?
     private var reportedAppTools: Set<String>?
     public var account: ((String) -> String?)?
+    var evaluationAccount: (() -> String?)?
     public var caller: ((String) -> ActionCaller)?
     public var transfer: FileTransfer?
     public let sentFiles = SentFiles()
@@ -274,7 +275,12 @@ public final class ActionBroker {
                 if EvalChats.contains(account), !EvalChats.allows(action, params: params) {
                     return .failure("Evaluation chats are read-only: \(action) is not allowed here.")
                 }
-                params[ActionBroker.accountParameter] = account
+                if EvalChats.contains(account), let evaluationAccount {
+                    guard let owner = evaluationAccount() else { return .failure("No Telegram account is set for evaluation reads.") }
+                    params[ActionBroker.accountParameter] = owner
+                } else {
+                    params[ActionBroker.accountParameter] = account
+                }
                 if let agent = caller.agent, caller.agentChat == account {
                     params[ActionBroker.agentParameter] = agent
                 }

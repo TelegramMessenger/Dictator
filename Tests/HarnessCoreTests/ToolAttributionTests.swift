@@ -31,10 +31,24 @@ final class ToolAttributionTests: XCTestCase {
         }
     }
 
-    private func twoChats() -> (link: AgentLink, hermes: FakeHermes) {
+    private func twoChats(_ other: String = "990006") -> (link: AgentLink, hermes: FakeHermes) {
         let (link, hermes) = oneChat()
-        begin(link, "990006", "a quick test")
+        begin(link, other, "a quick test")
         return (link, hermes)
+    }
+
+    func testAmbiguousConcurrentAccountsRequireTheOriginatingSession() {
+        let (link, _) = twoChats()
+        link.noteProgress(step("a", "mcp_telegram_read_messages"), key: "42")
+        let overlapping = ToolCallScope.run(legacyBridge: true) { link.activeCaller(tool: "read_messages", wait: 0, resolve: { $0 }) }
+        XCTAssertTrue(overlapping.ambiguous)
+        link.noteProgress(step("b", "mcp_telegram_read_messages"), key: "990006")
+        let caller = ToolCallScope.run { link.activeCaller(tool: "read_messages", wait: 0, resolve: { $0 }) }
+        XCTAssertTrue(caller.ambiguous)
+        for chat in ["42", "990006"] {
+            let pinned = ToolCallScope.run(pinned: chat) { link.activeCaller(tool: "read_messages", wait: 0, resolve: { $0 }) }
+            XCTAssertEqual(pinned.chat, chat)
+        }
     }
 
     private func oneChat() -> (link: AgentLink, hermes: FakeHermes) {
@@ -81,7 +95,7 @@ final class ToolAttributionTests: XCTestCase {
     }
 
     func testAnAskedAgentsCallIsNotTakenForItsAskersOpenCall() {
-        let (link, _) = twoChats()
+        let (link, _) = twoChats("42-6")
         link.noteProgress(["type": "tool", "id": "a", "tool": "mcp_tasks_ask_agent", "status": "running"], key: "42")
         var asker: String?
         var again: String?
@@ -89,7 +103,7 @@ final class ToolAttributionTests: XCTestCase {
         ToolCallScope.run {
             asker = caller(link, "ask_agent")
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.08) {
-                link.noteProgress(["type": "tool", "id": "b", "tool": "mcp_tasks_ask_agent", "status": "running"], key: "990006")
+                link.noteProgress(["type": "tool", "id": "b", "tool": "mcp_tasks_ask_agent", "status": "running"], key: "42-6")
             }
             ToolCallScope.run {
                 asked = caller(link, "ask_agent")
@@ -97,19 +111,19 @@ final class ToolAttributionTests: XCTestCase {
             again = caller(link, "ask_agent")
         }
         XCTAssertEqual(asker, "42")
-        XCTAssertEqual(asked, "990006", "the asker's call is already being served, so a new call waits for its own chat's step instead")
+        XCTAssertEqual(asked, "42-6", "the asker's call is already being served, so a new call waits for its own chat's step instead")
         XCTAssertEqual(again, "42", "every lookup inside one tool request names the same chat, also after a newer call started elsewhere")
         XCTAssertEqual(link.openToolStarts("42").first { $0.id == "a" }?.claim != nil, true)
     }
 
     func testTwoCallsStartedTogetherInOneChatBothFindIt() {
-        let (link, _) = twoChats()
-        link.noteProgress(["type": "tool", "id": "z", "tool": "mcp_telegram_read_messages", "status": "running"], key: "990006")
+        let (link, _) = twoChats("42-6")
+        link.noteProgress(["type": "tool", "id": "z", "tool": "mcp_telegram_read_messages", "status": "running"], key: "42-6")
         link.noteProgress(["type": "tool", "id": "x", "tool": "mcp_tasks_ask_agent", "status": "running"], key: "42")
         link.noteProgress(["type": "tool", "id": "y", "tool": "mcp_telegram_send_message", "status": "running"], key: "42")
         XCTAssertEqual(caller(link, "ask_agent", wait: 0.1), "42", "a chat's earlier call of the same step still counts after it started another")
         XCTAssertEqual(caller(link, "send_message", wait: 0.1), "42")
-        XCTAssertEqual(caller(link, "read_messages", wait: 0.1), "990006")
+        XCTAssertEqual(caller(link, "read_messages", wait: 0.1), "42-6")
         var first: String?
         var second: String?
         link.noteProgress(["type": "tool", "id": "w", "tool": "mcp_tasks_ask_agent", "status": "running"], key: "42")
@@ -181,9 +195,9 @@ final class ToolAttributionTests: XCTestCase {
         ToolCallScope.run {
             serving = ToolCallScope.current?.id
             asker = caller(link, "ask_agent")
-            begin(link, "990006", "the asked agent's turn")
+            begin(link, "42-6", "the asked agent's turn")
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.08) {
-                link.noteProgress(self.step("b", "mcp_tasks_ask_agent"), key: "990006")
+                link.noteProgress(self.step("b", "mcp_tasks_ask_agent"), key: "42-6")
             }
             ToolCallScope.run {
                 asked = caller(link, "ask_agent")
@@ -191,7 +205,7 @@ final class ToolAttributionTests: XCTestCase {
         }
         XCTAssertEqual(asker, "42")
         XCTAssertEqual(link.openToolStarts("42").first { $0.id == "a" }?.claim, serving, "the only chat's call takes its step like any other call")
-        XCTAssertEqual(asked, "990006", "the asked agent's own question is not taken for the question that is waiting for it")
+        XCTAssertEqual(asked, "42-6", "the asked agent's own question is not taken for the question that is waiting for it")
     }
 
     func testACallThatArrivesBeforeItsStepTakesTheStepWhenItComes() {
@@ -209,15 +223,15 @@ final class ToolAttributionTests: XCTestCase {
             link.noteProgress(step("a", "mcp_tasks_ask_agent"), key: "42")
             XCTAssertEqual(link.openToolStarts("42").first { $0.id == "a" }?.claim, serving)
             XCTAssertEqual(link.awaitedClaimCount("42"), 0)
-            begin(link, "990006", "the asked agent's turn")
+            begin(link, "42-6", "the asked agent's turn")
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.08) {
-                link.noteProgress(self.step("b", "mcp_tasks_ask_agent"), key: "990006")
+                link.noteProgress(self.step("b", "mcp_tasks_ask_agent"), key: "42-6")
             }
             ToolCallScope.run {
                 asked = caller(link, "ask_agent")
             }
         }
-        XCTAssertEqual(asked, "990006")
+        XCTAssertEqual(asked, "42-6")
     }
 
     func testAStepThatNeverComesIsForgottenWhenTheRequestEnds() {
@@ -232,18 +246,18 @@ final class ToolAttributionTests: XCTestCase {
     }
 
     func testTwoChatsCallingTheSameToolTogetherEachGetTheirOwnCall() {
-        let (link, _) = twoChats()
+        let (link, _) = twoChats("42-6")
         link.noteProgress(step("a", "mcp_telegram_read_messages"), key: "42")
-        link.noteProgress(step("b", "mcp_telegram_read_messages"), key: "990006")
+        link.noteProgress(step("b", "mcp_telegram_read_messages"), key: "42-6")
         var first: String?
         var second: String?
         ToolCallScope.run { first = caller(link, "read_messages") }
         ToolCallScope.run { second = caller(link, "read_messages") }
-        XCTAssertEqual([first, second], ["42", "990006"], "the calls are taken in the order their steps began, not both swapped")
+        XCTAssertEqual([first, second], ["42", "42-6"], "the calls are taken in the order their steps began, not both swapped")
     }
 
     func testAnUnnamedStepIsNotKeptByTheCallThatGuessedIt() {
-        let (link, _) = twoChats()
+        let (link, _) = twoChats("42-6")
         link.noteProgress(step("g", "tool_call"), key: "42")
         var first: String?
         var second: String?
@@ -251,29 +265,29 @@ final class ToolAttributionTests: XCTestCase {
         ToolCallScope.run { second = caller(link, "send_file", wait: 0.1) }
         XCTAssertEqual([first, second], ["42", "42"], "a step that names no tool may stand for several calls")
         XCTAssertNil(link.openToolStarts("42").first?.claim)
-        link.noteProgress(step("h", "tool_call", label: "send_widget"), key: "990006")
+        link.noteProgress(step("h", "tool_call", label: "send_widget"), key: "42-6")
         var labelled: String?
         var other: String?
         ToolCallScope.run { labelled = caller(link, "send_widget", wait: 0.1) }
         ToolCallScope.run { other = caller(link, "send_widget", wait: 0.1) }
-        XCTAssertEqual(labelled, "990006")
+        XCTAssertEqual(labelled, "42-6")
         XCTAssertEqual(other, "42", "a step that names the tool is one call, so the next call of it is somebody else's")
     }
 
     func testARequestNobodyCouldPlaceKeepsItsAnswerWhenAStepComesLater() {
-        let (link, _) = twoChats()
+        let (link, _) = twoChats("42-6")
         var answers: [String?] = []
         ToolCallScope.run {
             answers.append(caller(link, "send_file", wait: 0.1))
             link.noteProgress(step("a", "mcp_plugins_send_file"), key: "42")
             answers.append(caller(link, "send_file", wait: 0.1))
         }
-        XCTAssertEqual(answers, ["990006", "990006"], "one request names one chat from start to end")
+        XCTAssertEqual(answers, ["42-6", "42-6"], "one request names one chat from start to end")
         XCTAssertNil(link.openToolStarts("42").first?.claim)
     }
 
     func testARequestKeepsItsChatAfterThatChatsTurnEnds() {
-        let (link, _) = twoChats()
+        let (link, _) = twoChats("42-6")
         link.noteProgress(step("a", "mcp_plugins_send_file"), key: "42")
         var answers: [String?] = []
         ToolCallScope.run {
@@ -373,15 +387,15 @@ final class ToolAttributionTests: XCTestCase {
         let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
         XCTAssertTrue(link.waitUntilReady(timeout: 5))
         begin(link, "42", "a long one")
-        begin(link, "990006", "another")
+        begin(link, "42-6", "another")
         link.noteProgress(step("g", "tool_call", label: "working"), key: "42")
         XCTAssertEqual(link.activeCaller(tool: "send_message", wait: 0.2, resolve: { $0 }).session, "42", "while both answer, the step is what there is to go by")
-        XCTAssertTrue(link.cancel(chat: "990006"))
-        XCTAssertTrue(link.isRunning(chat: "990006"), "the stopped turn's request is still open")
+        XCTAssertTrue(link.cancel(chat: "42-6"))
+        XCTAssertTrue(link.isRunning(chat: "42-6"), "the stopped turn's request is still open")
         XCTAssertEqual(link.activeCaller(tool: "send_message", wait: 0.2, resolve: { $0 }), ActiveCaller(ambiguous: true), "the stopped turn may still be calling, and a step that names no tool doesn't say it isn't")
         link.noteProgress(step("n", "mcp_plugins_send_file"), key: "42")
         XCTAssertEqual(link.activeCaller(tool: "send_file", wait: 0.2, resolve: { $0 }).session, "42", "a step that names the tool does")
-        link.noteProgress(step("s", "mcp_plugins_send_widget"), key: "990006")
+        link.noteProgress(step("s", "mcp_plugins_send_widget"), key: "42-6")
         XCTAssertEqual(link.activeCaller(tool: "send_widget", wait: 0.2, resolve: { $0 }), ActiveCaller(ambiguous: true), "the stopped turn's own step is not a reason to run its call")
     }
 
@@ -397,11 +411,11 @@ final class ToolAttributionTests: XCTestCase {
         let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
         XCTAssertTrue(link.waitUntilReady(timeout: 5))
         begin(link, "42", "a long one")
-        begin(link, "990006", "another")
+        begin(link, "42-6", "another")
         ToolCallScope.run {
-            XCTAssertEqual(link.activeCaller(tool: "send_message", wait: 0.1, resolve: { $0 }).session, "990006", "with no step to go by, the chat that spoke last")
-            XCTAssertTrue(link.cancel(chat: "990006"))
-            XCTAssertTrue(link.isRunning(chat: "990006"))
+            XCTAssertEqual(link.activeCaller(tool: "send_message", wait: 0.1, resolve: { $0 }).session, "42-6", "with no step to go by, the chat that spoke last")
+            XCTAssertTrue(link.cancel(chat: "42-6"))
+            XCTAssertTrue(link.isRunning(chat: "42-6"))
             XCTAssertEqual(link.activeCaller(tool: "send_message", wait: 0.1, resolve: { $0 }), ActiveCaller(ambiguous: true), "the request was taken for a chat the user has stopped since, so it isn't carried out for either")
         }
     }
@@ -608,13 +622,13 @@ final class ToolAttributionTests: XCTestCase {
         let stopped: (String) -> String? = { $0 == job ? nil : $0 }
         link.noteProgress(step("g", "tool_call", label: "working"), key: "42")
         XCTAssertEqual(link.activeCaller(tool: "send_message", wait: 0.3, resolve: stopped, origin: { $0 == job ? "77" : nil }), ActiveCaller(ambiguous: true), "a step that could be any tool's doesn't say the call is this chat's")
-        XCTAssertEqual(link.activeCaller(tool: "send_message", wait: 0.3, resolve: { $0 }).session, "42", "with nobody else who could be calling, the same step is enough")
+        XCTAssertEqual(link.activeCaller(tool: "send_message", wait: 0.3, resolve: { $0 }, deliver: { $0 == job ? "42" : $0 }).session, "42", "both possible callers belong to the same account")
         link.noteProgress(step("n", "tool_call", label: "send_message to Bob"), key: "42")
         XCTAssertEqual(link.activeCaller(tool: "send_message", wait: 0.3, resolve: stopped, origin: { $0 == job ? "77" : nil }).session, "42", "a step that names the tool does")
     }
 
     func testOneToolRequestWaitsForItsChatOnlyOnce() {
-        let (link, _) = twoChats()
+        let (link, _) = twoChats("42-6")
         var first: TimeInterval = 0
         var second: TimeInterval = 0
         var answers: [String?] = []
@@ -628,7 +642,7 @@ final class ToolAttributionTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(first, 0.28)
         XCTAssertLessThan(second, 0.1, "the second lookup of one request doesn't wait again for a step that didn't come")
-        XCTAssertEqual(answers, ["990006", "990006"], "with nothing to go by, the chat that spoke last")
+        XCTAssertEqual(answers, ["42-6", "42-6"], "with nothing to go by, the chat that spoke last")
         let began = Date()
         _ = caller(link, "send_file", wait: 0.3)
         XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(began), 0.28, "another request waits for its own")

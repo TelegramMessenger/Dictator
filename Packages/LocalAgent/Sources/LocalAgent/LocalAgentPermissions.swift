@@ -66,6 +66,7 @@ public struct LocalAgentPermissions: Codable, Equatable {
         case maxMessages
         case savedMessages
         case alwaysAllow
+        case accountAlwaysAllow
         case reset
     }
 
@@ -93,7 +94,8 @@ public struct LocalAgentPermissions: Codable, Equatable {
         let saved = (try? container.decodeIfPresent(String.self, forKey: .savedMessages)) ?? nil
         self.savedMessages = saved.map(LocalAgentRule.parse) ?? .confirm
         let always = (try? container.decodeIfPresent([[String: String]].self, forKey: .alwaysAllow)) ?? nil
-        self.alwaysAllow = LocalAgentPermissions.validAlwaysRules((always ?? []).compactMap(LocalAgentAlwaysRule.init(fields:)))
+        let scoped = (try? container.decodeIfPresent([[String: String]].self, forKey: .accountAlwaysAllow)) ?? []
+        self.alwaysAllow = LocalAgentPermissions.validAlwaysRules((always ?? []).compactMap(LocalAgentAlwaysRule.init(fields:)) + scoped.compactMap(LocalAgentAlwaysRule.init(fields:)).filter { $0.account != nil })
         self.reset = (try? container.decodeIfPresent(LocalAgentPermissionsReset.self, forKey: .reset)) ?? nil
     }
 
@@ -106,7 +108,8 @@ public struct LocalAgentPermissions: Codable, Equatable {
         try container.encode(blockedChats, forKey: .blockedChats)
         try container.encode(maxMessages, forKey: .maxMessages)
         try container.encode(savedMessages.rawValue, forKey: .savedMessages)
-        try container.encode(alwaysAllow.map(\.fields), forKey: .alwaysAllow)
+        try container.encode(alwaysAllow.filter { $0.account == nil }.map(\.fields), forKey: .alwaysAllow)
+        try container.encode(alwaysAllow.filter { $0.account != nil }.map(\.fields), forKey: .accountAlwaysAllow)
         try container.encodeIfPresent(reset, forKey: .reset)
     }
 
@@ -125,7 +128,7 @@ public struct LocalAgentPermissions: Codable, Equatable {
 
     static func validAlwaysRules(_ rules: [LocalAgentAlwaysRule]) -> [LocalAgentAlwaysRule] {
         var result: [LocalAgentAlwaysRule] = []
-        for rule in rules where mayAlwaysAllow(rule.action) && !result.contains(where: { $0.sameScope(rule) }) {
+        for rule in rules where (mayAlwaysAllow(rule.action) || (rule.action == "saved_messages" && rule.account != nil && rule.chat == nil)) && !result.contains(where: { $0.sameScope(rule) }) {
             result.append(rule)
         }
         return Array(result.suffix(LocalAgentAlwaysRule.limit))

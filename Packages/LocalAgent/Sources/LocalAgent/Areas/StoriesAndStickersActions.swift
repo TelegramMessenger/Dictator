@@ -320,7 +320,7 @@ extension TelegramAgentEnvironment {
         let account = context.account
         let peerId = context.peerId
         guard let list = makeOnMain({ PeerExpiringStoryListContext(account: account, peerId: peerId) }) else {
-            return .failure(.passcodeLocked)
+            return .failure(.accessEnded(passcodeGate))
         }
         guard let state = wait(list.state |> filter { !$0.isLoading }, timeout: 20) else {
             return .failure(.failed(L.storiesAndStickersActions.yourStoriesDidnTLoadTryAgain))
@@ -339,7 +339,7 @@ extension TelegramAgentEnvironment {
         }
         let engine = context.engine
         guard let viewers = makeOnMain({ engine.messages.storyViewList(peerId: peerId, id: id, views: views, listMode: .everyone, sortMode: .reactionsFirst) }) else {
-            return .failure(.passcodeLocked)
+            return .failure(.accessEnded(passcodeGate))
         }
         let loaded = viewers.state |> filter { $0.items.count >= min(limit, $0.totalCount) || $0.loadMoreToken == nil } |> take(1)
         guard let result = wait(loaded, timeout: 20) else {

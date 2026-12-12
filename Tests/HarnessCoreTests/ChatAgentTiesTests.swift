@@ -39,7 +39,7 @@ final class ChatAgentTiesTests: XCTestCase {
         XCTAssertEqual(hook.agent, oleg.id)
         XCTAssertEqual(hook.chats, ["-1001234"])
         XCTAssertEqual(hook.reportTo, "777")
-        XCTAssertTrue(hooks.isInChat(oleg.id, chat: "-1001234"))
+        XCTAssertTrue(hooks.isInChat(oleg.id, chat: "-1001234", account: "777"))
         XCTAssertTrue((result(reply)["message"] as? String)?.contains("Oleg, …") == true)
     }
 
@@ -60,7 +60,7 @@ final class ChatAgentTiesTests: XCTestCase {
         _ = try hooks.addToChat(agent: oleg.id, chat: "42", reportTo: "777-19").get()
         _ = try hooks.addToChat(agent: oleg.id, chat: "43", reportTo: "777-21").get()
         XCTAssertEqual(hooks.all.count, 2)
-        XCTAssertEqual(hooks.chatAgentHooks(oleg.id, in: "43").map(\.reportTo), ["777-21"])
+        XCTAssertEqual(hooks.chatAgentHooks(oleg.id, in: "43", account: "777").map(\.reportTo), ["777-21"])
         _ = try hooks.addToChat(agent: oleg.id, chat: "44", reportTo: "777-21").get()
         XCTAssertEqual(hooks.all.count, 2, "chats added from one conversation still share one hook")
         XCTAssertEqual(hooks.removeFromChat(agent: oleg.id, chat: "42", account: "777-19"), 1)
@@ -88,17 +88,17 @@ final class ChatAgentTiesTests: XCTestCase {
         XCTAssertEqual(shared.reportTo, "777-19")
         let moved = try hooks.addToChat(agent: oleg.id, chat: "43", reportTo: "777-21").get()
         XCTAssertTrue(moved.added)
-        XCTAssertEqual(hooks.chatAgentHooks(oleg.id, in: "43").map(\.reportTo), ["777-21"])
-        XCTAssertEqual(hooks.chatAgentHooks(oleg.id, in: "42").map(\.reportTo), ["777-19"])
+        XCTAssertEqual(hooks.chatAgentHooks(oleg.id, in: "43", account: "777").map(\.reportTo), ["777-21"])
+        XCTAssertEqual(hooks.chatAgentHooks(oleg.id, in: "42", account: "777").map(\.reportTo), ["777-19"])
         let again = try hooks.addToChat(agent: oleg.id, chat: "43", reportTo: "777-21").get()
         XCTAssertFalse(again.added)
         _ = try hooks.addToChat(agent: oleg.id, chat: "42", reportTo: "777-21").get()
         XCTAssertEqual(hooks.all.count, 1, "the hook left without chats is deleted")
         XCTAssertEqual(hooks.all.first?.chats, ["43", "42"])
-        let unknown = try hooks.addToChat(agent: oleg.id, chat: "42", reportTo: nil).get()
-        XCTAssertFalse(unknown.added)
+        XCTAssertThrowsError(try hooks.addToChat(agent: oleg.id, chat: "42", reportTo: nil).get())
         let other = try hooks.addToChat(agent: oleg.id, chat: "42", reportTo: "888-1").get()
-        XCTAssertFalse(other.added, "another account's add doesn't take this account's chat")
+        XCTAssertTrue(other.added)
+        XCTAssertEqual(hooks.chatAgentHooks(oleg.id, in: "42", account: "888").map(\.reportTo), ["888-1"])
     }
 
     func testTheUsersOwnHookWithTheAgentIsNeverMovedOrDeleted() throws {
@@ -122,7 +122,7 @@ final class ChatAgentTiesTests: XCTestCase {
         guard case .failure = moved else {
             return XCTFail("a full list of hooks can't take a new one")
         }
-        XCTAssertEqual(hooks.chatAgentHooks(oleg.id, in: "43").map(\.reportTo), ["777-19"])
+        XCTAssertEqual(hooks.chatAgentHooks(oleg.id, in: "43", account: "777").map(\.reportTo), ["777-19"])
     }
 
     func testAMissingAgentIsNotCreatedAndABadChatFails() throws {
@@ -142,7 +142,7 @@ final class ChatAgentTiesTests: XCTestCase {
         _ = call(handler, "add_agent_to_chat", ["agent": "Oleg", "chat": "43"])
         XCTAssertEqual(call(handler, "remove_agent_from_chat", ["agent": "Oleg", "chat": "42"])["ok"] as? Bool, true)
         XCTAssertEqual(hooks.all.first?.chats, ["43"])
-        XCTAssertFalse(hooks.isInChat(oleg.id, chat: "42"))
+        XCTAssertFalse(hooks.isInChat(oleg.id, chat: "42", account: "777"))
         XCTAssertEqual(call(handler, "remove_agent_from_chat", ["agent": "Oleg", "chat": "43"])["ok"] as? Bool, true)
         XCTAssertTrue(hooks.all.isEmpty)
         XCTAssertEqual(call(handler, "remove_agent_from_chat", ["agent": "Oleg", "chat": "43"])["ok"] as? Bool, false)
@@ -160,9 +160,9 @@ final class ChatAgentTiesTests: XCTestCase {
         let (_, hooks, handler, oleg) = try setUp()
         let first = try hooks.addToChat(agent: oleg.id, chat: "42", reportTo: "777").get().hook
         _ = hooks.pause(id: first.id, paused: true)
-        XCTAssertFalse(hooks.isInChat(oleg.id, chat: "42"))
+        XCTAssertFalse(hooks.isInChat(oleg.id, chat: "42", account: "777"))
         XCTAssertEqual(result(call(handler, "add_agent_to_chat", ["agent": "Oleg", "chat": "42"]))["added"] as? Bool, true)
-        XCTAssertTrue(hooks.isInChat(oleg.id, chat: "42"))
+        XCTAssertTrue(hooks.isInChat(oleg.id, chat: "42", account: "777"))
         XCTAssertEqual(hooks.all.first(where: { $0.id == first.id })?.paused, true, "the user's paused hook stays paused")
     }
 

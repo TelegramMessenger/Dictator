@@ -1,10 +1,11 @@
 import XCTest
 @testable import HarnessCore
 
-func groupsRequest(_ server: ClientServer, _ method: String, _ path: String, _ body: [String: Any]? = nil) -> (status: Int, json: [String: Any], body: String) {
+func groupsRequest(_ server: ClientServer, _ method: String, _ path: String, _ body: [String: Any]? = nil, account: String? = nil) -> (status: Int, json: [String: Any], body: String) {
     let data = body.map { try! JSONSerialization.data(withJSONObject: $0) } ?? Data()
     let text = String(decoding: data, as: UTF8.self)
-    let response = exchange("\(method) \(path) HTTP/1.1\r\nContent-Length: \(data.count)\r\n\r\n\(text)", serve: server.serve)
+    let header = account.map { "X-Telegram-Account: \($0)\r\n" } ?? ""
+    let response = exchange("\(method) \(path) HTTP/1.1\r\n\(header)Content-Length: \(data.count)\r\n\r\n\(text)", serve: server.serve)
     let status = Int(response.head.split(separator: " ").dropFirst().first ?? "") ?? 0
     let json = (try? JSONSerialization.jsonObject(with: Data(response.body.utf8))) as? [String: Any] ?? [:]
     return (status, json, response.body)

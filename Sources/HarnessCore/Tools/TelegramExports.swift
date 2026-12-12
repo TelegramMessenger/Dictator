@@ -32,6 +32,37 @@ final class TelegramExportTurn {
 
     private let lock = NSLock()
     private var reserved: Set<Export> = []
+    private var savedReads: Set<Data> = []
+
+    func readOnce(_ tool: String, params: [String: Any], account: String?, perform: () -> ToolReply) -> ToolReply {
+        func key(_ name: String?, _ arguments: [String: Any]) -> Data? {
+            guard let name, name == "read_messages" || ToolSchemas.actionPrefixes.contains(where: { name == $0 + "read_messages" }),
+                  let chat = arguments["chat"].map({ String(describing: $0).trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }),
+                  ["me", "@me", "saved messages", "избранное"].contains(chat) || chat == account else { return nil }
+            var normalized = arguments
+            normalized["chat"] = "me"
+            normalized["limit"] = arguments["limit"] ?? 20
+            for field in ["limit", "before", "topic"] {
+                if let text = normalized[field] as? String, let number = Int(text) { normalized[field] = number }
+            }
+            return try? JSONSerialization.data(withJSONObject: normalized, options: [.sortedKeys])
+        }
+        let reads: [Data]
+        if tool == "batch" {
+            reads = (params["calls"] as? [[String: Any]] ?? []).compactMap { key($0["name"] as? String, $0["arguments"] as? [String: Any] ?? [:]) }
+        } else {
+            reads = key(tool, params).map { [$0] } ?? []
+        }
+        guard !reads.isEmpty else { return perform() }
+        lock.lock()
+        guard Set(reads).count == reads.count, savedReads.isDisjoint(with: reads) else {
+            lock.unlock()
+            return .fail("The same Saved Messages read was already requested this turn. Use its original result or confirmation.")
+        }
+        savedReads.formUnion(reads)
+        lock.unlock()
+        return perform()
+    }
 
     func call(_ tool: String, params: [String: Any], perform: () -> ToolReply) -> ToolReply {
         var exports: [Int: Export] = [:]

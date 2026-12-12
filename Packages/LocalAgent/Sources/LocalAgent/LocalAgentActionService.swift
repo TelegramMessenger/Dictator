@@ -365,6 +365,19 @@ public final class LocalAgentActionService {
         lock.unlock()
     }
 
+    var foregroundAccount: Int64? {
+        lock.lock()
+        defer { lock.unlock() }
+        return account.flatMap(Int64.init)
+    }
+
+    var unambiguousAccount: Int64? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !background.keys.contains(where: { $0 != account }) else { return nil }
+        return account.flatMap(Int64.init)
+    }
+
     public var backgroundAccounts: Set<String> {
         lock.lock()
         defer { lock.unlock() }
@@ -376,6 +389,12 @@ public final class LocalAgentActionService {
         defer { lock.unlock() }
         if let gate = dispatcher?.environment.passcodeGate ?? background.values.first?.environment.passcodeGate, gate.isLocked {
             return .failure(.passcodeLocked)
+        }
+        if chatKey == nil, background.keys.contains(where: { $0 != account }) {
+            return .failure(.invalid("Choose an originating Telegram account for this request."))
+        }
+        if let chatKey, AIAssistantConversation.parse(chatKey: chatKey) == nil {
+            return .failure(.invalid("This request has no verified Telegram account."))
         }
         guard let chatKey, let owner = AIAssistantConversation.parse(chatKey: chatKey)?.account, String(owner) != account else {
             return dispatcher.map { .success($0) } ?? .failure(.failed(L.localAgent.actionServiceTelegramIsSwitchingAccountsTryAgain))
@@ -530,7 +549,7 @@ public final class LocalAgentActionService {
         let operation = dispatcher.authorizedDispatcher(chatKey: chatKey)
         workers(for: action).async { [weak self] in
             guard operation.isAuthorized else {
-                DispatchQueue.main.async { completion(.failure(.passcodeLocked)) }
+                DispatchQueue.main.async { completion(.failure(.accessEnded())) }
                 return
             }
             let resolved = operation.operationAccess.flatMap { access in
@@ -556,13 +575,13 @@ public final class LocalAgentActionService {
         }
         let operation = owner.authorizedDispatcher()
         guard let access = operation.operationAccess else {
-            completion(.failure(.passcodeLocked))
+            completion(.failure(.accessEnded()))
             return
         }
         let environment = owner.environment
         workers.async { [weak self] in
             guard access.isValid else {
-                DispatchQueue.main.async { completion(.failure(.passcodeLocked)) }
+                DispatchQueue.main.async { completion(.failure(.accessEnded())) }
                 return
             }
             let data = file.flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }
@@ -578,16 +597,21 @@ public final class LocalAgentActionService {
             let resolved = access.perform { self?.resolve(nil, chatKey: chatKey, caller: caller, dispatcher: dispatcher) }
             let agent = resolved?.agent
             let policy = resolved?.policy
-            let result = access.isValid ? dispatcher.perform(action: stored.action, params: stored.params, permissions: policy, audit: LocalAgentActionService.auditor(chatKey: chatKey, agent: agent, source: "draft")) : .failure(.passcodeLocked)
+            let result = access.isValid ? dispatcher.perform(action: stored.action, params: stored.params, permissions: policy, audit: LocalAgentActionService.auditor(chatKey: chatKey, agent: agent, source: "draft")) : .failure(.accessEnded())
             DispatchQueue.main.async {
-                completion(access.isValid ? dispatcher.authorizedResult(result) : .failure(.passcodeLocked))
+                completion(access.isValid ? dispatcher.authorizedResult(result) : .failure(.accessEnded()))
             }
         }
     }
 
     public func performApproved(_ call: LocalAgentDeferredCall, approved fingerprint: LocalAgentApprovalFingerprint, context: any AccountContextProtocol, completion: @escaping (Result<Any, LocalAgentActionError>) -> Void) {
+        let account = context.peerId.toInt64()
+        if let chat = call.chatKey, AIAssistantConversation.parse(chatKey: chat)?.account != account {
+            completion(.failure(.approvalChanged))
+            return
+        }
         let owner: LocalAgentActionDispatcher
-        switch dispatcher(forChat: call.chatKey ?? String(context.peerId.toInt64())) {
+        switch dispatcher(forChat: call.chatKey ?? String(account)) {
         case let .success(found):
             owner = found
         case let .failure(error):
@@ -600,15 +624,15 @@ public final class LocalAgentActionService {
         }
         let operation = owner.authorizedDispatcher()
         guard let access = operation.operationAccess else {
-            completion(.failure(.passcodeLocked))
+            completion(.failure(.accessEnded()))
             return
         }
         let environment = owner.environment
-        LocalAgentLateApprovals.shared.grant(fingerprint)
+        LocalAgentLateApprovals.shared.grant(fingerprint, account: account)
         workers(for: call.action).async { [weak self] in
             guard access.isValid else {
-                LocalAgentLateApprovals.shared.revoke(fingerprint)
-                DispatchQueue.main.async { completion(.failure(.passcodeLocked)) }
+                LocalAgentLateApprovals.shared.revoke(fingerprint, account: account)
+                DispatchQueue.main.async { completion(.failure(.accessEnded())) }
                 return
             }
             let dispatcher = access.perform {
@@ -625,10 +649,10 @@ public final class LocalAgentActionService {
                 }
                 policy = capped
             }
-            let result = access.isValid ? dispatcher.perform(action: call.action, params: params, permissions: policy, audit: LocalAgentActionService.auditor(chatKey: call.chatKey, agent: resolved?.agent, source: "approval")) : .failure(.passcodeLocked)
-            LocalAgentLateApprovals.shared.revoke(fingerprint)
+            let result = access.isValid ? dispatcher.perform(action: call.action, params: params, permissions: policy, audit: LocalAgentActionService.auditor(chatKey: call.chatKey, agent: resolved?.agent, source: "approval")) : .failure(.accessEnded())
+            LocalAgentLateApprovals.shared.revoke(fingerprint, account: account)
             DispatchQueue.main.async {
-                completion(access.isValid ? dispatcher.authorizedResult(result) : .failure(.passcodeLocked))
+                completion(access.isValid ? dispatcher.authorizedResult(result) : .failure(.accessEnded()))
             }
         }
     }
@@ -782,6 +806,15 @@ public final class LocalAgentActionService {
     }
 
     func receiveAssistantMessage(_ params: [String: Any]) -> Result<Any, LocalAgentActionError> {
+        var params = params
+        if params["chat"] == nil, let account = unambiguousAccount {
+            params["chat"] = String(account)
+        }
+        if let chat = params["chat"] as? String {
+            guard AIAssistantConversation.parse(chatKey: chat) != nil else { return .failure(.invalid("Invalid Telegram delivery account.")) }
+        } else if !backgroundAccounts.isEmpty {
+            return .failure(.invalid("Missing Telegram delivery account."))
+        }
         if params["agent"] != nil {
             guard let message = AIAssistantAgentMessage(params), let handler = onAgentMessage else {
                 return .failure(.failed(L.localAgent.actionServiceTheAIAssistantChatIsnTReady))
@@ -843,7 +876,7 @@ public final class LocalAgentActionService {
         case .queued:
             return .success(["queued": true])
         case .full:
-            return .failure(.passcodeLocked)
+            return .failure(.failed("The assistant inbox is full."))
         }
     }
 
@@ -935,7 +968,7 @@ public final class LocalAgentActionService {
             workers(for: request.action).async { [weak self] in
                 autoreleasepool {
                 guard operation.isAuthorized else {
-                    _ = client.completeAction(id: request.id, result: .failure(.passcodeLocked))
+                    _ = client.completeAction(id: request.id, result: .failure(.accessEnded()))
                     return
                 }
                 let params: [String: Any]

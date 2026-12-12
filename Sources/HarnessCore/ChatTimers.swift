@@ -136,12 +136,12 @@ public final class ChatTimers {
     }
 
     public func list(chat: String?) -> [ChatTimer] {
-        return all.filter { chat == nil || $0.chat == chat }
+        return all.filter { $0.chat == chat }
     }
 
     public func cancel(id: Int, chat: String?) -> Bool {
         lock.lock()
-        guard let index = items.firstIndex(where: { $0.id == id && (chat == nil || $0.chat == chat) }) else {
+        guard let index = items.firstIndex(where: { $0.id == id && ($0.chat == chat) }) else {
             lock.unlock()
             return false
         }

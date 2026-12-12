@@ -363,7 +363,12 @@ public final class BackgroundTasks {
         self.report = report
         self.deliver = deliver
         if let stored = StateFile.load(Stored.self, from: url, journal: journal) {
-            tasks = stored.tasks
+            tasks = stored.tasks.map { saved in
+                var task = saved
+                task.session = saved.session.map { CustomAgent.scopeLegacySession($0, to: saved.chat) }
+                task.agentSession = saved.agentSession.map { CustomAgent.scopeLegacySession($0, to: saved.chat) }
+                return task
+            }
             turnReceipts = stored.turnReceipts ?? []
             outbox = stored.deliveries.filter { !BackgroundTasks.isBlank($0.text) }
             nextId = max(stored.nextId, (tasks.map(\.id).max() ?? 0) + 1)
@@ -643,7 +648,7 @@ public final class BackgroundTasks {
         if let delegation, parent != nil, delegation.agent.owns(session: session) {
             return .failure(HarnessFailure("\(delegation.agent.name) is the one waiting for this job's result; finish and report instead of handing work back to it"))
         }
-        let chat = deliveryChat(forSession: session)
+        let chat = parent?.chat ?? found.chat ?? deliveryChat(forSession: session)
         guard !EvalChats.contains(chat) || delegation?.agent.isScratch == true else {
             return .failure(HarnessFailure(EvalChats.refusal))
         }
@@ -668,11 +673,11 @@ public final class BackgroundTasks {
         if let delegation {
             task.agent = delegation.agent.id
             task.agentName = delegation.agent.name
-            task.agentSession = delegation.agent.chatKey
+            task.agentSession = delegation.agent.session(in: chat)
             task.lane = delegation.agent.lane?.rawValue
             task.wake = delegation.wake
             task.depth = depth
-            task.briefing = delegation.agent.prompt(prompt, from: delegation.caller)
+            task.briefing = delegation.agent.prompt(prompt, from: delegation.caller, chat: chat)
             task.delegatedBy = delegation.caller
             task.relay = delegation.relay ?? parent?.agentName
         }
@@ -800,7 +805,7 @@ public final class BackgroundTasks {
 
     public func actionCaller(_ link: AgentLink, tool: String, agents: CustomAgents?) -> ActionCaller {
         let found = caller(link, tool: tool)
-        guard !found.ambiguous else {
+        guard !found.ambiguous, found.chat != nil else {
             return ActionCaller(failure: BackgroundTasks.ambiguousCaller)
         }
         var result = ActionCaller(account: found.chat, hook: BackgroundTasks.capsWrites(attributed: found.session, exact: found.exact, running: runningSessions(link), abandoned: abandonedSessions()))
@@ -914,6 +919,11 @@ public final class BackgroundTasks {
     }
 
     public func deliveryChat(forSession key: String) -> String {
+        if BackgroundTasks.isRunKey(key) {
+            condition.lock()
+            defer { condition.unlock() }
+            return tasks.first { BackgroundTasks.runKey($0) == key }?.chat ?? key
+        }
         return conversation?(key) ?? key
     }
 
@@ -1349,7 +1359,7 @@ public final class BackgroundTasks {
         }
         let bound = exchange.agent.conversation.flatMap { BackgroundTasks.isDeliverable($0) ? $0 : nil }
         let account = exchange.callerChat.map(Automations.account).flatMap { BackgroundTasks.isDeliverable($0) ? $0 : nil }
-        guard let chat = bound ?? account else {
+        guard let chat = bound.flatMap({ account == nil || Automations.account($0) == account ? $0 : nil }) ?? account else {
             return
         }
         func clipped(_ text: String) -> String {

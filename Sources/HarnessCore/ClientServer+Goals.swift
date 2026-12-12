@@ -68,7 +68,7 @@ extension ClientServer {
                 body["last"] = goals.lastFinished(chat: chat)?.json() ?? NSNull()
                 writer.respondJSON(status: 200, body)
             } else {
-                writer.respondJSON(status: 200, ["goals": goals.active.map { $0.json() }])
+                writer.respondJSON(status: 200, ["goals": goals.active.filter { goal in request.header("X-Telegram-Account").map { TaskToolHandler.sameAccount(goal.chat, $0) } ?? true }.map { $0.json() }])
             }
             return
         }

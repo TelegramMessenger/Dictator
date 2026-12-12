@@ -7,6 +7,10 @@ public extension LocalAgentEnvironment {
         return .shared
     }
 
+    func dialogIDs(for chats: [LocalAgentChat]) -> Set<String>? {
+        return nil
+    }
+
     func chatCandidates(_ reference: String) -> [LocalAgentChat] {
         resolveChat(reference).map { [$0] } ?? []
     }
@@ -29,6 +33,7 @@ public protocol LocalAgentEnvironment: LocalAgentAppearanceEnvironment, LocalAge
     func messages(in chat: LocalAgentChat, limit: Int) -> [LocalAgentMessage]
     func messages(in chat: LocalAgentChat, limit: Int, before: Int32?) -> [LocalAgentMessage]
     func unreadCount() -> (messages: Int32, chats: Int32)
+    func dialogIDs(for chats: [LocalAgentChat]) -> Set<String>?
     func searchMessages(_ query: String, in chat: LocalAgentChat?, limit: Int) -> [(chat: LocalAgentChat, message: LocalAgentMessage)]
     func chatInfo(_ chat: LocalAgentChat) -> [String: Any]
     func news(_ feed: LocalAgentNewsFeed, limit: Int, unreadOnly: Bool) -> [LocalAgentPost]?
@@ -253,6 +258,7 @@ public extension LocalAgentEnvironment {
 public enum LocalAgentActionError: Error, Equatable {
     case disabled
     case passcodeLocked
+    case accessExpired
     case notAllowed(String)
     case lockdown(String)
     case neverAvailable(String)
@@ -266,10 +272,17 @@ public enum LocalAgentActionError: Error, Equatable {
     case invalid(String)
     case failed(String)
 
+    static func accessEnded(_ passcode: LocalAgentPasscodeGate? = nil) -> Self {
+        let gate = passcode ?? LocalAgentOperationAccess.current?.passcodeGate ?? .shared
+        return gate.isLocked ? .passcodeLocked : .accessExpired
+    }
+
     public var text: String {
         switch self {
         case .disabled:
             return L.localAgent.actionsTheUserTurnedOffTelegramActionsForTheAgent
+        case .accessExpired:
+            return "This request expired. Try again in the originating Telegram account."
         case .passcodeLocked:
             return L.localAgent.actionsTelegramIsLockedUnlockTelegramAndMakeANew
         case let .notAllowed(action):
@@ -367,7 +380,7 @@ public final class LocalAgentActionDispatcher {
     }
 
     func authorizedResult<T>(_ result: Result<T, LocalAgentActionError>) -> Result<T, LocalAgentActionError> {
-        return isAuthorized ? result : .failure(.passcodeLocked)
+        return isAuthorized ? result : .failure(.accessEnded(environment.passcodeGate))
     }
 
     func currentPermissions() -> LocalAgentPermissions {
@@ -381,7 +394,7 @@ public final class LocalAgentActionDispatcher {
     public func perform(action: String, params: [String: Any], permissions policy: LocalAgentPermissions? = nil, audit: ((String, [String: Any], Result<Any, LocalAgentActionError>) -> Void)? = nil) -> Result<Any, LocalAgentActionError> {
         let dispatcher = authorizedDispatcher()
         guard let access = dispatcher.operationAccess, access.isValid else {
-            return .failure(.passcodeLocked)
+            return .failure(.accessEnded(environment.passcodeGate))
         }
         let result = access.perform {
             dispatcher.authorizedResult(dispatcher.performChecked(action: action, params: params, permissions: policy, audit: audit))
@@ -465,12 +478,12 @@ public final class LocalAgentActionDispatcher {
 
     private func performChecked(action: String, params: [String: Any], permissions policy: LocalAgentPermissions?, audit: ((String, [String: Any], Result<Any, LocalAgentActionError>) -> Void)?) -> Result<Any, LocalAgentActionError> {
         guard isAuthorized else {
-            return .failure(.passcodeLocked)
+            return .failure(.accessEnded(environment.passcodeGate))
         }
         if LocalAgentFileTransfer.containsReference(params) {
             return .failure(.invalid(LocalAgentFileTransfer.refused))
         }
-        let permissions = LocalAgentAlwaysAllow.shared.applied(to: policy ?? self.permissions())
+        let permissions = LocalAgentAlwaysAllow.shared.applied(to: policy ?? self.permissions(), account: (environment as? TelegramAgentEnvironment)?.context.peerId.toInt64() ?? chatKey.flatMap(AIAssistantConversation.parse)?.account)
         let previousCategory = lockdownCategory
         let previousCall = currentCall
         let previousScope = callScope

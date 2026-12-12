@@ -45,6 +45,7 @@ public final class Harness {
     var pairingDeclinedAtValue: Date?
     var setupNetworkProblemValue: String?
     public private(set) var missions: Missions!
+    var accountMemories: AccountMemories!
     public private(set) var memory: UserMemory!
     public private(set) var deepMemory: DeepMemory!
     public private(set) var appUsage: UsageLog!
@@ -241,15 +242,28 @@ public final class Harness {
             let link = self.currentLink
             self.stateLock.unlock()
             guard let link else { return nil }
-            return self.tasks.callerChat(link, tool: tool)
+            let chat = self.tasks.callerChat(link, tool: tool)
+            if let chat, TelegramBotRunner.isBotChat(chat) { return chat }
+            return chat.flatMap { TelegramAccount.id($0) != nil || EvalChats.contains($0) ? $0 : nil }
         }
+        broker.evaluationAccount = { [weak self] in self?.memory?.bindDefaultAccount(nil) }
         broker.caller = { [weak self] tool in
-            guard let self else { return ActionCaller() }
+            guard let self else { return ActionCaller(failure: BackgroundTasks.ambiguousCaller) }
             self.stateLock.lock()
             let link = self.currentLink
             self.stateLock.unlock()
-            guard let link else { return ActionCaller() }
-            return self.tasks.actionCaller(link, tool: tool, agents: self.agents)
+            guard let link else { return ActionCaller(failure: BackgroundTasks.ambiguousCaller) }
+            guard link.runningCount > 0 || ToolCallScope.current?.pinned != nil else { return ActionCaller(failure: BackgroundTasks.ambiguousCaller) }
+            var caller = self.tasks.actionCaller(link, tool: tool, agents: self.agents)
+            guard let chat = caller.account else { return caller }
+            if TelegramBotRunner.isBotChat(chat), let id = self.telegramBot?.status.owner?.userId {
+                caller.account = String(id)
+            } else if EvalChats.contains(chat) {
+                return caller
+            } else if TelegramAccount.id(chat) == nil {
+                caller.failure = BackgroundTasks.ambiguousCaller
+            }
+            return caller
         }
         let broker = self.broker
         let runAgent: Automations.Run = { [weak self] key, prompt in
@@ -273,7 +287,7 @@ public final class Harness {
         missions = Missions(url: paths.root.appendingPathComponent("missions.json"), journal: journal)
         tasks.conversation = { [weak self] key in
             guard let self else { return nil }
-            return self.agents.conversation(forSession: key) ?? self.missions.chat(forSession: key) ?? self.automations?.chat(forSession: key) ?? self.appHooks?.chat(forSession: key)
+            return self.missions.chat(forSession: key) ?? self.automations?.chat(forSession: key) ?? self.appHooks?.chat(forSession: key) ?? self.agents.conversation(forSession: key)
         }
         tasks.agent = { [weak self] id in
             return self?.agents.find(id)
@@ -308,6 +322,18 @@ public final class Harness {
         deepMemory.redact = { [vault] text in
             String(decoding: vault.redact(Data(text.utf8)), as: UTF8.self)
         }
+        accountMemories = AccountMemories(root: paths.root, journal: journal, legacy: AccountMemory(memory: memory, deep: deepMemory, usage: appUsage), bindLegacyHooks: { [appHooks, journal] owner in
+            appHooks?.bindLegacyHooks(to: owner)
+            guard FileManager.default.fileExists(atPath: permissionsURL.path) else { return }
+            do {
+                if try TelegramPermissions.load(from: permissionsURL).legacyApprovalOwner == nil {
+                    try TelegramPermissions.change(at: permissionsURL, mirror: paths.sandboxedTelegramPermissions) { $0.bindLegacyApprovals(to: owner) }
+                }
+            } catch {
+                journal.log("permissions", "could not bind legacy approvals: \(error.localizedDescription)")
+            }
+        })
+        deepMemory = accountMemories.store(chat: nil).deep
         let nativeServices: [MacAppService] = [MacReminderTools(store: EventKitReminderStore()), MacContactTools(store: NativeContactStore()), MacNotesTools(store: AppleEventNoteStore())]
         let calendarStore = EventKitCalendarStore()
         integrations = Integrations(url: paths.root.appendingPathComponent("integrations.json"), journal: journal, googleConfigured: { googleClient() != nil }, macAppAuthorized: { plugin in
@@ -542,7 +568,7 @@ public final class Harness {
                 guard let agent = self.agents.find(NSNumber(value: id)) else {
                     return .failure(HarnessFailure("agent #\(id) was removed"))
                 }
-                text = agent.prompt(prompt)
+                text = agent.prompt(prompt, chat: loop.chat)
             }
             do {
                 return .success(try link.message(chat: loop.session, text: text, remember: false).text)
@@ -1195,6 +1221,8 @@ public final class Harness {
         hooks.confirm = { [weak self] confirmation in self?.confirmMacScript(confirmation) ?? false }
         hooks.permissionsChanged = { [weak self] in self?.onTelegramPermissionsChanged?() }
         let server = ClientServer(socketURL: paths.agentSocket, hooks: hooks, journal: journal, broker: broker, uploads: uploads, tasks: tasks, automations: automations, agents: agents, integrations: integrations, memory: memory, deepMemory: deepMemory, appUsage: appUsage, groups: groups)
+        server.accountMemories = accountMemories
+        server.commandAccount = { [weak self] in self?.telegramAccountChat($0) }
         server.transfer = broker.transfer
         server.appHooks = appHooks
         server.loops = loops
@@ -1250,6 +1278,8 @@ public final class Harness {
         let generation = controlGeneration
         clientServersLock.unlock()
         let sharedServer = ClientServer(socketURL: shared, hooks: primary.hooks, journal: journal, broker: broker, uploads: uploads, tasks: tasks, automations: automations, agents: agents, integrations: integrations, memory: memory, deepMemory: deepMemory, appUsage: appUsage, groups: groups, liveTurns: primary.liveTurns)
+        sharedServer.accountMemories = accountMemories
+        sharedServer.commandAccount = { [weak self] in self?.telegramAccountChat($0) }
         sharedServer.transfer = broker.transfer
         sharedServer.appHooks = appHooks
         sharedServer.loops = loops

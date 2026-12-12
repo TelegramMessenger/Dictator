@@ -402,7 +402,7 @@ final class BackgroundTasksTests: WidgetCompilerTestCase {
         XCTAssertEqual(inbox.messages.last?.0, "990006")
         link.noteProgress(["type": "tool", "id": "d", "tool": "tool_call", "status": "running", "label": "start_background_task"], key: "990006")
         link.noteProgress(["type": "tool", "id": "e", "tool": "tool_call", "status": "running", "label": "send_widget"], key: "42")
-        guard case let .success(second) = tasks.start(title: "Second", prompt: "another") else {
+        guard case let .success(second) = ToolCallScope.run(pinned: "990006", { tasks.start(title: "Second", prompt: "another") }) else {
             return XCTFail("the second task should start")
         }
         XCTAssertEqual(second.chat, "990006", "Hermes calls MCP tools through tool_call; its label names the tool")

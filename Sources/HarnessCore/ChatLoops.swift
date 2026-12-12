@@ -9,7 +9,7 @@ public struct ChatLoop: Codable, Equatable {
     public let id: Int
     public let chat: String
     public let agent: Int?
-    public let session: String
+    public var session: String
     public let prompt: String
     public let pace: Pace
     public let interval: Int?
@@ -234,7 +234,11 @@ public final class ChatLoops {
         self.run = run
         self.deliver = deliver
         if let stored = StateFile.load([ChatLoop].self, from: url, dates: true, journal: journal) {
-            items = stored
+            items = stored.map { saved in
+                var loop = saved
+                loop.session = CustomAgent.scopeLegacySession(loop.session, to: loop.chat)
+                return loop
+            }
         }
     }
 
@@ -271,6 +275,7 @@ public final class ChatLoops {
             lock.unlock()
             return .failure(HarnessFailure(CoreL10n.message("chatLoops.this.chat.already.has.loops.stop.one.first", ChatLoops.maximumPerChat)))
         }
+        let session = CustomAgent.scopeLegacySession(session, to: chat)
         let loop = ChatLoop(id: ids.take(after: items.map(\.id)), chat: chat, agent: agent, session: session, prompt: prompt, pace: interval == nil ? .selfPaced : .fixed, interval: interval, scheduled: date, nextRun: date, runs: 0, quiet: 0, failures: 0, lastRun: nil, lastReply: nil, reason: nil, fallback: false, created: date, expires: date.addingTimeInterval(ChatLoops.lifetime))
         items.append(loop)
         saveLocked()

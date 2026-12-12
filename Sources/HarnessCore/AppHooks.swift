@@ -242,6 +242,16 @@ public final class AppHooks {
         return items
     }
 
+    func bindLegacyHooks(to account: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        let unowned = items.indices.filter { items[$0].reportTo == nil }
+        guard !unowned.isEmpty else { return }
+        for index in unowned { items[index].reportTo = account }
+        revision += 1
+        saveLocked()
+    }
+
     public var version: Int {
         lock.lock()
         defer { lock.unlock() }
@@ -280,7 +290,7 @@ public final class AppHooks {
             lock.unlock()
             return .failure(HarnessFailure("there are already \(AppHooks.maximum) hooks; remove one first"))
         }
-        let hook = AppHook(id: ids.take(after: items.map(\.id)), event: event, title: title.isEmpty ? String(instructions.prefix(40)) : title, instructions: instructions, agent: agent, chats: chats, paused: false, runs: 0, lastRun: nil, created: now(), reportTo: event.isTransform ? nil : reportTo)
+        let hook = AppHook(id: ids.take(after: items.map(\.id)), event: event, title: title.isEmpty ? String(instructions.prefix(40)) : title, instructions: instructions, agent: agent, chats: chats, paused: false, runs: 0, lastRun: nil, created: now(), reportTo: reportTo)
         items.append(hook)
         revision += 1
         saveLocked()
@@ -432,10 +442,10 @@ public final class AppHooks {
         return receive(event, chat: chat, kind: kind, title: title, messages: messages, delivery: nil).matched
     }
 
-    public func receive(_ event: AppHook.Event, chat: String, kind: String?, title: String, messages: [[String: Any]], delivery: String?) -> (matched: Int, duplicate: Bool) {
+    public func receive(_ event: AppHook.Event, chat: String, kind: String?, title: String, messages: [[String: Any]], delivery: String?, belongs: (AppHook) -> Bool = { _ in true }) -> (matched: Int, duplicate: Bool) {
         let date = now()
         lock.lock()
-        let matched = items.filter { $0.event == event && !$0.event.isTransform && $0.reportTo != nil && $0.applies(to: chat, kind: kind) }
+        let matched = items.filter { belongs($0) && $0.event == event && !$0.event.isTransform && $0.reportTo != nil && $0.applies(to: chat, kind: kind) }
         if let delivery, inbox.seen[delivery] != nil {
             lock.unlock()
             journal.log("hooks", "\(event.rawValue) in \(chat): delivery \(delivery) already received")
@@ -605,7 +615,7 @@ public final class AppHooks {
         let sessionKey = "hook-\(hook.id)-\(batch.chat)"
         let result: Result<String, HarnessFailure>
         if let agentId = hook.agent, let agent = agents?.find(NSNumber(value: agentId)) {
-            result = run("\(agent.sessionKey)-\(sessionKey)", agent.prompt(prompt, from: "Dictator, running the user's hook,"))
+            result = run("\(agent.sessionKey)-\(sessionKey)", agent.prompt(prompt, from: "Dictator, running the user's hook,", chat: hook.reportTo))
         } else {
             result = run(sessionKey, prompt)
         }

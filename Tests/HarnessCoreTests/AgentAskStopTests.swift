@@ -81,14 +81,14 @@ final class AgentAskStopTests: XCTestCase {
             reply = self.call(handler, "ask_agent", ["agent": "Researcher", "message": "What does Hotel Lisboa cost?"])
             finished.fulfill()
         }
-        XCTAssertTrue(waitFor { link.isRunning(chat: researcher.chatKey) })
+        XCTAssertTrue(waitFor { link.isRunning(chat: researcher.session(in: "42-7")) })
         XCTAssertEqual(groupsRequest(server, "POST", "/v1/cancel", ["chat": "999"]).json["stopped"] as? Bool, false, "another chat's Stop leaves the question alone")
-        XCTAssertTrue(link.isRunning(chat: researcher.chatKey))
+        XCTAssertTrue(link.isRunning(chat: researcher.session(in: "42-7")))
         let stopped = groupsRequest(server, "POST", "/v1/cancel", ["chat": "42-7"])
         XCTAssertEqual(stopped.json["stopped"] as? Bool, true, stopped.body)
         wait(for: [finished], timeout: 10)
         XCTAssertNotNil(reply?.body["error"], "the asked agent's turn ended with the chat that asked")
-        XCTAssertTrue(waitFor { !link.isRunning(chat: researcher.chatKey) })
+        XCTAssertTrue(waitFor { !link.isRunning(chat: researcher.session(in: "42-7")) })
         XCTAssertEqual(agents.stopAsks(by: "42-7"), 0, "a finished question is forgotten")
     }
 
@@ -103,7 +103,7 @@ final class AgentAskStopTests: XCTestCase {
         }
         agents.converse = { session, _, _, _ in
             started.add(session)
-            if session == researcher.chatKey {
+            if session == researcher.session(in: "42-7") {
                 Thread.current.threadDictionary["session"] = session
                 defer { Thread.current.threadDictionary["session"] = nil }
                 let nested = self.call(handler, "ask_agent", ["agent": "Writer", "message": "Word it nicely."])
@@ -117,13 +117,13 @@ final class AgentAskStopTests: XCTestCase {
             reply = self.call(handler, "ask_agent", ["agent": "Researcher", "message": "Find and word it."])
             finished.fulfill()
         }
-        XCTAssertTrue(waitFor { started.all == [researcher.chatKey, writer.chatKey] })
+        XCTAssertTrue(waitFor { started.all == [researcher.session(in: "42-7"), writer.session(in: "42-7")] })
         XCTAssertEqual(agents.stopAsks(by: "42-7"), 2)
         wait(for: [finished], timeout: 10)
-        XCTAssertEqual(cancelled.all, [researcher.chatKey, writer.chatKey], "the question's own question is stopped too")
+        XCTAssertEqual(cancelled.all, [researcher.session(in: "42-7"), writer.session(in: "42-7")], "the question's own question is stopped too")
         XCTAssertNotNil(reply?.body["error"])
         XCTAssertEqual(agents.stopAsks(by: "42-7"), 0)
-        XCTAssertEqual(agents.stopAsks(by: researcher.chatKey), 0)
+        XCTAssertEqual(agents.stopAsks(by: researcher.session(in: "42-7")), 0)
     }
 
     func testAnAgentThatDoesNotAnswerInTimeIsStoppedAndTheCallerIsTold() throws {
@@ -164,7 +164,7 @@ final class AgentAskStopTests: XCTestCase {
             cancelled.gate(session).signal()
         }
         agents.converse = { session, _, _, _ in
-            if session == researcher.chatKey {
+            if session == researcher.session(in: "42-7") {
                 agents.askTimeout = 30
                 Thread.current.threadDictionary["session"] = session
                 defer { Thread.current.threadDictionary["session"] = nil }
@@ -177,7 +177,7 @@ final class AgentAskStopTests: XCTestCase {
         let began = Date()
         let reply = call(handler, "ask_agent", ["agent": "Researcher", "message": "Find and word it."])
         XCTAssertLessThan(Date().timeIntervalSince(began), 5, "the agent it asked did not run on to a deadline of its own")
-        XCTAssertEqual(cancelled.all, [researcher.chatKey, writer.chatKey])
+        XCTAssertEqual(cancelled.all, [researcher.session(in: "42-7"), writer.session(in: "42-7")])
         XCTAssertEqual(nested.all, [CustomAgents.stoppedWithAsker])
         XCTAssertTrue((reply.body["error"] as? String ?? "").hasPrefix("Researcher didn't answer in 1 second and was stopped."), "\(reply.body)")
     }
@@ -285,7 +285,7 @@ final class AgentAskStopTests: XCTestCase {
             cancelled.gate(session).signal()
         }
         agents.converse = { session, _, _, _ in
-            guard session == researcher.chatKey else {
+            guard session == researcher.session(in: "42-7") else {
                 return .success("Here is the friendly version.")
             }
             return cancelled.gate(session).wait(timeout: .now() + 10) == .success ? .failure(HarnessFailure("stopped")) : .success("never stopped")
@@ -295,7 +295,7 @@ final class AgentAskStopTests: XCTestCase {
         XCTAssertEqual(answers.count, 2)
         XCTAssertTrue((answers.first?["error"] as? String ?? "").hasPrefix("Researcher didn't answer in 1 second and was stopped."), "\(answers)")
         XCTAssertEqual(answers.last?["reply"] as? String, "Here is the friendly version.")
-        XCTAssertEqual(cancelled.all, [researcher.chatKey])
+        XCTAssertEqual(cancelled.all, [researcher.session(in: "42-7")])
     }
 
     func testAnAnswerInTimeStopsNothingLater() throws {
@@ -335,7 +335,7 @@ final class AgentAskStopTests: XCTestCase {
             return .success("ok")
         }
         _ = call(handler(agents), "ask_agent", ["agent": "Researcher", "message": "price?"])
-        XCTAssertEqual(sessions.all, [researcher.chatKey], "the session is chosen once, so a chat that gets busy a moment later doesn't split the question from its chain")
+        XCTAssertEqual(sessions.all, [researcher.session(in: "42-7")], "the session is chosen once, so a chat that gets busy a moment later doesn't split the question from its chain")
         XCTAssertEqual(checks, 1)
     }
 
@@ -792,6 +792,6 @@ final class AgentAskStopTests: XCTestCase {
         let stopped = groupsRequest(server, "POST", "/v1/groups/cancel", ["chat": "777", "group": group.id])
         XCTAssertGreaterThanOrEqual(stopped.json["stopped"] as? Int ?? 0, 1, stopped.body)
         wait(for: [asked, finished], timeout: 10)
-        XCTAssertEqual(cancelled.all, [leo.chatKey])
+        XCTAssertEqual(cancelled.all, [leo.session(in: "777")])
     }
 }

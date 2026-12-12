@@ -58,7 +58,7 @@ extension LocalAgentActionDispatcher {
                         }
                         let messages = read.messages
                         let shown = everyone ? LocalAgentMessage.forEveryone(messages) : messages
-                        var result: [String: Any] = ["chat": everyone ? chat.everyoneJSON : chat.json, "messages": LocalAgentMessage.jsonArray(shown), "note": note]
+                        var result: [String: Any] = ["source": "chat_history_page", "chat": everyone ? chat.everyoneJSON : chat.json, "messages": LocalAgentMessage.jsonArray(shown), "note": note]
                         if after == nil {
                             result["first"] = true
                         }
@@ -136,7 +136,7 @@ extension LocalAgentActionDispatcher {
                         }
                     }
                     let shown = everyone ? LocalAgentMessage.forEveryone(messages) : messages
-                    var result: [String: Any] = ["chat": everyone ? chat.everyoneJSON : chat.json, "messages": LocalAgentMessage.jsonArray(shown), "note": note]
+                    var result: [String: Any] = ["source": "chat_history_page", "chat": everyone ? chat.everyoneJSON : chat.json, "messages": LocalAgentMessage.jsonArray(shown), "note": note]
                     if filled || olderNotLoaded, let oldest = LocalAgentActionDispatcher.pageAnchor(messages) {
                         result["next_before"] = Int(oldest)
                     }
@@ -211,7 +211,7 @@ extension LocalAgentActionDispatcher {
                             return .failure(.failed("Telegram returned messages from a different chat. Retry with the chat id."))
                         }
                         let found = Array(page.results.filter { visible($0.chat) }.prefix(limit))
-                        var result: [String: Any] = ["note": note]
+                        var result: [String: Any] = ["source": scope == nil ? "global_message_search" : "chat_message_search", "note": note]
                         if let searchedChat, visible(searchedChat) {
                             result["chat"] = searchedChat.identity
                         }
@@ -245,9 +245,13 @@ extension LocalAgentActionDispatcher {
                                 result["context_note"] = "No context was read: message_context isn't allowed without asking. Call message_context for the results that matter."
                             }
                         }
+                        let dialogs = scope == nil ? self.environment.dialogIDs(for: found.map(\.chat)) : nil
                         result["results"] = found.enumerated().map { index, item -> [String: Any] in
                             var object = item.message.json
                             object["chat"] = item.chat.json
+                            if scope == nil {
+                                object["dialog_membership"] = dialogs.map { $0.contains(item.chat.id) ? "in_dialogs" : "outside_dialogs" } ?? "unknown"
+                            }
                             if let link = LocalAgentActionDispatcher.link(item.chat, item.message.id) {
                                 object["link"] = link
                             }

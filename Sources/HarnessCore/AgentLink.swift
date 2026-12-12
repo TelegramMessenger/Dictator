@@ -380,13 +380,19 @@ public final class AgentLink {
             if chats.count == 1 {
                 return ActiveCaller(session: nil, chat: chats.first)
             }
+            if Set(chats.map(Automations.account)).count > 1 {
+                return ActiveCaller(ambiguous: true)
+            }
             if let hook = candidates.first(where: { InjectionGuard.triggeredByOthers($0.session) }) {
                 return ActiveCaller(session: hook.session, chat: hook.chat)
             }
             if candidates.contains(where: { CustomAgents.groupChat(forSession: $0.session) != nil }) {
                 return ActiveCaller(ambiguous: true)
             }
-            return ActiveCaller(session: last, chat: last.map(deliver))
+            if let last, chats.contains(deliver(last)) {
+                return ActiveCaller(session: last, chat: deliver(last))
+            }
+            return ActiveCaller(ambiguous: true)
         }
         let scope = ToolCallScope.current
         if let pinned = scope?.pinnedCaller(deliver: deliver) {
@@ -452,7 +458,7 @@ public final class AgentLink {
                 if tool != nil {
                     scope?.settle(keys: keys, last: last, orphaned: orphaned, identity)
                 }
-                return orphaned || outsideRecently?() == true ? ActiveCaller(ambiguous: true) : ActiveCaller(session: last, chat: last.map(deliver))
+                return orphaned || (scope != nil && tool != nil) || outsideRecently?() == true ? ActiveCaller(ambiguous: true) : ActiveCaller(session: last, chat: last.map(deliver))
             }
             let sessions = Set(candidates.map(\.session))
             if sessions.count == 1, !orphaned {
@@ -474,15 +480,21 @@ public final class AgentLink {
                 }
                 return ActiveCaller(session: sessions.first, chat: candidates.first?.chat, exact: exact)
             }
+            let accounts = Set(candidates.map { Automations.account($0.chat) })
+            let multipleAccounts = accounts.count > 1
+            if let scope, accounts.filter({ TelegramAccount.id($0) != nil || TelegramBotRunner.isBotChat($0) }).count > 1 {
+                scope.settle(keys: keys, last: last, orphaned: true, identity)
+                return ActiveCaller(ambiguous: true)
+            }
             if let tool {
                 lock.lock()
                 let best = AgentLink.rank(candidates, starts: toolStarts, tool: tool, scope: scope?.id)
                 let exact = best.map { !orphaned && AgentLink.isSoleMatch($0, among: candidates, starts: toolStarts, tool: tool, scope: scope?.id) } ?? false
-                if let best, let scope, best.rank >= AgentLink.claimedFromRank, let index = toolStarts[best.candidate.key]?.firstIndex(where: { $0.id == best.start }) {
+                if let best, let scope, (!multipleAccounts || exact), best.rank >= AgentLink.claimedFromRank, let index = toolStarts[best.candidate.key]?.firstIndex(where: { $0.id == best.start }) {
                     toolStarts[best.candidate.key]?[index].claim = scope.id
                 }
                 lock.unlock()
-                if let best, !orphaned || best.rank >= AgentLink.claimedFromRank {
+                if let best, (!multipleAccounts || exact), !orphaned || best.rank >= AgentLink.claimedFromRank {
                     scope?.choose(best.candidate.key, identity, exact: exact)
                     return ActiveCaller(session: best.candidate.session, chat: best.candidate.chat, exact: exact)
                 }
@@ -755,6 +767,8 @@ public final class AgentLink {
     var restrictedHistory: (String) -> Bool = { _ in false }
     public var memoryCard: (() -> String?)?
     public var pluginsCard: (() -> [(id: String, name: String, summary: String)])?
+    var accountContext: ((String) -> String?)?
+    var accountMemoryCard: ((String) -> String?)?
     public var memoryContext: ((_ chat: String, _ text: String, _ newSession: Bool, _ quick: Bool) -> String?)?
     public var memoryLost: ((_ chat: String) -> Void)?
     public var onTurn: ((String, String, String) -> Void)?
@@ -945,7 +959,7 @@ public final class AgentLink {
             if learns, let hint = recipeHint?(chat, userText) {
                 content = hint + "\n\n" + content
             }
-            if existing == nil, !temporary, let block = AgentLink.memoryBlock(memoryCard?()) {
+            if existing == nil, !temporary, let block = AgentLink.memoryBlock(accountMemoryCard.map { $0(chat) } ?? memoryCard?()) {
                 content = block + "\n\n" + content
             }
             if existing == nil, temporary {
@@ -954,7 +968,7 @@ public final class AgentLink {
             if existing == nil, let block = AgentLink.pluginsBlock(pluginsCard?()) {
                 content = block + "\n\n" + content
             }
-            content = historyContent(content, for: chat)
+            content = historyContent(withAccount(content, session: chat), for: chat)
             content = AgentLink.noted(content, plainChatNames: plainChatNames?() == true)
             let prepared = Date().timeIntervalSince(preparing)
             if prepared >= AgentLink.slowPreparation {
@@ -1074,6 +1088,11 @@ public final class AgentLink {
         return restrictedHistory(chat) ? AgentLink.fullHistoryNote + "\n\n" + content : content
     }
 
+    func withAccount(_ text: String, session: String) -> String {
+        guard let context = accountContext?(session) else { return text }
+        return context + "\n\n" + text
+    }
+
     public func runDetached(key: String, text: String, timeout: Int, memory: Bool = true, cancelKey: String? = nil, lane: AgentLane? = nil, onText: ((String) -> Void)? = nil, onProgress: (([String: Any]) -> Void)? = nil) throws -> String {
         defer {
             if let cancelKey {
@@ -1086,8 +1105,8 @@ public final class AgentLink {
         onTurnBegan?(key)
         defer { onTurnEnded?(key) }
         let withPlugins = AgentLink.pluginsBlock(pluginsCard?()).map { $0 + "\n\n" + text } ?? text
-        let prepared = memory ? AgentLink.noted(AgentLink.memoryBlock(memoryCard?()).map { $0 + "\n\n" + withPlugins } ?? withPlugins, plainChatNames: plainChatNames?() == true) : text
-        let content = historyContent(prepared, for: key)
+        let prepared = memory ? AgentLink.noted(AgentLink.memoryBlock(accountMemoryCard.map { $0(key) } ?? memoryCard?()).map { $0 + "\n\n" + withPlugins } ?? withPlugins, plainChatNames: plainChatNames?() == true) : text
+        let content = historyContent(withAccount(prepared, session: key), for: key)
         register(agentSession: AgentLink.derivedSessionId(content), for: key)
         let (response, reply, streamError) = try chatReply(headers: [("X-Hermes-Session-Key", key)], text: content, onDelta: onProgress.map { _ in { onText?($0) } }, onProgress: onProgress, timeout: timeout, cancelKey: cancelKey, lane: lane, onSession: { [weak self] id in
             self?.register(agentSession: id, for: key)

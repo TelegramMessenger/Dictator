@@ -161,14 +161,32 @@ public enum AlwaysAllowRequest {
         }
     }
 
-    public static func handle(_ object: [String: Any], fromTelegram: Bool, lockdown: Bool, files: PermissionFiles?, journal: Journal?) -> (Int, [String: Any]) {
+    public static func handle(_ object: [String: Any], fromTelegram: Bool, lockdown: Bool, files: PermissionFiles?, journal: Journal?, account: String? = nil) -> (Int, [String: Any]) {
         guard fromTelegram else {
             return (403, ["error": "only Telegram stores an Always allow the user chose"])
         }
         guard !lockdown else {
             return (409, ["error": "Lockdown Mode is on, so Dictator keeps asking"])
         }
-        guard let change = parse(object) else {
+        let change: Change?
+        if let scoped = object["scoped"] as? [String: Any] {
+            guard let account, TelegramAccount.id(account) == account else { return (400, ["error": "Missing approval account"]) }
+            let action = scoped["savedMessages"] as? String == "allow" ? "saved_messages" : scoped["action"] as? String
+            change = action.flatMap { TelegramAlwaysRule(action: $0, chat: scoped["chat"] as? String, title: scoped["title"] as? String, account: account) }.map(Change.rule)
+        } else {
+            let legacy = parse(object)
+            if let account, let legacy {
+                switch legacy {
+                case let .rule(rule):
+                    change = TelegramAlwaysRule(action: rule.action, chat: rule.chat, title: rule.title, account: account).map(Change.rule)
+                case .savedMessages:
+                    change = TelegramAlwaysRule(action: "saved_messages", chat: nil, title: nil, account: account).map(Change.rule)
+                }
+            } else {
+                change = legacy
+            }
+        }
+        guard let change else {
             return (400, ["error": "expected {\"action\", \"chat\"?, \"title\"?} or {\"savedMessages\": \"allow\"}"])
         }
         guard let files else {
@@ -193,7 +211,7 @@ extension ClientServer {
     func handlePermissionChange(_ request: HTTPRequest, writer: SocketWriter) -> Bool {
         if request.method == "POST", request.path == AlwaysAllowRequest.path {
             let object = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
-            let (status, body) = AlwaysAllowRequest.handle(object, fromTelegram: hooks.isTelegramApp(writer.peer), lockdown: hooks.lockdown(), files: hooks.permissionFiles(), journal: journal)
+            let (status, body) = AlwaysAllowRequest.handle(object, fromTelegram: hooks.isTelegramApp(writer.peer), lockdown: hooks.lockdown(), files: hooks.permissionFiles(), journal: journal, account: request.header("X-Telegram-Account") ?? memory?.bindDefaultAccount(nil))
             writer.respondJSON(status: status, body)
             if status == 200 {
                 hooks.permissionsChanged()

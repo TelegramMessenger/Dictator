@@ -146,7 +146,7 @@ public struct ChatGoal: Codable, Equatable {
 
     public let id: String
     public let chat: String
-    public let key: String
+    public var key: String
     public let agent: Int?
     public let condition: String
     public let maxTurns: Int
@@ -323,7 +323,8 @@ public final class ChatGoals {
         self.url = url
         self.journal = journal
         if let stored = StateFile.load(Stored.self, from: url, dates: true, journal: journal) {
-            for goal in stored.goals where goal.status.isOpen {
+            for var goal in stored.goals where goal.status.isOpen {
+                goal.key = CustomAgent.scopeLegacySession(goal.key, to: goal.chat)
                 goals[goal.chat] = goal
             }
             for goal in stored.finished ?? [] {
@@ -365,6 +366,7 @@ public final class ChatGoals {
 
     @discardableResult
     public func set(chat: String, key: String, agent: Int?, condition: String, turns: Int, seconds: Int) -> ChatGoal {
+        let key = CustomAgent.scopeLegacySession(key, to: chat)
         var goal = ChatGoal(id: UUID().uuidString, chat: chat, key: key, agent: agent, condition: condition, maxTurns: turns, maxSeconds: seconds, startedAt: now())
         lock.lock()
         goal.backend = currentBackend

@@ -450,7 +450,7 @@ public final class Automations {
         guard let agent = agents?.find(NSNumber(value: id)) else {
             return .failure(HarnessFailure("agent #\(id) was removed"))
         }
-        return run("\(agent.sessionKey)-\(key)", agent.prompt(prompt, from: "Dictator, running the user's automation,"))
+        return run("\(agent.sessionKey)-\(key)", agent.prompt(prompt, from: "Dictator, running the user's automation,", chat: automation.reportTo))
     }
 
     private func flushOutbox() {

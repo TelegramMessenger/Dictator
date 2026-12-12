@@ -80,6 +80,7 @@ public final class LocalAgentLateApprovals {
     public static let shared = LocalAgentLateApprovals()
 
     private struct Grant {
+        let account: Int64?
         let fingerprint: LocalAgentApprovalFingerprint
         let until: Date
     }
@@ -89,27 +90,27 @@ public final class LocalAgentLateApprovals {
 
     public init() {}
 
-    public func grant(_ fingerprint: LocalAgentApprovalFingerprint, now: Date = Date(), window: TimeInterval = LocalAgentApprovalWindow.lateRunWindow) {
+    public func grant(_ fingerprint: LocalAgentApprovalFingerprint, account: Int64? = nil, now: Date = Date(), window: TimeInterval = LocalAgentApprovalWindow.lateRunWindow) {
         lock.lock()
         grants.removeAll { $0.until <= now }
-        grants.append(Grant(fingerprint: fingerprint, until: now.addingTimeInterval(window)))
+        grants.append(Grant(account: account, fingerprint: fingerprint, until: now.addingTimeInterval(window)))
         lock.unlock()
     }
 
-    public func take(_ confirmation: LocalAgentConfirmation, now: Date = Date()) -> Bool {
+    public func take(_ confirmation: LocalAgentConfirmation, account: Int64? = nil, now: Date = Date()) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         grants.removeAll { $0.until <= now }
-        guard !confirmation.handsOff, let index = grants.firstIndex(where: { $0.fingerprint.matches(confirmation) }) else {
+        guard !confirmation.handsOff, let index = grants.firstIndex(where: { $0.account == account && $0.fingerprint.matches(confirmation) }) else {
             return false
         }
         grants.remove(at: index)
         return true
     }
 
-    public func revoke(_ fingerprint: LocalAgentApprovalFingerprint) {
+    public func revoke(_ fingerprint: LocalAgentApprovalFingerprint, account: Int64? = nil) {
         lock.lock()
-        grants.removeAll { $0.fingerprint == fingerprint }
+        grants.removeAll { $0.account == account && $0.fingerprint == fingerprint }
         lock.unlock()
     }
 }
@@ -127,7 +128,7 @@ public final class LocalAgentAmbientCall {
     }
 
     private let lock = NSLock()
-    private var slot: Slot?
+    private var slots: [Slot] = []
 
     public init() {}
 
@@ -137,14 +138,11 @@ public final class LocalAgentAmbientCall {
         }
         let mine = Slot(call: call)
         lock.lock()
-        let previous = slot
-        slot = mine
+        slots.append(mine)
         lock.unlock()
         let value = body()
         lock.lock()
-        if slot === mine {
-            slot = previous
-        }
+        slots.removeAll { $0 === mine }
         let deferred = mine.deferred
         lock.unlock()
         return (value, deferred)
@@ -153,12 +151,20 @@ public final class LocalAgentAmbientCall {
     public var current: LocalAgentDeferredCall? {
         lock.lock()
         defer { lock.unlock() }
-        return slot?.call
+        return slots.count == 1 ? slots.first?.call : nil
+    }
+
+    public func current(account: Int64) -> LocalAgentDeferredCall? {
+        lock.lock()
+        defer { lock.unlock() }
+        let matches = slots.filter { $0.call.chatKey.flatMap(AIAssistantConversation.parse)?.account == account }
+        return matches.count == 1 ? matches.first?.call : nil
     }
 
     public func noteDeferred(_ call: LocalAgentDeferredCall, _ awaiting: LocalAgentAwaitingApproval) {
         lock.lock()
-        if let slot, slot.call == call {
+        let matches = slots.filter { $0.call == call }
+        if matches.count == 1, let slot = matches.first {
             slot.deferred = awaiting
         }
         lock.unlock()

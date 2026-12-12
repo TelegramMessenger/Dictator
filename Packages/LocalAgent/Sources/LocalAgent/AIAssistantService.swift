@@ -88,12 +88,16 @@ public final class AIAssistantService {
 
     private let queue = Queue(name: "AIAssistantService")
     private let connectionValue = Atomic<AIAssistantConnection>(value: .notRunning)
-    private let appHooksValue = Atomic<(version: Int, hooks: [LocalAgentAppHook])>(value: (-1, []))
+    private let appHooksValue = Atomic<(account: Int64?, version: Int, hooks: [LocalAgentAppHook])>(value: (nil, -1, []))
     private let appHookEventsPromise = ValuePromise<Set<LocalAgentAppHook.Event>>(Set(), ignoreRepeated: true)
     private let connectionPromise = ValuePromise<AIAssistantConnection>(.notRunning, ignoreRepeated: true)
     private let modelInfoPromise = ValuePromise<LocalAgentModelInfo?>(nil, ignoreRepeated: true)
     private let hooksVersionPromise = ValuePromise<Int>(-1, ignoreRepeated: true)
-    private let appHookListPromise = ValuePromise<[LocalAgentAppHook]?>(nil, ignoreRepeated: true)
+    private struct AccountHooks: Equatable {
+        let account: Int64?
+        let hooks: [LocalAgentAppHook]
+    }
+    private let appHookListPromise = ValuePromise<AccountHooks?>(nil, ignoreRepeated: true)
     private let setupStagePromise = ValuePromise<AIAssistantSetupStage?>(nil, ignoreRepeated: true)
     private let setupSince = Atomic<(kind: AIAssistantSetupStage.Kind?, date: Date)>(value: (nil, Date()))
     private let setupStageValue = Atomic<AIAssistantSetupStage?>(value: nil)
@@ -259,7 +263,8 @@ public final class AIAssistantService {
     }
 
     private func poll() {
-        let client = makeClient()
+        var client = makeClient()
+        client.account = LocalAgentActionService.shared.foregroundAccount
         let connection: AIAssistantConnection
         if !client.isAvailable {
             connection = .notRunning
@@ -328,32 +333,37 @@ public final class AIAssistantService {
     private func syncAppHooks(_ status: LocalAgentStatus, client: LocalAgentClient) {
         hooksVersionPromise.set(status.hooksVersion)
         guard status.hooks > 0 else {
-            _ = appHooksValue.swap((status.hooksVersion, []))
+            _ = appHooksValue.swap((client.account, status.hooksVersion, []))
             appHookEventsPromise.set(Set())
-            appHookListPromise.set([])
+            appHookListPromise.set(AccountHooks(account: client.account, hooks: []))
             return
         }
-        guard appHooksValue.with({ $0.version }) != status.hooksVersion, case let .success(list) = client.appHooks() else {
+        guard appHooksValue.with({ $0.account != client.account || $0.version != status.hooksVersion }), case let .success(list) = client.appHooks() else {
             return
         }
-        _ = appHooksValue.swap((list.version, list.hooks))
+        _ = appHooksValue.swap((client.account, list.version, list.hooks))
         appHookEventsPromise.set(Set(list.hooks.map(\.event)))
-        appHookListPromise.set(list.hooks)
+        appHookListPromise.set(AccountHooks(account: client.account, hooks: list.hooks))
     }
 
     public var appHookList: Signal<[LocalAgentAppHook], NoError> {
-        return appHookListPromise.get() |> filter { $0 != nil } |> map { $0 ?? [] }
+        return appHookListPromise.get() |> filter { $0 != nil } |> map { $0?.hooks ?? [] }
+    }
+
+    func appHookList(account: Int64) -> Signal<[LocalAgentAppHook], NoError> {
+        return appHookListPromise.get() |> filter { $0?.account == account } |> map { $0?.hooks ?? [] }
     }
 
     public var appHookEvents: Signal<Set<LocalAgentAppHook.Event>, NoError> {
         return appHookEventsPromise.get()
     }
 
-    public func appHooks(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String? = nil) -> [LocalAgentAppHook] {
+    public func appHooks(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String? = nil, account: Int64? = nil) -> [LocalAgentAppHook] {
         guard LockdownMode.effectiveRule(for: .assistant) == .allow, let status = connectionValue.with({ $0 }).status, status.ready, status.paired, status.hooks > 0 else {
             return []
         }
-        return appHooksValue.with { $0.hooks }.filter { $0.event == event && $0.applies(to: chat, kind: kind) }
+        guard let owner = account ?? LocalAgentActionService.shared.unambiguousAccount else { return [] }
+        return appHooksValue.with { $0.account == owner ? $0.hooks : [] }.filter { $0.event == event && $0.applies(to: chat, kind: kind) }
     }
 
     public var hasAppHooks: Bool {
@@ -363,18 +373,19 @@ public final class AIAssistantService {
         return status.hooks > 0
     }
 
-    public func postAppHookEvent(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]]) {
-        guard LockdownMode.effectiveRule(for: .assistant) == .allow else {
+    public func postAppHookEvent(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]], account: Int64? = nil) {
+        guard let account = account ?? LocalAgentActionService.shared.unambiguousAccount, LockdownMode.effectiveRule(for: .assistant) == .allow else {
             return
         }
-        if LocalAgentMessageHooks.shared.post(event, chat: chat, kind: kind, title: title, messages: messages) {
+        if LocalAgentMessageHooks.shared.post(event, chat: chat, kind: kind, title: title, messages: messages, account: account) {
             return
         }
-        _ = perform { $0.postAppHookEvent(event: event, chat: chat, kind: kind, title: title, messages: messages) }.start()
+        _ = perform(account: account) { $0.postAppHookEvent(event: event, chat: chat, kind: kind, title: title, messages: messages) }.start()
     }
 
-    public func runAppHooks(_ event: LocalAgentAppHook.Event, chat: Int64, text: String) -> Signal<LocalAgentAppHookResult, LocalAgentError> {
-        return perform { $0.runAppHooks(event: event, chat: chat, text: text) }
+    public func runAppHooks(_ event: LocalAgentAppHook.Event, chat: Int64, text: String, account: Int64? = nil) -> Signal<LocalAgentAppHookResult, LocalAgentError> {
+        guard let account = account ?? LocalAgentActionService.shared.unambiguousAccount else { return .fail(.unavailable) }
+        return perform(account: account) { $0.runAppHooks(event: event, chat: chat, text: text) }
     }
 
     func relaunchAfterCrash(now: Date = Date()) {
@@ -429,11 +440,18 @@ public final class AIAssistantService {
     }
 
     public func perform<T>(_ body: @escaping (LocalAgentClient) -> Result<T, LocalAgentError>) -> Signal<T, LocalAgentError> {
+        if let account = LocalAgentActionService.shared.foregroundAccount {
+            return perform(account: account, body)
+        }
         return perform(gates: [passcodeGate], body)
     }
 
     public func perform<T>(account: Int64, _ body: @escaping (LocalAgentClient) -> Result<T, LocalAgentError>) -> Signal<T, LocalAgentError> {
-        return perform(gates: [passcodeGate, LocalAgentAccountLifecycle.gate(for: account)], body)
+        return perform(gates: [passcodeGate, LocalAgentAccountLifecycle.gate(for: account)]) { client in
+            var client = client
+            client.account = account
+            return body(client)
+        }
     }
 
     private func perform<T>(gates: [LocalAgentPasscodeGate], _ body: @escaping (LocalAgentClient) -> Result<T, LocalAgentError>) -> Signal<T, LocalAgentError> {
@@ -442,12 +460,12 @@ public final class AIAssistantService {
         return Signal { subscriber in
             DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) {
                 guard access.isValid else {
-                    subscriber.putError(.agent(LocalAgentActionError.passcodeLocked.text))
+                    subscriber.putError(.agent(LocalAgentActionError.accessEnded(self.passcodeGate).text))
                     return
                 }
                 let result = access.perform { body(makeClient()) }
                 guard access.isValid else {
-                    subscriber.putError(.agent(LocalAgentActionError.passcodeLocked.text))
+                    subscriber.putError(.agent(LocalAgentActionError.accessEnded(self.passcodeGate).text))
                     return
                 }
                 switch result {
@@ -488,12 +506,12 @@ public final class AIAssistantService {
                 return EmptyDisposable
             }
             guard access.isValid else {
-                subscriber.putError(.agent(LocalAgentActionError.passcodeLocked.text))
+                subscriber.putError(.agent(LocalAgentActionError.accessEnded(self.passcodeGate).text))
                 return EmptyDisposable
             }
             let result = access.perform { body(self.makeClient()) }
             guard access.isValid else {
-                subscriber.putError(.agent(LocalAgentActionError.passcodeLocked.text))
+                subscriber.putError(.agent(LocalAgentActionError.accessEnded(self.passcodeGate).text))
                 return EmptyDisposable
             }
             switch result {

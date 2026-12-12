@@ -584,11 +584,14 @@ final class AppHooksClientTests: XCTestCase {
         let agents = CustomAgents(url: nil, journal: Journal(url: nil))
         let editor = try! agents.create(name: "Editor", instructions: "Careful copy editor", speed: nil).get()
         let hooks = AppHooks(url: nil, journal: Journal(url: nil))
-        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: agents, appHooks: hooks, account: { _ in nil })
-        func call(_ tool: String, _ arguments: [String: Any]) -> [String: Any] {
-            let reply = handler.call(tool, body: try! JSONSerialization.data(withJSONObject: arguments))
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: agents, appHooks: hooks, account: { _ in "42" })
+        func call(_ tool: String, _ arguments: [String: Any], by caller: TaskToolHandler? = nil) -> [String: Any] {
+            let reply = (caller ?? handler).call(tool, body: try! JSONSerialization.data(withJSONObject: arguments))
             return reply.body["result"] as? [String: Any] ?? reply.body
         }
+        let unattributed = TaskToolHandler(tasks: nil, automations: nil, agents: agents, appHooks: hooks, account: { _ in nil })
+        XCTAssertNotNil(call("create_hook", ["event": "before_send", "agent": "Editor"], by: unattributed)["error"])
+        XCTAssertTrue(hooks.all.isEmpty)
         let created = call("create_hook", ["event": "before_send", "agent": "Editor", "chats": [42], "title": "Grammar"])
         XCTAssertEqual((created["hook"] as? [String: Any])?["agent"] as? Int, editor.id)
         XCTAssertEqual((created["hook"] as? [String: Any])?["chats"] as? [String], ["42"])

@@ -55,7 +55,7 @@ public final class LocalAgentPendingConfirmation {
         observers = []
         lock.unlock()
         if always, outcome == .approved {
-            confirmation.always?.choose()
+            confirmation.always?.choose(account: confirmation.chatKey.flatMap(AIAssistantConversation.parse)?.account)
         }
         notify.forEach { $0(outcome, source) }
         return true
@@ -128,7 +128,7 @@ public enum LocalAgentRemoteConfirmation {
         pending.observe { outcome, source in
             guard source == .mac else { return }
             queue.async {
-                _ = client().resolveRemoteConfirm(id: pending.id, outcome: outcome)
+                _ = scoped(client(), pending).resolveRemoteConfirm(id: pending.id, outcome: outcome)
             }
         }
     }
@@ -172,9 +172,15 @@ public enum LocalAgentRemoteConfirmation {
         pending.observe { outcome, source in
             guard source == .mac else { return }
             queue.async {
-                _ = client().resolveRemoteConfirm(id: pending.id, outcome: outcome)
+                _ = scoped(client(), pending).resolveRemoteConfirm(id: pending.id, outcome: outcome)
             }
         }
+    }
+
+    private static func scoped(_ transport: LocalAgentRemoteConfirming, _ pending: LocalAgentPendingConfirmation) -> LocalAgentRemoteConfirming {
+        guard var client = transport as? LocalAgentClient else { return transport }
+        client.account = pending.confirmation.chatKey.flatMap(AIAssistantConversation.parse)?.account ?? client.account
+        return client
     }
 
     static let longLivedThreshold: TimeInterval = 10 * 60
@@ -187,7 +193,8 @@ public enum LocalAgentRemoteConfirmation {
                 let left = pending.expires.timeIntervalSince(now())
                 let longLived = left > longLivedThreshold
                 let started = now()
-                let answer = client().remoteConfirm(id: pending.id, kind: pending.kind, title: confirmation.title, text: confirmation.text, action: confirmation.actionTitle, always: confirmation.always?.label, once: confirmation.oneTime?.text, lifetime: longLived ? left : nil, resume: attached)
+                let transport = scoped(client(), pending)
+                let answer = transport.remoteConfirm(id: pending.id, kind: pending.kind, title: confirmation.title, text: confirmation.text, action: confirmation.actionTitle, always: confirmation.always?.label, once: confirmation.oneTime?.text, lifetime: longLived ? left : nil, resume: attached)
                 attached = true
                 switch answer {
                 case .success("approved"):

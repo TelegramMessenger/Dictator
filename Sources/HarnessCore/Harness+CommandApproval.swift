@@ -17,6 +17,7 @@ extension Harness {
         if let session, let handled = telegramBot?.askInPlace(session: session, title: title, text: text) {
             return handled == true ? "once" : "deny"
         }
+        guard let chat, TelegramAccount.id(chat) != nil else { return "deny" }
         let always = approval.alwaysChoice != nil && !isLockdown ? CoreL10n.tr("telegramBotConfirm.always.allow") : nil
         let answer = broker.approve(title: title, text: text, account: chat, always: always)
         if answer == .unavailable {

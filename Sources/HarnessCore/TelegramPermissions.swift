@@ -5,11 +5,13 @@ public struct TelegramAlwaysRule: Equatable {
     public static let limit = 200
 
     public let action: String
+    public let account: String?
     public let chat: String?
     public let title: String?
 
-    public init?(action: String, chat: String?, title: String?) {
-        guard TelegramPermissions.defaultActions[action] != nil else {
+    public init?(action: String, chat: String?, title: String?, account: String? = nil) {
+        if let account, TelegramAccount.id(account) != account { return nil }
+        guard TelegramPermissions.defaultActions[action] != nil || (action == "saved_messages" && account != nil && chat == nil) else {
             return nil
         }
         if let chat {
@@ -19,6 +21,7 @@ public struct TelegramAlwaysRule: Equatable {
             }
         }
         self.action = action
+        self.account = account
         self.chat = chat
         let shown = title.map { String($0.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces).prefix(128)) }
         self.title = shown?.isEmpty == false ? shown : nil
@@ -28,11 +31,12 @@ public struct TelegramAlwaysRule: Equatable {
         guard let action = object["action"] as? String else {
             return nil
         }
-        self.init(action: action, chat: object["chat"] as? String, title: object["title"] as? String)
+        self.init(action: action, chat: object["chat"] as? String, title: object["title"] as? String, account: object["account"] as? String)
     }
 
     public var json: [String: String] {
         var object = ["action": action]
+        object["account"] = account
         if let chat {
             object["chat"] = chat
         }
@@ -43,11 +47,11 @@ public struct TelegramAlwaysRule: Equatable {
     }
 
     public func sameScope(_ other: TelegramAlwaysRule) -> Bool {
-        return action == other.action && chat == other.chat
+        return action == other.action && chat == other.chat && account == other.account
     }
 
     public var label: String {
-        let name = action.replacingOccurrences(of: "_", with: " ")
+        let name = action.replacingOccurrences(of: "_", with: " ") + (account.map { " (\($0))" } ?? "")
         guard let chat else {
             return name
         }
@@ -67,6 +71,7 @@ public struct TelegramPermissions: Equatable {
     public var maxMessages = 30
     public var savedMessages = "confirm"
     public var alwaysAllow: [TelegramAlwaysRule] = []
+    var legacyApprovalOwner: String?
 
     public init() {
     }
@@ -92,14 +97,32 @@ public struct TelegramPermissions: Equatable {
         return Array(result.suffix(TelegramAlwaysRule.limit))
     }
 
+    static func decodeAlwaysRules(_ object: [String: Any]) -> [TelegramAlwaysRule] {
+        let global = alwaysRules(object["alwaysAllow"])
+        let scoped = alwaysRules(object["accountAlwaysAllow"]).filter { $0.account != nil }
+        return Array((global + scoped).suffix(TelegramAlwaysRule.limit))
+    }
+
+    mutating func bindLegacyApprovals(to account: String) {
+        guard legacyApprovalOwner == nil, TelegramAccount.id(account) == account else { return }
+        legacyApprovalOwner = account
+        alwaysAllow = alwaysAllow.compactMap { rule in
+            rule.account == nil ? TelegramAlwaysRule(action: rule.action, chat: rule.chat, title: rule.title, account: account) : rule
+        }
+        if savedMessages == "allow", let grant = TelegramAlwaysRule(action: "saved_messages", chat: nil, title: nil, account: account) {
+            savedMessages = "confirm"
+            rememberAlways(grant)
+        }
+    }
+
     public mutating func rememberAlways(_ rule: TelegramAlwaysRule) {
         alwaysAllow.removeAll { $0.sameScope(rule) }
         alwaysAllow.append(rule)
         alwaysAllow = Array(alwaysAllow.suffix(TelegramAlwaysRule.limit))
     }
 
-    public mutating func forgetAlways(action: String, chat: String?) {
-        alwaysAllow.removeAll { $0.action == action && $0.chat == chat }
+    public mutating func forgetAlways(action: String, chat: String?, account: String? = nil) {
+        alwaysAllow.removeAll { $0.action == action && $0.chat == chat && $0.account == account }
     }
 
     public static func load(from url: URL) throws -> TelegramPermissions {
@@ -126,12 +149,15 @@ public struct TelegramPermissions: Equatable {
         permissions.blockedChats = object["blockedChats"] as? [String] ?? []
         permissions.maxMessages = object["maxMessages"] as? Int ?? 30
         permissions.savedMessages = rule(object["savedMessages"] as? String) ?? "confirm"
-        permissions.alwaysAllow = alwaysRules(object["alwaysAllow"])
+        permissions.legacyApprovalOwner = object["legacyApprovalOwner"] as? String
+        permissions.alwaysAllow = decodeAlwaysRules(object)
         return permissions
     }
 
     public var json: [String: Any] {
-        ["version": TelegramPermissions.version, "enabled": enabled, "fullAccess": fullAccess, "actions": actions, "blockedChats": blockedChats, "maxMessages": maxMessages, "savedMessages": savedMessages, "alwaysAllow": alwaysAllow.map(\.json)]
+        var object: [String: Any] = ["version": TelegramPermissions.version, "enabled": enabled, "fullAccess": fullAccess, "actions": actions, "blockedChats": blockedChats, "maxMessages": maxMessages, "savedMessages": savedMessages, "alwaysAllow": alwaysAllow.filter { $0.account == nil }.map(\.json), "accountAlwaysAllow": alwaysAllow.filter { $0.account != nil }.map(\.json)]
+        object["legacyApprovalOwner"] = legacyApprovalOwner
+        return object
     }
 
     public static var reset: StateSealReset? {

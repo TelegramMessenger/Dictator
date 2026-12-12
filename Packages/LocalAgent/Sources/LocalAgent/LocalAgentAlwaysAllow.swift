@@ -5,10 +5,12 @@ public struct LocalAgentAlwaysRule: Equatable {
     public static let titleLimit = 128
 
     public let action: String
+    public let account: String?
     public let chat: String?
     public let title: String?
 
-    public init(action: String, chat: String? = nil, title: String? = nil) {
+    public init(action: String, chat: String? = nil, title: String? = nil, account: String? = nil) {
+        self.account = account
         self.action = action
         self.chat = chat
         self.title = title.map { String($0.prefix(LocalAgentAlwaysRule.titleLimit)) }
@@ -22,11 +24,13 @@ public struct LocalAgentAlwaysRule: Equatable {
         if let chat, !LocalAgentAlwaysRule.isChatId(chat) {
             return nil
         }
-        self.init(action: action, chat: chat, title: fields["title"])
+        if let account = fields["account"], Int64(account).map({ $0 > 0 && String($0) == account }) != true { return nil }
+        self.init(action: action, chat: chat, title: fields["title"], account: fields["account"])
     }
 
     public var fields: [String: String] {
         var fields = ["action": action]
+        fields["account"] = account
         if let chat {
             fields["chat"] = chat
         }
@@ -41,7 +45,7 @@ public struct LocalAgentAlwaysRule: Equatable {
     }
 
     public func sameScope(_ other: LocalAgentAlwaysRule) -> Bool {
-        return action == other.action && chat == other.chat
+        return action == other.action && chat == other.chat && account == other.account
     }
 
     static func isActionName(_ value: String) -> Bool {
@@ -163,13 +167,13 @@ public final class LocalAgentAlwaysOffer: Equatable {
         return chosen
     }
 
-    public func choose(store: LocalAgentAlwaysAllow = .shared) {
+    public func choose(store: LocalAgentAlwaysAllow = .shared, account: Int64? = nil) {
         lock.lock()
         let first = !chosen
         chosen = true
         lock.unlock()
         if first {
-            store.grant(scope)
+            store.grant(scope, account: account)
         }
     }
 
@@ -185,6 +189,7 @@ public final class LocalAgentAlwaysAllow {
     private struct Grant {
         let scope: LocalAgentAlwaysOffer.Scope
         let id: Int
+        let account: Int64?
         var storedAt: Date?
     }
 
@@ -209,18 +214,26 @@ public final class LocalAgentAlwaysAllow {
         return policy
     }
 
-    public func grant(_ scope: LocalAgentAlwaysOffer.Scope) {
+    public func grant(_ scope: LocalAgentAlwaysOffer.Scope, account: Int64? = nil) {
         guard scope != .host else {
             return
         }
         lock.lock()
         let id = nextId
         nextId += 1
-        grants.append(Grant(scope: scope, id: id, storedAt: nil))
+        grants.append(Grant(scope: scope, id: id, account: account, storedAt: nil))
         lock.unlock()
         let work = { [weak self] in
             guard let self else { return }
-            let saved = self.save(scope)
+            let saved: LocalAgentPermissions?
+            if let account {
+                var client = LocalAgentClient()
+                client.account = account
+                saved = try? client.alwaysAllow(scope).get()
+                LocalAgentPolicySource.shared.note(saved)
+            } else {
+                saved = self.save(scope)
+            }
             self.lock.lock()
             if saved != nil {
                 if let index = self.grants.firstIndex(where: { $0.id == id }) {
@@ -238,11 +251,16 @@ public final class LocalAgentAlwaysAllow {
         }
     }
 
-    public func applied(to permissions: LocalAgentPermissions) -> LocalAgentPermissions {
+    public func applied(to base: LocalAgentPermissions, account: Int64? = nil) -> LocalAgentPermissions {
+        var permissions = base
+        permissions.alwaysAllow = base.alwaysAllow.filter { $0.account == nil || $0.account == account.map(String.init) }
+        if permissions.savedMessages == .confirm, permissions.alwaysAllow.contains(where: { $0.action == "saved_messages" && $0.account != nil }) {
+            permissions.savedMessages = .allow
+        }
         let moment = now()
         lock.lock()
         grants.removeAll { grant in grant.storedAt.map { moment.timeIntervalSince($0) > LocalAgentAlwaysAllow.window } ?? false }
-        let live = grants.map(\.scope)
+        let live = grants.filter { $0.account == account }.map(\.scope)
         lock.unlock()
         guard !live.isEmpty, permissions.enabled else {
             return permissions

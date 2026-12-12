@@ -223,7 +223,7 @@ final class AgentDelegationTests: XCTestCase {
         XCTAssertEqual(again.agentName, "Researcher")
         XCTAssertEqual(again.wake, false)
         XCTAssertEqual(again.delegatedBy, BackgroundTasks.mainAssistant)
-        XCTAssertEqual(again.agentSession, researcher.chatKey)
+        XCTAssertEqual(again.agentSession, researcher.session(in: "42"))
         XCTAssertTrue(waitFor { tasks.task(id: again.id)?.status == .finished })
         let rerun = try XCTUnwrap(hermes.requests.last { $0.header("X-Hermes-Session-Key")?.hasPrefix("background-task-\(again.id)-") == true })
         XCTAssertTrue(content(rerun).contains("You are \"Researcher\""), "the retry runs in the agent's role, not as a plain task")

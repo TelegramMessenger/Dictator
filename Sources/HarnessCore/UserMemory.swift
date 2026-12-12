@@ -69,6 +69,8 @@ public final class UserMemory {
         var turns: [ConversationTurn]
         var lastReflection: Date?
         var historyMarkersCleaned: Bool?
+        var defaultAccount: String?
+        var mixedAccountHistory: Bool?
         var nextId: Int
     }
 
@@ -76,6 +78,7 @@ public final class UserMemory {
     private let journal: Journal
     private let lock = NSLock()
     private var saveScheduled = false
+    private var pendingMigration: [ConversationTurn] = []
     private let now: () -> Date
     private var stored = Stored(items: [], turns: [], lastReflection: nil, historyMarkersCleaned: true, nextId: 1)
     public var onChange: (() -> Void)?
@@ -97,6 +100,46 @@ public final class UserMemory {
             } else if stored.items.count != value.items.count {
                 saveLocked()
             }
+        }
+    }
+
+    func bindDefaultAccount(_ candidate: String?) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        if stored.defaultAccount == nil, let account = stored.turns.lazy.compactMap({ TelegramAccount.id($0.chat) }).first ?? candidate {
+            stored.defaultAccount = account
+            saveLocked()
+        }
+        return stored.defaultAccount
+    }
+
+    func hasMixedAccountHistory(_ accounts: Set<String>) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if accounts.count > 1, stored.mixedAccountHistory != true {
+            stored.mixedAccountHistory = true
+            saveLocked()
+        }
+        return stored.mixedAccountHistory == true
+    }
+
+    func moveTurns(for account: String, to destination: UserMemory) {
+        lock.lock()
+        defer { lock.unlock() }
+        let turns = stored.turns.filter { TelegramAccount.id($0.chat) == account }
+        guard !turns.isEmpty else { return }
+        destination.lock.lock()
+        for turn in turns where !destination.stored.turns.contains(turn) {
+            destination.stored.turns.append(turn)
+        }
+        destination.stored.turns.sort { $0.date < $1.date }
+        let saved = destination.saveLocked()
+        destination.lock.unlock()
+        stored.turns.removeAll { TelegramAccount.id($0.chat) == account }
+        if saved {
+            saveLocked()
+        } else {
+            pendingMigration.append(contentsOf: turns)
         }
     }
 
@@ -809,7 +852,9 @@ public final class UserMemory {
         encoder.dateEncodingStrategy = .iso8601
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try encoder.encode(stored).write(to: url, options: .atomic)
+            var persisted = stored
+            persisted.turns += pendingMigration
+            try encoder.encode(persisted).write(to: url, options: .atomic)
         } catch {
             journal.log("memory", "could not save rolling memory: \(error.localizedDescription)")
             return false

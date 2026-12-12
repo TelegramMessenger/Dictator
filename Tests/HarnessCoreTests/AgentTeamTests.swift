@@ -216,7 +216,7 @@ final class AgentTeamTests: XCTestCase {
         XCTAssertLessThan(elapsed, 1.5, "three 0.6 s answers in parallel")
         let answers = try XCTUnwrap((reply.body["result"] as? [String: Any])?["answers"] as? [[String: Any]])
         XCTAssertEqual(answers.map { $0["agent"] as? String }, ["Researcher", "Writer", "Designer", "Nobody"])
-        XCTAssertEqual(answers[2]["reply"] as? String, "answer from \(designer.chatKey)")
+        XCTAssertEqual(answers[2]["reply"] as? String, "answer from \(designer.session(in: "42"))")
         XCTAssertNotNil(answers[3]["error"])
         let tooMany = call(handler, "ask_agents", ["questions": Array(repeating: ["agent": "Writer", "message": "x"], count: 6)])
         XCTAssertTrue((tooMany.body["error"] as? String)?.contains("at most") == true)
@@ -226,7 +226,8 @@ final class AgentTeamTests: XCTestCase {
         let (agents, _, writer) = try team()
         let recorder = Recorder()
         var notes: [(String, String)] = []
-        agents.isBusy = { $0 == writer.chatKey }
+        let session = writer.session(in: "42")
+        agents.isBusy = { $0 == session }
         agents.note = { notes.append(($0, $1)) }
         agents.converse = { chat, prompt, _, _ in
             recorder.add(chat, prompt)
@@ -235,8 +236,8 @@ final class AgentTeamTests: XCTestCase {
         let handler = TaskToolHandler(tasks: nil, automations: nil, agents: agents, account: { _ in nil }, callingSession: { _ in "42" })
         let reply = call(handler, "ask_agent", ["agent": "Writer", "message": "write a greeting"])
         XCTAssertEqual((reply.body["result"] as? [String: Any])?["reply"] as? String, "a line")
-        XCTAssertEqual(recorder.all.first?.chat, writer.chatKey + "-side")
-        XCTAssertEqual(notes.first?.0, writer.chatKey)
+        XCTAssertEqual(recorder.all.first?.chat, session + "-side")
+        XCTAssertEqual(notes.first?.0, session)
         XCTAssertTrue(notes.first?.1.contains("write a greeting") == true)
         XCTAssertTrue(notes.first?.1.contains("a line") == true)
     }

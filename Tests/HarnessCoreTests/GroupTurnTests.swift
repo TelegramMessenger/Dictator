@@ -314,11 +314,12 @@ final class GroupTurnTests: XCTestCase {
         _ = hooks.pause(id: paused.id, paused: true)
         let server = ClientServer(socketURL: URL(fileURLWithPath: "/tmp/unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil))
         server.appHooks = hooks
-        let runtime = groupsRequest(server, "GET", "/v1/hooks")
+        hooks.bindLegacyHooks(to: "42")
+        let runtime = groupsRequest(server, "GET", "/v1/hooks", account: "42")
         let runtimeHooks = try XCTUnwrap(runtime.json["hooks"] as? [[String: Any]])
         XCTAssertEqual(runtimeHooks.map { $0["id"] as? Int }, [active.id])
         XCTAssertNil(runtimeHooks.first?["instructions"], "the runtime list stays as it was")
-        let everything = groupsRequest(server, "GET", "/v1/hooks?all=1")
+        let everything = groupsRequest(server, "GET", "/v1/hooks?all=1", account: "42")
         XCTAssertEqual(everything.status, 200)
         XCTAssertEqual(everything.json["version"] as? Int, hooks.stamp, "the per-launch stamp, so Telegram refetches after a restart")
         let all = try XCTUnwrap(everything.json["hooks"] as? [[String: Any]])
@@ -329,7 +330,7 @@ final class GroupTurnTests: XCTestCase {
         XCTAssertEqual(all.last?["paused"] as? Bool, true)
         XCTAssertEqual(all.last?["event"] as? String, "message_received")
         XCTAssertEqual(all.last?["runs"] as? Int, 0)
-        XCTAssertEqual((groupsRequest(server, "GET", "/v1/hooks?all=0").json["hooks"] as? [[String: Any]])?.count, 1)
+        XCTAssertEqual((groupsRequest(server, "GET", "/v1/hooks?all=0", account: "42").json["hooks"] as? [[String: Any]])?.count, 1)
     }
 
     func testValidationResetAndCompact() throws {

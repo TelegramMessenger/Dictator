@@ -538,8 +538,12 @@ extension Harness {
             }, confirm: { [weak self] in self?.confirmMacScript($0) ?? false })
             proxy.gmailConnector = GmailConnector(isConfigured: { [weak self] in self?.gmail.isConfigured ?? false }, isSignedIn: { [weak self] in self?.gmail.isSignedIn ?? false }, signIn: { [weak self] in self?.signInGmailInBackground() })
             proxy.loops = loops
-            proxy.tools.register("memory", MemoryToolHandler(memory: memory, deep: deepMemory) { [weak self] in
-                self?.reviewMemory() ?? .failure(HarnessFailure("the agent isn't running"))
+            proxy.tools.register("memory", AccountMemoryTools { [weak self] tool in
+                guard let self, let origin = self.tasks.reportChat(tool: tool), let chat = self.telegramAccountChat(origin) else { return nil }
+                let store = self.accountMemories.store(chat: chat)
+                return MemoryToolHandler(memory: store.memory, deep: store.deep) { [weak self] in
+                    self?.reviewMemory(store.memory, usage: store.usage) ?? .failure(HarnessFailure("the agent isn't running"))
+                }
             })
             let machine = HarnessVirtualMachine(paths: paths, config: config, mode: .run, proxy: proxy, journal: journal, display: plugins.isInstalled(HarnessPlugins.desktopId))
             self.machine = machine
@@ -746,10 +750,11 @@ extension Harness {
                 learning.finish(chat: chat, request: text)
                 recipes.learn(chat: chat, request: text)
             }
-            let memory = self.memory!
-            memory.index?.embedder = config.embedder(key: llmKey)
-            memory.warmIndex()
-            link.memoryCard = { memory.card() }
+            for store in accountMemories.loaded {
+                store.memory.index?.embedder = config.embedder(key: llmKey)
+                store.memory.warmIndex()
+            }
+            let scoped = installAccountContext(on: link)
             link.plainChatNames = { [weak broker] in
                 broker?.appLacksChatLinks ?? false
             }
@@ -757,23 +762,16 @@ extension Harness {
                 guard let integrations else { return [] }
                 return integrations.all.filter { integrations.installedAt($0.id) != nil }.map { (id: $0.id, name: $0.name, summary: $0.summary) }
             }
-            let deep = self.deepMemory!
-            let appUsage = self.appUsage!
-            link.memoryContext = { chat, text, newSession, quick in
-                memory.context(for: text, chat: chat, includeMemories: !newSession, deep: deep.isActive ? { deep.contextLines(for: $0) } : nil, deepWait: deep.contextWait, quick: quick)
-            }
-            link.memoryLost = { chat in
-                memory.forgetShown(chat: chat)
-            }
             link.onTurn = { [weak self, weak guardian] chat, user, reply in
                 self?.settleUpdateRestorePoint(realTurn: true)
                 let session = self?.tasks?.guardSession(forRunKey: chat) ?? chat
                 let seen = guardian?.exposure(session)
                 let exposed = guardian?.isTainted(session) == true || guardian?.isRestricted(session) == true || seen?.readOutside == true || seen?.untrusted == true
+                guard let store = scoped(chat) else { return }
                 if guardian?.isGuest(session) != true && !InjectionGuard.triggeredByOthers(session) {
-                    memory.record(chat: chat, user: user, reply: reply, tainted: exposed)
+                    store.memory.record(chat: chat, user: user, reply: reply, tainted: exposed)
                 }
-                deep.scheduleSync(memory: memory, usage: appUsage)
+                store.deep.scheduleSync(memory: store.memory, usage: store.usage)
             }
             stateLock.lock()
             currentLink = link
@@ -880,7 +878,45 @@ extension Harness {
         self.machine = nil
     }
 
+    func telegramAccountChat(_ chat: String) -> String? {
+        if TelegramBotRunner.isBotChat(chat) {
+            return telegramBot?.status.owner.map { String($0.userId) }
+        }
+        return TelegramAccount.id(chat) == nil ? nil : chat
+    }
+
+    private func installAccountContext(on link: AgentLink) -> (String) -> AccountMemory? {
+        let chat: (String) -> String? = { [weak self] key in
+            guard let self else { return nil }
+            return self.telegramAccountChat(self.tasks.deliveryChat(forSession: key))
+        }
+        let scoped: (String) -> AccountMemory? = { [weak self] key in
+            chat(key).flatMap { self?.accountMemories.store(chat: $0) }
+        }
+        link.accountContext = { [weak self] key in
+            guard let self, let chat = chat(key) else { return nil }
+            var profile: [String: Any]?
+            if self.broker.isAppConnected,
+               case let .success(data) = self.broker.call(action: "my_profile", paramsJSON: Data(#"{"identity_only":true,"_quiet":true}"#.utf8), account: chat) {
+                profile = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            }
+            return TelegramAccount.context(chat: chat, profile: profile)
+        }
+        link.accountMemoryCard = { scoped($0)?.memory.card() }
+        link.memoryContext = { chat, text, newSession, quick in
+            guard let store = scoped(chat) else { return nil }
+            let deep = store.deep
+            return store.memory.context(for: text, chat: chat, includeMemories: !newSession, deep: deep.isActive ? { deep.contextLines(for: $0) } : nil, deepWait: deep.contextWait, quick: quick)
+        }
+        link.memoryLost = { chat in scoped(chat)?.memory.forgetShown(chat: chat) }
+        return scoped
+    }
+
     public func reviewMemory() -> Result<Int, HarnessFailure> {
+        return reviewMemory(memory, usage: appUsage)
+    }
+
+    func reviewMemory(_ memory: UserMemory, usage appUsage: UsageLog) -> Result<Int, HarnessFailure> {
         guard !runsRemoteBackend else {
             return .failure(HarnessFailure(HarnessError.notAvailableRemote(.memoryReview)))
         }
@@ -901,7 +937,9 @@ extension Harness {
             return .failure(HarnessFailure("the agent isn't running"))
         }
         do {
-            let reply = try link.runDetached(key: "memory-review-\(Int(Date().timeIntervalSince1970))", text: memory.reflectionPrompt(usage: appUsage.isEnabled ? appUsage.recentSummary() : nil), timeout: 600, memory: false)
+            let prompt = memory.reflectionPrompt(usage: appUsage.isEnabled ? appUsage.recentSummary() : nil)
+            let scoped = accountMemories.owner(of: memory).map { link.withAccount(prompt, session: $0) } ?? prompt
+            let reply = try link.runDetached(key: "memory-review-\(Int(Date().timeIntervalSince1970))", text: scoped, timeout: 600, memory: false)
             stateLock.lock()
             let stillLocal = currentLink === link && remoteListener == nil
             stateLock.unlock()
@@ -989,16 +1027,18 @@ extension Harness {
             _ = localModel?.current()
         }
         if ticks % 20 == 0 {
-            deepMemory.scheduleSync(memory: memory, usage: appUsage)
+            for store in accountMemories.loaded {
+                store.deep.scheduleSync(memory: store.memory, usage: store.usage)
+            }
             if !remote {
                 settleUpdateRestorePoint(realTurn: false)
                 settleDiskCopies()
             }
             renewModelSignIn()
         }
-        if ticks % 40 == 0, memory.dueForReflection {
+        if ticks % 40 == 0, let store = accountMemories.loaded.first(where: { $0.memory.dueForReflection }) {
             DispatchQueue.global(qos: .utility).async { [weak self] in
-                _ = self?.reviewMemory()
+                _ = self?.reviewMemory(store.memory, usage: store.usage)
             }
         }
         let uptime = ProcessInfo.processInfo.systemUptime
@@ -1621,10 +1661,11 @@ extension Harness {
             ToolProgress.sink = { [weak link] tools, update in
                 link?.reportToolProgress(tools, update)
             }
-            let memory = self.memory!
-            memory.index?.embedder = config.embedder(key: llmKey)
-            memory.warmIndex()
-            link.memoryCard = { memory.card() }
+            for store in accountMemories.loaded {
+                store.memory.index?.embedder = config.embedder(key: llmKey)
+                store.memory.warmIndex()
+            }
+            let scoped = installAccountContext(on: link)
             link.plainChatNames = { [weak broker] in
                 broker?.appLacksChatLinks ?? false
             }
@@ -1632,18 +1673,10 @@ extension Harness {
                 guard let integrations else { return [] }
                 return integrations.all.filter { integrations.installedAt($0.id) != nil }.map { (id: $0.id, name: $0.name, summary: $0.summary) }
             }
-            let deep = self.deepMemory!
-            let appUsage = self.appUsage!
-            link.memoryContext = { chat, text, newSession, quick in
-                memory.context(for: text, chat: chat, includeMemories: !newSession, deep: deep.isActive ? { deep.contextLines(for: $0) } : nil, deepWait: deep.contextWait, quick: quick)
-            }
-            link.memoryLost = { chat in
-                memory.forgetShown(chat: chat)
-            }
-            link.onTurn = { [weak self] chat, user, reply in
-                guard let self else { return }
-                self.memory.record(chat: chat, user: user, reply: reply)
-                self.deepMemory.scheduleSync(memory: memory, usage: appUsage)
+            link.onTurn = { chat, user, reply in
+                guard let store = scoped(chat) else { return }
+                store.memory.record(chat: chat, user: user, reply: reply)
+                store.deep.scheduleSync(memory: store.memory, usage: store.usage)
             }
             stateLock.lock()
             currentLink = link

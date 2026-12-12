@@ -7,6 +7,7 @@ import TelegramContext
 
 public protocol LocalAgentAccountEnvironment: AnyObject {
     func myProfile() -> [String: Any]?
+    func accountIdentity() -> [String: String]?
     func updateProfile(firstName: String?, lastName: String?, bio: String?) -> String?
     func setBirthday(day: Int, month: Int, year: Int?) -> String?
     func removeBirthday() -> String?
@@ -20,6 +21,17 @@ public protocol LocalAgentAccountEnvironment: AnyObject {
 }
 
 public extension LocalAgentAccountEnvironment {
+    func accountIdentity() -> [String: String]? {
+        guard let profile = myProfile(), let id = profile["id"] as? String else { return nil }
+        let name = profile["display_name"] as? String ?? [profile["first_name"], profile["last_name"]].compactMap { $0 as? String }.joined(separator: " ")
+        var identity = ["id": id, "display_name": name]
+        identity["username"] = profile["username"] as? String
+        if let phone = profile["phone"] as? String, !phone.isEmpty {
+            identity["masked_phone"] = "•••" + phone.filter(\.isNumber).suffix(2)
+        }
+        return identity
+    }
+
     func myProfile() -> [String: Any]? {
         return nil
     }
@@ -70,6 +82,10 @@ extension LocalAgentActionDispatcher {
         switch action {
         case "my_profile":
             return confirmIfNeeded(rule, request(L.account.actionsSeeProfile)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                if params["identity_only"] as? Bool == true {
+                    guard let identity = self.environment.accountIdentity() else { return .failure(.failed(L.account.actionsProfileLoadFailed)) }
+                    return .success(identity)
+                }
                 guard let profile = self.environment.myProfile() else {
                     return .failure(.failed(L.account.actionsProfileLoadFailed))
                 }
@@ -188,6 +204,19 @@ extension LocalAgentActionDispatcher {
         default:
             return nil
         }
+    }
+}
+
+extension TelegramAgentEnvironment {
+    func accountIdentity() -> [String: String]? {
+        guard let peer = wait(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))),
+              case let .user(user)? = peer else { return nil }
+        var identity = ["id": String(user.id.toInt64()), "display_name": [user.firstName, user.lastName].compactMap { $0 }.joined(separator: " ")]
+        identity["username"] = user.addressName
+        if let phone = user.phone, !phone.isEmpty {
+            identity["masked_phone"] = "•••" + phone.filter(\.isNumber).suffix(2)
+        }
+        return identity
     }
 }
 

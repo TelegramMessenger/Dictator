@@ -31,6 +31,12 @@ public struct CustomAgent: Codable, Equatable {
         return "~/work/agents/\(slug.isEmpty ? "agent-\(id)" : slug)"
     }
 
+    func workFolder(in chat: String?) -> String {
+        if let account = TelegramAccount.id(chat) { return workFolder + "/accounts/" + account }
+        if let chat, TelegramBotRunner.isBotChat(chat) { return workFolder + "/bot" }
+        return workFolder
+    }
+
     public static func speed(_ value: String?) -> String?? {
         guard let value = value?.trimmingCharacters(in: .whitespaces).lowercased(), !value.isEmpty else {
             return .none
@@ -49,6 +55,29 @@ public struct CustomAgent: Codable, Equatable {
         return "agent-\(id)-\(Int(created.timeIntervalSince1970))"
     }
 
+    func session(in chat: String) -> String {
+        guard TelegramAccount.id(chat) != nil || TelegramBotRunner.isBotChat(chat) else { return chatKey }
+        return chatKey + "-account-chat-" + chat
+    }
+
+    static func scopeLegacySession(_ key: String, to chat: String) -> String {
+        guard TelegramAccount.id(chat) != nil || TelegramBotRunner.isBotChat(chat) else { return key }
+        let fields = key.split(separator: "-", maxSplits: 3)
+        guard fields.count >= 3, fields[0] == "agent", Int(fields[1]) != nil, Int(fields[2]) != nil else { return key }
+        let suffix = fields.count == 4 ? String(fields[3]) : ""
+        guard suffix.isEmpty || suffix == "side" || suffix.hasPrefix("ask-") else { return key }
+        return fields.prefix(3).joined(separator: "-") + "-account-chat-" + chat + (suffix.isEmpty ? "" : "-" + suffix)
+    }
+
+    static func originatingChat(_ key: String) -> String? {
+        guard let range = key.range(of: "-account-chat-") else { return nil }
+        var origin = key[range.upperBound...]
+        for suffix in ["-ask-", "-side"] {
+            if let start = origin.range(of: suffix) { origin = origin[..<start.lowerBound] }
+        }
+        return ClientServer.chatId(String(origin))
+    }
+
     public func memberKey(in chat: String) -> String {
         return chatKey + CustomAgents.memberSeparator + chat
     }
@@ -57,12 +86,12 @@ public struct CustomAgent: Codable, Equatable {
         return key == chatKey || key.hasPrefix(chatKey + "-")
     }
 
-    public func prompt(_ text: String, from caller: String? = nil, team: [CustomAgent] = []) -> String {
+    public func prompt(_ text: String, from caller: String? = nil, team: [CustomAgent] = [], chat: String? = nil) -> String {
         let who = caller.map { "\($0) asks you" } ?? "The user writes to you"
         let others = team.filter { $0.id != id }.prefix(12).map { "\($0.name) (\(CustomAgent.role($0.instructions)))" }
         let teamLine = others.isEmpty ? "" : "\nYour teammates, other agents you can ask with ask_agent (quick questions) or delegate_to_agent (whole jobs): \(others.joined(separator: "; ")). Put your name, \"\(name)\", in from.\n"
         return """
-        You are "\(name)", a custom agent the user created in Dictator. Your own work folder in the VM is \(workFolder): create it if needed and keep your files there, apart from other agents. Stay in this role and follow its instructions:
+        You are "\(name)", a custom agent the user created in Dictator. Your own work folder in the VM is \(workFolder(in: chat)): create it if needed and keep your files there, apart from other agents. Stay in this role and follow its instructions:
         \(instructions)
         \(teamLine)
         \(who):
@@ -73,12 +102,12 @@ public struct CustomAgent: Codable, Equatable {
     public static let everyoneLine = "The user's message goes to everyone at once, and everyone answers at the same time without seeing the others' answers. Answer only from your own role and keep it short; leave what belongs to another agent to them. If you have nothing useful to add, reply \(SilentReplyFilter.token) and nothing else."
     public static let namedLine = "The user wrote this to you by name, so answer it."
 
-    public func groupPrompt(_ text: String, members: [CustomAgent], named: Bool) -> String {
+    public func groupPrompt(_ text: String, members: [CustomAgent], named: Bool, chat: String? = nil) -> String {
         let others = members.filter { $0.id != id }.map { "\($0.name) (\(CustomAgent.role($0.instructions)))" }
         return """
         You are "\(name)" in a Telegram group chat with the user and these AI agents: \(others.isEmpty ? "none" : others.joined(separator: "; ")).
         \(named ? CustomAgent.namedLine : CustomAgent.everyoneLine)
-        Your work folder is \(workFolder). Your role and instructions:
+        Your work folder is \(workFolder(in: chat)). Your role and instructions:
         \(instructions)
         The user writes to the group:
         \(text)
@@ -291,7 +320,7 @@ public final class CustomAgents {
     }
 
     public func conversation(forSession key: String) -> String? {
-        return CustomAgents.groupChat(forSession: key) ?? all.first { $0.owns(session: key) }?.conversation
+        return CustomAgent.originatingChat(key) ?? CustomAgents.groupChat(forSession: key) ?? all.first { $0.owns(session: key) }?.conversation
     }
 
     public func member(forSession key: String, running: [String]) -> Int? {
@@ -444,7 +473,9 @@ public final class CustomAgents {
         guard !message.isEmpty else {
             return .failure(HarnessFailure("message is required"))
         }
-        let session = explicit ?? self.session(for: agent, busy: busy)
+        let owner = callerChat ?? callerSession.flatMap(CustomAgent.originatingChat) ?? callerSession.flatMap { TelegramAccount.id($0) == nil ? nil : $0 }
+        let main = owner.map(agent.session(in:)) ?? agent.chatKey
+        let session = explicit ?? (busy ? main + "-side" : main)
         journal.log("agents", "#\(agent.id) asked (\(message.count) chars)\(session == agent.chatKey ? "" : " in a side session; its chat is busy")")
         let turn: ((String, String, AgentLane?, (([String: Any]) -> Void)?, @escaping () -> Bool) -> Result<String, HarnessFailure>)?
         if let converseTurn {
@@ -488,7 +519,7 @@ public final class CustomAgents {
             if let parent = callerSession ?? callerChat {
                 onHandOff?(parent, session)
             }
-            var result = turn(session, agent.prompt(message, from: caller, team: teammates(of: agent)), agent.lane, onProgress, { watch.begin() })
+            var result = turn(session, agent.prompt(message, from: caller, team: teammates(of: agent), chat: owner ?? CustomAgent.originatingChat(session)), agent.lane, onProgress, { watch.begin() })
             let end = watch.finish()
             track(ask: session, by: callerSession, state: nil)
             if case .failure = result {
@@ -503,8 +534,8 @@ public final class CustomAgents {
             }
             switch result {
             case let .success(reply):
-                if session != agent.chatKey {
-                    note?(agent.chatKey, "While you were busy, \(caller ?? "someone") asked you: \(String(message.prefix(500)))\nYou answered: \(String(reply.prefix(1500)))")
+                if session != main {
+                    note?(main, "While you were busy, \(caller ?? "someone") asked you: \(String(message.prefix(500)))\nYou answered: \(String(reply.prefix(1500)))")
                 }
                 announce(.answered(reply))
             case let .failure(failure):
@@ -516,9 +547,10 @@ public final class CustomAgents {
             return .failure(HarnessFailure("the agent isn't running"))
         }
         if let parent = callerSession ?? callerChat {
-            onHandOff?(parent, agent.sessionKey)
+            onHandOff?(parent, session)
         }
-        return run(agent.sessionKey, agent.prompt(message, from: caller))
+        let key = owner == nil && explicit == nil ? agent.sessionKey : session
+        return run(key, agent.prompt(message, from: caller, chat: owner ?? CustomAgent.originatingChat(key)))
     }
 
     public static func turns(through link: @escaping () -> AgentLink?) -> (String, String, AgentLane?, (([String: Any]) -> Void)?, @escaping () -> Bool) -> Result<String, HarnessFailure> {

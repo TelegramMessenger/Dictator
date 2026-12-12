@@ -491,7 +491,9 @@ public enum TelegramFastPath {
             let timestamps = Timestamps(timeZone: timeZone, withDay: true)
             let lines = results.map { result -> String in
                 let where_ = chat == nil ? ((result["chat"] as? [String: Any])?["title"] as? String).map { "\(escape($0)) › " } ?? "" : ""
-                return where_ + line(result, time: timestamps.time(timestamps.date(result)))
+                let membership = result["dialog_membership"] as? String
+                let source = chat != nil || membership == "in_dialogs" ? "" : membership == "outside_dialogs" ? "[outside your dialogs] " : "[dialog membership unknown] "
+                return source + where_ + line(result, time: timestamps.time(timestamps.date(result)))
             }
             let note = "The user searched their messages for “\(query)”\(title.map { " in “\($0)”" } ?? ""); Dictator showed \(results.count) results straight from Telegram, without you."
             return .answered(TelegramFastReply(text: "**\(results.count) result\(results.count == 1 ? "" : "s") for “\(escape(query))”\(scope)**\n\n" + lines.joined(separator: "\n") + footer, note: note, actions: 1)) //TODOLANG

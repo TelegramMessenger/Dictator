@@ -5,6 +5,7 @@ extension ClientServer {
 
     func handleGroups(_ request: HTTPRequest, writer: SocketWriter) -> Bool {
         let object: [String: Any]?
+        let account = clientAccount(request)
         switch (request.method, request.path) {
         case ("GET", "/v1/groups"):
             object = nil
@@ -65,13 +66,13 @@ extension ClientServer {
                 writer.respondJSON(status: 404, ["error": "This agent was removed."])
                 return true
             }
-            writer.respondJSON(status: 200, ["agent": agentJSON(agent), "routines": routines(of: id), "groups": (groups?.groups(containing: id) ?? []).map(\.json)])
+            writer.respondJSON(status: 200, ["agent": agentJSON(agent, account: account), "routines": routines(of: id, account: account), "groups": (groups?.groups(containing: id) ?? []).map(\.json)])
         case ("POST", "/v1/automations/update"):
             guard let automations, let object, let id else {
                 writer.respondJSON(status: 400, ["error": "expected {\"id\": <automation>, \"title\"?, \"instructions\"?, \"every_minutes\"?, \"at\"?, \"chat\"?}"])
                 return true
             }
-            guard automations.all.contains(where: { $0.id == id }) else {
+            guard automations.all.contains(where: { $0.id == id && account.owns($0.reportTo) }) else {
                 writer.respondJSON(status: 404, ["error": "no automation #\(id)"])
                 return true
             }
@@ -96,7 +97,7 @@ extension ClientServer {
                 writer.respondJSON(status: 400, ["error": "expected {\"id\": <hook>}"])
                 return true
             }
-            guard appHooks.all.contains(where: { $0.id == id }) else {
+            guard appHooks.all.contains(where: { $0.id == id && account.owns($0.reportTo) }) else {
                 writer.respondJSON(status: 404, ["error": "no hook #\(id)"])
                 return true
             }

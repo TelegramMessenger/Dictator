@@ -8,8 +8,8 @@ extension AppHooks {
         return all.filter { $0.agent == agent && $0.chats?.contains(chat) == true && TaskToolHandler.sameAccount($0.reportTo, account) }
     }
 
-    public func isInChat(_ agent: Int, chat: String) -> Bool {
-        return chatAgentHooks(agent, in: chat).contains { !$0.paused }
+    public func isInChat(_ agent: Int, chat: String, account: String? = nil) -> Bool {
+        return chatAgentHooks(agent, in: chat, account: account).contains { !$0.paused }
     }
 
     public func addToChat(agent: Int, chat rawChat: String, reportTo: String?) -> Result<(hook: AppHook, added: Bool), HarnessFailure> {
@@ -17,7 +17,7 @@ extension AppHooks {
         guard Int64(chat) != nil else {
             return .failure(HarnessFailure("\(rawChat) is not a chat id; use the numeric id from the chat's context line, list_chats or chat_info"))
         }
-        let active = chatAgentHooks(agent, in: chat).filter { !$0.paused }
+        let active = chatAgentHooks(agent, in: chat, account: reportTo).filter { !$0.paused }
         let tie = active.first { $0.event == .mentionReceived && $0.title == AppHooks.chatAgentTitle }
         guard let current = tie ?? active.first else {
             return join(agent: agent, chat: chat, reportTo: reportTo)

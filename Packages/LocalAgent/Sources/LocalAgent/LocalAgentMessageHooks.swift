@@ -50,13 +50,15 @@ public final class LocalAgentMessageHooks {
             guard let self else {
                 return
             }
+            for key in Array(self.pending.keys) { self.flush(key) }
             let store = LocalAgentHookStore(url: url)
             self.store = store
-            self.publish(store)
+            self.publish(store, account: accountPeerId.toInt64())
             self.postbox = postbox
             self.engine = engine
             self.accountPeerId = accountPeerId
             self.draining = false
+            self.scheduled.removeAll()
             self.watchedTops = [:]
             self.watchedPeers = []
             self.backoff = 1
@@ -76,7 +78,7 @@ public final class LocalAgentMessageHooks {
             }
         }
         disposable.set((context.account.stateManager.notificationMessages |> deliverOn(queue)).start(next: { [weak self] batches in
-            guard let self else {
+            guard let self, self.accountPeerId == accountPeerId else {
                 return
             }
             var peers: [PeerId] = []
@@ -87,8 +89,9 @@ public final class LocalAgentMessageHooks {
             }
             self.schedule(peers)
         }))
-        hookListDisposable.set((AIAssistantService.shared.appHookList |> deliverOn(queue)).start(next: { [weak self] hooks in
-            self?.hooksChanged(hooks)
+        hookListDisposable.set((AIAssistantService.shared.appHookList(account: accountPeerId.toInt64()) |> deliverOn(queue)).start(next: { [weak self] hooks in
+            guard let self, self.accountPeerId == accountPeerId else { return }
+            self.hooksChanged(hooks)
         }))
         connectionDisposable.set((AIAssistantService.shared.connection |> map { $0.isOnline } |> distinctUntilChanged |> deliverOn(queue)).start(next: { [weak self] online in
             guard let self, online else {
@@ -123,7 +126,7 @@ public final class LocalAgentMessageHooks {
             timer.start()
         }
         reactionsDisposable.set((context.account.stateManager.reactionNotifications |> deliverOn(queue)).start(next: { [weak self] reactions in
-            guard let self, AIAssistantService.shared.hasAppHooks else {
+            guard let self, self.accountPeerId == accountPeerId, AIAssistantService.shared.hasAppHooks else {
                 return
             }
             for reaction in reactions {
@@ -143,7 +146,7 @@ public final class LocalAgentMessageHooks {
             self?.storyTimestamps = nil
         }
         storiesDisposable.set((stories |> deliverOn(queue)).start(next: { [weak self] items in
-            guard let self else {
+            guard let self, self.accountPeerId == accountPeerId else {
                 return
             }
             guard let items else {
@@ -172,7 +175,7 @@ public final class LocalAgentMessageHooks {
             self?.seenDownloads = nil
         }
         downloadsDisposable.set((downloads |> deliverOn(queue)).start(next: { [weak self] items in
-            guard let self else {
+            guard let self, self.accountPeerId == accountPeerId else {
                 return
             }
             guard let items else {
@@ -201,7 +204,7 @@ public final class LocalAgentMessageHooks {
             }
             let kind = LocalAgentMessageHooks.kind(of: peer)
             let chat = peerId.toInt64()
-            guard !AIAssistantService.shared.appHooks(.downloadFinished, chat: chat, kind: kind).isEmpty else {
+            guard !AIAssistantService.shared.appHooks(.downloadFinished, chat: chat, kind: kind, account: accountPeerId?.toInt64()).isEmpty else {
                 continue
             }
             let file = message.effectiveMedia.compactMap { $0 as? TelegramMediaFile }.first
@@ -263,8 +266,8 @@ public final class LocalAgentMessageHooks {
         }
     }
 
-    public func post(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]]) -> Bool {
-        guard let store = currentStore() else {
+    public func post(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]], account: Int64) -> Bool {
+        guard let store = currentStore(account: account) else {
             return false
         }
         let first = (messages.first?["id"] as? Int).map(String.init) ?? ""
@@ -279,14 +282,17 @@ public final class LocalAgentMessageHooks {
     private let storeLock = NSLock()
     private var publishedStore: LocalAgentHookStore?
 
-    private func currentStore() -> LocalAgentHookStore? {
+    private var publishedAccount: Int64?
+
+    private func currentStore(account: Int64) -> LocalAgentHookStore? {
         storeLock.lock()
         defer { storeLock.unlock() }
-        return publishedStore
+        return publishedAccount == account ? publishedStore : nil
     }
 
-    private func publish(_ store: LocalAgentHookStore?) {
+    private func publish(_ store: LocalAgentHookStore?, account: Int64? = nil) {
         storeLock.lock()
+        publishedAccount = account
         publishedStore = store
         storeLock.unlock()
     }
@@ -323,7 +329,7 @@ public final class LocalAgentMessageHooks {
         }
         let key: PostboxViewKey = .topChatMessage(peerIds: Array(peers))
         topsDisposable.set((postbox.combinedView(keys: [key]) |> deliverOn(queue)).start(next: { [weak self] views in
-            guard let self, let view = views.views[key] as? TopChatMessageView else {
+            guard let self, self.store === store, let view = views.views[key] as? TopChatMessageView else {
                 return
             }
             var changed: [PeerId] = []
@@ -368,8 +374,9 @@ public final class LocalAgentMessageHooks {
             return
         }
         sweepDisposable.set((engine.messages.chatList(group: .root, count: Int(LocalAgentMessageHooks.sweepChats)) |> take(1) |> deliverOn(queue)).start(next: { [weak self] list in
+            guard let self, self.store === store else { return }
             let peers = list.items.compactMap { $0.renderedPeer.peer?.id }
-            self?.catchUp(peers, reason: reason)
+            self.catchUp(peers, reason: reason)
         }))
     }
 
@@ -441,7 +448,8 @@ public final class LocalAgentMessageHooks {
             }
             return scans
         } |> deliverOn(queue)).start(next: { [weak self] scans in
-            self?.commit(scans, watches: watches, reason: reason)
+            guard let self, self.store === store else { return }
+            self.commit(scans, watches: watches, reason: reason)
         })
     }
 
@@ -484,7 +492,7 @@ public final class LocalAgentMessageHooks {
     }
 
     private func drain() {
-        guard !draining, !LocalAgentPasscodeGate.shared.isLocked, let store else {
+        guard !draining, !LocalAgentPasscodeGate.shared.isLocked, let store, let accountPeerId else {
             return
         }
         guard LockdownMode.effectiveRule(for: .assistant) == .allow else {
@@ -499,7 +507,7 @@ public final class LocalAgentMessageHooks {
         draining = true
         let access = LocalAgentOperationAccess(gates: [.shared])
         let messages = delivery.messageList
-        let signal = AIAssistantService.shared.perform { client in
+        let signal = AIAssistantService.shared.perform(account: accountPeerId.toInt64()) { client in
             client.postAppHookEvent(event: event, chat: delivery.chat, kind: delivery.kind, title: delivery.title, messages: messages, delivery: delivery.id)
         }
         _ = (signal |> deliverOn(queue)).start(next: { [weak self] matched in
@@ -664,7 +672,7 @@ public final class LocalAgentMessageHooks {
             }
             let kind = LocalAgentMessageHooks.kind(of: peer)
             let chat = peerId.toInt64()
-            guard !AIAssistantService.shared.appHooks(.storyPosted, chat: chat, kind: kind).isEmpty else {
+            guard !AIAssistantService.shared.appHooks(.storyPosted, chat: chat, kind: kind, account: accountPeerId.toInt64()).isEmpty else {
                 continue
             }
             let unseen = item.unseenCount > 1 ? "posted a new story (\(item.unseenCount) unseen)" : "posted a new story"
@@ -694,7 +702,7 @@ public final class LocalAgentMessageHooks {
         }
         let kind = LocalAgentMessageHooks.kind(of: peer)
         let chat = peerId.toInt64()
-        guard !AIAssistantService.shared.appHooks(.reactionReceived, chat: chat, kind: kind).isEmpty else {
+        guard !AIAssistantService.shared.appHooks(.reactionReceived, chat: chat, kind: kind, account: accountPeerId.toInt64()).isEmpty else {
             return
         }
         enqueue(.reactionReceived, chat: chat, kind: kind, title: peer.debugDisplayTitle, payload: LocalAgentMessageHooks.reactionPayload(author: author, reaction: reaction, message: message))
@@ -722,6 +730,6 @@ public final class LocalAgentMessageHooks {
         guard let entry = pending.removeValue(forKey: key) else {
             return
         }
-        AIAssistantService.shared.postAppHookEvent(entry.event, chat: entry.chat, kind: entry.kind, title: entry.title, messages: entry.messages)
+        AIAssistantService.shared.postAppHookEvent(entry.event, chat: entry.chat, kind: entry.kind, title: entry.title, messages: entry.messages, account: accountPeerId?.toInt64())
     }
 }

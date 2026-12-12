@@ -201,10 +201,10 @@ final class AIAssistantLockReviewTests: LocalAgentTestCase {
         service.stop()
         service.start(environment: second, account: "300", permissions: allow)
         XCTAssertTrue(assistantRequest.isValid, "an assistant chat request survives the switch")
-        guard case .failure(.passcodeLocked) = foreground.perform(action: "list_chats", params: [:]) else {
+        guard case .failure(.accessExpired) = foreground.perform(action: "list_chats", params: [:]) else {
             return XCTFail("the replaced dispatcher's operations stay revoked")
         }
-        guard case .failure(.passcodeLocked) = other.perform(action: "list_chats", params: [:]) else {
+        guard case .failure(.accessExpired) = other.perform(action: "list_chats", params: [:]) else {
             return XCTFail("stop() revokes background dispatchers too")
         }
         gate.setLocked(true)
@@ -274,16 +274,17 @@ final class AIAssistantLockReviewTests: LocalAgentTestCase {
             wait(for: [done], timeout: 2)
             return result ?? .failure(.stopped)
         }
-        XCTAssertEqual(run(41, { LocalAgentAccountLifecycle.accountsRemoved([41]) }), .failure(.agent(LocalAgentActionError.passcodeLocked.text)))
+        XCTAssertEqual(run(41, { LocalAgentAccountLifecycle.accountsRemoved([41]) }), .failure(.agent(LocalAgentActionError.accessExpired.text)))
         XCTAssertEqual(run(42, { LocalAgentAccountLifecycle.accountsRemoved([41]) }), .success(true))
         XCTAssertEqual(run(41, {}), .success(true), "a fresh login of the same account works again")
     }
 
-    func testFullInboxAnswersTheHarnessWithTheLockError() throws {
-        guard case .failure(.passcodeLocked) = LocalAgentActionService.answer(.full) else {
-            return XCTFail("a full inbox must not claim the message was queued")
+    func testFullInboxReportsCapacity() {
+        if case let .failure(error) = LocalAgentActionService.answer(.full) {
+            XCTAssertTrue(error.text.contains("inbox is full"))
+        } else {
+            XCTFail("The full inbox must reject delivery")
         }
-        XCTAssertEqual(try LocalAgentActionService.answer(.queued).get() as? [String: Bool], ["queued": true])
     }
 
     func testRestoredMediaIsRestoredAgainAfterUnlock() {

@@ -13,35 +13,35 @@ final class WorkspaceEndpointTests: XCTestCase {
         guard case let .success(task) = tasks.start(title: "Deploy", prompt: "deploy it", chat: "42") else {
             return XCTFail("the task should start")
         }
-        let listed = groupsRequest(server, "GET", "/v1/tasks")
+        let listed = groupsRequest(server, "GET", "/v1/tasks", account: "42")
         XCTAssertEqual((listed.json["tasks"] as? [[String: Any]])?.first?["chat"] as? String, "42")
-        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/detail", ["id": task.id]).status, 200)
-        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/detail", ["id": 999]).status, 404)
-        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/detail", ["nope": 1]).status, 400)
-        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/remove", ["id": task.id]).status, 404, "a running task can't be removed")
-        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/stop", ["id": task.id]).status, 200)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/detail", ["id": task.id], account: "42").status, 200)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/detail", ["id": 999], account: "42").status, 404)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/detail", ["nope": 1], account: "42").status, 400)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/remove", ["id": task.id], account: "42").status, 404, "a running task can't be removed")
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/stop", ["id": task.id], account: "42").status, 200)
         let deadline = Date().addingTimeInterval(5)
         while tasks.task(id: task.id)?.status == .running, Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
         }
-        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/remove", ["id": task.id]).status, 200)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/tasks/remove", ["id": task.id], account: "42").status, 200)
 
         let job = try automations.schedule(title: "Digest", prompt: "summarize", at: nil, inMinutes: 60, everyMinutes: 1440, reportTo: "42").get()
-        XCTAssertEqual((groupsRequest(server, "GET", "/v1/automations").json["automations"] as? [[String: Any]])?.count, 1)
-        XCTAssertEqual(groupsRequest(server, "POST", "/v1/automations/pause", ["id": job.id, "paused": true]).status, 200)
+        XCTAssertEqual((groupsRequest(server, "GET", "/v1/automations", account: "42").json["automations"] as? [[String: Any]])?.count, 1)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/automations/pause", ["id": job.id, "paused": true], account: "42").status, 200)
         XCTAssertEqual(automations.all.first?.paused, true)
-        XCTAssertEqual(groupsRequest(server, "POST", "/v1/automations/remove", ["id": job.id]).status, 200)
-        XCTAssertEqual(groupsRequest(server, "POST", "/v1/automations/remove", ["id": job.id]).status, 404)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/automations/remove", ["id": job.id], account: "42").status, 200)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/automations/remove", ["id": job.id], account: "42").status, 404)
         XCTAssertTrue(automations.all.isEmpty)
     }
 
     func testTaskListsKeepTheSameSummariesAndExposeChatOnlyToTheClient() throws {
         let journal = Journal(url: nil)
         let tasks = BackgroundTasks(journal: journal, link: { nil }, isAppConnected: { true }, deliver: { _ in true })
-        let handler = TaskToolHandler(tasks: tasks, automations: nil, agents: nil, account: { _ in nil })
+        let handler = TaskToolHandler(tasks: tasks, automations: nil, agents: nil, account: { _ in "42" })
         let socket = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let server = ClientServer(socketURL: socket, hooks: ClientHooks(link: { nil }), journal: journal, tasks: tasks)
-        for chat in ["first", "second"] {
+        for chat in ["42-1", "42-2"] {
             let task = tasks.track(title: chat, prompt: "Build", chat: chat, source: "Sample", session: chat, stop: {})
             tasks.finishTracked(task.id, result: "Done", failed: false)
         }
@@ -49,10 +49,10 @@ final class WorkspaceEndpointTests: XCTestCase {
         let reply = handler.call("list_background_tasks", body: Data())
         let result = try XCTUnwrap(reply.body["result"] as? [String: Any])
         let toolRows = try XCTUnwrap(result["tasks"] as? [[String: Any]])
-        let clientRows = try XCTUnwrap(groupsRequest(server, "GET", "/v1/tasks").json["tasks"] as? [[String: Any]])
+        let clientRows = try XCTUnwrap(groupsRequest(server, "GET", "/v1/tasks", account: "42").json["tasks"] as? [[String: Any]])
         XCTAssertEqual(toolRows as NSArray, tasks.all.reversed().map(\.json) as NSArray)
         XCTAssertTrue(toolRows.allSatisfy { $0["chat"] == nil })
-        XCTAssertEqual(clientRows.compactMap { $0["chat"] as? String }, ["second", "first"])
+        XCTAssertEqual(clientRows.compactMap { $0["chat"] as? String }, ["42-2", "42-1"])
         XCTAssertEqual(clientRows.map { $0.filter { $0.key != "chat" } } as NSArray, toolRows as NSArray)
     }
 

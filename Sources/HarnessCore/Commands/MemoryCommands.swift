@@ -1,9 +1,14 @@
 import Foundation
 
 extension ClientServer {
+    private func commandMemory(chat: String?) -> UserMemory? {
+        guard let accountMemories else { return memory }
+        guard let chat else { return accountMemories.store(chat: nil).memory }
+        return commandAccount(chat).map { accountMemories.store(chat: $0).memory }
+    }
+
     func memoryCommand(_ input: CommandInput) -> String {
-        let id = input.id
-        guard let memory else {
+        guard let memory = commandMemory(chat: input.chat) else {
             return CoreL10n.tr("command.memory.memory.is.not.available")
         }
         switch input.arguments.first?.lowercased() {
@@ -25,7 +30,7 @@ extension ClientServer {
 
     func recallCommand(_ input: CommandInput) -> String {
         let rest = input.rest
-        guard let memory, !rest.isEmpty else {
+        guard let memory = commandMemory(chat: input.chat), !rest.isEmpty else {
             return CoreL10n.tr("command.memory.usage.recall.question.e.g.recall.what")
         }
         let hits = memory.search(rest, limit: 5)
@@ -43,7 +48,7 @@ extension ClientServer {
 
     func rememberCommand(_ input: CommandInput) -> String {
         let rest = input.rest
-        guard let memory, !rest.isEmpty else {
+        guard let memory = commandMemory(chat: input.chat), !rest.isEmpty else {
             return CoreL10n.tr("command.memory.usage.remember.something.about.you.e.g")
         }
         switch memory.remember(rest, kind: .fact, source: "command") {
@@ -56,7 +61,7 @@ extension ClientServer {
 
     func forgetCommand(_ input: CommandInput) -> String {
         let id = input.id
-        guard let memory, let id else {
+        guard let memory = commandMemory(chat: input.chat), let id else {
             return CoreL10n.tr("command.memory.usage.forget.memory.id.see.memory")
         }
         guard memory.forget(id: id) else {

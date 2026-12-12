@@ -589,7 +589,7 @@ public final class TelegramBotRunner {
     public func ask(_ ask: TelegramBotAsk, timeout: TimeInterval = TelegramBotConfirm.timeout, onAnswer: @escaping (TelegramBotConfirm.Answer) -> Bool, onUnposted: @escaping () -> Void = {}) -> TelegramBotRemoteAsk? {
         condition.lock()
         let eligible = ask.kind == TelegramBotConfirm.website || (turnRunning && !(activeChat.map(TelegramBotRunner.isSingleUse) ?? false))
-        guard TelegramBotConfirm.allowsRemote(ask.kind), eligible, machine.isRunning, let target = owner, let token else {
+        guard TelegramBotConfirm.allowsRemote(ask.kind), eligible, machine.isRunning, let target = owner, ask.account == nil || ask.account == target.userId, let token else {
             condition.unlock()
             return nil
         }

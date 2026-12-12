@@ -584,6 +584,13 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         return wait(context.account.postbox.transaction { ($0.getPeerCachedData(peerId: peerId) as? CachedChannelData)?.migrationReference != nil }) ?? false
     }
 
+    func dialogIDs(for chats: [LocalAgentChat]) -> Set<String>? {
+        let ids = Set(chats.compactMap(peerId))
+        return wait(context.account.postbox.transaction { transaction in
+            Set(ids.filter { transaction.getPeerChatListIndex($0) != nil }.map { String($0.toInt64()) })
+        })
+    }
+
     func searchMessages(_ query: String, in chat: LocalAgentChat?, limit: Int) -> [(chat: LocalAgentChat, message: LocalAgentMessage)] {
         return searchMessages(query, in: chat, filter: LocalAgentSearchFilter(), limit: limit)
     }

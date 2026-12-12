@@ -136,7 +136,7 @@ final class AgentExchangeTests: XCTestCase {
         _ = call(handler, "ask_agents", ["questions": [["agent": "Researcher", "message": "a"], ["agent": "Writer", "message": "b"]]])
         XCTAssertEqual(exchanges.all.count, 4)
         for agent in [researcher, writer] {
-            XCTAssertEqual(exchanges.all.filter { $0.agent.id == agent.id }.map(\.stage), [.asked, .answered("answer in \(agent.chatKey)")])
+            XCTAssertEqual(exchanges.all.filter { $0.agent.id == agent.id }.map(\.stage), [.asked, .answered("answer in \(agent.session(in: "42"))")])
         }
     }
 

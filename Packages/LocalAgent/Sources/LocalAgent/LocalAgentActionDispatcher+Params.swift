@@ -150,7 +150,7 @@ extension LocalAgentActionDispatcher {
 
     func confirmIfNeeded(_ rule: LocalAgentRule, _ confirmation: LocalAgentConfirmation) -> Result<Void, LocalAgentActionError> {
         guard isAuthorized else {
-            return .failure(.passcodeLocked)
+            return .failure(.accessEnded(environment.passcodeGate))
         }
         if let category = lockdownCategory, LockdownMode.effectiveRule(for: category, scope: .extended) == .never {
             return .failure(.lockdown(category.rawValue))
@@ -164,7 +164,7 @@ extension LocalAgentActionDispatcher {
         }
         var confirmation = prepared.confirmation
         confirmation.lockdownCategory = lockdownCategory
-        confirmation.chatKey = confirmation.chatKey ?? chatKey
+        confirmation.chatKey = confirmation.chatKey ?? chatKey ?? (environment as? TelegramAgentEnvironment).map { String($0.context.peerId.toInt64()) }
         confirmation.dispatched = true
         if approval == nil, confirmation.call == nil, !confirmation.handsOff, let current = currentCall {
             confirmation.call = LocalAgentDeferredCall(action: current.action, params: current.params, chatKey: chatKey, agent: callerAgent, fromHook: fromHook)
@@ -176,7 +176,7 @@ extension LocalAgentActionDispatcher {
         let outcome: LocalAgentPendingConfirmation.Outcome = approval == nil ? environment.confirm(confirmation) : .approved
         LocalAgentUIControl.endWaiting()
         guard isAuthorized else {
-            return .failure(.passcodeLocked)
+            return .failure(.accessEnded(environment.passcodeGate))
         }
         switch outcome {
         case .approved:
@@ -204,7 +204,7 @@ extension LocalAgentActionDispatcher {
         }
         var confirmation = prepared.confirmation
         confirmation.handsOff = true
-        confirmation.chatKey = confirmation.chatKey ?? chatKey
+        confirmation.chatKey = confirmation.chatKey ?? chatKey ?? (environment as? TelegramAgentEnvironment).map { String($0.context.peerId.toInt64()) }
         return environment.handOff(confirmation)
     }
 

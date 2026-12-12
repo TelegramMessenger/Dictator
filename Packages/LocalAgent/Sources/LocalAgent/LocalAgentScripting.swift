@@ -3,7 +3,6 @@ import Localization
 import TelegramContext
 
 public enum LocalAgentScripting {
-    public static let chat: Int64 = 1
     public static let permissions = LocalAgentPermissions(fullAccess: false, actions: [
         "list_chats": .allow,
         "search_chats": .allow,
@@ -31,11 +30,15 @@ public enum LocalAgentScripting {
     private static let queue = DispatchQueue(label: "LocalAgentScripting", qos: .default, attributes: .concurrent)
 
     public static func ask(_ text: String, client: LocalAgentClient = LocalAgentClient(), completion: @escaping (Result<String, LocalAgentError>) -> Void) {
+        guard let chat = LocalAgentActionService.shared.foregroundAccount else {
+            completion(.failure(.agent(L.localAgent.actionServiceTelegramIsSwitchingAccountsTryAgain)))
+            return
+        }
         let access = LocalAgentOperationAccess(gates: [.shared])
         queue.async {
-            let result: Result<String, LocalAgentError> = access.isValid ? access.perform { client.isAvailable ? client.send(chat: chat, text: text) : .failure(.unavailable) } : .failure(.agent(LocalAgentActionError.passcodeLocked.text))
+            let result: Result<String, LocalAgentError> = access.isValid ? access.perform { client.isAvailable ? client.send(chat: chat, text: text) : .failure(.unavailable) } : .failure(.agent(LocalAgentActionError.accessEnded(access.passcodeGate).text))
             DispatchQueue.main.async {
-                completion(access.isValid ? result : .failure(.agent(LocalAgentActionError.passcodeLocked.text)))
+                completion(access.isValid ? result : .failure(.agent(LocalAgentActionError.accessEnded(access.passcodeGate).text)))
             }
         }
     }

@@ -178,7 +178,7 @@ extension TelegramAgentEnvironment {
             return L.affiliate.actionsChatUnavailable
         }
         guard let list = makeOnMain({ context.engine.peers.connectedStarRefBots(id: peerId) }) else {
-            return LocalAgentActionError.passcodeLocked.text
+            return LocalAgentActionError.accessEnded(passcodeGate).text
         }
         guard wait(list.state |> filter { $0.isLoaded } |> take(1), timeout: 20) != nil else {
             return L.affiliate.actionsRequestTimedOut

@@ -23,6 +23,10 @@ public enum LocalAgentError: Error, Equatable {
 }
 
 extension LocalAgentError {
+    public var isAccessRevoked: Bool {
+        return isPasscodeLocked || self == .agent(LocalAgentActionError.accessExpired.text)
+    }
+
     public var isPasscodeLocked: Bool {
         return self == .agent(LocalAgentActionError.passcodeLocked.text)
     }
@@ -144,6 +148,7 @@ public struct LocalAgentClient {
 
     public let socketPath: String
     public let requirement: String?
+    var account: Int64?
     public var turnSink: LocalAgentTurnSink?
 
     public static var isSandboxed: Bool {
@@ -445,7 +450,7 @@ public struct LocalAgentClient {
         case .host:
             return .failure(.agent("Dictator keeps this answer itself"))
         }
-        return request(method: "POST", path: "/v1/permissions/always", json: json, timeout: 10).flatMap { status, object in
+        return request(method: "POST", path: "/v1/permissions/always", json: account == nil ? json : ["scoped": json], timeout: 10).flatMap { status, object in
             guard status == 200, let policy = object["permissions"] else {
                 return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
             }
@@ -1086,7 +1091,7 @@ public struct LocalAgentClient {
 
     public func completeAction(id: String, result: Result<Any, LocalAgentActionError>, isAuthorized: (() -> Bool)? = nil) -> Result<Void, LocalAgentError> {
         if isAuthorized?() == false {
-            return completeAction(id: id, result: .failure(.passcodeLocked))
+            return completeAction(id: id, result: .failure(.accessEnded()))
         }
         let body: [String: Any]
         switch result {
@@ -1109,7 +1114,7 @@ public struct LocalAgentClient {
                     return .failure(error)
                 }
                 if isAuthorized?() == false {
-                    return completeAction(id: id, result: .failure(.passcodeLocked))
+                    return completeAction(id: id, result: .failure(.accessEnded()))
                 }
                 guard LocalAgentClient.isTransportFailure(error), attempt < LocalAgentClient.resultRetryPauses.count else {
                     return .failure(error)
@@ -1140,7 +1145,7 @@ public struct LocalAgentClient {
         let operationAccess = LocalAgentOperationAccess.current
         var allowed = { (isAuthorized?() ?? true) && (operationAccess?.isValid ?? true) }
         guard allowed() else {
-            return .failure(.agent(LocalAgentActionError.passcodeLocked.text))
+            return .failure(.agent(LocalAgentActionError.accessEnded().text))
         }
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return .failure(.transport("socket() failed")) }
@@ -1189,7 +1194,8 @@ public struct LocalAgentClient {
             }
             body = encoded.body
         }
-        let head = Data("\(method) \(path) HTTP/1.1\r\nHost: agent-harness\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\n\r\n".utf8)
+        let accountHeader = account.map { "X-Telegram-Account: \($0)\r\n" } ?? ""
+        let head = Data("\(method) \(path) HTTP/1.1\r\nHost: agent-harness\r\n\(accountHeader)Connection: close\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\n\r\n".utf8)
         let send = { (message: Data) -> Bool in
             message.withUnsafeBytes { raw -> Bool in
                 var offset = 0
@@ -1207,7 +1213,7 @@ public struct LocalAgentClient {
         }
         let written = send(head) && send(body)
         guard written else {
-            return .failure(allowed() ? .transport("write failed") : .agent(LocalAgentActionError.passcodeLocked.text))
+            return .failure(allowed() ? .transport("write failed") : .agent(LocalAgentActionError.accessEnded().text))
         }
         if let onSent {
             onSent()
@@ -1219,7 +1225,7 @@ public struct LocalAgentClient {
         var buffer = [UInt8](repeating: 0, count: 16384)
         while true {
             guard allowed() else {
-                return .failure(.agent(LocalAgentActionError.passcodeLocked.text))
+                return .failure(.agent(LocalAgentActionError.accessEnded().text))
             }
             if operationAccess != nil || isAuthorized != nil {
                 let deadline = DispatchTime.now() + .seconds(seconds)
@@ -1237,12 +1243,12 @@ public struct LocalAgentClient {
                     }
                 }
                 guard allowed() else {
-                    return .failure(.agent(LocalAgentActionError.passcodeLocked.text))
+                    return .failure(.agent(LocalAgentActionError.accessEnded().text))
                 }
             }
             let count = read(fd, &buffer, buffer.count)
             guard allowed() else {
-                return .failure(.agent(LocalAgentActionError.passcodeLocked.text))
+                return .failure(.agent(LocalAgentActionError.accessEnded().text))
             }
             if count < 0 && errno == EINTR { continue }
             if count < 0 { return .failure(.transport("timed out")) }

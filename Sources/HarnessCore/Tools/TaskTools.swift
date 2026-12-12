@@ -105,11 +105,12 @@ final class TaskToolHandler: ToolHandler {
             }
         case "list_background_tasks":
             guard let tasks else { return .fail(ToolCatalog.tasks.unavailable) }
+            let owner = account(tool)
             lazy var formatter = ISO8601DateFormatter()
-            return .ok(["tasks": tasks.all.reversed().map { $0.json(using: formatter) }])
+            return .ok(["tasks": tasks.all.filter { TaskToolHandler.sameAccount($0.chat, owner) }.reversed().map { $0.json(using: formatter) }])
         case "stop_background_task":
             guard let tasks else { return .fail(ToolCatalog.tasks.unavailable) }
-            return stopBackgroundTask(arguments.int("id"), tasks: tasks)
+            return stopBackgroundTask(arguments.int("id"), tasks: tasks, owner: account(tool))
         case "mission_create", "mission_list", "mission_get", "mission_update", "mission_contact":
             return mission(tool, arguments)
         case "set_timer", "list_timers", "cancel_timer":
@@ -130,11 +131,11 @@ final class TaskToolHandler: ToolHandler {
         }
     }
 
-    private func stopBackgroundTask(_ id: Int?, tasks: BackgroundTasks) -> ToolReply {
+    private func stopBackgroundTask(_ id: Int?, tasks: BackgroundTasks, owner: String?) -> ToolReply {
         guard let id else {
             return .fail("id is required: the task id from list_background_tasks")
         }
-        guard let current = tasks.task(id: id) else {
+        guard let current = tasks.task(id: id), TaskToolHandler.sameAccount(current.chat, owner) else {
             return .fail("no background task #\(id); list_background_tasks shows the ids")
         }
         guard current.status == .running else {
@@ -312,10 +313,10 @@ final class TaskToolHandler: ToolHandler {
             lock.unlock()
             return .failure(HarnessFailure(TaskToolHandler.tooManyOpenAsks(open)))
         }
-        let taken = chains[agent.chatKey] != nil
-        let session = agents.session(for: agent, busy: taken)
-        let busy = session != agent.chatKey
-        let key = chains[session] == nil ? session : "\(session)-\(UUID().uuidString.prefix(6))"
+        let main = callerChat(caller).map(agent.session(in:)) ?? agent.chatKey
+        let busy = chains[main] != nil || agents.isBusy?(main) == true
+        let session = busy ? main + "-side" : main
+        let key = chains[session] == nil ? session : "\(session)-ask-\(UUID().uuidString.prefix(6))"
         chains[key] = caller.chain + [agent.id]
         if caller.depth > caller.chain.count {
             depths[key] = caller.depth + 1
@@ -339,8 +340,8 @@ final class TaskToolHandler: ToolHandler {
 
     private func callerChat(_ caller: Caller) -> String? {
         return caller.session.map { session in
-            let origin = tasks?.originSession(session) ?? session
-            return tasks?.deliveryChat(forSession: origin) ?? origin
+            if let tasks { return tasks.deliveryChat(forSession: session) }
+            return agents?.conversation(forSession: session) ?? session
         }
     }
 
@@ -570,7 +571,7 @@ extension TaskToolHandler {
         switch tool {
         case "create_hook":
             var agentId: Int?
-            let reportTo = account(tool)
+            guard let reportTo = account(tool) else { return .fail(BackgroundTasks.ambiguousCaller) }
             if let reference = arguments.optionalString("agent"), !reference.trimmingCharacters(in: .whitespaces).isEmpty {
                 guard let agent = agents?.find(reference) else {
                     return .fail("there is no custom agent \(reference); see list_agents")
@@ -623,7 +624,7 @@ extension TaskToolHandler {
 
     static func sameAccount(_ owner: String?, _ caller: String?) -> Bool {
         guard let owner, let caller else {
-            return true
+            return owner == nil && caller == nil
         }
         return Automations.account(owner) == Automations.account(caller)
     }

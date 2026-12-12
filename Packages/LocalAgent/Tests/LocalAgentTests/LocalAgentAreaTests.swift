@@ -17,11 +17,13 @@ final class LocalAgentBackgroundAccountTests: LocalAgentTestCase {
         let theirs = try service.dispatcher(forChat: "200-5").get()
         XCTAssertTrue(mine.environment === open)
         XCTAssertTrue(theirs.environment === other)
-        XCTAssertTrue(try service.dispatcher(forChat: nil).get().environment === open, "requests without an owner go to the open account")
+        XCTAssertThrowsError(try service.dispatcher(forChat: nil).get())
+        XCTAssertThrowsError(try service.dispatcher(forChat: "100-invalid").get())
         guard case .failure = service.dispatcher(forChat: "300") else {
             return XCTFail("a logged out account has nowhere to act")
         }
         service.detach(background: "200")
+        XCTAssertTrue(try service.dispatcher(forChat: nil).get().environment === open)
         guard case .failure = service.dispatcher(forChat: "200") else {
             return XCTFail("a detached account can't act")
         }

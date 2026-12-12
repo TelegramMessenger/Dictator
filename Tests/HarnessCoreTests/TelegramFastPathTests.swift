@@ -560,7 +560,7 @@ final class TelegramFastPathTests: XCTestCase {
         XCTAssertTrue(reply.contains("Read straight from Telegram"))
         let reads = calls().filter { $0["action"] as? String == "read_messages" }
         XCTAssertEqual(reads.count, 4)
-        XCTAssertEqual((reads.first?["params"] as? [String: Any])?["_account"] as? String, "438078", "it reads from the account the chat belongs to")
+        XCTAssertEqual((reads.first?["params"] as? [String: Any])?["_account"] as? String, "438078-19", "the read carries the originating account and conversation")
         XCTAssertTrue(hermes.requests.filter { $0.path == "/v1/chat/completions" }.isEmpty, "no model call")
         XCTAssertLessThan(elapsed, 2, "measured: \(Int(elapsed * 1000)) ms")
         print("TELEGRAM-FAST-PATH last 100 messages: \(Int(elapsed * 1000)) ms, \(reads.count) Telegram reads, 0 model calls")

@@ -355,7 +355,7 @@ SettingsPage {
                             RowDivider(inset: 52)
                         }
                         SettingsRow(icon: "icon:checkmark.circle.fill:mint", title: item.title, subtitle: item.subtitle) {
-                            SecondaryButton(title: forgetTitle).onTap { emit("forgetAlways", item.action, item.chat) }.accessibilityLabel("\(forgetTitle) \(item.title)").id("forget-always-\(item.id)")
+                            SecondaryButton(title: forgetTitle).onTap { emit("forgetAlways", item.action, item.chat, item.account) }.accessibilityLabel("\(forgetTitle) \(item.title)").id("forget-always-\(item.id)")
                         }
                     }.fillWidth()
                 }

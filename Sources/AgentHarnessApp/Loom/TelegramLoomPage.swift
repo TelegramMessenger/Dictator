@@ -203,11 +203,12 @@ final class TelegramLoomPage: DictatorLoomPage {
             let place = rule.chat.map { rule.title ?? $0 } ?? L10n.tr("settingsWindow.always.allowed.everywhere")
             let title = TelegramSettingsPage.titles[rule.action]?.0 ?? rule.action
             return .record([
-                "id": .string("\(rule.action).\(rule.chat ?? "")"),
+                "id": .string("\(rule.account ?? "").\(rule.action).\(rule.chat ?? "")"),
+                "account": .string(rule.account ?? ""),
                 "action": .string(rule.action),
                 "chat": .string(rule.chat ?? ""),
                 "title": .string(title),
-                "subtitle": .string(place)
+                "subtitle": .string([rule.account, place].compactMap { $0 }.joined(separator: " · "))
             ])
         }
 
@@ -488,7 +489,8 @@ final class TelegramLoomPage: DictatorLoomPage {
             guard let action = args.first?.asString, !action.isEmpty else { return }
             let rawChat = args.dropFirst().first?.asString ?? ""
             let chat = rawChat.isEmpty ? nil : rawChat
-            updateTelegram { $0.forgetAlways(action: action, chat: chat) }
+            let owner = args.dropFirst(2).first?.asString
+            updateTelegram { $0.forgetAlways(action: action, chat: chat, account: owner.flatMap { $0.isEmpty ? nil : $0 }) }
 
         // Activity Log
         case "exportActivity":

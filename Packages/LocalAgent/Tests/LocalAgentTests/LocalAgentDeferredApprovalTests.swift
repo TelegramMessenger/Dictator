@@ -161,6 +161,17 @@ final class LocalAgentDeferredApprovalTests: LocalAgentTestCase {
         XCTAssertNotNil(try late.performAddons(action: "addon_apply", params: params, rule: .confirm, permissions: LocalAgentPermissions())?.get())
     }
 
+    func testIdenticalConfirmationInAnotherAccountCannotConsumeOrRevokeAGrant() {
+        let registry = LocalAgentLateApprovals()
+        let prompt = LocalAgentConfirmation(title: "Approve?", text: "Same action", actionTitle: "Approve")
+        registry.grant(LocalAgentApprovalFingerprint(prompt), account: 101)
+        registry.revoke(LocalAgentApprovalFingerprint(prompt), account: 202)
+        XCTAssertFalse(registry.take(prompt, account: 202))
+        XCTAssertFalse(registry.take(prompt))
+        XCTAssertTrue(registry.take(prompt, account: 101))
+        XCTAssertFalse(registry.take(prompt, account: 101))
+    }
+
     func testALateApprovalGrantIsOneShortLivedMatchOnly() {
         let registry = LocalAgentLateApprovals()
         let install = LocalAgentConfirmation(title: "Install Лисёнок-почтальон?", text: "By Dictator", actionTitle: "Install")

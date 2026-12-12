@@ -112,7 +112,7 @@ extension LocalAgentActionDispatcher {
             return self.confirmIfNeeded(rule, self.request(prompt)).flatMap {
                 self.filteredHistory(in: chat, filter: filter, limit: limit, forward: forward, anchor: forward ? after : before, topic: topic).map { read in
                     let ordered = forward ? read.messages : Array(read.messages.reversed())
-                    var result: [String: Any] = ["chat": chat.json, "messages": LocalAgentMessage.jsonArray(ordered), "note": note]
+                    var result: [String: Any] = ["source": "filtered_history_page", "chat": chat.json, "messages": LocalAgentMessage.jsonArray(ordered), "note": note]
                     if forward && after == nil { result["first"] = true }
                     if let next = read.next { result[forward ? "next_after" : "next_before"] = Int(next) }
                     if read.incomplete {

@@ -87,7 +87,7 @@ extension ClientServer {
         }
         input.chat = chat
         input.agent = agent
-        return command.run(self, input)
+        return ToolCallScope.run(pinned: chat) { command.run(self, input) }
     }
 
     static var notRunning: String { CoreL10n.tr("command.notRunning") }

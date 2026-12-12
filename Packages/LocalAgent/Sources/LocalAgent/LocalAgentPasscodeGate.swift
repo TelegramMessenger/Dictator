@@ -70,10 +70,12 @@ public final class LocalAgentPasscodeGate {
 
 final class LocalAgentOperationAccess: NSObject {
     private static let threadKey = "LocalAgentOperationAccess.current"
+    let passcodeGate: LocalAgentPasscodeGate
     private let leases: [LocalAgentPasscodeGate.Lease?]
     private let parent: LocalAgentOperationAccess?
 
     init(gates: [LocalAgentPasscodeGate]) {
+        self.passcodeGate = LocalAgentOperationAccess.current?.passcodeGate ?? gates.first ?? .shared
         self.leases = gates.map { $0.acquire() }
         self.parent = LocalAgentOperationAccess.current
     }

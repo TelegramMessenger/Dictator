@@ -446,7 +446,7 @@ extension ClientServer {
         let turn = GroupTurn(chat: chat, link: link, lines: lines, members: members, history: object["history"], turns: groupTurns, lane: { [hooks] agent in hooks.lane(message, agent) }, explain: { LLMProviders.explain($0, provider: provider) })
         defer { turn.finish() }
         members.forEach { link.noteUserWords(chat: $0.memberKey(in: chat), words) }
-        let first = turn.run(targets.map { ($0, $0.groupPrompt(text, members: members, named: addressees.named)) }, round: 1)
+        let first = turn.run(targets.map { ($0, $0.groupPrompt(text, members: members, named: addressees.named, chat: chat)) }, round: 1)
         var answers = first
         if group.discuss == true, first.count >= 2, !turn.isHalted {
             lines.send(["round": 2])

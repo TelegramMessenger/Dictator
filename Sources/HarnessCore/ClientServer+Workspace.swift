@@ -2,6 +2,11 @@ import Foundation
 
 extension ClientServer {
     func handleWorkspace(_ request: HTTPRequest, writer: SocketWriter) -> Bool {
+        let account = clientAccount(request)
+        let store = accountMemories?.store(chat: account.owner)
+        let memory = store?.memory ?? self.memory
+        let deepMemory = store?.deep ?? self.deepMemory
+        let appUsage = store?.usage ?? self.appUsage
         switch (request.method, request.path) {
         case ("GET", "/v1/tasks"):
             guard let tasks else {
@@ -9,7 +14,7 @@ extension ClientServer {
                 return true
             }
             lazy var formatter = ISO8601DateFormatter()
-            writer.respondJSON(status: 200, ["tasks": tasks.all.reversed().map { task -> [String: Any] in
+            writer.respondJSON(status: 200, ["tasks": tasks.all.filter { account.owns($0.chat) }.reversed().map { task -> [String: Any] in
                 var json = task.json(using: formatter)
                 json["chat"] = task.chat
                 return json
@@ -20,6 +25,10 @@ extension ClientServer {
                   let title = object["title"] as? String, let prompt = object["prompt"] as? String,
                   let chat = object["chat"] as? String, !chat.isEmpty else {
                 writer.respondJSON(status: 400, ["error": "expected {\"title\", \"prompt\", \"chat\"}"])
+                return true
+            }
+            guard account.owns(chat) else {
+                writer.respondJSON(status: 400, ["error": "task chat belongs to another account"])
                 return true
             }
             switch tasks.start(title: title, prompt: String(prompt.prefix(BackgroundTasks.maxAppPrompt)), chat: chat) {
@@ -35,7 +44,7 @@ extension ClientServer {
                 writer.respondJSON(status: 400, ["error": "expected {\"id\": <task>}"])
                 return true
             }
-            guard let task = tasks.task(id: id) else {
+            guard let task = tasks.task(id: id), account.owns(task.chat) else {
                 writer.respondJSON(status: 404, ["error": "no background task #\(id)"])
                 return true
             }
@@ -45,6 +54,10 @@ extension ClientServer {
                   let object = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any],
                   let id = (object["id"] as? NSNumber)?.intValue else {
                 writer.respondJSON(status: 400, ["error": "expected {\"id\": <task>}"])
+                return true
+            }
+            guard let task = tasks.task(id: id), account.owns(task.chat) else {
+                writer.respondJSON(status: 404, ["error": "unknown background task"])
                 return true
             }
             if request.path.hasSuffix("/retry") {
@@ -67,12 +80,16 @@ extension ClientServer {
                 writer.respondJSON(status: 409, ["error": error.message])
             }
         case ("GET", "/v1/automations"):
-            writer.respondJSON(status: automations == nil ? 404 : 200, ["automations": (automations?.all ?? []).map(\.json)])
+            writer.respondJSON(status: automations == nil ? 404 : 200, ["automations": (automations?.all ?? []).filter { account.owns($0.reportTo) }.map(\.json)])
         case ("POST", "/v1/automations/remove"), ("POST", "/v1/automations/pause"):
             guard let automations,
                   let object = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any],
                   let id = (object["id"] as? NSNumber)?.intValue else {
                 writer.respondJSON(status: 400, ["error": "expected {\"id\": <automation>}"])
+                return true
+            }
+            guard automations.all.contains(where: { $0.id == id && account.owns($0.reportTo) }) else {
+                writer.respondJSON(status: 404, ["error": "unknown automation"])
                 return true
             }
             let done = request.path.hasSuffix("/remove") ? automations.remove(id: id) : automations.setPaused(id: id, object["paused"] as? Bool ?? true)
@@ -114,7 +131,7 @@ extension ClientServer {
                 writer.respondJSON(status: 422, ["error": error.message])
             }
         case ("GET", "/v1/agents"):
-            writer.respondJSON(status: agents == nil ? 404 : 200, ["agents": (agents?.visible ?? []).map(agentJSON)])
+            writer.respondJSON(status: agents == nil ? 404 : 200, ["agents": (agents?.visible ?? []).map { agentJSON($0, account: account) }])
         case ("POST", "/v1/agents"):
             guard let agents, let object = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] else {
                 writer.respondJSON(status: 400, ["error": "expected {\"name\": ..., \"instructions\": ...}"])
@@ -131,7 +148,7 @@ extension ClientServer {
             let result = (object["id"] as? NSNumber).map { agents.update(id: $0.intValue, name: object["name"] as? String, instructions: object["instructions"] as? String, speed: object["speed"] as? String, avatar: avatar) } ?? agents.create(name: object["name"] as? String ?? "", instructions: object["instructions"] as? String ?? "", speed: object["speed"] as? String, avatar: avatar)
             switch result {
             case let .success(agent):
-                writer.respondJSON(status: 200, ["ok": true, "agent": agentJSON(agent)])
+                writer.respondJSON(status: 200, ["ok": true, "agent": agentJSON(agent, account: account)])
             case let .failure(error):
                 writer.respondJSON(status: 422, ["error": error.message])
             }
@@ -242,14 +259,29 @@ extension ClientServer {
     }
 }
 
+struct ClientAccount {
+    let owner: String?
+    let fallback: String?
+
+    func owns(_ key: String?) -> Bool {
+        guard let owner else { return true }
+        return TaskToolHandler.sameAccount(key ?? fallback, owner)
+    }
+}
+
 extension ClientServer {
-    func routines(of agent: Int) -> [[String: Any]] {
-        let owned = (automations?.all ?? []).filter { $0.agent == agent }.map { $0.json.merging(["type": $0.kind.rawValue]) { $1 } }
-        return owned + (appHooks?.all ?? []).filter { $0.agent == agent }.map { $0.json.merging(["type": "hook"]) { $1 } }
+    func clientAccount(_ request: HTTPRequest) -> ClientAccount {
+        let fallback = memory?.bindDefaultAccount(nil)
+        return ClientAccount(owner: request.header("X-Telegram-Account") ?? fallback, fallback: fallback)
     }
 
-    func agentJSON(_ agent: CustomAgent) -> [String: Any] {
-        let count = (automations?.all ?? []).filter { $0.agent == agent.id }.count + (appHooks?.all ?? []).filter { $0.agent == agent.id }.count
+    func routines(of agent: Int, account: ClientAccount) -> [[String: Any]] {
+        let owned = (automations?.all ?? []).filter { $0.agent == agent && account.owns($0.reportTo) }.map { $0.json.merging(["type": $0.kind.rawValue]) { $1 } }
+        return owned + (appHooks?.all ?? []).filter { $0.agent == agent && account.owns($0.reportTo) }.map { $0.json.merging(["type": "hook"]) { $1 } }
+    }
+
+    func agentJSON(_ agent: CustomAgent, account: ClientAccount) -> [String: Any] {
+        let count = (automations?.all ?? []).filter { $0.agent == agent.id && account.owns($0.reportTo) }.count + (appHooks?.all ?? []).filter { $0.agent == agent.id && account.owns($0.reportTo) }.count
         return agent.json.merging(["routines": count]) { $1 }
     }
 }

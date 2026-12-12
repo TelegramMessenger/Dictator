@@ -520,7 +520,7 @@ public final class Missions {
         journal.log("missions", "#\(mission.id) woke: \(due.contacts.map(\.name).joined(separator: ", "))\(due.deadlinePassed ? " (deadline)" : "")")
         let result: Result<String, HarnessFailure>
         if let id = mission.agent, let agent = agents?.find(NSNumber(value: id)) {
-            result = run(mission.sessionKey, agent.prompt(prompt, from: "Dictator, running the user's mission,"))
+            result = run(mission.sessionKey, agent.prompt(prompt, from: "Dictator, running the user's mission,", chat: mission.chat))
         } else {
             result = run(mission.sessionKey, prompt)
         }

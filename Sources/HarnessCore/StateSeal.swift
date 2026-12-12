@@ -410,7 +410,8 @@ extension TelegramPermissions: SealableState {
         blockedChats = object["blockedChats"] as? [String] ?? []
         maxMessages = object["maxMessages"] as? Int ?? 30
         savedMessages = TelegramPermissions.rule(object["savedMessages"] as? String) ?? "confirm"
-        alwaysAllow = TelegramPermissions.alwaysRules(object["alwaysAllow"])
+        legacyApprovalOwner = object["legacyApprovalOwner"] as? String
+        alwaysAllow = TelegramPermissions.decodeAlwaysRules(object)
     }
 
     public func meet(_ other: TelegramPermissions) -> TelegramPermissions {

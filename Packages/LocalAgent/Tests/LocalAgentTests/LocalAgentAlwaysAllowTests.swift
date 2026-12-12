@@ -285,7 +285,8 @@ final class LocalAgentSavedMessagesTests: LocalAgentAlwaysAllowTestCase {
     }
 
     func testReadingSavedMessagesAsksByDefaultWithItsOwnAlwaysAllow() throws {
-        _ = try dispatcher.perform(action: "read_messages", params: ["chat": "9"]).get()
+        let page = try XCTUnwrap(dispatcher.perform(action: "read_messages", params: ["chat": "9"]).get() as? [String: Any])
+        XCTAssertEqual(page["source"] as? String, "chat_history_page")
         let asked = try XCTUnwrap(environment.confirmations.last)
         XCTAssertEqual(asked.title, "Read Saved Messages?")
         XCTAssertEqual(asked.always?.scope, .savedMessages)
@@ -336,6 +337,25 @@ final class LocalAgentSavedMessagesTests: LocalAgentAlwaysAllowTestCase {
         XCTAssertEqual(environment.confirmations.count, 1, "Always allow reading Saved Messages answers the rest of the batch")
     }
 
+    func testAccountIdentityOnlyReturnsMaskedProfileFields() throws {
+        environment.profile = ["id": "101", "username": "owner", "first_name": "Jane", "last_name": "Lee", "phone": "+12345", "bio": "private"]
+        let identity = try XCTUnwrap(dispatcher.perform(action: "my_profile", params: ["identity_only": true]).get() as? [String: String])
+        XCTAssertEqual(identity, ["id": "101", "username": "owner", "display_name": "Jane Lee", "masked_phone": "•••45"])
+    }
+
+    func testAccountDialogMembershipOnGlobalSearch() throws {
+        environment.dialogMembership = ["1", "-100"]
+        let result = try XCTUnwrap(dispatcher.perform(action: "search_messages", params: ["query": "meeting"]).get() as? [String: Any])
+        let rows = try XCTUnwrap(result["results"] as? [[String: Any]])
+        XCTAssertEqual(result["source"] as? String, "global_message_search")
+        func membership(_ peer: String) -> String? {
+            rows.first { ($0["chat"] as? [String: Any])?["id"] as? String == peer }?["dialog_membership"] as? String
+        }
+        XCTAssertEqual(membership("1"), "in_dialogs")
+        XCTAssertEqual(membership("-200"), "outside_dialogs")
+        XCTAssertNil(membership("9"))
+    }
+
     func testSearchLeavesSavedMessagesOutWithANote() throws {
         let result = try XCTUnwrap(dispatcher.perform(action: "search_messages", params: ["query": "passport"]).get() as? [String: Any])
         let chats = (result["results"] as? [[String: Any]] ?? []).compactMap { ($0["chat"] as? [String: Any])?["id"] as? String }
@@ -367,9 +387,21 @@ final class LocalAgentSavedMessagesTests: LocalAgentAlwaysAllowTestCase {
         XCTAssertTrue(environment.confirmations.isEmpty)
     }
 
+    func testPersistentSavedMessagesGrantOnlyAppliesToItsAccount() {
+        let permissions = LocalAgentPermissions.decode(["accountAlwaysAllow": [["account": "101", "action": "saved_messages"]]])
+        let store = LocalAgentAlwaysAllow()
+        XCTAssertEqual(store.applied(to: permissions, account: 101).savedMessages, .allow)
+        XCTAssertEqual(store.applied(to: permissions, account: 202).savedMessages, .confirm)
+        XCTAssertEqual(store.applied(to: permissions).savedMessages, .confirm)
+        var blocked = permissions
+        blocked.savedMessages = .deny
+        XCTAssertEqual(store.applied(to: blocked, account: 101).savedMessages, .deny)
+    }
+
     func testEveryReaderIsACatalogActionWithAChat() {
+        let tools = LocalAgentCatalog.load(from: LocalAgentCatalog.catalogURL(dictator: nil))
         for action in LocalAgentActionDispatcher.savedMessagesReaders {
-            let tool = LocalAgentCatalog.tools.first { $0.name == action }
+            let tool = tools.first { $0.name == action }
             XCTAssertNotNil(tool, action)
             XCTAssertTrue(tool?.parameters.contains("chat") ?? false, action)
         }

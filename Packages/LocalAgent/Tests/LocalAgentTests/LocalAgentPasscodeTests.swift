@@ -62,7 +62,7 @@ final class LocalAgentPasscodeTests: LocalAgentTestCase {
             environment.passcodeGate.setLocked(false)
         }
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
-        XCTAssertEqual(failure(dispatcher.perform(action: "list_chats", params: [:])), .passcodeLocked)
+        XCTAssertEqual(failure(dispatcher.perform(action: "list_chats", params: [:])), .accessExpired)
         XCTAssertEqual(environment.recentChatLimits.count, 1)
     }
 
@@ -71,7 +71,7 @@ final class LocalAgentPasscodeTests: LocalAgentTestCase {
         let operation = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() }).authorizedDispatcher()
         environment.passcodeGate.setLocked(true)
         environment.passcodeGate.setLocked(false)
-        XCTAssertEqual(failure(operation.perform(action: "list_chats", params: [:])), .passcodeLocked)
+        XCTAssertEqual(failure(operation.perform(action: "list_chats", params: [:])), .accessExpired)
         XCTAssertTrue(environment.recentChatLimits.isEmpty)
     }
 
@@ -85,7 +85,7 @@ final class LocalAgentPasscodeTests: LocalAgentTestCase {
         permissions.lockdown = false
         permissions.actions["send_message"] = .confirm
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { permissions })
-        XCTAssertEqual(failure(dispatcher.perform(action: "send_message", params: ["chat": "1", "text": "private"])), .passcodeLocked)
+        XCTAssertEqual(failure(dispatcher.perform(action: "send_message", params: ["chat": "1", "text": "private"])), .accessExpired)
         XCTAssertEqual(environment.confirmations.count, 1)
         XCTAssertTrue(environment.sent.isEmpty)
     }
@@ -105,8 +105,8 @@ final class LocalAgentPasscodeTests: LocalAgentTestCase {
         let dispatcher = LocalAgentActionDispatcher(environment: environment, isBackground: true, permissions: { LocalAgentPermissions() })
         let queued = dispatcher.authorizedDispatcher()
         dispatcher.revoke()
-        XCTAssertEqual(failure(queued.perform(action: "list_chats", params: [:])), .passcodeLocked)
-        XCTAssertEqual(failure(dispatcher.perform(action: "list_chats", params: [:])), .passcodeLocked)
+        XCTAssertEqual(failure(queued.perform(action: "list_chats", params: [:])), .accessExpired)
+        XCTAssertEqual(failure(dispatcher.perform(action: "list_chats", params: [:])), .accessExpired)
         XCTAssertTrue(environment.recentChatLimits.isEmpty)
     }
 
@@ -118,7 +118,7 @@ final class LocalAgentPasscodeTests: LocalAgentTestCase {
         }
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
         let calls: [[String: Any]] = [["name": "list_chats"], ["name": "list_chats"]]
-        XCTAssertEqual(failure(dispatcher.perform(action: "batch", params: ["calls": calls])), .passcodeLocked)
+        XCTAssertEqual(failure(dispatcher.perform(action: "batch", params: ["calls": calls])), .accessExpired)
         XCTAssertEqual(environment.recentChatLimits.count, 1)
     }
 
@@ -129,7 +129,7 @@ final class LocalAgentPasscodeTests: LocalAgentTestCase {
         _ = try result.get()
         environment.passcodeGate.setLocked(true)
         environment.passcodeGate.setLocked(false)
-        XCTAssertEqual(failure(operation.authorizedResult(result)), .passcodeLocked)
+        XCTAssertEqual(failure(operation.authorizedResult(result)), .accessExpired)
     }
 
     func testNestedOperationRestoresOriginalAuthorization() {
@@ -158,7 +158,7 @@ final class LocalAgentPasscodeTests: LocalAgentTestCase {
             environment.passcodeGate.setLocked(true)
             environment.passcodeGate.setLocked(false)
             let nested = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
-            XCTAssertEqual(failure(nested.perform(action: "list_chats", params: [:])), .passcodeLocked)
+            XCTAssertEqual(failure(nested.perform(action: "list_chats", params: [:])), .accessExpired)
         }
         XCTAssertTrue(environment.recentChatLimits.isEmpty)
     }

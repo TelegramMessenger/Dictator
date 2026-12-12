@@ -786,6 +786,12 @@ final class FakeEnvironment: LocalAgentEnvironment {
         return searchMessages(query, in: chat, limit: limit)
     }
 
+    var profile: [String: Any]?
+    func myProfile() -> [String: Any]? { profile }
+
+    var dialogMembership: Set<String>?
+    func dialogIDs(for chats: [LocalAgentChat]) -> Set<String>? { dialogMembership }
+
     var searchProblem: LocalAgentActionError?
 
     func foundMessages(_ query: String, in chat: LocalAgentChat?, filter: LocalAgentSearchFilter, limit: Int) -> Result<[(chat: LocalAgentChat, message: LocalAgentMessage)], LocalAgentActionError> {

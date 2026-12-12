@@ -5,13 +5,13 @@ extension ClientServer {
         guard let tasks else {
             return CoreL10n.tr("command.automation.background.tasks.are.not.available")
         }
-        let all = tasks.all.reversed().prefix(20)
+        let all = tasks.all.filter { TaskToolHandler.sameAccount($0.chat, input.chat) }.reversed().prefix(20)
         return all.isEmpty ? CoreL10n.tr("command.automation.no.background.tasks") : all.map { "#\($0.id) \(CoreL10n.status($0.status.rawValue)): \($0.title)" }.joined(separator: "\n")
     }
 
     func stopCommand(_ input: CommandInput) -> String {
         let id = input.id
-        guard let tasks, let id else {
+        guard let tasks, let id, let task = tasks.task(id: id), TaskToolHandler.sameAccount(task.chat, input.chat) else {
             return CoreL10n.tr("command.automation.usage.stop.task.id.see.tasks")
         }
         switch tasks.stop(id: id) {
@@ -26,7 +26,8 @@ extension ClientServer {
         guard let automations else {
             return CoreL10n.tr("command.automation.automations.are.not.available")
         }
-        return automations.all.isEmpty ? CoreL10n.tr("command.automation.no.automations") : automations.all.map { item in
+        let owned = automations.all.filter { TaskToolHandler.sameAccount($0.reportTo, input.chat) }
+        return owned.isEmpty ? CoreL10n.tr("command.automation.no.automations") : owned.map { item in
             let when = item.paused ? CoreL10n.status("paused") : CoreL10n.tr("command.automation.next", CoreL10n.argument(DateFormatter.localizedString(from: item.nextRun, dateStyle: .short, timeStyle: .short)))
             return "#\(item.id) \(item.title) (\(when))"
         }.joined(separator: "\n")
@@ -35,7 +36,7 @@ extension ClientServer {
     func pauseCommand(_ input: CommandInput) -> String {
         let name = input.name
         let id = input.id
-        guard let automations, let id else {
+        guard let automations, let id, automations.all.contains(where: { $0.id == id && TaskToolHandler.sameAccount($0.reportTo, input.chat) }) else {
             return CoreL10n.tr("command.automation.usage.automation.id.see.automations", CoreL10n.argument(name))
         }
         let done = name == "cancel" ? automations.remove(id: id) : automations.setPaused(id: id, name == "pause")

@@ -14,7 +14,7 @@ extension ClientServer {
         }
         switch LoopCommand.parse(input.rest) {
         case let .start(prompt, interval, note):
-            switch loops.start(chat: chat, agent: agent?.id, session: agent?.chatKey ?? chat, prompt: prompt, interval: interval) {
+            switch loops.start(chat: chat, agent: agent?.id, session: agent?.session(in: chat) ?? chat, prompt: prompt, interval: interval) {
             case let .success(loop):
                 var lines = [CoreL10n.tr("loopCommands.loop.started", CoreL10n.argument(loop.id), CoreL10n.argument(loop.paceText), CoreL10n.argument(loop.title))]
                 if let note {

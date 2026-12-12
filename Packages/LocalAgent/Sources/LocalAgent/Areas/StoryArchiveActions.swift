@@ -237,7 +237,7 @@ extension TelegramAgentEnvironment {
             return .success(found)
         }
         guard let list = makeOnMain({ PeerStoryListContext(account: account, peerId: peerId, isArchived: false, folderId: nil) }) else {
-            return .failure(.passcodeLocked)
+            return .failure(.accessEnded(passcodeGate))
         }
         _ = wait(list.state |> filter { !$0.isLoading } |> take(1), timeout: 20)
         let done = Promise<Int64?>()

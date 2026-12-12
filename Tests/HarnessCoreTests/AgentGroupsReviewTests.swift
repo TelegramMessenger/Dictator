@@ -16,6 +16,7 @@ final class AgentGroupsReviewTests: XCTestCase {
         let hooks = AppHooks(url: nil, journal: Journal(url: nil))
         let landlord = try hooks.create(event: "message_received", instructions: "tell me", title: "Landlord", agent: nil, chats: ["5"], reportTo: "111-1").get()
         let grammar = try hooks.create(event: "before_send", instructions: "fix", title: "Grammar", agent: nil, chats: nil).get()
+        hooks.bindLegacyHooks(to: "222")
         var account = "222-1"
         let handler = TaskToolHandler(tasks: nil, automations: automations, agents: nil, appHooks: hooks, account: { _ in account }, callingSession: { _ in account })
         XCTAssertTrue(((call(handler, "list_automations", [:])["result"] as? [String: Any])?["automations"] as? [[String: Any]] ?? []).isEmpty)
@@ -30,7 +31,7 @@ final class AgentGroupsReviewTests: XCTestCase {
             XCTAssertEqual(call(handler, tool, body)["ok"] as? Bool, false, tool)
         }
         XCTAssertEqual(hooks.all.first?.instructions, "tell me")
-        XCTAssertEqual(call(handler, "pause_hook", ["id": grammar.id, "paused": true])["ok"] as? Bool, true, "a hook without a report chat belongs to every account")
+        XCTAssertEqual(call(handler, "pause_hook", ["id": grammar.id, "paused": true])["ok"] as? Bool, true, "a legacy hook stays in the default account")
         account = "111-1"
         XCTAssertEqual(call(handler, "update_automation", ["id": watch.id, "every_minutes": 10])["ok"] as? Bool, true)
         XCTAssertEqual(call(handler, "pause_automation", ["id": watch.id, "paused": true])["ok"] as? Bool, true)

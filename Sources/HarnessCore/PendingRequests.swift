@@ -4,7 +4,7 @@ public final class PendingRequests {
     public struct Entry: Codable, Equatable {
         public let id: String
         public let chat: String
-        public let key: String
+        public var key: String
         public let text: String
         public let remember: Bool
         public let received: Date
@@ -40,7 +40,11 @@ public final class PendingRequests {
         self.url = url
         self.journal = journal
         if let stored = StateFile.load([Entry].self, from: url, journal: journal) {
-            entries = stored
+            entries = stored.map { entry in
+                var scoped = entry
+                scoped.key = CustomAgent.scopeLegacySession(entry.key, to: entry.chat)
+                return scoped
+            }
         }
     }
 
@@ -65,7 +69,7 @@ public final class PendingRequests {
 
     public func add(chat: String, key: String, text: String, memoryText: String? = nil, words: String? = nil, remember: Bool, history: [ChatTurn] = [], turn: String? = nil, clientTurn: String? = nil, answering: Bool = false) -> String {
         let kept = PendingRequests.kept(history)
-        var entry = Entry(id: UUID().uuidString, chat: chat, key: key, text: text, remember: remember, received: Date(), attempts: 0, history: kept.isEmpty ? nil : kept, clientTurn: clientTurn, turn: turn, retryAt: nil, memoryText: memoryText == text ? nil : memoryText, words: words)
+        var entry = Entry(id: UUID().uuidString, chat: chat, key: CustomAgent.scopeLegacySession(key, to: chat), text: text, remember: remember, received: Date(), attempts: 0, history: kept.isEmpty ? nil : kept, clientTurn: clientTurn, turn: turn, retryAt: nil, memoryText: memoryText == text ? nil : memoryText, words: words)
         lock.lock()
         entry.backend = currentBackend
         entries.append(entry)

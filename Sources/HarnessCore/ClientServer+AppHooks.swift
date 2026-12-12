@@ -12,6 +12,9 @@ extension ClientServer {
     }
 
     func handleAppHooks(_ request: HTTPRequest, writer: SocketWriter) -> Bool {
+        let account = clientAccount(request)
+        let owner = account.owner
+        let belongs: (AppHook) -> Bool = { TaskToolHandler.sameAccount($0.reportTo ?? account.fallback, owner) }
         switch (request.method, request.path) {
         case ("GET", "/v1/hooks"):
             guard let appHooks else {
@@ -19,10 +22,10 @@ extension ClientServer {
                 return true
             }
             if ClientServer.queryFlag(request.query, "all") {
-                writer.respondJSON(status: 200, ["hooks": appHooks.all.map(appHooks.status), "version": appHooks.stamp])
+                writer.respondJSON(status: 200, ["hooks": appHooks.all.filter { account.owns($0.reportTo) }.map(appHooks.status), "version": appHooks.stamp])
                 return true
             }
-            writer.respondJSON(status: 200, ["hooks": hooks.lockdown() ? [] : appHooks.all.filter { !$0.paused }.map(\.clientJSON), "version": appHooks.stamp])
+            writer.respondJSON(status: 200, ["hooks": hooks.lockdown() ? [] : appHooks.all.filter { !$0.paused && belongs($0) }.map(\.clientJSON), "version": appHooks.stamp])
             return true
         case ("POST", "/v1/hooks/chat-agent"):
             guard let appHooks else {
@@ -42,6 +45,10 @@ extension ClientServer {
                 return true
             }
             let reportTo = (object["report_to"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            guard owner == nil || TaskToolHandler.sameAccount(reportTo, owner) else {
+                writer.respondJSON(status: 404, ["error": "Unknown conversation"])
+                return true
+            }
             switch appHooks.addToChat(agent: agentId, chat: chat, reportTo: reportTo) {
             case let .success(result):
                 writer.respondJSON(status: 200, ["ok": true, "added": result.added, "hook": result.hook.json])
@@ -61,7 +68,7 @@ extension ClientServer {
                 writer.respondJSON(status: 400, ["error": "expected {\"event\": \"before_send\", \"chat\": <id>, \"text\": str}"])
                 return true
             }
-            let (status, body) = runAppHooks(appHooks, event: event, chat: chat, text: text)
+            let (status, body) = runAppHooks(appHooks, event: event, chat: chat, text: text, belongs: belongs)
             writer.respondJSON(status: status, body)
             return true
         case ("POST", "/v1/hooks/event"):
@@ -75,7 +82,7 @@ extension ClientServer {
             }
             let title = (object["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? chat
             let delivery = (object["delivery"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(200)) }
-            let result = appHooks.receive(event, chat: chat, kind: object["kind"] as? String, title: title, messages: Array(messages.prefix(AppHooks.maximumBatch)), delivery: delivery)
+            let result = appHooks.receive(event, chat: chat, kind: object["kind"] as? String, title: title, messages: Array(messages.prefix(AppHooks.maximumBatch)), delivery: delivery, belongs: belongs)
             writer.respondJSON(status: 202, ["matched": result.matched, "duplicate": result.duplicate])
             return true
         default:
@@ -83,8 +90,8 @@ extension ClientServer {
         }
     }
 
-    func runAppHooks(_ appHooks: AppHooks, event: AppHook.Event, chat: String, text: String) -> (Int, [String: Any]) {
-        let active = appHooks.active(event, chat: chat)
+    func runAppHooks(_ appHooks: AppHooks, event: AppHook.Event, chat: String, text: String, belongs: (AppHook) -> Bool = { _ in true }) -> (Int, [String: Any]) {
+        let active = appHooks.active(event, chat: chat).filter(belongs)
         guard !active.isEmpty, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= AppHooks.maximumText else {
             return (200, ["text": text, "changed": false, "hooks": [Int]()])
         }

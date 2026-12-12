@@ -1,6 +1,7 @@
 import Foundation
 
 public struct TelegramBotAsk: Equatable {
+    var account: Int64?
     public var kind: String
     public var title: String
     public var text: String
@@ -247,6 +248,11 @@ public final class TelegramBotConfirmDesk {
         return id
     }
 
+    private func requestKey(_ object: [String: Any]) -> String? {
+        guard let id = Self.validId(object["id"]) else { return nil }
+        return (object["account"] as? String ?? "") + ":" + id
+    }
+
     @discardableResult
     private func pruneLocked() -> [TelegramBotRemoteAsk] {
         let moment = now()
@@ -312,7 +318,7 @@ public final class TelegramBotConfirmDesk {
     }
 
     public func confirm(_ object: [String: Any], timeout: TimeInterval = TelegramBotConfirm.timeout) -> (Int, [String: Any]) {
-        guard let id = TelegramBotConfirmDesk.validId(object["id"]), let kind = object["kind"] as? String, let title = object["title"] as? String, !title.isEmpty else {
+        guard let id = requestKey(object), let kind = object["kind"] as? String, let title = object["title"] as? String, !title.isEmpty else {
             return (400, ["error": "expected {\"id\", \"kind\", \"title\", \"text\"?, \"action\"?}"])
         }
         guard object["lockdown"] as? Bool != true else {
@@ -359,6 +365,7 @@ public final class TelegramBotConfirmDesk {
         lock.unlock()
         lapsed.forEach { $0.expired() }
         var request = TelegramBotAsk(kind: kind, title: title, text: object["text"] as? String ?? "", action: object["action"] as? String ?? "", always: object["always"] as? String, once: object["once"] as? String)
+        request.account = (object["account"] as? String).flatMap(Int64.init)
         request.lifetime = entry.until == nil ? nil : lifetime
         lock.lock()
         let answered = entry.mac != nil
@@ -395,7 +402,7 @@ public final class TelegramBotConfirmDesk {
     }
 
     public func resolve(_ object: [String: Any]) -> (Int, [String: Any]) {
-        guard let id = TelegramBotConfirmDesk.validId(object["id"]), let approved = object["approved"] as? Bool else {
+        guard let id = requestKey(object), let approved = object["approved"] as? Bool else {
             return (400, ["error": "expected {\"id\", \"approved\": true|false, \"outcome\"?}"])
         }
         let report: TelegramBotConfirm.Outcome = object["outcome"] as? String == "expired" ? .expired : (approved ? .approvedOnMac : .declinedOnMac)

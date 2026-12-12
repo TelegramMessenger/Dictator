@@ -211,9 +211,10 @@ public final class ToolRouter {
         lock.unlock()
     }
 
-    private func exports(for session: String) -> TelegramExportTurn? {
+    private func exports(for session: String, key: String?) -> TelegramExportTurn? {
         lock.lock()
         defer { lock.unlock() }
+        if let key, let turn = exportTurns[key], turn.session == session { return turn.exports }
         let turns = exportTurns.values.filter { $0.session == session }
         return turns.count == 1 ? turns[0].exports : nil
     }
@@ -291,10 +292,14 @@ public final class ToolRouter {
         let scoped = guardian.scopedCall(session: session, service: service, tool: tool, body: fitted)
         let marked = ToolRouter.marked(fitted, extra)
         var reply: ToolReply
-        if service == "telegram", tool == "export_chat" || tool == "batch" {
+        if service == "telegram", tool == "export_chat" || tool == "batch" || tool == "read_messages" {
             let attributed = caller.session == session && !caller.ambiguous && (caller.exact || busy == [session])
-            let turn = attributed ? exports(for: session) : nil
-            reply = (turn ?? TelegramExportTurn()).call(tool, params: ToolArguments(fitted).object) { handler.call(tool, body: marked) }
+            let turn = attributed ? exports(for: session, key: scope?.pinned) : nil
+            let ledger = turn ?? TelegramExportTurn()
+            let params = ToolArguments(fitted).object
+            reply = ledger.readOnce(tool, params: params, account: TelegramAccount.id(caller.chat)) {
+                ledger.call(tool, params: params) { handler.call(tool, body: marked) }
+            }
         } else {
             reply = handler.call(tool, body: marked)
         }

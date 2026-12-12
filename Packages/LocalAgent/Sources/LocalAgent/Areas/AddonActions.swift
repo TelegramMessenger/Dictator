@@ -27,7 +27,7 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         guard isAuthorized else {
-            return .failure(.passcodeLocked)
+            return .failure(.accessEnded(environment.passcodeGate))
         }
         if permissions.isLockdown, LocalAgentActionDispatcher.addonBuildActions.contains(action) || LocalAgentActionDispatcher.addonConfirmActions.contains(action) {
             return .failure(.lockdown(action))

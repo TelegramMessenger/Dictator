@@ -683,14 +683,27 @@ final class TelegramMCPServerTests: WidgetCompilerTestCase {
         XCTAssertEqual((replies[3]["error"] as? [String: Any])?["code"] as? Int, -32601)
     }
 
+    private func answering(_ chat: String, _ text: String) -> AgentLink {
+        let hermes = FakeHermes()
+        hermes.hang = true
+        let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        XCTAssertTrue(link.waitUntilReady(timeout: 5))
+        Thread.detachNewThread { _ = try? link.message(chat: chat, text: text, onDelta: { _ in }) }
+        let deadline = Date().addingTimeInterval(5)
+        while !link.isRunning(chat: chat), Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        XCTAssertTrue(link.isRunning(chat: chat))
+        addTeardownBlock { _ = link.cancel(chat: chat) }
+        return link
+    }
+
     func testProjectsAreSentThroughGuestMCPByIdWithoutSource() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root.appendingPathComponent("widgets"), withIntermediateDirectories: true)
         let journal = Journal(url: nil)
-        let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: journal, connect: FakeHermes().connect)
-        XCTAssertTrue(link.waitUntilReady(timeout: 5))
-        _ = try link.message(chat: "42", text: "Make a pinball game")
+        let link = answering("42", "Make a pinball game")
         let tasks = BackgroundTasks(journal: journal, link: { link }, isAppConnected: { true }, deliver: { _ in false })
         var sent: [[String: Any]] = []
         tasks.divertDelivery = { message in
@@ -699,6 +712,7 @@ final class TelegramMCPServerTests: WidgetCompilerTestCase {
         }
         proxy.tools.register("widgets", WidgetToolHandler(tasks: tasks, library: nil, journal: journal))
         func call(_ tool: String, _ name: String) throws -> (String, Bool) {
+            link.noteProgress(["type": "tool", "id": UUID().uuidString, "tool": "mcp_widgets_" + tool, "status": "running"], key: "42")
             let request: [String: Any] = ["id": 1, "method": "tools/call", "params": ["name": tool, "arguments": ["name": name]]]
             let reply = try XCTUnwrap(runServer([request], service: "widgets", guestHome: root).first)
             return text(reply)
@@ -726,9 +740,7 @@ final class TelegramMCPServerTests: WidgetCompilerTestCase {
         try source.write(to: file, atomically: true, encoding: .utf8)
 
         let journal = Journal(url: nil)
-        let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: journal, connect: FakeHermes().connect)
-        XCTAssertTrue(link.waitUntilReady(timeout: 5))
-        _ = try link.message(chat: "42", text: "Make a calculator")
+        let link = answering("42", "Make a calculator")
         let library = WidgetLibrary(directory: root.appendingPathComponent("backups"))
         let tasks = BackgroundTasks(journal: journal, link: { link }, isAppConnected: { true }, deliver: { _ in false })
         var sent: [String] = []
@@ -740,6 +752,7 @@ final class TelegramMCPServerTests: WidgetCompilerTestCase {
         }
         proxy.tools.register("widgets", WidgetToolHandler(tasks: tasks, library: library, journal: journal))
         func call(_ tool: String, _ name: String) throws -> (String, Bool) {
+            link.noteProgress(["type": "tool", "id": UUID().uuidString, "tool": "mcp_widgets_" + tool, "status": "running"], key: "42")
             let request: [String: Any] = ["id": 1, "method": "tools/call", "params": ["name": tool, "arguments": ["name": name]]]
             let reply = try XCTUnwrap(runServer([request], service: "widgets", guestHome: root).first)
             return text(reply)

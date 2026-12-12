@@ -373,6 +373,7 @@ public final class DeepMemory {
         var recalls: [Double]?
     }
 
+    let bankName: String
     private let connect: () throws -> Int32
     private let journal: Journal
     private let stateURL: URL?
@@ -396,7 +397,8 @@ public final class DeepMemory {
     public var readLog: (Int) -> Result<String, HarnessFailure> = { _ in .failure(HarnessFailure("the log is not available")) }
     public var onChange: (() -> Void)?
 
-    public init(stateURL: URL?, journal: Journal, connect: @escaping () throws -> Int32) {
+    public init(stateURL: URL?, journal: Journal, bank: String = DeepMemory.bank, connect: @escaping () throws -> Int32) {
+        self.bankName = bank
         self.stateURL = stateURL
         self.journal = journal
         self.connect = connect
@@ -407,6 +409,15 @@ public final class DeepMemory {
         recallRunner = { [weak self] text in
             self?.recall(text, budget: "low", maxTokens: 600, timeout: DeepMemory.recallTimeout) ?? .failure(HarnessFailure("deep memory isn't running"))
         }
+    }
+
+    func scoped(to account: String, directory: URL) -> DeepMemory {
+        let url = directory.appendingPathComponent("deep-memory.json")
+        let result = DeepMemory(stateURL: url, journal: journal, bank: "telegram-user-" + account, connect: connect)
+        if isPaused, !FileManager.default.fileExists(atPath: url.path) { result.setPaused(true) }
+        result.isEnabled = isEnabled
+        result.redact = redact
+        return result
     }
 
     public var isInstalled: Bool {
@@ -469,7 +480,7 @@ public final class DeepMemory {
     public func diagnostics(logLines: Int) -> [String: Any] {
         var reply: [String: Any] = [:]
         for status in ["pending", "failed"] {
-            switch request("GET", DeepMemory.bankPath("/operations?status=\(status)&limit=20"), timeout: 10) {
+            switch request("GET", bankPath("/operations?status=\(status)&limit=20"), timeout: 10) {
             case let .success(object):
                 reply[status] = object["operations"] ?? object
             case let .failure(error):
@@ -485,8 +496,8 @@ public final class DeepMemory {
         return reply
     }
 
-    static func bankPath(_ suffix: String = "") -> String {
-        return "/v1/default/banks/\(bank)" + suffix
+    private func bankPath(_ suffix: String = "") -> String {
+        return "/v1/default/banks/\(bankName)" + suffix
     }
 
     public var isRunning: Bool {
@@ -524,18 +535,18 @@ public final class DeepMemory {
             return .success([])
         }
         let body: [String: Any] = ["query": trimmed, "budget": budget, "max_tokens": maxTokens, "types": ["observation", "world", "experience"], "query_timestamp": ISO8601DateFormatter().string(from: Date())]
-        return request("POST", DeepMemory.bankPath("/memories/recall"), body, timeout: timeout).map(DeepMemory.facts(from:))
+        return request("POST", bankPath("/memories/recall"), body, timeout: timeout).map(DeepMemory.facts(from:))
     }
 
     public func recallTrace(_ query: String, options: [String: Any], timeout: TimeInterval = 30) -> Result<[String: Any], HarnessFailure> {
         var body: [String: Any] = ["query": String(query.prefix(1200)), "budget": "low", "max_tokens": 600, "types": ["observation", "world", "experience"], "trace": true]
         body.merge(options) { $1 }
-        return request("POST", DeepMemory.bankPath("/memories/recall"), body, timeout: timeout)
+        return request("POST", bankPath("/memories/recall"), body, timeout: timeout)
     }
 
     public func reflect(_ question: String, timeout: TimeInterval = 90) -> Result<String, HarnessFailure> {
         let body: [String: Any] = ["query": String(question.prefix(1200)), "budget": "low", "max_tokens": 1500]
-        return request("POST", DeepMemory.bankPath("/reflect"), body, timeout: timeout).flatMap { object in
+        return request("POST", bankPath("/reflect"), body, timeout: timeout).flatMap { object in
             guard let text = (object["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
                 return .failure(HarnessFailure("deep memory had nothing to say about that"))
             }
@@ -561,7 +572,7 @@ public final class DeepMemory {
     }
 
     public func pendingOperations() -> Int? {
-        guard case let .success(object) = request("GET", DeepMemory.bankPath("/operations?status=pending&limit=100"), timeout: 2) else {
+        guard case let .success(object) = request("GET", bankPath("/operations?status=pending&limit=100"), timeout: 2) else {
             return nil
         }
         return (object["operations"] as? [Any])?.count
@@ -674,7 +685,7 @@ public final class DeepMemory {
         lock.unlock()
         let pending = memory.turns.filter { DeepMemory.retains(chat: $0.chat) && $0.date.timeIntervalSince1970 > (snapshot.turnsThrough ?? -Double.greatestFiniteMagnitude) }.count
         var status = DeepMemoryStatus(running: false, facts: 0, observations: 0, documents: 0, pendingOperations: 0, pendingTurns: pending, lastSync: snapshot.lastSync, lastError: snapshot.lastError)
-        guard snapshot.bankReady, case let .success(stats) = request("GET", DeepMemory.bankPath("/stats"), timeout: 4) else {
+        guard snapshot.bankReady, case let .success(stats) = request("GET", bankPath("/stats"), timeout: 4) else {
             status.running = isRunning
             return status
         }
@@ -688,7 +699,7 @@ public final class DeepMemory {
         status.documents = (stats["total_documents"] as? NSNumber)?.intValue ?? 0
         status.pendingOperations = (stats["pending_operations"] as? NSNumber)?.intValue ?? 0
         status.failedOperations = (stats["failed_operations"] as? NSNumber)?.intValue ?? 0
-        if status.failedOperations > 0, case let .success(failed) = request("GET", DeepMemory.bankPath("/operations?status=failed&limit=50"), timeout: 4) {
+        if status.failedOperations > 0, case let .success(failed) = request("GET", bankPath("/operations?status=failed&limit=50"), timeout: 4) {
             let retried = Set(snapshot.retried ?? [])
             let unresolved = (failed["operations"] as? [[String: Any]] ?? []).filter { operation in
                 operation["task_type"] as? String != "batch_retain" && !retried.contains(operation["id"] as? String ?? "")
@@ -702,7 +713,7 @@ public final class DeepMemory {
     }
 
     public func learned(limit: Int = 100) -> Result<[DeepFact], HarnessFailure> {
-        return request("GET", DeepMemory.bankPath("/memories/list?type=observation&limit=\(limit)"), timeout: 8).map { object in
+        return request("GET", bankPath("/memories/list?type=observation&limit=\(limit)"), timeout: 8).map { object in
             DeepMemory.facts(from: ["results": (object["items"] as? [[String: Any]] ?? []).map { item in
                 var copy = item
                 copy["type"] = item["fact_type"] ?? "observation"
@@ -811,7 +822,7 @@ public final class DeepMemory {
             return nil
         }
         if ready {
-            switch request("GET", DeepMemory.bankPath("/stats"), timeout: 8) {
+            switch request("GET", bankPath("/stats"), timeout: 8) {
             case .success:
                 lock.lock()
                 checkedBank = true
@@ -827,7 +838,7 @@ public final class DeepMemory {
             }
         }
         let body: [String: Any] = ["name": "Telegram user", "mission": DeepMemory.mission, "retain_mission": DeepMemory.mission, "enable_observations": true]
-        if case let .failure(error) = request("PUT", DeepMemory.bankPath(), body, timeout: 30) {
+        if case let .failure(error) = request("PUT", bankPath(), body, timeout: 30) {
             return error
         }
         lock.lock()
@@ -860,7 +871,7 @@ public final class DeepMemory {
         }
         var removed = 0
         for _ in 0 ..< DeepMemory.webhookSweepPages {
-            guard case let .success(object) = request("GET", DeepMemory.bankPath("/webhooks?limit=\(DeepMemory.webhookPageSize)"), timeout: 10) else {
+            guard case let .success(object) = request("GET", bankPath("/webhooks?limit=\(DeepMemory.webhookPageSize)"), timeout: 10) else {
                 break
             }
             let ids = DeepMemory.webhookIDs(from: object)
@@ -869,7 +880,7 @@ public final class DeepMemory {
             }
             var deleted = 0
             for id in ids {
-                switch request("DELETE", DeepMemory.bankPath("/webhooks/\(id)"), timeout: 10) {
+                switch request("DELETE", bankPath("/webhooks/\(id)"), timeout: 10) {
                 case .success:
                     deleted += 1
                 case let .failure(error) where error.message.contains("(404)"):
@@ -893,7 +904,7 @@ public final class DeepMemory {
         guard !items.isEmpty else {
             return nil
         }
-        if case let .failure(error) = request("POST", DeepMemory.bankPath("/memories"), ["items": items, "async": true], timeout: 60) {
+        if case let .failure(error) = request("POST", bankPath("/memories"), ["items": items, "async": true], timeout: 60) {
             return error
         }
         return nil
@@ -906,7 +917,7 @@ public final class DeepMemory {
             checkedFailuresAt = Date()
         }
         lock.unlock()
-        guard !recent, case let .success(object) = request("GET", DeepMemory.bankPath("/operations?status=failed&limit=50"), timeout: 10) else {
+        guard !recent, case let .success(object) = request("GET", bankPath("/operations?status=failed&limit=50"), timeout: 10) else {
             return 0
         }
         lock.lock()
@@ -924,7 +935,7 @@ public final class DeepMemory {
             state.retried = Array(((state.retried ?? []) + [id]).suffix(200))
             saveLocked()
             lock.unlock()
-            if case .success = request("POST", DeepMemory.bankPath("/operations/\(id)/retry"), timeout: 10) {
+            if case .success = request("POST", bankPath("/operations/\(id)/retry"), timeout: 10) {
                 count += 1
             }
         }
@@ -998,7 +1009,7 @@ public final class DeepMemory {
         }
         let live = Set(items.map { String($0.id) })
         for id in knownFacts.keys where !live.contains(id) {
-            if case let .failure(error) = request("DELETE", DeepMemory.bankPath("/documents/fact-\(id)"), timeout: 20), !error.message.contains("(404)") {
+            if case let .failure(error) = request("DELETE", bankPath("/documents/fact-\(id)"), timeout: 20), !error.message.contains("(404)") {
                 result.failureMessage = error.message
                 break
             }
@@ -1028,7 +1039,7 @@ public final class DeepMemory {
     }
 
     public func clear() -> HarnessFailure? {
-        if case let .failure(error) = request("DELETE", DeepMemory.bankPath(), timeout: 60), !error.message.contains("(404)") {
+        if case let .failure(error) = request("DELETE", bankPath(), timeout: 60), !error.message.contains("(404)") {
             return error
         }
         lock.lock()
