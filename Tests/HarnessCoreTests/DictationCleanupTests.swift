@@ -101,6 +101,23 @@ final class DictationCleanupTests: XCTestCase {
         XCTAssertFalse(DictationCleanup.worthCleaning(String(repeating: "word ", count: 2000)))
     }
 
+    func testCleanupChecksWordsAndCharactersAtTheirLimits() {
+        let short = "One 🌿 two!"
+        XCTAssertFalse(DictationCleanup.worthCleaning(short))
+        let enough = short + " 3 "
+        XCTAssertTrue(DictationCleanup.worthCleaning(enough))
+        let exact = enough + String(repeating: "e\u{301}", count: DictationCleanup.maximumCharacters - enough.count)
+        XCTAssertTrue(DictationCleanup.worthCleaning(exact))
+        XCTAssertFalse(DictationCleanup.worthCleaning(exact + "x"))
+    }
+
+    func testWordLimitCountsOnlyAcceptedWordsAndKeepsFullExtractionAvailable() {
+        let text = "One 🌿 two! 3 four"
+        XCTAssertTrue(DictationCleanup.words(text, limit: 0).isEmpty)
+        XCTAssertEqual(DictationCleanup.words(text, limit: 3), ["one", "two", "3"])
+        XCTAssertEqual(DictationCleanup.words(text), ["one", "two", "3", "four"])
+    }
+
     func testTheReplyBudgetGrowsWithTheText() {
         XCTAssertEqual(DictationCleanup.maxTokens(for: "short"), 258)
         XCTAssertGreaterThanOrEqual(DictationCleanup.maxTokens(for: ""), 256)
