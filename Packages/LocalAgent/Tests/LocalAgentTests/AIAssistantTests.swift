@@ -617,6 +617,29 @@ final class AIAssistantWidgetPagesTests: LocalAgentTestCase {
         return AIAssistantTestStorage.configure(URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("widget-pages-\(UUID().uuidString)", isDirectory: true))
     }
 
+    func testMixedHistoryKeepsInlinePagesWhenThePageFolderIsUnavailable() throws {
+        let directory = directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let history = AIAssistantHistory(directory: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let folder = directory.appendingPathComponent("widget-pages")
+        try Data().write(to: folder)
+        let html = String(repeating: "x", count: 1024)
+        history.append(outgoing: true, text: "start")
+        history.append(outgoing: false, text: "", widget: AIAssistantRecord.Widget(html: html, width: 10, height: 20))
+        history.append(outgoing: true, text: "end")
+        let expected = history.records
+        AIAssistantHistory.flushAll()
+        XCTAssertEqual(AIAssistantHistory(directory: directory).records, expected)
+
+        try FileManager.default.removeItem(at: folder)
+        history.append(outgoing: true, text: "next")
+        AIAssistantHistory.flushAll()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 1)
+        XCTAssertEqual(history.records[1].widget?.html, html)
+        XCTAssertEqual(AIAssistantHistory(directory: directory).records, history.records)
+    }
+
     func testRepeatedWidgetPagesAreStoredOnceOutsideTheHistory() throws {
         let directory = directory()
         defer { try? FileManager.default.removeItem(at: directory) }

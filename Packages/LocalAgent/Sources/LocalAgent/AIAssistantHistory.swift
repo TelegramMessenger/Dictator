@@ -1361,9 +1361,19 @@ struct AIAssistantWidgetPages {
         return name.count == 64 && name.allSatisfy { $0.isHexDigit }
     }
 
-    func compacted(_ record: AIAssistantRecord, written: inout Set<String>) -> AIAssistantRecord {
-        guard let html = record.widget?.html, html.utf8.count >= AIAssistantWidgetPages.minimumBytes else {
-            return record
+    func compacted(_ records: [AIAssistantRecord], written: inout Set<String>) -> [AIAssistantRecord] {
+        var stored = records
+        for index in records.indices {
+            if let html = records[index].widget?.html, let reference = pageReference(for: html, written: &written) {
+                stored[index].widget?.html = reference
+            }
+        }
+        return stored
+    }
+
+    private func pageReference(for html: String, written: inout Set<String>) -> String? {
+        guard html.utf8.count >= AIAssistantWidgetPages.minimumBytes else {
+            return nil
         }
         let name = AIAssistantWidgetPages.name(html)
         if !written.contains(name) {
@@ -1371,14 +1381,12 @@ struct AIAssistantWidgetPages {
             if !FileManager.default.fileExists(atPath: url.path) {
                 try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 guard (try? AIAssistantEncryptedStorage.write(Data(html.utf8), to: url)) != nil else {
-                    return record
+                    return nil
                 }
             }
             written.insert(name)
         }
-        var record = record
-        record.widget?.html = AIAssistantWidgetPages.prefix + name
-        return record
+        return AIAssistantWidgetPages.prefix + name
     }
 
     mutating func expanded(_ record: AIAssistantRecord) -> AIAssistantRecord {
@@ -1568,7 +1576,7 @@ final class AIAssistantHistorySaver {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let pages = AIAssistantWidgetPages(directory: directory)
             var written = Set<String>()
-            let stored = records.map { pages.compacted($0, written: &written) }
+            let stored = pages.compacted(records, written: &written)
             try AIAssistantEncryptedStorage.write(JSONEncoder().encode(stored), to: file)
             pages.removeUnused(keeping: written.union(pagesOfCopiesKeptAside()))
         } catch {
