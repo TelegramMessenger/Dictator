@@ -30,15 +30,21 @@ struct MacReminderTools: MacAppService {
             let start = try args.optionalString("due_from").map(MacReminder.date)?.date
             let end = try args.optionalString("due_before").map(MacReminder.date)?.date
             if let start, let end, start >= end { throw MacToolField.invalid("due_before") }
+            let state = args.bool("completed")
+            let query = args.optionalString("text")
             return MacAppOperation {
                 let items = try store.reminders(in: listID).filter { item in
-                    if let state = args.bool("completed"), state != item.completed { return false }
-                    if let start, item.due?.date.map({ $0 >= start }) != true { return false }
-                    if let end, item.due?.date.map({ $0 < end }) != true { return false }
-                    guard let query = args.optionalString("text") else { return true }
+                    if let state, state != item.completed { return false }
+                    if start != nil || end != nil {
+                        guard let due = item.due?.date else { return false }
+                        if let start, due < start { return false }
+                        if let end, due >= end { return false }
+                    }
+                    guard let query else { return true }
                     return item.title.localizedCaseInsensitiveContains(query) || item.notes.localizedCaseInsensitiveContains(query)
                 }.sorted { ($0.id ?? "") < ($1.id ?? "") }
-                return try MacAppTools.page(items, args, json: \.json)
+                let formatter = MacReminder.DueFormatter()
+                return try MacAppTools.page(items, args) { $0.json(using: formatter) }
             }
         default:
             let original = try args.optionalString("reminder_id").map(store.reminder)
@@ -64,7 +70,7 @@ struct MacReminderTools: MacAppService {
             guard original != value || schedule != EventKitSchedule() else { throw MacToolField.invalid("reminders_update") }
             preview.append(try MacAppTools.preview(args.object.filter { !["reminder_id", "list_id"].contains($0.key) }))
             return MacAppOperation(preview: preview.joined(separator: "\n")) {
-                try store.save(value, replacing: original, schedule: schedule).json
+                try store.save(value, replacing: original, schedule: schedule).json()
             }
         }
     }
