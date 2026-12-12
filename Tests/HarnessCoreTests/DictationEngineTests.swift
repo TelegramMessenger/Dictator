@@ -24,6 +24,28 @@ final class DictationEngineTests: XCTestCase {
         XCTAssertEqual(WhisperVMRecognizer.timeout(samples: 16_000 * 60), 30)
     }
 
+    func testWhisperAcceptsTheExactWAVLimitAndRejectsOneExtraSample() async throws {
+        let limit = WhisperVMRecognizer.maximumBytes
+        let sampleLimit = (limit - 44) / 2
+        let whisper = WhisperVMRecognizer(languages: []) { data, _, _ in
+            XCTAssertEqual(data.count, limit)
+            return .success(HarnessTranscript(text: "ok", language: "en"))
+        }
+        whisper.begin()
+        whisper.append([Float](repeating: 0, count: sampleLimit))
+        let text = try await whisper.finish()
+        XCTAssertEqual(text, "ok")
+
+        whisper.begin()
+        whisper.append([Float](repeating: 0, count: sampleLimit + 1))
+        do {
+            _ = try await whisper.finish()
+            XCTFail("expected an oversized recording to fail")
+        } catch {
+            XCTAssertEqual(error as? DictationRecognitionError, .failed("The dictation is too long for Whisper."))
+        }
+    }
+
     func testWhisperFailuresBecomeDictationErrors() async {
         let whisper = WhisperVMRecognizer(languages: []) { _, _, _ in .failure(HarnessFailure("The agent isn't running. Start it in Dictator.")) }
         whisper.begin()
