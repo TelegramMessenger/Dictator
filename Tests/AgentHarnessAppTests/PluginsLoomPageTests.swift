@@ -134,6 +134,31 @@ final class PluginsLoomPageTests: XCTestCase {
         }
     }
 
+    func testAppSearchMatchesNamesHintsAndGroupTitlesBeyondThePreview() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        controller.mcpServers = []
+        controller.mcpPresets = (0 ..< 8).map { index in
+            MacMCPServer(id: "item-\(index)", name: "Item \(index)", command: "fixture", args: [], setupHint: "Guide \(index)")
+        }
+        let state = PluginsPageState()
+        state.tab = .apps
+        let page = makePage(controller: controller, state: state)
+        func ids(_ query: String) throws -> [String] {
+            state.query = query
+            guard case let .list(rows)? = page.makeState()["localPresets"] else {
+                XCTFail("Missing local presets")
+                return []
+            }
+            return try rows.map { try XCTUnwrap(recordField("id", in: $0)?.asString) }
+        }
+
+        XCTAssertEqual(try ids("   "), controller.mcpPresets.prefix(6).map(\.id))
+        XCTAssertEqual(try ids("item 7"), ["item-7"])
+        XCTAssertEqual(try ids(" GUIDE 6 "), ["item-6"])
+        XCTAssertEqual(try ids(PluginsSettingsPage.localTitle), controller.mcpPresets.map(\.id))
+        XCTAssertEqual(try ids("missing"), [])
+    }
+
     func testTabSwitchingAndSearchFiltering() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let state = PluginsPageState()
