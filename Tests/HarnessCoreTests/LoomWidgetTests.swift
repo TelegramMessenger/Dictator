@@ -281,6 +281,24 @@ final class LoomWidgetTests: WidgetCompilerTestCase {
         XCTAssertNotNil(LoomWidget.verify("import store\nstate c = 0 from store.watch(\"c\", 0)\nText(\"\\(c)\")", state: nil, width: 0, height: 0))
     }
 
+    func testReviewActionDescribesTheWidgetByteLimit() throws {
+        let review = try XCTUnwrap(ToolCatalog.widgets.tools.first { $0["name"] as? String == "show_review" })
+        let schema = try XCTUnwrap(review["inputSchema"] as? [String: Any])
+        let text = String(decoding: try JSONSerialization.data(withJSONObject: schema), as: UTF8.self)
+        XCTAssertTrue(text.contains("\(LoomWidget.maxAskBytes) UTF-8 bytes"))
+    }
+
+    func testReviewButtonsKeepWholeCharactersWithinTheByteLimit() {
+        for character in ["é", "e\u{301}", "👩\u{200D}🔬", "🇳🇿"] {
+            let prefix = String(repeating: "a", count: LoomWidget.maxAskBytes - character.utf8.count)
+            let exact = prefix + character
+            XCTAssertTrue(ReviewCard.ask(" //" + exact + "! ").utf8.elementsEqual(exact.utf8))
+            XCTAssertEqual(ReviewCard.ask(prefix + "b" + character + "!"), prefix + "b")
+        }
+        XCTAssertEqual(ReviewCard.ask("e" + String(repeating: "\u{301}", count: 40)), "Send it")
+        XCTAssertEqual(ReviewCard.ask(" /// "), "Send it")
+    }
+
     func testBigTablesFitTheStateLimit() throws {
         let rows = (1...300).map { ["Chat number \($0) with a fairly long name", "\($0 * 3)", String(repeating: "note ", count: 20)] }
         let state = TableCard(title: "300 chats", columns: ["Chat", "Unread", "Note"], rows: rows).state
