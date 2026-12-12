@@ -8,8 +8,9 @@ extension ClientServer {
                 writer.respondJSON(status: 404, ["error": "background tasks are not available"])
                 return true
             }
+            lazy var formatter = ISO8601DateFormatter()
             writer.respondJSON(status: 200, ["tasks": tasks.all.reversed().map { task -> [String: Any] in
-                var json = task.json
+                var json = task.json(using: formatter)
                 json["chat"] = task.chat
                 return json
             }])
