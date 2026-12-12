@@ -99,6 +99,16 @@ public final class HarnessVirtualMachine: NSObject, VZVirtualMachineDelegate, VZ
         return try result.get()
     }
 
+    func scheduleStop(after interval: TimeInterval, channel: String) -> DispatchWorkItem {
+        let timeout = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.journal.log(channel, "timed out after \(Int(interval / 60)) minutes")
+            self.stop(graceful: false)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + interval, execute: timeout)
+        return timeout
+    }
+
     public func stop(graceful: Bool) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in
