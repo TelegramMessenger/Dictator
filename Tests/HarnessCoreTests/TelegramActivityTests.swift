@@ -73,6 +73,35 @@ final class TelegramActivityTests: XCTestCase {
         XCTAssertEqual(TelegramActivityLog.read(url).total, 1, "Telegram's next append lands in the cleared file")
     }
 
+    func testRepeatedReadsMatchFullParsingWhenActivityChanges() throws {
+        let root = try folder()
+        let url = TelegramActivityLog.url(root: root)
+        let other = root.appendingPathComponent("other.log")
+        let row = #"{"action":"first","date":"2026-01-01T00:00:00Z"}"#
+        let next = #"{"action":"next","date":"2026-01-02T00:00:00Z"}"#
+        try Data(next.utf8).write(to: other)
+        let urls = [url, other]
+        var reader = TelegramActivityLog.Reader()
+        func check(_ text: String) throws {
+            try Data(text.utf8).write(to: url, options: .atomic)
+            XCTAssertEqual(reader.read(urls, limit: 2), TelegramActivityLog.read(urls, limit: 2))
+        }
+
+        let original = "\(row)\ninvalid\n\(row)\n\(row)\n"
+        try check(original)
+        try check(original + "\(next)\n")
+        let grown = original + "\(next)\ninvalid\n\(row)\n\(next)\n\(row)\n"
+        try check(grown)
+        try check(grown.replacingOccurrences(of: "date", with: "time") + "\(row)\n")
+        try check(original)
+        try check(original + "{")
+        try check(original + "\(next)\n")
+        try check(original + next)
+        try check(original + next + "x\n\(row)\n")
+        try check("")
+        try check("\(next)\n")
+    }
+
     func testEntriesAreGroupedByDayInOrder() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

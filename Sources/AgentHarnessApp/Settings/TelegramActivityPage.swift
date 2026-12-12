@@ -20,9 +20,10 @@ final class TelegramActivityFeed {
     @ObservationIgnored private var pending = false
     @ObservationIgnored var visible: () -> Bool = { true }
 
-    @ObservationIgnored private let read: @Sendable ([URL]) -> TelegramActivitySnapshot
+    @ObservationIgnored private var reader = TelegramActivityLog.Reader()
+    @ObservationIgnored private let read: (@Sendable ([URL]) -> TelegramActivitySnapshot)?
 
-    init(urls: [URL], read: @escaping @Sendable ([URL]) -> TelegramActivitySnapshot = { TelegramActivityLog.read($0) }) {
+    init(urls: [URL], read: (@Sendable ([URL]) -> TelegramActivitySnapshot)? = nil) {
         self.urls = urls
         self.read = read
     }
@@ -56,6 +57,7 @@ final class TelegramActivityFeed {
     func clear() {
         if (try? TelegramActivityLog.clear(urls)) != nil {
             discardReading = reading
+            reader = TelegramActivityLog.Reader()
             if snapshot != .empty {
                 snapshot = .empty
             }
@@ -76,14 +78,19 @@ final class TelegramActivityFeed {
         reading = true
         let urls = self.urls
         let read = self.read
+        let reader = self.reader
         Task.detached(priority: .utility) {
-            let snapshot = read(urls)
-            await MainActor.run { [weak self] in
+            var updated = reader
+            let snapshot = read?(urls) ?? updated.read(urls)
+            await MainActor.run { [weak self, updated] in
                 guard let self else { return }
                 self.reading = false
                 self.stamp = stamp
-                if !self.discardReading, self.snapshot != snapshot {
-                    self.snapshot = snapshot
+                if !self.discardReading {
+                    self.reader = updated
+                    if self.snapshot != snapshot {
+                        self.snapshot = snapshot
+                    }
                 }
                 self.discardReading = false
                 if self.pending {
