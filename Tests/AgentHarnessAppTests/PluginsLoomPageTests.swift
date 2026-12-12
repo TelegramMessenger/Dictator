@@ -458,4 +458,34 @@ final class PluginsLoomPageTests: XCTestCase {
         page.handle(event: "retryAddOnInstall", args: [.string(targetPlugin.id)])
         XCTAssertEqual(retriedAddOns, [targetPlugin.id])
     }
+
+    func testQueuedVMAddOnCannotBeStartedFromTheOtherTab() throws {
+        var preview = try previewState(named: "ready")
+        let id = HarnessPlugins.browserId
+        preview.installedPlugins.remove(id)
+        let controller = HarnessController.preview(preview)
+        let state = PluginsPageState()
+        state.tab = .addOns
+        let page = makePage(controller: controller, state: state)
+        page.readInstallProgress = { _ in nil }
+        var starts: [String] = []
+        page.installAddOnAction = { starts.append($0.id) }
+
+        controller.queuedAddons = [id]
+        guard case let .list(rows)? = page.makeState()["addOns"] else {
+            return XCTFail("Missing VM add-ons")
+        }
+        let row = try XCTUnwrap(rows.first { recordField("id", in: $0) == .string(id) })
+        XCTAssertEqual(recordField("accessoryMode", in: row), .string("busy"))
+        page.handle(event: "installAddOn", args: [.string(id)])
+        XCTAssertTrue(starts.isEmpty)
+
+        controller.queuedAddons.removeAll()
+        page.handle(event: "installAddOn", args: [.string(id)])
+        XCTAssertEqual(starts, [id])
+        preview.installedPlugins.insert(id)
+        controller.apply(preview)
+        page.handle(event: "installAddOn", args: [.string(id)])
+        XCTAssertEqual(starts, [id])
+    }
 }
