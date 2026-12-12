@@ -844,9 +844,18 @@ public final class AIAssistantHistory {
         return records.filter { $0.id > summary.id }
     }
 
+    private static func isContextMessage(_ record: AIAssistantRecord, skip: (AIAssistantRecord) -> Bool) -> Bool {
+        record.delivery == nil && record.kind == .text && record.speaker == nil && record.draft == nil && !skip(record)
+    }
+
     public func needsCompaction(skip: (AIAssistantRecord) -> Bool = { _ in false }) -> Bool {
-        let recent = sinceSummary.filter { $0.delivery == nil && $0.kind == .text && $0.speaker == nil && $0.draft == nil && !skip($0) }
-        return recent.count >= AIAssistantHistory.compactAfterMessages || recent.reduce(0) { $0 + $1.text.count } >= AIAssistantHistory.compactAfterCharacters
+        let records = self.records
+        let summaryId = summary?.id
+        let recent = records.indices.filter { index in
+            let record = records[index]
+            return (summaryId.map { record.id > $0 } ?? true) && Self.isContextMessage(record, skip: skip)
+        }
+        return recent.count >= AIAssistantHistory.compactAfterMessages || recent.reduce(0) { $0 + records[$1].text.count } >= AIAssistantHistory.compactAfterCharacters
     }
 
     public func turns(before id: Int32? = nil, limit: Int = 60, skip: (AIAssistantRecord) -> Bool = { _ in false }) -> [(role: String, text: String)] {
@@ -854,10 +863,15 @@ public final class AIAssistantHistory {
     }
 
     public func groupTurns(before id: Int32? = nil, limit: Int = 60, skip: (AIAssistantRecord) -> Bool = { _ in false }) -> [AIAssistantGroupTurn] {
+        let records = self.records
         let summary = records.last { record in record.kind == .summary && !record.text.isEmpty && (id.map { record.id < $0 } ?? true) }
-        let past = records.filter { record in record.delivery == nil && record.kind == .text && record.speaker == nil && record.draft == nil && !skip(record) && (id.map { record.id < $0 } ?? true) && (summary.map { record.id > $0.id } ?? true) }
+        let past = records.indices.filter { index in
+            let record = records[index]
+            return Self.isContextMessage(record, skip: skip) && (id.map { record.id < $0 } ?? true) && (summary.map { record.id > $0.id } ?? true)
+        }
         let lead: [AIAssistantGroupTurn] = summary.map { [AIAssistantGroupTurn(role: "summary", text: $0.text)] } ?? []
-        return lead + past.suffix(limit).compactMap { record in
+        return lead + past.suffix(limit).compactMap { index in
+            let record = records[index]
             var parts: [String] = []
             if record.voice != nil {
                 parts.append("[voice message]")
