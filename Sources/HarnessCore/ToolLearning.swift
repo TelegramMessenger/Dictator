@@ -492,6 +492,17 @@ public final class ToolLearning {
     private func prune(now: Date) {
         state.retired = state.retired?.filter { now.timeIntervalSince($0.value) < ToolLearning.lifetime }
         state.lessons.removeAll { now.timeIntervalSince($0.date) >= ToolLearning.lifetime && $0.helpful == 0 }
+        if state.lessons.count <= ToolLearning.maximumLessons {
+            var counts: [String: Int] = [:]
+            for lesson in state.lessons {
+                counts[lesson.tool, default: 0] += 1
+            }
+            if counts.values.allSatisfy({ $0 <= ToolLearning.lessonsPerTool }) {
+                state.lessons.sort { $0.id < $1.id }
+                return
+            }
+        }
+
         var kept: [ToolLesson] = []
         for tool in Set(state.lessons.map(\.tool)) {
             kept += state.lessons.filter { $0.tool == tool }.sorted { $0.score != $1.score ? $0.score > $1.score : $0.date > $1.date }.prefix(ToolLearning.lessonsPerTool)
