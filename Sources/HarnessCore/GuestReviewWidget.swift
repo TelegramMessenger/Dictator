@@ -43,8 +43,12 @@ public struct ReviewCard {
         while value.hasPrefix("/") {
             value.removeFirst()
         }
-        while value.utf8.count > askLimit {
-            value.removeLast()
+        if value.utf8.count > askLimit {
+            let limit = value.utf8.index(value.startIndex, offsetBy: askLimit)
+            let end = String.Index(limit, within: value)
+                ?? value.indices.prefix(while: { $0 < limit }).last
+                ?? value.startIndex
+            value = String(value[..<end])
         }
         return value.isEmpty ? "Send it" : value
     }
