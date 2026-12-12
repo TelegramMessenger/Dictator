@@ -96,18 +96,32 @@ public struct DesignPatch: Equatable {
         return text[text.startIndex ..< index].reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
     }
 
-    static func nearest(_ ranges: [Range<String.Index>], to hint: Int?, in text: String) -> Range<String.Index>? {
-        guard ranges.count > 1 else {
-            return ranges.first
+    static func nearest(_ orderedRanges: [Range<String.Index>], to hint: Int?, in text: String) -> Range<String.Index>? {
+        guard orderedRanges.count > 1 else {
+            return orderedRanges.first
         }
         guard let hint else {
             return nil
         }
-        let scored = ranges.map { ($0, abs(line(of: $0.lowerBound, in: text) - hint)) }.sorted { $0.1 < $1.1 }
-        guard scored[0].1 < scored[1].1 else {
-            return nil
+        var cursor = text.startIndex
+        var lineNumber = 1
+        var bestDistance = Int.max
+        var best: Range<String.Index>?
+        for range in orderedRanges {
+            while cursor < range.lowerBound {
+                if text[cursor] == "\n" {
+                    lineNumber += 1
+                }
+                text.formIndex(after: &cursor)
+            }
+            let distance = abs(lineNumber - hint)
+            if distance > bestDistance {
+                break
+            }
+            best = distance == bestDistance ? nil : range
+            bestDistance = distance
         }
-        return scored[0].0
+        return best
     }
 
     static func lineStart(_ index: String.Index, in text: String) -> String.Index {

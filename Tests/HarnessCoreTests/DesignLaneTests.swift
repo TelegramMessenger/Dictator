@@ -419,6 +419,27 @@ final class DesignLaneTests: XCTestCase {
         }
     }
 
+    func testLineHintsRejectTiesAndAllowALaterCloserMatch() throws {
+        let base = "Text(\"A\") + Text(\"A\")\nSpacer()\nText(\"A\")\nSpacer()\nText(\"A\")"
+        let source = DesignSource(base)
+        let old = "Text(\"A\")"
+        let new = "Text(\"B\")"
+        for hint in [1, 4] {
+            XCTAssertThrowsError(try DesignPatch.apply([DesignEdit(old: old, new: new, line: hint)], to: base, source: source).get())
+        }
+
+        let patch = try DesignPatch.apply([DesignEdit(old: old, new: new, line: 3)], to: base, source: source).get()
+        XCTAssertEqual(patch.touched, [3 ... 3])
+        XCTAssertEqual(patch.text, "Text(\"A\") + Text(\"A\")\nSpacer()\nText(\"B\")\nSpacer()\nText(\"A\")")
+        XCTAssertEqual(try FakeDesignTelegram.telegramApply(patch.wire, to: base).get(), patch.text)
+    }
+
+    func testLineHintsCountMixedLineEndingsLikeThePatch() {
+        let text = "a\r\nb\r\nc\nd\n"
+        let matches = DesignPatch.occurrences("\n", in: text)
+        XCTAssertEqual(DesignPatch.nearest(matches, to: 2, in: text), matches.last)
+    }
+
     func testAnswersAreStrictJSON() {
         XCTAssertEqual(try DesignAnswer.parse("```json\n{\"edits\":[{\"old\":\"a\",\"new\":\"b\",\"line\":3}],\"summary\":\"x\"}\n```", lines: 10).get().edits, [DesignEdit(old: "a", new: "b", line: 3)])
         XCTAssertEqual(try DesignAnswer.parse("{\"need\":[[5,900]]}", lines: 100).get().need, [5 ... 100])
