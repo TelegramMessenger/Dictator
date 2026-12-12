@@ -79,7 +79,8 @@ final class MemoryLoomPage: DictatorLoomPage {
         ]
 
         let limitedSaved = state.showAll ? nil : Self.shownSaved
-        let savedGroups: [Value] = MemorySettingsPage.groups(controller.memories, limit: limitedSaved).map { group in
+        let groups = state.learned ? [] : MemorySettingsPage.groups(controller.memories, limit: limitedSaved)
+        let savedGroups: [Value] = groups.map { group in
             let items: [Value] = group.items.map { item in
                 let detail = "\(item.shownSource) · \(item.updated.formatted(.relative(presentation: .named)))"
                 return .record([
@@ -114,13 +115,13 @@ final class MemoryLoomPage: DictatorLoomPage {
             : L10n.tr("memoryPage.ask")
 
         let allFacts = controller.learnedFacts
-        let visibleFacts = state.showAll ? allFacts : Array(allFacts.prefix(Self.shownLearned))
+        let limitedFacts = allFacts.prefix(state.showAll ? allFacts.count : Self.shownLearned)
         let running = controller.deepStatus?.running == true
-        let moreLearnedCount = max(0, allFacts.count - visibleFacts.count)
+        let moreLearnedCount = allFacts.count - limitedFacts.count
         let moreLearnedTitle = moreLearnedCount > 0 ? L10n.tr("memoryPage.more", moreLearnedCount) : ""
         let patternsCaption = L10n.tr("memoryPage.patterns", L10n.argument(allFacts.count))
         let patternsHeaderTitle: String
-        if visibleFacts.isEmpty {
+        if allFacts.isEmpty {
             patternsHeaderTitle = controller.learnedError
                 ?? (running
                     ? L10n.tr("memoryPage.nothing.learned.yet.patterns.appear.after.a.few")
@@ -128,6 +129,7 @@ final class MemoryLoomPage: DictatorLoomPage {
         } else {
             patternsHeaderTitle = L10n.tr("memoryPage.patterns.the.agent.learned")
         }
+        let visibleFacts = state.learned && deepEnabled ? limitedFacts : []
         let learnedFacts: [Value] = visibleFacts.enumerated().map { index, fact in
             let detail = ([fact.date.map { $0.formatted(date: .abbreviated, time: .omitted) }]
                 + [fact.entities.isEmpty ? nil : fact.entities.prefix(4).joined(separator: ", ")])
