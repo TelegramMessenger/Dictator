@@ -278,10 +278,13 @@ public final class TurnRecipes {
                 let step = RecipeStep(name: name, arguments: arguments)
                 if !steps.contains(step) {
                     steps.append(step)
+                    if steps.count == maximumSteps {
+                        return (turn.user, steps)
+                    }
                 }
             }
         }
-        return (turn.user, Array(steps.prefix(maximumSteps)))
+        return (turn.user, steps)
     }
 
     static func compact(_ arguments: String) -> String {
