@@ -163,6 +163,7 @@
 "dictationOnboardingView.whisper.in.the.agent.s.vm" = "Whisper in the agent's VM";
 "dictationOnboardingView.your.language" = "Your language";
 "dictationOnboardingView.your.turn" = "Your turn";
+"dictationHistory.copyLast" = "Copy Last Dictation";
 "dictationPage.a.model.fixes.grammar.punctuation.and.misheard.words" = "A model fixes grammar, punctuation and misheard words before your words are pasted, and keeps your wording. ";
 "dictationPage.a.short.tour.permissions.your.language.and.a" = "A short tour: permissions, your language, and a first try.";
 "dictationPage.a.soft.tone.when.dictation.starts.stops.and" = "A soft tone when dictation starts, stops and pastes.";

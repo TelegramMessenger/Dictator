@@ -27,6 +27,18 @@ final class StatusPanelTests: XCTestCase {
         return StatusPanelModel.make(HarnessController.preview(state), open: open)
     }
 
+    func testCopyLastDictationWorksBeforePairing() throws {
+        var copied = ""
+        let history = DictationHistory { copied = $0 }
+        let controller = HarnessController.preview(HarnessController.PreviewState())
+        let panel = { StatusPanelModel.make(controller, history: history, open: { _, _ in }) }
+        XCTAssertFalse(panel().shape.joined().contains(.copyDictation))
+        history.record("recover me", outcome: .failed("focus lost"), secure: false)
+        let command = try XCTUnwrap(panel().groups.joined().first { $0.role == .copyDictation })
+        command.run()
+        XCTAssertEqual(copied, "recover me")
+    }
+
     func testARunningAgentOffersToStopAndKeepsThePanelOpen() {
         let panel = model(ready())
         XCTAssertEqual(panel.shape, [[.stop, .open], [.check, .quit]])

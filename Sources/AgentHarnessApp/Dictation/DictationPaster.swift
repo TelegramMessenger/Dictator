@@ -152,7 +152,6 @@ final class DictationPaster: @unchecked Sendable {
         var earlier: DictationContinuation?
     }
     private let environmentValue = OSAllocatedUnfairLock(initialState: DictationPasterEnvironment())
-    private let lastText = OSAllocatedUnfairLock<String?>(initialState: nil)
     private let pasteboard = NSPasteboard.general
     private var restore = DictationClipboardRestore()
     private var prepared: DictationPreparedClipboard?
@@ -165,10 +164,6 @@ final class DictationPaster: @unchecked Sendable {
     var environment: DictationPasterEnvironment {
         get { environmentValue.withLock { $0 } }
         set { environmentValue.withLock { $0 = newValue } }
-    }
-
-    var hasLastDictation: Bool {
-        lastText.withLock { $0 != nil }
     }
 
     @MainActor
@@ -318,7 +313,6 @@ final class DictationPaster: @unchecked Sendable {
             drainTypist()
             if !state.editor.halted {
                 environment.trace("dictation live: the field holds the final \(state.plan.region.count) characters, edited in place")
-                lastText.withLock { $0 = text }
                 continuation = DictationContinuation(revision: environment.revision(), inserted: state.plan.region)
                 if keep {
                     restore.keep()
@@ -333,9 +327,7 @@ final class DictationPaster: @unchecked Sendable {
         environment.trace("dictation live: stopped editing in place (\(state.editor.reason ?? "dictation ended elsewhere")), \(confirmed.count) characters stay")
         continuation = confirmed.isEmpty ? state.earlier : DictationContinuation(revision: environment.revision(), inserted: confirmed)
         guard !DictationText.clean(confirmed).isEmpty else {
-            let outcome = run(text, target: target, mode: .continue, keep: keep, commit: commit)
-            lastText.withLock { $0 = text }
-            return outcome
+            return run(text, target: target, mode: .continue, keep: keep, commit: commit)
         }
         return finishLive(DictationLiveTyping(previous: state.plan.previous, consumed: DictationText.clean(confirmed), typed: confirmed), text: text, target: target, keep: keep, commit: commit)
     }
@@ -423,7 +415,6 @@ final class DictationPaster: @unchecked Sendable {
         let rest = state.remainder(final: text)
         environment.trace("dictation live: \(state.typed.count) characters typed live, \(DictationText.clean(rest).count) left to add")
         guard !DictationText.clean(rest).isEmpty else {
-            lastText.withLock { $0 = text }
             continuation = DictationContinuation(revision: environment.revision(), inserted: state.typed)
             if keep {
                 restore.keep()
@@ -432,9 +423,7 @@ final class DictationPaster: @unchecked Sendable {
             return .typed
         }
         guard liveAllowed(target, environment: environment) else {
-            let outcome = run(DictationText.clean(rest), target: target, mode: .standalone, keep: keep, commit: commit)
-            lastText.withLock { $0 = text }
-            return outcome
+            return run(DictationText.clean(rest), target: target, mode: .standalone, keep: keep, commit: commit)
         }
         let pastes = DictationLiveTyping.pastes(rest)
         if pastes {
@@ -447,7 +436,7 @@ final class DictationPaster: @unchecked Sendable {
             } else {
                 try type(rest, mode: .continue, keep: false, commit: commit)
             }
-        }, success: pastes ? .pasted : .typed, text: text)
+        }, success: pastes ? .pasted : .typed)
         if result == .pasted || result == .typed {
             continuation = DictationContinuation(revision: environment.revision(), inserted: state.typed)
             if keep && !pastes {
@@ -458,11 +447,14 @@ final class DictationPaster: @unchecked Sendable {
         return result
     }
 
-    func pasteLast(keepOnClipboard: Bool, completion: @escaping @Sendable (DictationPasteOutcome) -> Void) {
-        guard let text = lastText.withLock({ $0 }) else {
-            return
+    func copy(_ text: String) {
+        queue.async { [self] in
+            do {
+                try copyOnly(text, commit: { true })
+            } catch {
+                DispatchQueue.main.async { NSSound.beep() }
+            }
         }
-        paste(text, target: nil, mode: .standalone, keepOnClipboard: keepOnClipboard, commit: { true }, completion: completion)
     }
 
     func flushRestore() {
@@ -493,7 +485,7 @@ final class DictationPaster: @unchecked Sendable {
         case .secureField:
             return .secureField
         case .copy(let message):
-            return outcome(of: { try copyOnly(text, commit: commit) }, success: .copied(message), text: text)
+            return outcome(of: { try copyOnly(text, commit: commit) }, success: .copied(message))
         case .paste, .reactivate:
             if DictationPasteRules.resetsContinuation(press: press, front: front) {
                 continuation = nil
@@ -510,7 +502,7 @@ final class DictationPaster: @unchecked Sendable {
                 } else {
                     try pasteThroughClipboard(joined, mode: mode, keep: keep, commit: commit)
                 }
-            }, success: typing ? .typed : .pasted, text: text)
+            }, success: typing ? .typed : .pasted)
             if result == .pasted || result == .typed {
                 continuation = mode == .standalone ? nil : DictationContinuation(revision: revision, inserted: joined)
             }
@@ -518,10 +510,9 @@ final class DictationPaster: @unchecked Sendable {
         }
     }
 
-    private func outcome(of action: () throws -> Void, success: DictationPasteOutcome, text: String) -> DictationPasteOutcome {
+    private func outcome(of action: () throws -> Void, success: DictationPasteOutcome) -> DictationPasteOutcome {
         do {
             try action()
-            lastText.withLock { $0 = text }
             return success
         } catch DictationPasteError.cancelled {
             return .cancelled

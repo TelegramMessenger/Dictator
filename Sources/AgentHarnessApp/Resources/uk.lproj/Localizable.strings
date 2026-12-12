@@ -163,6 +163,7 @@
 "dictationOnboardingView.whisper.in.the.agent.s.vm" = "Whisper у ВМ агента";
 "dictationOnboardingView.your.language" = "Ваша мова";
 "dictationOnboardingView.your.turn" = "Спробуйте самі";
+"dictationHistory.copyLast" = "Скопіювати останнє диктування";
 "dictationPage.a.model.fixes.grammar.punctuation.and.misheard.words" = "Модель виправляє граматику, пунктуацію й неправильно розпізнані слова перед вставленням, зберігаючи ваш стиль. ";
 "dictationPage.a.short.tour.permissions.your.language.and.a" = "Коротке знайомство: дозволи, мова й перша спроба.";
 "dictationPage.a.soft.tone.when.dictation.starts.stops.and" = "Тихий сигнал на початку, завершенні й вставленні.";

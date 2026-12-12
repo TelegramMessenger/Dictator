@@ -324,10 +324,11 @@ final class DictationLink: @unchecked Sendable {
         let vocabulary = self.vocabulary?.current ?? DictationVocabulary(entries: [])
         cleaning.async { [weak self] in
             guard let self else { return }
-            let final = Self.finalText(text, vocabulary: vocabulary, cleanUp: settings.cleanUp, passwordField: Self.passwordField(target, secure: secure)) {
+            let passwordField = Self.passwordField(target, secure: secure)
+            let final = Self.finalText(text, vocabulary: vocabulary, cleanUp: settings.cleanUp, passwordField: passwordField) {
                 self.cleaned($0, target: target, secure: secure)
             }
-            self.paste(id, final, target: target, settings: settings, paster: paster, done: done)
+            self.paste(id, final, target: target, passwordField: passwordField, settings: settings, paster: paster, done: done)
         }
     }
 
@@ -377,13 +378,15 @@ final class DictationLink: @unchecked Sendable {
         }
     }
 
-    private func paste(_ id: UInt64, _ text: String, target: DictationPressTarget?, settings: DictationSettings, paster: DictationPaster, done: @escaping (DictationInsertOutcome, UInt64) -> Void) {
+    private func paste(_ id: UInt64, _ text: String, target: DictationPressTarget?, passwordField: Bool, settings: DictationSettings, paster: DictationPaster, done: @escaping (DictationInsertOutcome, UInt64) -> Void) {
         let mode: DictationPasteMode = settings.copyOnly ? .copyOnly : .continue
         paster.paste(text, target: target, mode: mode, keepOnClipboard: !settings.restoreClipboard, session: id, commit: { [weak self] in
             !(self?.stopped ?? true)
         }, completion: { outcome in
+            let secure = passwordField || Self.passwordField(target, secure: false)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    DictationHistory.shared.record(text, outcome: outcome, secure: secure)
                     DictationController.shared.pasted(job: id, outcome: outcome)
                 }
             }
@@ -462,7 +465,6 @@ final class DictationController: ObservableObject {
     @Published private(set) var listenerFailed = false
     @Published private(set) var lastMessage: String?
     @Published private(set) var lastOutcome: DictationSessionOutcome?
-    @Published private(set) var hasLastDictation = false
     @Published private(set) var tryingOut = false
 
     let link = DictationLink()
@@ -1484,7 +1486,8 @@ final class DictationController: ObservableObject {
     }
 
     func pasteLast() {
-        DictationPaster.shared.pasteLast(keepOnClipboard: !store.settings.restoreClipboard) { outcome in
+        guard let text = DictationHistory.shared.lastText else { return }
+        DictationPaster.shared.paste(text, target: nil, mode: .standalone, keepOnClipboard: !store.settings.restoreClipboard, commit: { true }) { outcome in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     DictationController.shared.lastMessage = outcome.message
@@ -1644,9 +1647,6 @@ final class DictationController: ObservableObject {
     func pasted(job: UInt64, outcome: DictationPasteOutcome) {
         pastes[job] = outcome
         lastMessage = outcome.message
-        if DictationPaster.shared.hasLastDictation != hasLastDictation {
-            hasLastDictation = DictationPaster.shared.hasLastDictation
-        }
     }
 
     private func unavailable(_ reason: String) {
