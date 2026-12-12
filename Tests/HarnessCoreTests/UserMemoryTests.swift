@@ -222,6 +222,14 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertEqual(Array(UserMemory.normalized(input).utf8), Array(expected.utf8))
     }
 
+    func testMemoryKeywordsKeepOrderDuplicatesAndOriginalAccents() {
+        let text = "THE…  42\tПЛАН\r\nCafe\u{301} / 東京 ٤١٥ — ПЛАН and CAFÉ"
+        let expected = ["план", "cafe\u{301}", "٤١٥", "план", "café"]
+        XCTAssertEqual(UserMemory.keywords(text).map { Array($0.utf8) }, expected.map { Array($0.utf8) })
+        XCTAssertEqual(UserMemory.keywords("Task-42 and TASK"), ["task", "task"])
+        XCTAssertEqual(UserMemory.keywords("abc\u{0D4E}\ndef ghi"), ["abc\u{0D4E} def", "ghi"])
+    }
+
     func testNormalizationPreservesASCIIAndUnicodeMatching() {
         XCTAssertEqual(UserMemory.normalized("  PART-42\r\n\tNext... "), "part 42 next")
         XCTAssertEqual(UserMemory.normalized("\u{00}\t---"), "")
