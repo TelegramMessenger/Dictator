@@ -273,7 +273,9 @@ only agents that can be delegated to from there.
 A mission (`Missions`, `missions.json`) is the record of a job that involves other people and waiting: the goal, the
 user's rules and autonomy (`draft` or `send`), contacts with their status, offers and follow-up times, and a log. The
 timer wakes the mission's session (`mission-<id>-<created>`, in the owning agent's role if any) when a follow-up or
-the deadline is due, and posts the reply to the mission's chat unless it is `NO_REPLY`. Contacts stop being chased
+the deadline is due, and posts the reply to the mission's chat unless it is `NO_REPLY`. Save a completed follow-up
+and its log entry in the same atomic write so a restart cannot see the outcome without its note. If that write fails,
+retry the same snapshot once. Transient failures keep their retry schedule without a log entry. Contacts stop being chased
 after `maximumFollowUps`. The safety text returned by `mission_get` is the contract every turn follows: drafts are
 reviewed by the user, and paying, booking, cancelling or accepting terms always needs the user. To support a new kind of
 job, add it to `Missions.kinds` and give it a section in the `missions` skill; add statuses only when a playbook needs
