@@ -292,6 +292,26 @@ final class LiveTurnsTests: XCTestCase {
         XCTAssertEqual(progress.first?["status"] as? String, "done")
     }
 
+    func testReplayKeepsSequenceNumbersWithTheirEventsUntilCompaction() throws {
+        var clock = Date(timeIntervalSince1970: 1_800_000_000)
+        let turns = LiveTurns(now: { clock })
+        let turn = turns.begin(chat: "42", key: "42", clientTurn: nil, stream: nil)
+        for index in 1...LiveTurn.maxEvents {
+            turn.emit(tool("step-\(index)"))
+        }
+        turn.emit(["progress": ["type": "tool_progress", "id": "last", "status": "started"]])
+        turn.emit(["progress": ["type": "tool_progress", "id": "last", "status": "done"]])
+        turn.finish(["reply": "ok"], state: .done)
+        turn.markPosted()
+        XCTAssertEqual(turn.storedEvents.count, LiveTurn.maxEvents)
+        XCTAssertEqual(turn.storedEvents.first?.sequence, 2)
+        XCTAssertEqual(turn.storedEvents.last?.sequence, LiveTurn.maxEvents + 2)
+        clock = clock.addingTimeInterval(LiveTurns.kept + 1)
+        let retained = try XCTUnwrap(turns.turn(turn.id))
+        XCTAssertTrue(retained.storedEvents.isEmpty)
+        XCTAssertEqual(retained.delivery, .message)
+    }
+
     func testAQueuedTurnSaysSoOnAttach() {
         let turns = LiveTurns()
         let turn = turns.begin(chat: "42", key: "42", clientTurn: nil, stream: nil)
