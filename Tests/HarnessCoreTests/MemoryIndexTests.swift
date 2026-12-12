@@ -42,6 +42,27 @@ final class MemoryIndexTests: XCTestCase {
         XCTAssertEqual(Array(scores.suffix(2)), [0, 1])
     }
 
+    func testRankingCountsEachKeywordOnceAndOnlyExtendsLongerWords() {
+        let memory = UserMemory(url: nil, journal: Journal(url: nil))
+        let texts = ["3330", "333 333", "44440", "555550", "6666660", "333, 4444, 55555, 666666", "4444 44440"]
+        let dates = texts.indices.map { Date(timeIntervalSince1970: Double($0)) }
+        let hits = memory.rank("333, 333, 4444, 55555, 666666", texts, dates: dates)
+        XCTAssertEqual(hits.map(\.offset), [5, 4, 6, 3, 2, 1])
+        XCTAssertEqual(hits.map(\.keyword), [9, 3, 2, 2, 2, 2])
+    }
+
+    func testEqualKeywordsMatchAcrossUnicodeSpellings() {
+        let memory = UserMemory(url: nil, journal: Journal(url: nil))
+        let dates = [Date(timeIntervalSince1970: 1), Date(timeIntervalSince1970: 2)]
+        for word in ["café", "azxf\u{16D68}"] {
+            let texts = [word, word.decomposedStringWithCanonicalMapping]
+            for query in texts {
+                let hits = memory.rank(query, texts, dates: dates)
+                XCTAssertEqual(hits.map(\.offset), [1, 0])
+            }
+        }
+    }
+
     func testShortQueryStillRanksSemanticMatchesWithoutKeywords() {
         let memory = UserMemory(url: nil, journal: Journal(url: nil))
         let texts = ["Project notes", "Other notes"]
