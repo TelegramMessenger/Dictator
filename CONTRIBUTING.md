@@ -219,6 +219,10 @@ a test in `AgentBridgeTests` or `LocalAgentClientTests`. A route the setup tool 
 
 ## Conversations, memory and compaction
 
+In `AIAssistantConversations`, insert a new peer or group conversation in memory and save it with its binding in
+`update`. Saving before and after binding rewrites the encrypted list twice. An interruption between the two
+writes can leave an unlinked chat on disk. Retry the initial binding once if its first save fails.
+
 The Telegram chat is the source of truth. Every message sends the visible history, and a fresh agent session (after a
 restart, an update or a compaction) is seeded from it (`AgentLink.seed`). `/compact`, or about 80 messages, asks the
 agent for a summary (`POST /v1/compact`). The summary is stored as a `summary` record and leads every later seed, and

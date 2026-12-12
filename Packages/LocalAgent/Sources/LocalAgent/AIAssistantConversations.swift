@@ -291,10 +291,10 @@ public final class AIAssistantConversations {
             }
             return existing
         }
-        guard var created = make(title: title, project: nil, agent: nil, select: false) else {
+        guard var created = insert(title: title, project: nil, agent: nil, select: false) else {
             return main
         }
-        update(created.id) { $0.peer = peer }
+        update(created.id, retrySave: true) { $0.peer = peer }
         created.peer = peer
         return created
     }
@@ -314,10 +314,10 @@ public final class AIAssistantConversations {
                 $0.groupCreated = nil
             }
         }
-        guard var made = make(title: title, project: nil, agent: nil, select: false) else {
+        guard var made = insert(title: title, project: nil, agent: nil, select: false) else {
             return nil
         }
-        update(made.id) {
+        update(made.id, retrySave: true) {
             $0.group = group
             $0.groupCreated = stamp
         }
@@ -404,6 +404,14 @@ public final class AIAssistantConversations {
     }
 
     private func make(title: String, project: String?, agent: Int?, select: Bool, temporary: Bool = false) -> AIAssistantConversation? {
+        guard let conversation = insert(title: title, project: project, agent: agent, select: select, temporary: temporary) else {
+            return nil
+        }
+        save()
+        return conversation
+    }
+
+    private func insert(title: String, project: String?, agent: Int?, select: Bool, temporary: Bool = false) -> AIAssistantConversation? {
         guard !storageUnavailable, let id = nextFreeId else {
             return nil
         }
@@ -420,7 +428,6 @@ public final class AIAssistantConversations {
         if select {
             current = id
         }
-        save()
         return conversation
     }
 
@@ -433,6 +440,10 @@ public final class AIAssistantConversations {
     }
 
     public func update(_ id: Int32, _ f: (inout AIAssistantConversation) -> Void) {
+        update(id, retrySave: false, f)
+    }
+
+    private func update(_ id: Int32, retrySave: Bool, _ f: (inout AIAssistantConversation) -> Void) {
         guard let index = conversations.firstIndex(where: { $0.id == id }) else {
             return
         }
@@ -445,7 +456,10 @@ public final class AIAssistantConversations {
         if let project = conversations[index].project, !projects.contains(project) {
             projects.append(project)
         }
-        save()
+        let saved = save()
+        if !saved && retrySave {
+            save()
+        }
     }
 
     public func touch(_ id: Int32, firstMessage: String? = nil) {
@@ -536,11 +550,12 @@ public final class AIAssistantConversations {
         return String(cut) + "…"
     }
 
-    private func save() {
-        guard !storageUnavailable else { return }
+    @discardableResult
+    private func save() -> Bool {
+        guard !storageUnavailable else { return false }
         if uncopied {
             guard AIAssistantDamagedFile.copied(beforeWritingOver: file) else {
-                return
+                return false
             }
             uncopied = false
         }
@@ -549,8 +564,10 @@ public final class AIAssistantConversations {
             let kept = conversations.filter { !$0.isTemporary }
             let selected = kept.contains { $0.id == current } ? current : AIAssistantConversation.mainId
             try AIAssistantEncryptedStorage.write(JSONEncoder().encode(Stored(conversations: kept, projects: projects, current: selected, reserved: reserved.isEmpty ? nil : reserved.sorted())), to: file)
+            return true
         } catch {
             AIAssistantStorageLog.write("storage: \(file.lastPathComponent) in \(directory.lastPathComponent) not saved (\(error.localizedDescription))")
+            return false
         }
     }
 }
