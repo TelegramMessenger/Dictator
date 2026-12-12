@@ -23,6 +23,25 @@ final class MemoryIndexTests: XCTestCase {
         }
     }
 
+    func testRepeatedAndCachedTextsDoNotUseTheMissingVectorBudget() throws {
+        var requested: [String] = []
+        let embedder = Embedder(model: "fixture") { texts in
+            requested.append(contentsOf: texts)
+            return .success(texts.map { _ in [1] })
+        }
+        let index = MemoryIndex(url: nil, journal: Journal(url: nil), embedder: embedder)
+        XCTAssertEqual(index.similarities("cached", to: ["cached"]), [1])
+        requested.removeAll()
+
+        let documents = (0 ..< MemoryIndex.maxPerSearch).map { "row \($0)" }
+        let texts = Array(repeating: documents[0], count: 2100) + documents + ["cached"]
+        let scores = try XCTUnwrap(index.similarities("query", to: texts))
+        XCTAssertEqual(requested, ["query"] + documents.dropLast())
+        XCTAssertEqual(scores.count, texts.count)
+        XCTAssertTrue(scores.dropLast(2).allSatisfy { $0 == 1 })
+        XCTAssertEqual(Array(scores.suffix(2)), [0, 1])
+    }
+
     func testShortQueryStillRanksSemanticMatchesWithoutKeywords() {
         let memory = UserMemory(url: nil, journal: Journal(url: nil))
         let texts = ["Project notes", "Other notes"]
