@@ -74,7 +74,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   [docs/building-ui.md](building-ui.md).
 - Removing an app hook also removes its queued message batches from the local hook inbox. Removing an
   agent's hooks clears only the batches owned by those hooks.
-- The Computer overview waits for the current VM stats request before starting another poll and discards results from a previous VM run.
+- The Computer overview polls VM stats every five seconds while the Settings window is visible. Polling
+  pauses while the window is fully covered and resumes on the next timer tick after it becomes visible.
+  Only one request runs at a time, and results from a previous VM run are discarded.
 - A plugin install completes only after Dictator saves its registration. If registration fails, Dictator reports that failure and ends the current startup attempt.
 - Settings refreshes time-sensitive labels once per second while its window is visible. The ticker pauses when the window is fully covered and refreshes the page when it becomes visible again.
 - When the macOS user session becomes inactive, Dictator suspends the dictation shortcut and microphone readiness. Dictation uses its usual availability checks when the session becomes active again.

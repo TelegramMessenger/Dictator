@@ -601,6 +601,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             reload()
         } else {
             updateTicker()
+            updatePoller()
         }
     }
 
@@ -947,7 +948,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     private func updatePoller() {
-        let wanted = section == .computer && controller.computerTab == .overview && window.isVisible
+        let wanted = section == .computer && controller.computerTab == .overview && window.isVisible && window.occlusionState.contains(.visible)
         if wanted, poller == nil {
             poller = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
