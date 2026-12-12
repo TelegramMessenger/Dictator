@@ -46,6 +46,10 @@ public struct LocalAgentChat: Equatable {
     }
 
     public var json: [String: Any] {
+        return self.json(dateFormatter: ISO8601DateFormatter())
+    }
+
+    func json(dateFormatter: @autoclosure () -> ISO8601DateFormatter) -> [String: Any] {
         var object: [String: Any] = identity
         if let unread {
             object["unread"] = Int(unread)
@@ -54,7 +58,7 @@ public struct LocalAgentChat: Equatable {
             object["username"] = "@" + username
         }
         if let lastOutgoing, let lastDate {
-            object["last_message"] = ["from_me": lastOutgoing, "date": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(lastDate)))]
+            object["last_message"] = ["from_me": lastOutgoing, "date": dateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(lastDate)))]
         }
         return object
     }
@@ -159,7 +163,7 @@ public struct LocalAgentMessage: Equatable {
         return messages.map { $0.json(dateFormatter: formatter) }
     }
 
-    private func json(dateFormatter: ISO8601DateFormatter) -> [String: Any] {
+    func json(dateFormatter: ISO8601DateFormatter) -> [String: Any] {
         var object: [String: Any] = ["id": Int(id), "date": dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(date))), "from": from, "outgoing": outgoing, "text": text]
         if let fromId = details.fromId {
             object["from_id"] = fromId
