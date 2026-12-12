@@ -457,6 +457,17 @@ final class AIAssistantHistoryTurnsTests: LocalAgentTestCase {
         XCTAssertTrue(history.needsCompaction())
     }
 
+    func testCompactionCountsCharactersEvenWhenBytesExceedTheLimit() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let history = AIAssistantHistory(directory: directory, persistent: false)
+        let limit = AIAssistantHistory.compactAfterCharacters
+        let text = String(repeating: "e\u{301}", count: limit - 1)
+        history.append(outgoing: true, text: text)
+        XCTAssertFalse(history.needsCompaction())
+        history.append(outgoing: false, text: "👩\u{200D}🔬")
+        XCTAssertTrue(history.needsCompaction())
+    }
+
     func testTurnsDescribeWhatTheUserSees() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("turns-\(UUID().uuidString)")
         AIAssistantTestStorage.configure(directory)

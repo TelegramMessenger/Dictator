@@ -855,7 +855,21 @@ public final class AIAssistantHistory {
             let record = records[index]
             return (summaryId.map { record.id > $0 } ?? true) && Self.isContextMessage(record, skip: skip)
         }
-        return recent.count >= AIAssistantHistory.compactAfterMessages || recent.reduce(0) { $0 + records[$1].text.count } >= AIAssistantHistory.compactAfterCharacters
+        if recent.count >= Self.compactAfterMessages {
+            return true
+        }
+        let bytes = recent.reduce(0) { $0 + records[$1].text.utf8.count }
+        guard bytes >= Self.compactAfterCharacters else {
+            return false
+        }
+        var characters = 0
+        for index in recent {
+            characters += records[index].text.count
+            if characters >= Self.compactAfterCharacters {
+                return true
+            }
+        }
+        return false
     }
 
     public func turns(before id: Int32? = nil, limit: Int = 60, skip: (AIAssistantRecord) -> Bool = { _ in false }) -> [(role: String, text: String)] {
