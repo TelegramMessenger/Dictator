@@ -47,6 +47,46 @@ final class DictatorPageMotionTests: XCTestCase {
         XCTAssertNil((icon.renderObject as? CALayer)?.animationKeys())
     }
 
+    private final class PageRoot: NSView {
+        override var isFlipped: Bool { true }
+        var captured: NSRect?
+
+        override func bitmapImageRepForCachingDisplay(in rect: NSRect) -> NSBitmapImageRep? {
+            captured = rect
+            return super.bitmapImageRepForCachingDisplay(in: rect)
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.blue.setFill()
+            bounds.fill()
+            NSColor.orange.setFill()
+            NSMakeRect(20, 8, 24, 16).fill()
+        }
+    }
+
+    func testPageSnapshotMatchesTheWindowCropAtBothSidebarEdges() throws {
+        func png(_ image: CGImage) throws -> Data {
+            try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        }
+        let root = PageRoot(frame: NSMakeRect(0, 0, 80, 48))
+        let window = NSWindow(contentRect: root.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = root
+        let image = try XCTUnwrap(window.windowImageShot())
+        let scale = CGFloat(image.width) / root.bounds.width
+        for sidebar in [16, 16 + 0.5 / scale] {
+            for x in [0, sidebar] {
+                let area = NSMakeRect(x, 0, root.bounds.width - sidebar, root.bounds.height)
+                let rect = NSMakeRect(x * scale, 0, area.width * scale, area.height * scale)
+                let expected = try XCTUnwrap(image.cropping(to: rect))
+                let actual = try XCTUnwrap(DictatorPageMotion.pageImage(area, in: root))
+                XCTAssertEqual(root.captured, sidebar == 16 ? area : root.bounds)
+                XCTAssertEqual(actual.width, expected.width)
+                XCTAssertEqual(actual.height, expected.height)
+                XCTAssertEqual(try png(actual), try png(expected))
+            }
+        }
+    }
+
     func testHostedViewsWithoutLoomHaveNoHeaderIcon() {
         XCTAssertNil(DictatorPageMotion.headerIcon(of: NSView()))
         XCTAssertNil(DictatorPageMotion.headerIcon(of: nil))
