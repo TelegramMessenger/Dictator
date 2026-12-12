@@ -413,6 +413,33 @@ final class AIAssistantConversationsTests: LocalAgentTestCase {
 }
 
 final class AIAssistantHistoryTurnsTests: LocalAgentTestCase {
+    func testContextUsesOneSnapshotEvenIfTheFilterEditsTheChat() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let history = AIAssistantHistory(directory: directory, persistent: false)
+        let first = history.append(outgoing: true, text: "question")
+        let second = history.append(outgoing: false, text: "answer")
+        let turns = history.groupTurns(limit: 1) { record in
+            if record.id == first.id {
+                history.update(id: second.id) { $0.text = "edited" }
+            }
+            return false
+        }
+        XCTAssertEqual(turns.map(\.text), ["answer"])
+        XCTAssertEqual(history.turns(limit: 1).map(\.text), ["edited"])
+    }
+
+    func testCompactionCountsOnlyEligibleTextAfterTheSummary() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let history = AIAssistantHistory(directory: directory, persistent: false)
+        let text = String(repeating: "x", count: AIAssistantHistory.compactAfterCharacters - 1)
+        history.append(outgoing: true, text: text)
+        history.append(outgoing: false, text: "earlier", kind: .summary)
+        history.append(outgoing: false, text: text)
+        let last = history.append(outgoing: true, text: "x")
+        XCTAssertFalse(history.needsCompaction(skip: { $0.id == last.id }))
+        XCTAssertTrue(history.needsCompaction())
+    }
+
     func testTurnsDescribeWhatTheUserSees() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("turns-\(UUID().uuidString)")
         AIAssistantTestStorage.configure(directory)
