@@ -22,6 +22,17 @@ final class MCPStdioLateReplyTests: XCTestCase {
             time.sleep(0.05)
             print(encoded[20:], flush=True)
             result = {"content": [{"type": "text", "text": "complete"}]}
+        elif method == "tools/call" and params.get("name") == "batch":
+            lines = []
+            for step in (1, 2, 3):
+                progress = {"progressToken": params["_meta"]["progressToken"], "progress": step, "total": 3}
+                lines.append(json.dumps({"jsonrpc": "2.0", "method": "notifications/progress", "params": progress}))
+            result = {"content": [{"type": "text", "text": "done"}]}
+            reply = json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result})
+            print("\\n".join(lines + ["", reply[:20]]), end="", flush=True)
+            time.sleep(0.05)
+            print(reply[20:], flush=True)
+            continue
         else:
             result = {"content": [{"type": "text", "text": "fast"}]}
         print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
@@ -60,5 +71,26 @@ final class MCPStdioLateReplyTests: XCTestCase {
         }
         wait(for: [progress], timeout: 5)
         XCTAssertEqual(result.text, "complete")
+    }
+
+    func testProgressBatchLeavesThePartialReplyForTheNextRead() throws {
+        let script = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-batch-\(UUID().uuidString).py")
+        try Self.server.write(to: script, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: script) }
+        let environment = ProcessInfo.processInfo.environment.filter { $0.key == "PATH" }
+        let client = MCPStdioClient(command: "python3", args: [script.path], environment: environment)
+        defer { client.stop() }
+        try client.start(timeout: 20)
+        let steps = (1...3).map { expectation(description: "step \($0)") }
+        let result = try MCPProgress.with({ update in
+            guard let step = update.done, (1...3).contains(step) else {
+                return XCTFail("Unexpected progress")
+            }
+            steps[step - 1].fulfill()
+        }) {
+            try client.call(tool: "batch", arguments: [:], timeout: 20)
+        }
+        wait(for: steps, timeout: 5, enforceOrder: true)
+        XCTAssertEqual(result.text, "done")
     }
 }
