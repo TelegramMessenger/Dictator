@@ -144,6 +144,21 @@ final class AIAssistantToolIOTests: LocalAgentTestCase {
         XCTAssertLessThanOrEqual(activity.data.utf8.count, AIAssistantActivity.maxDataBytes, "IO never bloats the widget payload")
     }
 
+    func testStoredToolTextClipsOnlyAfterAWholeCharacter() throws {
+        let activity = AIAssistantActivity(started: 1000)
+        activity.apply(["type": "tool", "id": "step", "tool": "terminal"], now: 1001)
+        let key = try XCTUnwrap(activity.details(["type": "tool_io", "id": "step"])).key
+        let input = String(repeating: "e\u{301}", count: AIAssistantActivity.storedInputLimit)
+        let output = String(repeating: "👩\u{200D}🔬", count: AIAssistantActivity.storedOutputLimit)
+        for extra in ["", "x"] {
+            let stored = AIAssistantActivity.storedIO(activity.data, existing: nil, details: [key: (input + extra, output + extra)])
+            let details = try XCTUnwrap(AIAssistantActivity.details(stored: stored)[key])
+            let suffix = extra.isEmpty ? "" : "\n…"
+            XCTAssertTrue(details.input.utf8.elementsEqual((input + suffix).utf8))
+            XCTAssertTrue(details.output.utf8.elementsEqual((output + suffix).utf8))
+        }
+    }
+
     func testToolInputAndOutputAreSavedWithTheWidgetAndSurviveARestart() throws {
         let activity = AIAssistantActivity(started: 1000)
         activity.apply(["type": "tool", "id": "call_1", "tool": "terminal", "status": "running"], now: 1001)

@@ -153,7 +153,12 @@ public final class AIAssistantActivity {
 
     public static func storedIO(_ data: String, existing: [String: [String: String]]?, details: [String: (input: String, output: String)]) -> [String: [String: String]] {
         func clip(_ text: String, _ limit: Int) -> String {
-            return text.count > limit ? String(text.prefix(limit)) + "\n…" : text
+            guard text.utf8.count > limit,
+                  let end = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex),
+                  end < text.endIndex else {
+                return text
+            }
+            return String(text[..<end]) + "\n…"
         }
         let object = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any]
         let keys = (object?["steps"] as? [[String: Any]] ?? []).compactMap { step -> String? in
