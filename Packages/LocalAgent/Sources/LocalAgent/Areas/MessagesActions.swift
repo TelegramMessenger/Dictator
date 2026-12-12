@@ -58,7 +58,7 @@ extension LocalAgentActionDispatcher {
                         }
                         let messages = read.messages
                         let shown = everyone ? LocalAgentMessage.forEveryone(messages) : messages
-                        var result: [String: Any] = ["chat": everyone ? chat.everyoneJSON : chat.json, "messages": shown.map { $0.json }, "note": note]
+                        var result: [String: Any] = ["chat": everyone ? chat.everyoneJSON : chat.json, "messages": LocalAgentMessage.jsonArray(shown), "note": note]
                         if after == nil {
                             result["first"] = true
                         }
@@ -136,7 +136,7 @@ extension LocalAgentActionDispatcher {
                         }
                     }
                     let shown = everyone ? LocalAgentMessage.forEveryone(messages) : messages
-                    var result: [String: Any] = ["chat": everyone ? chat.everyoneJSON : chat.json, "messages": shown.map { $0.json }, "note": note]
+                    var result: [String: Any] = ["chat": everyone ? chat.everyoneJSON : chat.json, "messages": LocalAgentMessage.jsonArray(shown), "note": note]
                     if filled || olderNotLoaded, let oldest = LocalAgentActionDispatcher.pageAnchor(messages) {
                         result["next_before"] = Int(oldest)
                     }
