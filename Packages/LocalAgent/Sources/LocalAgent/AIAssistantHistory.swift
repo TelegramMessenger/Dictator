@@ -1134,8 +1134,8 @@ public final class AIAssistantHistory {
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func mediaName(_ data: Data) -> String {
-        mediaDigest(Data((UUID().uuidString + mediaDigest(data)).utf8))
+    private static func mediaName() -> String {
+        mediaDigest(Data(UUID().uuidString.utf8))
     }
 
     public func storedMediaData(_ name: String) -> Data? {
@@ -1144,7 +1144,7 @@ public final class AIAssistantHistory {
     }
 
     public func storeVoice(_ data: Data) -> String? {
-        let name = "voice-\(Self.mediaName(data)).ogg"
+        let name = "voice-\(Self.mediaName()).ogg"
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try AIAssistantEncryptedStorage.write(data, to: directory.appendingPathComponent(name))
@@ -1182,7 +1182,7 @@ public final class AIAssistantHistory {
 
     public func storeAttachment(_ data: Data, name: String) -> String? {
         let ext = (name as NSString).pathExtension.filter { $0.isLetter || $0.isNumber }.prefix(12)
-        let stored = "file-\(Self.mediaName(data))" + (ext.isEmpty ? "" : ".\(ext)")
+        let stored = "file-\(Self.mediaName())" + (ext.isEmpty ? "" : ".\(ext)")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try AIAssistantEncryptedStorage.write(data, to: directory.appendingPathComponent(stored))
