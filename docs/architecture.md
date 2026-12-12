@@ -13,6 +13,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   - `HarnessCore` is the VM, proxy, sockets, action queue, policies and Mac scripts.
     For a reconnecting chat client it keeps up to 400,000 UTF-8 bytes of streamed reply text per turn.
     The replay ends on a complete Unicode scalar. The connected client still receives each full update.
+    Replay keeps up to 2,000 events with their sequence numbers after coalescing progress updates.
+    Once a finished turn is older than 15 minutes, the next cleanup releases both along with the replay
+    text. Delivery status remains available for up to 24 hours after completion.
   - On-device media and language tools cancel their worker task when the caller's deadline expires. Audio
     extraction for transcription removes its temporary output if the export fails or is cancelled.
     Concurrent attachment briefs for the same content and MIME type share one local analysis. Each attachment

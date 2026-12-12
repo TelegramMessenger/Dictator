@@ -29,6 +29,8 @@ public final class LiveTurn {
         case none
     }
 
+    typealias ReplayEvent = (sequence: Int, line: [String: Any])
+
     public static let maxEvents = 2000
     public static let maxText = 400_000
     public static let hangupCheck: TimeInterval = 5
@@ -42,8 +44,7 @@ public final class LiveTurn {
     private let writeLock = NSLock()
     private var stateValue: State = .running
     private var position: Int?
-    private var events: [[String: Any]] = []
-    private var eventSeqs: [Int] = []
+    private var events: [ReplayEvent] = []
     private var emittedEvents = 0
     private var text = ""
     private var replayTextFull = false
@@ -155,7 +156,7 @@ public final class LiveTurn {
         return true
     }
 
-    var storedEvents: [[String: Any]] {
+    var storedEvents: [ReplayEvent] {
         lock.lock()
         defer { lock.unlock() }
         return events
@@ -179,17 +180,13 @@ public final class LiveTurn {
             position = nil
         } else if line["turn"] == nil {
             emittedEvents += 1
-            if let progress = line["progress"] as? [String: Any], progress["type"] as? String == "tool_progress", let id = progress["id"] as? String, let last = events.last?["progress"] as? [String: Any], last["type"] as? String == "tool_progress", last["id"] as? String == id {
-                events[events.count - 1] = line
-                eventSeqs[eventSeqs.count - 1] = emittedEvents
+            if let progress = line["progress"] as? [String: Any], progress["type"] as? String == "tool_progress", let id = progress["id"] as? String, let last = events.last?.line["progress"] as? [String: Any], last["type"] as? String == "tool_progress", last["id"] as? String == id {
+                events[events.count - 1] = (emittedEvents, line)
             } else {
-                events.append(line)
-                eventSeqs.append(emittedEvents)
+                events.append((emittedEvents, line))
             }
             if events.count > LiveTurn.maxEvents {
-                let extra = events.count - LiveTurn.maxEvents
-                events.removeFirst(extra)
-                eventSeqs.removeFirst(extra)
+                events.removeFirst(events.count - LiveTurn.maxEvents)
             }
         }
         var targets = listeners
@@ -312,8 +309,8 @@ public final class LiveTurn {
             meta["position"] = position
         }
         writer.writeLine(meta)
-        for (event, seq) in zip(events, eventSeqs) where seq > afterEvents {
-            writer.writeLine(event)
+        for event in events where event.sequence > afterEvents {
+            writer.writeLine(event.line)
         }
         let rest = LiveTurn.skip(text, bytes: afterText)
         if !rest.isEmpty {

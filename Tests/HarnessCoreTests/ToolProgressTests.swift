@@ -104,6 +104,6 @@ final class ToolProgressTests: XCTestCase {
         turn.emit(["progress": ["type": "tool_progress", "id": "t2", "text": "other"]])
         turn.emit(["progress": ["type": "tool_progress", "id": "t1", "text": "last"]])
         XCTAssertEqual(turn.storedEvents.count, 4)
-        XCTAssertEqual((turn.storedEvents[1]["progress"] as? [String: Any])?["text"] as? String, "step 49")
+        XCTAssertEqual((turn.storedEvents[1].line["progress"] as? [String: Any])?["text"] as? String, "step 49")
     }
 }
