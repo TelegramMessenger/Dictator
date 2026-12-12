@@ -263,8 +263,11 @@ final class ComputerLoomPage: DictatorLoomPage {
             ])
         }
 
+        let onOverview = controller.computerTab == .overview
         let consoleOpen = SettingsSections.isOpen("computer.console")
-        let consoleTranscript = controller.console.map(ComputerSettingsPage.transcript).joined(separator: "\n\n")
+        let consoleTranscript = onOverview && consoleOpen
+            ? controller.console.map(ComputerSettingsPage.transcript).joined(separator: "\n\n")
+            : ""
         let canRunCommand = !controller.consoleBusy && controller.isRunning
         let consoleSuggestions: [Value] = Self.consoleSuggestions.enumerated().map { index, suggestion in
             .record([
@@ -274,9 +277,10 @@ final class ComputerLoomPage: DictatorLoomPage {
         }
 
         let processesOpen = SettingsSections.isOpen("computer.processes")
+        let showProcesses = onOverview && processesOpen
         let allProcesses = controller.vmStats?.processes ?? []
         let agentProcesses = Array(allProcesses.filter { !$0.isService }.prefix(12))
-        let serviceProcesses = allProcesses.filter(\.isService)
+        let serviceProcesses = showProcesses ? allProcesses.filter(\.isService) : []
         let processesSummary: String
         if controller.vmStats == nil {
             processesSummary = L10n.tr("computerPage.waiting.for.the.vm")
@@ -293,7 +297,8 @@ final class ComputerLoomPage: DictatorLoomPage {
         let processesEmptyTitle = controller.vmStats == nil
             ? L10n.tr("computerPage.waiting.for.the.vm")
             : L10n.tr("computerPage.the.agent.isn.t.running.anything.of.its")
-        let processes: [Value] = agentProcesses.map { process in
+        let visibleProcesses = showProcesses ? agentProcesses : []
+        let processes: [Value] = visibleProcesses.map { process in
             let detail = "\(L10n.percent(process.cpu / 100)) CPU · \(ComputerSettingsPage.bytes(process.memory)) · \(ComputerSettingsPage.duration(process.seconds))"
             return .record([
                 "id": .int(process.pid),

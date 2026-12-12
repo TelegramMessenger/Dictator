@@ -261,6 +261,38 @@ final class ComputerLoomPageTests: XCTestCase {
         XCTAssertGreaterThan(invalidations, 0)
     }
 
+    func testHiddenConsoleAndProcessesReloadWhenShown() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        controller.vmStats = try sampleStats()
+        controller.console = [ConsoleEntry(command: "example", output: "first", code: 0)]
+        SettingsSections.override = true
+        let page = ComputerLoomPage(controller: controller, invalidate: {})
+        let view = try DictatorLoomPageView(page: page)
+        let runtime = view.loomView.runtime
+        let processes = try XCTUnwrap(runtime.value(of: "processes"))
+        let summary = try XCTUnwrap(runtime.value(of: "processesSummary"))
+        XCTAssertNotEqual(processes, .list([]))
+
+        SettingsSections.override = false
+        view.syncState()
+        XCTAssertEqual(runtime.value(of: "consoleTranscript"), .string(""))
+        XCTAssertEqual(runtime.value(of: "processes"), .list([]))
+        XCTAssertEqual(runtime.value(of: "servicesNote"), .string(""))
+        XCTAssertEqual(runtime.value(of: "processesSummary"), summary)
+
+        controller.console[0].output = "updated"
+        controller.computerTab = .desktop
+        SettingsSections.override = true
+        view.syncState()
+        XCTAssertEqual(runtime.value(of: "consoleTranscript"), .string(""))
+        XCTAssertEqual(runtime.value(of: "processes"), .list([]))
+
+        controller.computerTab = .overview
+        view.syncState()
+        XCTAssertEqual(runtime.value(of: "consoleTranscript"), .string(ComputerSettingsPage.transcript(controller.console[0])))
+        XCTAssertEqual(runtime.value(of: "processes"), processes)
+    }
+
     func testUsageStatsConsoleProcessesSoftwareAndEvals() throws {
         var ready = try previewState(named: "ready")
         ready.running = true
