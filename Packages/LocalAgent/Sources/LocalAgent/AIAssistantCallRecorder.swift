@@ -259,25 +259,14 @@ public final class AIAssistantCallRecorder {
         guard count > 0 else {
             return nil
         }
-        var pcm = Data(capacity: count * 2)
-        for index in 0 ..< count {
-            let start = Int(Double(index) * ratio)
-            let end = min(samples.count, max(start + 1, Int(Double(index + 1) * ratio)))
-            var sum: Float = 0
-            for position in start ..< end {
-                sum += samples[position]
-            }
-            let value = max(-1, min(1, sum / Float(end - start)))
-            var sample = Int16(value * Float(Int16.max)).littleEndian
-            withUnsafeBytes(of: &sample) { pcm.append(contentsOf: $0) }
-        }
+        let byteCount = count * 2
         var header = Data()
         func append<T>(_ value: T) {
             var value = value
             withUnsafeBytes(of: &value) { header.append(contentsOf: $0) }
         }
         header.append(contentsOf: Array("RIFF".utf8))
-        append(UInt32(36 + pcm.count).littleEndian)
+        append(UInt32(36 + byteCount).littleEndian)
         header.append(contentsOf: Array("WAVEfmt ".utf8))
         append(UInt32(16).littleEndian)
         append(UInt16(1).littleEndian)
@@ -287,8 +276,30 @@ public final class AIAssistantCallRecorder {
         append(UInt16(2).littleEndian)
         append(UInt16(16).littleEndian)
         header.append(contentsOf: Array("data".utf8))
-        append(UInt32(pcm.count).littleEndian)
-        return header + pcm
+        append(UInt32(byteCount).littleEndian)
+
+        var data = header
+        data.reserveCapacity(header.count + byteCount)
+        let blockSize = 32_768
+        var pcm = [UInt8](repeating: 0, count: min(blockSize, count) * 2)
+        for first in stride(from: 0, to: count, by: blockSize) {
+            let length = min(blockSize, count - first)
+            for offset in 0 ..< length {
+                let index = first + offset
+                let start = Int(Double(index) * ratio)
+                let end = min(samples.count, max(start + 1, Int(Double(index + 1) * ratio)))
+                var sum: Float = 0
+                for position in start ..< end {
+                    sum += samples[position]
+                }
+                let value = max(-1, min(1, sum / Float(end - start)))
+                let sample = Int16(value * Float(Int16.max))
+                pcm[2 * offset] = UInt8(truncatingIfNeeded: sample)
+                pcm[2 * offset + 1] = UInt8(truncatingIfNeeded: sample >> 8)
+            }
+            data.append(contentsOf: pcm.prefix(length * 2))
+        }
+        return data
     }
 }
 
