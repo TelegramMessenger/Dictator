@@ -529,6 +529,24 @@ final class AIAssistantDamagedStorageTests: LocalAgentTestCase {
         XCTAssertTrue(log.isEmpty)
     }
 
+    func testOnlyNewBindingsRetryAFailedConversationSave() throws {
+        let blocker = directory.appendingPathComponent("blocker")
+        try Data("file".utf8).writeAssistantFixture(to: blocker)
+        let store = AIAssistantConversations(directory: blocker.appendingPathComponent("chats", isDirectory: true))
+        var failures: Int {
+            log.filter { $0.contains("conversations.json") && $0.contains("not saved") }.count
+        }
+
+        _ = store.chatConversation(peer: 7, title: "Chat")
+        XCTAssertEqual(failures, 2)
+        _ = store.groupConversation(group: 3, created: nil, title: "Team")
+        XCTAssertEqual(failures, 4)
+        _ = store.chatConversation(peer: 7, title: "Renamed")
+        XCTAssertEqual(failures, 5)
+        store.create()
+        XCTAssertEqual(failures, 6)
+    }
+
     func testAHistorySaveThatFailsIsLoggedNotSwallowed() throws {
         let blocker = directory.appendingPathComponent("blocker")
         try Data("file".utf8).writeAssistantFixture(to: blocker)

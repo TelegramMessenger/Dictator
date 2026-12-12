@@ -306,6 +306,22 @@ final class AIAssistantConversationsTests: LocalAgentTestCase {
         XCTAssertEqual(reloaded.conversation(group.id)?.preview, String(repeating: "a", count: AIAssistantConversation.previewLimit))
     }
 
+    func testNewBindingsSurviveAnImmediateReload() throws {
+        let store = AIAssistantConversations(directory: directory)
+        let selected = store.create()
+        let chat = store.chatConversation(peer: 7, title: "Chat")
+        let afterChat = AIAssistantConversations(directory: directory)
+        XCTAssertEqual(afterChat.conversation(peer: 7), chat)
+        XCTAssertEqual(afterChat.current, selected.id)
+
+        let born = Date(timeIntervalSince1970: 1_730_000_000)
+        let group = try XCTUnwrap(store.groupConversation(group: 3, created: born, title: "Team"))
+        let afterGroup = AIAssistantConversations(directory: directory)
+        XCTAssertEqual(afterGroup.conversation(group: 3), group)
+        XCTAssertEqual(afterGroup.conversation(peer: 7), chat)
+        XCTAssertEqual(afterGroup.current, selected.id)
+    }
+
     func testGroupsStayOutOfRecentsAndProjects() throws {
         let store = AIAssistantConversations(directory: directory)
         let plain = store.create(project: "Work")
