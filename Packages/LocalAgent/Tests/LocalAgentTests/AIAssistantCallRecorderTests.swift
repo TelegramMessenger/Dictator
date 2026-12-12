@@ -12,6 +12,19 @@ final class AIAssistantCallRecorderTests: LocalAgentTestCase {
         XCTAssertEqual(data.count, 44 + 16000 * 2)
     }
 
+    func testWavKeepsFractionalResamplingAcrossTheLastPartialBlock() throws {
+        var samples = [Float](repeating: 0, count: 90_320)
+        samples[0 ..< 8] = [0.75, 0.25, -0.75, -0.25, -0.5, 1.5, 0.75, 1.5]
+        samples[90_314...] = [-1.5, -0.75, 0, 0, -1.5, 1]
+        let data = try XCTUnwrap(AIAssistantCallRecorder.wav(samples, sampleRate: 44_100))
+        var expected = Data([0xff, 0x3f, 0x01, 0xc0, 0xff, 0x7f])
+        expected.append(Data(count: (32_768 - 4) * 2))
+        expected.append(contentsOf: [0x01, 0x80, 0x01, 0xc0])
+        XCTAssertEqual(data.dropFirst(44), expected)
+        XCTAssertEqual(Array(data[4 ..< 8]), [0x26, 0x00, 0x01, 0x00])
+        XCTAssertEqual(Array(data[40 ..< 44]), [0x02, 0x00, 0x01, 0x00])
+    }
+
     func testSilenceIsSkipped() {
         XCTAssertFalse(AIAssistantCallRecorder.hasSpeech([Float](repeating: 0.0001, count: 1000)))
         XCTAssertTrue(AIAssistantCallRecorder.hasSpeech((0 ..< 1000).map { Float(sin(Double($0))) * 0.2 }))
