@@ -246,6 +246,20 @@ final class LiveTurnsTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0["reply"] != nil }.count, 1)
     }
 
+    func testReplayOffsetsUseBytesEvenInsideACharacter() {
+        let text = "A😀e\u{301}B"
+        let cases = [
+            (-1, text), (0, text), (1, "😀e\u{301}B"),
+            (2, "\u{FFFD}\u{FFFD}\u{FFFD}e\u{301}B"),
+            (5, "e\u{301}B"), (6, "\u{301}B"), (7, "\u{FFFD}B"),
+            (text.utf8.count, ""), (Int.max, "")
+        ]
+        for (offset, expected) in cases {
+            let result = LiveTurn.skip(text, bytes: offset)
+            XCTAssertEqual(Array(result.utf8), Array(expected.utf8), "offset \(offset)")
+        }
+    }
+
     func testReplayStopsAtTheLastWholeScalarWithinItsByteLimit() {
         let turn = LiveTurns().begin(chat: "fixture", key: "fixture", clientTurn: nil, stream: nil)
         let prefix = String(repeating: "a", count: LiveTurn.maxText - 3)
