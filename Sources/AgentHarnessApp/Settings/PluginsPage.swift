@@ -335,6 +335,7 @@ extension HarnessController {
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
                 }
                 self.queuedAddons.removeAll { $0 == plugin.id }
+                guard !self.installedPlugins.contains(plugin.id) else { return }
                 self.install(plugin)
             }
         case let .service(plugin):

@@ -602,7 +602,9 @@ final class PluginsLoomPage: DictatorLoomPage {
 
         case "installAddOn":
             guard let pluginID = args.first?.asString,
-                  let plugin = HarnessPlugins.plugin(id: pluginID) else { return }
+                  let plugin = HarnessPlugins.plugin(id: pluginID),
+                  !controller.isAddonBusy(.vm(plugin)),
+                  !controller.isAddonInstalled(.vm(plugin)) else { return }
             installAddOnAction(plugin)
 
         case "cancelAddOnInstall":
@@ -1524,7 +1526,7 @@ final class PluginsLoomPage: DictatorLoomPage {
                 accessoryMode = plugin.id == HarnessPlugins.desktopId ? "openDesktop" : "installed"
             } else if progress != nil {
                 accessoryMode = "none"
-            } else if installing || controller.waitingToInstall == plugin.id {
+            } else if controller.isAddonBusy(.vm(plugin)) {
                 accessoryMode = "busy"
                 busyText = installing
                     ? (controller.detail.isEmpty ? L10n.tr("computerPage.installing") : controller.detail)
