@@ -164,7 +164,7 @@ public struct BackgroundTask: Equatable, Codable {
             return false
         }
         if let last = entries.indices.last, entries[last].kind == .text {
-            if entries[last].text.count < BackgroundTask.maxEntryText {
+            if entries[last].text.utf8.count < BackgroundTask.maxEntryText || entries[last].text.count < BackgroundTask.maxEntryText {
                 entries[last].text += chunk
             }
             entries[last].ended = now
