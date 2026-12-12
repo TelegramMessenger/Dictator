@@ -80,6 +80,7 @@ public struct Embedder {
 public final class MemoryIndex {
     public static let batchSize = 32
     public static let maxPerSearch = 128
+    private static let maxPerWarmUp = 2000
     public static var cooldown: TimeInterval = 60
 
     private struct Stored: Codable {
@@ -214,9 +215,10 @@ public final class MemoryIndex {
             lock.unlock()
             return nil
         }
-        var found: [String: [Float]] = [:]
+        let capacity = min(texts.count, MemoryIndex.maxPerWarmUp)
+        var found = Dictionary<String, [Float]>(minimumCapacity: min(capacity, stored.vectors.count))
         var missing: [String] = []
-        var seen = Set<String>()
+        var seen = Set<String>(minimumCapacity: capacity)
         for text in texts where seen.insert(text).inserted {
             if let vector = stored.vectors[MemoryIndex.key(text)] {
                 found[text] = vector
@@ -286,7 +288,7 @@ public final class MemoryIndex {
         let prefix = model.prefixes.document
         let documents = texts.map { prefix + $0 }
         queue.async { [weak self] in
-            _ = self?.vectors(documents, limit: 2000, model: model)
+            _ = self?.vectors(documents, limit: MemoryIndex.maxPerWarmUp, model: model)
         }
     }
 
