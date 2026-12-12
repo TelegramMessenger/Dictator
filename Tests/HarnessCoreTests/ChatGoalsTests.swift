@@ -158,6 +158,38 @@ final class ChatGoalsTests: XCTestCase {
         XCTAssertEqual(GoalFailure.classify(HarnessFailure("the model's answer was unreadable")), .clear("the model's answer was unreadable"))
     }
 
+    func testGoalLogKeepsBothEndsOnlyWhenTheTurnExceedsItsCharacterLimit() {
+        let goals = ChatGoals(url: nil, journal: Journal(url: nil))
+        var goal = goals.set(chat: "42", key: "42", agent: nil, condition: "check", turns: 10, seconds: 3600)
+        let left = String(repeating: "e\u{301}", count: ChatGoal.turnTextLimit / 2)
+        let right = String(repeating: "🌿", count: ChatGoal.turnTextLimit / 2)
+        ChatGoals.append(&goal, .init(role: "user", text: left + right, tools: []))
+        ChatGoals.append(&goal, .init(role: "agent", text: left + "x" + right, tools: []))
+        XCTAssertEqual(goal.log.map(\.text), [left + right, left + "\n…\n" + right])
+    }
+
+    func testGoalCheckKeepsWholeOlderTurnsAndClipsOnlyTheNewestIfNeeded() {
+        let goals = ChatGoals(url: nil, journal: Journal(url: nil))
+        var goal = goals.set(chat: "42", key: "42", agent: nil, condition: "check", turns: 10, seconds: 3600)
+        let older = "User: earlier"
+        let prefix = "Agent: done\n(tools used: "
+        let tools = String(repeating: "🌿", count: ChatGoals.evaluatorLimit - older.count - prefix.count - 1)
+        goal.log = [.init(role: "user", text: "earlier", tools: []), .init(role: "agent", text: "done", tools: [tools])]
+        let atLimit = ChatGoals.evaluatorPrompt(goal, now: goal.startedAt)
+        XCTAssertTrue(atLimit.hasSuffix(older + "\n\n" + prefix + tools + ")"))
+
+        goal.log[1].tools = [tools + "x"]
+        let overLimit = ChatGoals.evaluatorPrompt(goal, now: goal.startedAt)
+        XCTAssertFalse(overLimit.contains(older))
+        XCTAssertTrue(overLimit.hasSuffix(prefix + tools + "x)"))
+
+        let full = String(repeating: "🌿", count: ChatGoals.evaluatorLimit - prefix.count)
+        goal.log[1].tools = [full + "extra"]
+        let clipped = ChatGoals.evaluatorPrompt(goal, now: goal.startedAt)
+        XCTAssertFalse(clipped.contains(older))
+        XCTAssertTrue(clipped.hasSuffix(prefix + full))
+    }
+
     func testANotMetVerdictKeepsWorkingUntilTheCheckSaysMet() {
         let fake = Fake()
         let goals = fake.goals()

@@ -545,7 +545,13 @@ public final class ChatGoals {
     }
 
     static func append(_ goal: inout ChatGoal, _ turn: ChatGoal.Turn) {
-        let text = turn.text.count > ChatGoal.turnTextLimit ? String(turn.text.prefix(ChatGoal.turnTextLimit / 2)) + "\n…\n" + String(turn.text.suffix(ChatGoal.turnTextLimit / 2)) : turn.text
+        let text: String
+        if turn.text.utf8.count > ChatGoal.turnTextLimit && !turn.text.dropFirst(ChatGoal.turnTextLimit).isEmpty {
+            let half = ChatGoal.turnTextLimit / 2
+            text = String(turn.text.prefix(half)) + "\n…\n" + String(turn.text.suffix(half))
+        } else {
+            text = turn.text
+        }
         goal.log.append(ChatGoal.Turn(role: turn.role, text: text, tools: Array(turn.tools.prefix(30))))
         if goal.log.count > ChatGoal.logLimit {
             goal.log.removeFirst(goal.log.count - ChatGoal.logLimit)
@@ -791,11 +797,15 @@ public final class ChatGoals {
             let who = turn.role == "user" ? "User" : "Agent"
             let tools = turn.tools.isEmpty ? "" : "\n(\(who == "Agent" ? "tools used" : "attached"): \(turn.tools.joined(separator: ", ")))"
             let line = "\(who): \(turn.text)\(tools)"
-            guard total + line.count <= evaluatorLimit || lines.isEmpty else {
+            let length = line.count
+            if total + length > evaluatorLimit {
+                if lines.isEmpty {
+                    lines.append(String(line.prefix(evaluatorLimit)))
+                }
                 break
             }
-            total += line.count
-            lines.append(String(line.prefix(evaluatorLimit)))
+            total += length
+            lines.append(line)
         }
         return """
         Goal: \(goal.condition)
