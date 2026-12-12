@@ -13,6 +13,21 @@ final class BackgroundTranscriptTests: XCTestCase {
         BackgroundTasks(url: url, journal: Journal(url: nil), link: { link }, isAppConnected: { true }, deliver: { _ in true })
     }
 
+    func testStreamedTextLimitCountsCharactersBeforeAppendingEachChunk() {
+        let start = Date(timeIntervalSince1970: 1000)
+        for (character, chunk) in [("a", "b"), ("é", "bc")] {
+            var entries: [BackgroundTask.Entry] = []
+            let prefix = String(repeating: character, count: BackgroundTask.maxEntryText - 1)
+            BackgroundTask.record(text: prefix, into: &entries, now: start)
+            BackgroundTask.record(text: chunk, into: &entries, now: start.addingTimeInterval(1))
+            BackgroundTask.record(text: "d", into: &entries, now: start.addingTimeInterval(2))
+
+            XCTAssertEqual(entries.count, 1)
+            XCTAssertEqual(entries.first?.text, prefix + chunk)
+            XCTAssertEqual(entries.first?.ended, start.addingTimeInterval(2))
+        }
+    }
+
     func testProgressKeepsPreviouslyReturnedSnapshotsAndPersistsTheLatestTranscript() throws {
         let url = taskFile()
         let tasks = taskStore(at: url)
