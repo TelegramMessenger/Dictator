@@ -41,6 +41,60 @@ final class AppHookInboxTests: XCTestCase {
         XCTAssertEqual(reopened.pending(hook: kept.id), 1)
     }
 
+    func testFullBatchesCloseOnStoredMessagesAndStillRunAfterRestart() throws {
+        let hooks = make()
+        hooks.coalesce = 60
+        let hook = try hooks.create(event: "message_received", instructions: "Summarize", title: nil, agent: nil, chats: ["11"], reportTo: "1-1").get()
+        let limit = AppHooks.maximumBatch
+        var first: [[String: Any]] = (1 ..< limit).map { ["id": $0] }
+        first.append(["invalid": Date()])
+        _ = hooks.receive(.messageReceived, chat: "11", kind: "group", title: "Test", messages: first, delivery: "first")
+        let next = [["id": limit], ["id": limit + 1]]
+        _ = hooks.receive(.messageReceived, chat: "11", kind: "group", title: "Test", messages: next, delivery: "next")
+
+        let url = directory.appendingPathComponent("hook-inbox.json")
+        let inbox = try XCTUnwrap(StateFile.load(AppHookInbox.self, from: url, dates: true))
+        XCTAssertEqual(inbox.batches.map(\.open), [false, true])
+        XCTAssertEqual(inbox.batches.map(\.deliveries), [["first", "next"], ["next"]])
+        XCTAssertEqual(inbox.batches.flatMap(\.messageList).compactMap { $0["id"] as? Int }, Array(1 ... (limit + 1)))
+
+        let reopened = make()
+        XCTAssertTrue(reopened.receive(.messageReceived, chat: "11", kind: "group", title: "Test", messages: next, delivery: "next").duplicate)
+        let full = expectation(description: "full batch")
+        let overflow = expectation(description: "overflow")
+        reopened.run = { _, prompt in
+            if prompt.contains("(message \(limit))") { full.fulfill() }
+            if prompt.contains("(message \(limit + 1))") { overflow.fulfill() }
+            return .success(Automations.silentReply)
+        }
+        reopened.start()
+        let drained = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in reopened.pending(hook: hook.id) == 0 }, object: nil)
+        wait(for: [full, overflow, drained], timeout: 3, enforceOrder: true)
+    }
+
+    func testFullBatchRetriesAFailedInboxSaveBeforeWaiting() throws {
+        let folder = directory.appendingPathComponent("delayed", isDirectory: true)
+        let url = folder.appendingPathComponent("inbox.json")
+        let hooks = AppHooks(url: nil, inboxURL: url, journal: Journal(url: nil))
+        hooks.coalesce = 60
+        _ = try hooks.create(event: "message_received", instructions: "Summarize", title: nil, agent: nil, chats: ["11"], reportTo: "1-1").get()
+        let rows = (1 ... AppHooks.maximumBatch).map { ["id": $0] }
+        XCTAssertEqual(hooks.receive(.messageReceived, chat: "11", kind: "group", title: "Test", messages: rows), 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let checked = expectation(description: "checked readiness")
+        hooks.isReady = {
+            checked.fulfill()
+            return false
+        }
+        hooks.coalesce = 0
+        hooks.start()
+        wait(for: [checked], timeout: 2)
+        let inbox = try XCTUnwrap(StateFile.load(AppHookInbox.self, from: url, dates: true))
+        XCTAssertEqual(inbox.batches.first?.messageList.count, rows.count)
+    }
+
     func testADeliveryIsAcceptedOnceAndRunsOnce() {
         let hooks = make()
         _ = hooks.create(event: "message_received", instructions: "Bugs only", title: nil, agent: nil, chats: ["-100"], reportTo: "1-2")
