@@ -122,7 +122,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
     document (multipart upload; a photo Telegram refuses goes as a document; a caption over 1024 characters follows
     as text), widgets as a short note that only Telegram on the Mac can show them, and timers, automations and app
     hooks for that chat as text.
-  - Cancelling a timer while delivery is pending prevents a failed delivery attempt from adding it to the outbox.
+  - Timer callbacks keep only the timer ID. A cancelled timer cannot register a new callback from an earlier
+    list of pending timers. Cancelling during delivery prevents a failed attempt from adding it to the outbox.
   - While a bot turn runs, a confirmation that may be answered remotely also comes to the bot with ✅/✖️ buttons;
     the first answer, on the Mac or in the bot, counts and the other side shows the outcome. Remote kinds: sending a
     Telegram message, file or edit as you (`POST /v1/confirm` from Telegram), a Gmail send and giving the agent a
