@@ -86,33 +86,33 @@ public struct DesignSource {
 
     public func blocks() -> [Block] {
         var found: [(open: Int, close: Int, indent: Int)] = []
+        var pending: [(open: Int, indent: Int, closer: Character)] = []
         for (index, line) in lines.enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard let last = trimmed.last, let closer = DesignSource.openers[last] else {
+            guard let last = trimmed.last else {
+                continue
+            }
+            let closer = DesignSource.openers[last]
+            guard closer != nil || !pending.isEmpty else {
                 continue
             }
             let indent = DesignSource.indent(Substring(line))
-            var cursor = index + 1
-            var close: Int?
-            while cursor < lines.count {
-                let candidate = lines[cursor]
-                let body = candidate.trimmingCharacters(in: .whitespaces)
-                if !body.isEmpty {
-                    let depth = DesignSource.indent(Substring(candidate))
-                    if depth == indent, body.first == closer {
-                        close = cursor
+            while let block = pending.last, block.indent >= indent {
+                if block.indent == indent {
+                    if trimmed.hasPrefix("//") {
                         break
                     }
-                    if depth < indent || (depth == indent && !body.hasPrefix("//")) {
-                        break
+                    if trimmed.first == block.closer, index - block.open > 3 {
+                        found.append((block.open, index, indent))
                     }
                 }
-                cursor += 1
+                pending.removeLast()
             }
-            if let close, close - index > 3 {
-                found.append((index, close, indent))
+            if let closer {
+                pending.append((index, indent, closer))
             }
         }
+        found.sort { $0.open < $1.open }
         return found.map { block in
             let depth = found.filter { $0.open < block.open && $0.close > block.close }.count
             var kind = 3
