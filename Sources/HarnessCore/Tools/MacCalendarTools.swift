@@ -132,7 +132,8 @@ public final class MacCalendarTools: CalendarToolBackend {
                 }.sorted {
                     ($0.time.range.start, $0.id ?? "") < ($1.time.range.start, $1.id ?? "")
                 }
-                return .ok(try page(events, arguments, json: \.json))
+                let formats = CalendarEventTime.Formats()
+                return .ok(try page(events, arguments) { $0.json(using: formats) })
             case "calendar_create_event", "calendar_update_event", "calendar_delete_event":
                 let target = try calendar(arguments.optionalString("calendar_id") ?? "primary")
                 guard target.writable else { throw HarnessFailure("This calendar is read-only.") }
@@ -144,12 +145,12 @@ public final class MacCalendarTools: CalendarToolBackend {
         }
     }
 
-    private func page<Row>(_ rows: [Row], _ arguments: ToolArguments, json: KeyPath<Row, [String: Any]>) throws -> [String: Any] {
+    private func page<Row>(_ rows: [Row], _ arguments: ToolArguments, json: (Row) -> [String: Any]) throws -> [String: Any] {
         guard let start = Int(arguments.optionalString("page_token") ?? "0"), (0...rows.count).contains(start) else {
             throw HarnessFailure("Invalid page_token. List again from the first page.")
         }
         let items = rows.dropFirst(start).prefix(50)
-        var result: [String: Any] = ["items": items.map { $0[keyPath: json] }]
+        var result: [String: Any] = ["items": items.map(json)]
         if items.endIndex < rows.endIndex { result["nextPageToken"] = String(items.endIndex) }
         return result
     }
@@ -215,6 +216,6 @@ public final class MacCalendarTools: CalendarToolBackend {
             try store.remove(edited, span: span)
             return ["deleted": true]
         }
-        return try store.save(edited, replacing: original, span: span, schedule: schedule).json
+        return try store.save(edited, replacing: original, span: span, schedule: schedule).json()
     }
 }

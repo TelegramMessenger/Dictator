@@ -25,8 +25,14 @@ struct MacCalendarEvent: Equatable {
     var busy = true
     var modified: Date?
 
-    var json: [String: Any] {
-        var result: [String: Any] = ["summary": MacAppTools.bounded(title, 1024), "calendar_id": calendarID, "start": time.json(time.range.start), "end": time.json(time.range.end), "recurring": recurring]
+    func json(using formats: CalendarEventTime.Formats = .init()) -> [String: Any] {
+        var result: [String: Any] = [
+            "summary": MacAppTools.bounded(title, 1024),
+            "calendar_id": calendarID,
+            "start": time.json(time.range.start, using: formats),
+            "end": time.json(time.range.end, using: formats),
+            "recurring": recurring
+        ]
         result["id"] = id
         result["location"] = location.map { MacAppTools.bounded($0, 1024) }
         result["description"] = notes.map { MacAppTools.bounded($0, 4096) }
@@ -48,11 +54,23 @@ struct CalendarEventTime: Equatable {
         return format
     }
 
-    func json(_ date: Date) -> [String: String] {
-        if allDay { return ["date": Self.dayFormatter(.current).string(from: date)] }
-        let format = ISO8601DateFormatter()
-        format.timeZone = zone ?? .current
-        format.formatOptions.insert(.withFractionalSeconds)
+    final class Formats {
+        private(set) lazy var day = CalendarEventTime.dayFormatter(.current)
+        private var timed: [TimeZone: ISO8601DateFormatter] = [:]
+
+        func formatter(for zone: TimeZone) -> ISO8601DateFormatter {
+            if let format = timed[zone] { return format }
+            let format = ISO8601DateFormatter()
+            format.timeZone = zone
+            format.formatOptions.insert(.withFractionalSeconds)
+            timed[zone] = format
+            return format
+        }
+    }
+
+    func json(_ date: Date, using formats: Formats) -> [String: String] {
+        if allDay { return ["date": formats.day.string(from: date)] }
+        let format = formats.formatter(for: zone ?? .current)
         var value = ["dateTime": format.string(from: date)]
         value["timeZone"] = zone?.identifier
         return value
