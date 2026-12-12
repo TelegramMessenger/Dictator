@@ -702,7 +702,7 @@ public enum AIAssistantEncryptedStorage {
             let existing = try Data(contentsOf: file)
             if existing.starts(with: encryptedPrefix) || isEncryptedFile(file) { _ = try open(existing, context: context) }
         }
-        let encrypted = try seal(data, key: key, binding: context.binding)
+        var encrypted: Data? = try seal(data, key: key, binding: context.binding)
         let directory = file.deletingLastPathComponent()
         if let legacySource {
             guard (try? Data(contentsOf: file)) == legacySource else { throw Failure.unavailable }
@@ -712,6 +712,7 @@ public enum AIAssistantEncryptedStorage {
         let staged = directory.appendingPathComponent(stagingPrefix + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: staged) }
         guard FileManager.default.createFile(atPath: staged.path, contents: encrypted, attributes: [.posixPermissions: 0o600]) else { throw Failure.encryption }
+        encrypted = nil
         var version: UInt8 = 2
         guard setxattr(staged.path, encryptedAttribute, &version, 1, 0, XATTR_NOFOLLOW) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
         let handle = try FileHandle(forWritingTo: staged)
