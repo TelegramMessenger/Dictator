@@ -44,7 +44,6 @@ final class MemoryToolHandler: ToolHandler {
             let limit = min(max(arguments.int("limit") ?? 10, 1), 50)
             let query = arguments.string("query")
             let scored = memory.searchScored(query, limit: limit)
-            let hits = scored.map(\.item)
             let formatter = ISO8601DateFormatter()
             let conversations = memory.searchConversations(query, limit: 3).map { turn -> [String: String] in
                 var found = ["chat": turn.chat, "date": formatter.string(from: turn.date), "user": String(turn.user.prefix(800))]
@@ -54,7 +53,14 @@ final class MemoryToolHandler: ToolHandler {
                 return found
             }
             let meaning = memory.index?.isEnabled == true
-            var result: [String: Any] = ["memories": scored.map { hit in hit.relevance.map { hit.item.json.merging(["relevance": NSDecimalNumber(string: String(format: "%.2f", $0))]) { $1 } } ?? hit.item.json }, "count": hits.count, "conversations": conversations, "search": meaning ? "meaning and words" : "words only"]
+            let memories = scored.map { hit in
+                var entry = hit.item.json(using: formatter)
+                if let relevance = hit.relevance {
+                    entry["relevance"] = NSDecimalNumber(string: String(format: "%.2f", relevance))
+                }
+                return entry
+            }
+            var result: [String: Any] = ["memories": memories, "count": memories.count, "conversations": conversations, "search": meaning ? "meaning and words" : "words only"]
             if !meaning {
                 result["search_note"] = "Saved memories are matched by their words here: meaning search over them needs an embeddings model, which the current model provider doesn't offer. Deep memory (learned) searches by meaning when it answers."
             }
@@ -88,7 +94,7 @@ final class MemoryToolHandler: ToolHandler {
             return memory.forget(id: id) ? synced(.ok(["forgotten": id])) : .fail("no memory #\(id)")
         case "list_memory":
             let items = memory.all.filter { kind == nil || $0.kind == kind }
-            return .ok(["memories": items.map(\.json), "count": items.count])
+            return .ok(["memories": MemoryItem.json(for: items), "count": items.count])
         case "review_memory":
             return .from(review()) { ["changes": $0] }
         case "reflect_memory":
