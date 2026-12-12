@@ -397,6 +397,39 @@ final class DesignLaneTests: XCTestCase {
         print("design prompts: synthetic 1,000-line screen \(prompt.bytes) bytes; \(sizes.count) real screens, median \(sizes.isEmpty ? 0 : sizes[sizes.count / 2]) bytes, largest \(sizes.last ?? 0) bytes, slowest build \(Int(slowest * 1000)) ms; cheat sheet \(sheet.utf8.count) bytes")
     }
 
+    func testBlocksKeepSourceOrderAndStopAtDedentsAndPeers() {
+        let lines = [
+            "on appear {",
+            "    let colors = [",
+            "        red,",
+            "    // more colors",
+            "        blue",
+            "    ]  ",
+            "    label(",
+            "        text",
+            "        value",
+            "    next",
+            "    )",
+            "    list {",
+            "        item",
+            "        item",
+            "        item",
+            "}",
+            "    }",
+            "func draw() {",
+            "\t// empty",
+            "  ",
+            "    render()",
+            "}"
+        ]
+        let source = DesignSource(lines.joined(separator: "\n"))
+        XCTAssertEqual(source.blocks(), [
+            .init(open: 0, close: 15, depth: 0, kind: 0),
+            .init(open: 1, close: 5, depth: 1, kind: 3),
+            .init(open: 17, close: 21, depth: 0, kind: 2)
+        ])
+    }
+
     func testPatchesKeepIndentationAndMakeUniqueWireEdits() throws {
         let base = "VStack {\n    Text(\"A\")\n        .padding(4)\n    Text(\"B\")\n        .padding(4)\n}"
         let source = DesignSource(base)
