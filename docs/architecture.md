@@ -78,6 +78,7 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
 - A plugin install completes only after Dictator saves its registration. If registration fails, Dictator reports that failure and ends the current startup attempt.
 - Settings refreshes time-sensitive labels once per second while its window is visible. The ticker pauses when the window is fully covered and refreshes the page when it becomes visible again.
 - When the macOS user session becomes inactive, Dictator suspends the dictation shortcut and microphone readiness. Dictation uses its usual availability checks when the session becomes active again.
+- Dictation releases its audio players after five idle minutes. When tones overlap, the countdown starts when the last sound ends.
 - Queued app hook batches are checked against the hook’s current explicit chat list before running or retrying delivery.
 - The Desktop view forwards keyboard input to the guest only while Take Over is enabled. The preview thumbnail stays passive.
 - Background tasks: ask the agent to do something in the background and keep chatting. It runs in its own session

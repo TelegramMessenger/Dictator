@@ -41,7 +41,7 @@ final class DictationSoundPlayer: @unchecked Sendable {
         queue.async {
             guard self.audible else { return }
             self.load()
-            self.scheduleRelease(after: 0)
+            self.scheduleRelease()
         }
     }
 
@@ -50,6 +50,7 @@ final class DictationSoundPlayer: @unchecked Sendable {
             guard self.audible else { return }
             self.policy.requestStart()
             self.load()
+            self.scheduleRelease()
             self.pendingStart?.cancel()
             let item = DispatchWorkItem { [weak self] in
                 self?.firePendingStart()
@@ -100,9 +101,13 @@ final class DictationSoundPlayer: @unchecked Sendable {
 
     private func sound(_ tone: DictationTone) {
         load()
-        guard let player = players[tone] else { return }
-        let duration = durations[tone] ?? player.duration
-        guard policy.admit(tone, at: Self.now(), duration: duration) else { return }
+        guard let player = players[tone],
+              policy.admit(tone, at: Self.now(), duration: durations[tone] ?? player.duration) else {
+            if release == nil && !players.isEmpty {
+                scheduleRelease()
+            }
+            return
+        }
         if tone == .start {
             startRun += 1
         }
@@ -111,7 +116,7 @@ final class DictationSoundPlayer: @unchecked Sendable {
         if !player.isPlaying {
             player.play()
         }
-        scheduleRelease(after: duration)
+        scheduleRelease()
     }
 
     private func fadeStart() {
@@ -139,17 +144,26 @@ final class DictationSoundPlayer: @unchecked Sendable {
         }
     }
 
-    private func scheduleRelease(after duration: Double) {
+    private func scheduleRelease() {
+        let delay = max(DictationTonePolicy.idleRelease, policy.remainingIdleTime(at: Self.now()))
+        scheduleRelease(after: delay)
+    }
+
+    private func scheduleRelease(after delay: Double) {
         release?.cancel()
         let item = DispatchWorkItem { [weak self] in
             self?.releaseIfIdle()
         }
         release = item
-        queue.asyncAfter(deadline: .now() + duration + DictationTonePolicy.idleRelease, execute: item)
+        queue.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
     private func releaseIfIdle() {
-        guard policy.idle(at: Self.now()) else { return }
+        let remaining = policy.remainingIdleTime(at: Self.now())
+        if remaining > 0 {
+            scheduleRelease(after: remaining)
+            return
+        }
         release = nil
         players.removeAll()
     }

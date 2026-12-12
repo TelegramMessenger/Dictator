@@ -71,6 +71,18 @@ final class DictationTonesPlaybackTests: XCTestCase {
         XCTAssertEqual(policy.retractStart(at: 1.2), .none)
     }
 
+    func testAShorterToneDoesNotBringTheReleaseDeadlineForward() {
+        var policy = DictationTonePolicy()
+        XCTAssertEqual(policy.remainingIdleTime(at: 0), 0)
+        XCTAssertTrue(policy.admit(.done, at: 10, duration: 0.33))
+        XCTAssertTrue(policy.admit(.start, at: 10.05, duration: 0.116))
+        let timeout = DictationTonePolicy.idleRelease
+        XCTAssertEqual(policy.remainingIdleTime(at: 10.05), timeout + 0.28, accuracy: 1e-9)
+        XCTAssertEqual(policy.remainingIdleTime(at: 10.166 + timeout), 0.164, accuracy: 1e-9)
+        XCTAssertEqual(policy.remainingIdleTime(at: 10.33 + timeout), 0)
+        XCTAssertEqual(policy.remainingIdleTime(at: 11 + timeout), 0)
+    }
+
     func testPlayersAreReleasedFiveMinutesAfterTheLastToneEnds() {
         var policy = DictationTonePolicy()
         XCTAssertTrue(policy.idle(at: 0))
