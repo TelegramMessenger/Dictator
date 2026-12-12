@@ -213,6 +213,36 @@ final class MacCalendarTests: XCTestCase {
         }
     }
 
+    func testOnePageKeepsEachEventTimeZoneAndAllDayDates() throws {
+        func timed(_ id: String, _ zone: String?) throws -> MacCalendarEvent {
+            var event = try record(id, "work", "2026-03-08T06:30:00Z", "2026-03-08T07:30:00Z")
+            event.time = CalendarEventTime(range: event.time.range, allDay: false, zone: zone.flatMap(TimeZone.init(identifier:)))
+            return event
+        }
+        store.records = try [
+            timed("a", "America/New_York"),
+            timed("b", "Asia/Tokyo"),
+            timed("c", nil),
+            timed("d", "America/New_York"),
+            record("e", "work", "2026-03-10", "2026-03-12")
+        ]
+        let arguments = ToolArguments(["start": "2026-03-07T00:00:00Z", "end": "2026-03-13T00:00:00Z"])
+        let page = try XCTUnwrap(native.call("calendar_list_events", arguments).body["result"] as? [String: Any])
+        let rows = try XCTUnwrap(page["items"] as? [[String: Any]])
+        XCTAssertEqual(rows.compactMap { $0["id"] as? String }, ["a", "b", "c", "d", "e"])
+        let starts = try rows.map { try XCTUnwrap($0["start"] as? [String: String]) }
+        let ends = try rows.map { try XCTUnwrap($0["end"] as? [String: String]) }
+        guard starts.count == 5, ends.count == 5 else { return XCTFail("Expected five events") }
+        XCTAssertEqual(starts[0], ["dateTime": "2026-03-08T01:30:00.000-05:00", "timeZone": "America/New_York"])
+        XCTAssertEqual(ends[0], ["dateTime": "2026-03-08T03:30:00.000-04:00", "timeZone": "America/New_York"])
+        XCTAssertEqual(starts[1], ["dateTime": "2026-03-08T15:30:00.000+09:00", "timeZone": "Asia/Tokyo"])
+        XCTAssertNil(starts[2]["timeZone"])
+        XCTAssertEqual(starts[3], starts[0])
+        XCTAssertEqual(ends[3], ends[0])
+        XCTAssertEqual(starts[4], ["date": "2026-03-10"])
+        XCTAssertEqual(ends[4], ["date": "2026-03-12"])
+    }
+
     func testTimedCreateListAndRescheduleWithNamedTimeZone() throws {
         let times = ["start": "2026-12-03T09:00:00-05:00", "end": "2026-12-03T10:00:00-05:00"]
         let created = try result("calendar_create_event", times.merging(["title": "Design", "location": "Studio", "time_zone": "America/New_York"]) { _, new in new })
