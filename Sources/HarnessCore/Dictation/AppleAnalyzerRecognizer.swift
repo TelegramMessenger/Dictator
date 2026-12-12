@@ -359,17 +359,21 @@ public final class AppleAnalyzerRecognizer: DictationRecognizer, @unchecked Send
         let box = DeadlineBox<T>()
         return await withCheckedContinuation { continuation in
             box.install(continuation)
-            Task {
-                do {
-                    box.resolve(.success(try await operation()))
-                } catch {
-                    box.resolve(.failure(error))
-                }
-            }
-            Task {
+            let timer = Task {
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
                 if box.resolve(nil) {
                     await onTimeout()
+                }
+            }
+            Task {
+                let result: Result<T, Error>
+                do {
+                    result = .success(try await operation())
+                } catch {
+                    result = .failure(error)
+                }
+                if box.resolve(result) {
+                    timer.cancel()
                 }
             }
         }
