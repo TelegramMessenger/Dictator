@@ -156,7 +156,7 @@ extension LocalAgentActionDispatcher {
 
     static func export(_ messages: [LocalAgentMessage], chat: LocalAgentChat, format: String) throws -> Data {
         if format == "json" {
-            return try JSONSerialization.data(withJSONObject: ["chat": chat.json, "messages": messages.map { $0.json }], options: LocalAgentCompatibility.jsonWritingOptions.union(.prettyPrinted))
+            return try JSONSerialization.data(withJSONObject: ["chat": chat.json, "messages": LocalAgentMessage.jsonArray(messages)], options: LocalAgentCompatibility.jsonWritingOptions.union(.prettyPrinted))
         }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm"

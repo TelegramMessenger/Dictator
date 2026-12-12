@@ -150,7 +150,17 @@ public struct LocalAgentMessage: Equatable {
     }
 
     public var json: [String: Any] {
-        var object: [String: Any] = ["id": Int(id), "date": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(date))), "from": from, "outgoing": outgoing, "text": text]
+        return self.json(dateFormatter: ISO8601DateFormatter())
+    }
+
+    static func jsonArray(_ messages: [LocalAgentMessage]) -> [[String: Any]] {
+        guard !messages.isEmpty else { return [] }
+        let formatter = ISO8601DateFormatter()
+        return messages.map { $0.json(dateFormatter: formatter) }
+    }
+
+    private func json(dateFormatter: ISO8601DateFormatter) -> [String: Any] {
+        var object: [String: Any] = ["id": Int(id), "date": dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(date))), "from": from, "outgoing": outgoing, "text": text]
         if let fromId = details.fromId {
             object["from_id"] = fromId
         }
