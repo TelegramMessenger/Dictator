@@ -425,6 +425,18 @@ final class MissionsTests: XCTestCase {
         XCTAssertEqual(loaded, second.all.first)
     }
 
+    func testMissionListMatchesIndividualSummariesInReverseOrder() throws {
+        let clock = Clock()
+        let missions = Missions(url: nil, journal: Journal(url: nil), now: { clock.date })
+        let first = try missions.create(title: "First", goal: "Compare", kind: nil, chat: "42", deadline: clock.date.addingTimeInterval(3600)).get()
+        let second = try missions.create(title: "Second", goal: "Check", kind: nil, chat: "42").get()
+        let updated = try missions.contact(second.id, .init(name: "Store", contacted: true, followUpMinutes: 10)).get()
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: nil, missions: missions, account: { _ in "42" })
+        let result = try XCTUnwrap(call(handler, "mission_list", [:])["result"] as? [String: Any])
+        let rows = try XCTUnwrap(result["missions"] as? [[String: Any]])
+        XCTAssertEqual(rows as NSArray, [updated.summary, first.summary] as NSArray)
+    }
+
     func testMissionToolsFromTheChat() throws {
         let missions = Missions(url: nil, journal: Journal(url: nil))
         let agents = CustomAgents(url: nil, journal: Journal(url: nil))

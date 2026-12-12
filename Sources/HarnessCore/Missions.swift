@@ -85,7 +85,7 @@ public struct Mission: Codable, Equatable {
         summary(using: ISO8601DateFormatter())
     }
 
-    private func summary(using formatter: ISO8601DateFormatter) -> [String: Any] {
+    func summary(using formatter: ISO8601DateFormatter) -> [String: Any] {
         var json: [String: Any] = ["id": id, "title": title, "kind": kind, "status": status.rawValue, "contacts": contacts.count]
         let counts = Dictionary(grouping: contacts, by: \.status).mapValues(\.count)
         if !counts.isEmpty {

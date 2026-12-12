@@ -338,6 +338,19 @@ final class AutomationsTests: XCTestCase {
         XCTAssertTrue(names.isSuperset(of: ["watch_chat", "schedule_task", "list_automations", "remove_automation", "pause_automation"]))
     }
 
+    func testAutomationListPreservesActiveAndPausedDates() throws {
+        let automations = make()
+        _ = try automations.schedule(title: "First", prompt: "Check", at: nil, inMinutes: 5, everyMinutes: nil, reportTo: "42-1").get()
+        let second = try automations.schedule(title: "Second", prompt: "Check", at: nil, inMinutes: 10, everyMinutes: nil, reportTo: "42-2").get()
+        XCTAssertTrue(automations.setPaused(id: second.id, true))
+        let handler = TaskToolHandler(tasks: nil, automations: automations, agents: nil, account: { _ in "42-3" })
+        let reply = handler.call("list_automations", body: Data("{}".utf8))
+        let result = try XCTUnwrap(reply.body["result"] as? [String: Any])
+        let rows = try XCTUnwrap(result["automations"] as? [[String: Any]])
+        XCTAssertEqual(rows as NSArray, automations.all.map(\.json) as NSArray)
+        XCTAssertNotNil(ISO8601DateFormatter().date(from: try XCTUnwrap(result["now"] as? String)))
+    }
+
     func testWatchChatKeepsTheTitleItWasGiven() {
         let automations = make()
         let handler = TaskToolHandler(tasks: nil, automations: automations, agents: nil, account: { _ in "42-3" })
