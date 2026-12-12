@@ -32,6 +32,41 @@ final class MacMCPServerProcessTests: XCTestCase {
         print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
     """
 
+    func testConcurrentToolListsStartOneLocalServer() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let script = root.appendingPathComponent("server.py")
+        let starts = root.appendingPathComponent("starts")
+        let count = """
+        import sys, time
+        with open(sys.argv[1], "a") as log:
+            log.write("started\\n")
+        time.sleep(0.1)
+
+        """
+        try (count + Self.server).write(to: script, atomically: true, encoding: .utf8)
+        let servers = MacMCPServers(url: nil, journal: Journal(url: nil))
+        defer { servers.stopAll() }
+        _ = try servers.save(MacMCPServer(id: "echo", name: "Echo", command: "python3", args: [script.path, starts.path])).get()
+
+        let ready = DispatchGroup()
+        let done = expectation(description: "tool lists")
+        done.expectedFulfillmentCount = 4
+        for _ in 0..<4 { ready.enter() }
+        for _ in 0..<4 {
+            Thread {
+                ready.leave()
+                ready.wait()
+                let tools = try? servers.tools("echo").get()
+                XCTAssertEqual(tools?.first?.name, "echo")
+                done.fulfill()
+            }.start()
+        }
+        wait(for: [done], timeout: 10)
+        XCTAssertEqual(try String(contentsOf: starts, encoding: .utf8), "started\n")
+    }
+
     func testARealStdioServerIsListedCalledAndReachedFromChat() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-process-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

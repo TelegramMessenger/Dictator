@@ -169,6 +169,10 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
 - App Intents in Telegram (Shortcuts and Siri) cover ask, open chat, draft and unread count. Telegram no longer has an
   AppleScript dictionary.
 
+Concurrent requests for the same local MCP server share one process launch and initialization result.
+Changing the launch settings, disabling or removing the server, or stopping all servers releases the waiting
+requests. A late start cannot replace a newer connection. Other servers can start independently.
+
 Mac MCP subprocesses use one JSON object per line. Dictator keeps partial lines between reads, scans incoming bytes
 for line endings, and decodes each complete line once before routing notifications and responses.
 

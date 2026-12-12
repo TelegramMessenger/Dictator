@@ -412,7 +412,12 @@ public final class MacMCPServers {
         var builtIns: [String]?
     }
 
-    private let lock = NSLock()
+    private final class LocalStart {
+        var result: Result<MCPConnection, Error>?
+    }
+
+    private let lock = NSCondition()
+    private var localStarts: [String: LocalStart] = [:]
     private let accessibilityLock = NSLock()
     private let url: URL?
     private let journal: Journal
@@ -542,7 +547,7 @@ public final class MacMCPServers {
                 clients.removeValue(forKey: server.id)?.stop()
                 startFailures.removeValue(forKey: server.id)
                 toolCache[server.id] = nil
-                generations[server.id, default: 0] += 1
+                invalidateStartsLocked(for: server.id)
             }
             if previous.url != server.url {
                 movedAddress = true
@@ -577,7 +582,7 @@ public final class MacMCPServers {
         clients.removeValue(forKey: id)?.stop()
         startFailures.removeValue(forKey: id)
         toolCache[id] = nil
-        generations[id, default: 0] += 1
+        invalidateStartsLocked(for: id)
         if removed {
             saveLocked()
         }
@@ -620,7 +625,7 @@ public final class MacMCPServers {
         lock.lock()
         let running = clients.values
         clients = [:]
-        epoch += 1
+        invalidateStartsLocked()
         lock.unlock()
         running.forEach { $0.stop() }
     }
@@ -629,7 +634,7 @@ public final class MacMCPServers {
         lock.lock()
         let running = Array(clients.values)
         clients = [:]
-        epoch += 1
+        invalidateStartsLocked()
         lock.unlock()
         let processes = running.compactMap { ($0 as? MCPStdioClient)?.process }
         running.forEach { $0.stop() }
@@ -661,6 +666,17 @@ public final class MacMCPServers {
         return min(600, 15 * pow(2, Double(max(0, failures - 1))))
     }
 
+    private func invalidateStartsLocked(for id: String? = nil) {
+        if let id {
+            generations[id, default: 0] += 1
+            localStarts[id] = nil
+        } else {
+            epoch += 1
+            localStarts.removeAll()
+        }
+        lock.broadcast()
+    }
+
     private func client(for requested: MacMCPServer) throws -> MCPConnection {
         lock.lock()
         if let existing = clients[requested.id], existing.isRunning {
@@ -679,7 +695,36 @@ public final class MacMCPServers {
                 throw HarnessFailure("\(failed.error) (Dictator tries starting it again in \(Int(wait.rounded(.up))) s)")
             }
         }
+        if server.isRemote {
+            lock.unlock()
+            return try startClient(for: server, generation: generation)
+        }
+        if let pending = localStarts[server.id] {
+            defer { lock.unlock() }
+            while localStarts[server.id] === pending {
+                lock.wait()
+            }
+            guard (epoch, generations[server.id, default: 0]) == generation, let result = pending.result else {
+                throw HarnessFailure(CoreL10n.message("mcp.configurationChanged"))
+            }
+            return try result.get()
+        }
+        let pending = LocalStart()
+        localStarts[server.id] = pending
         lock.unlock()
+
+        let result = Result { try startClient(for: server, generation: generation) }
+        lock.lock()
+        if localStarts[server.id] === pending {
+            pending.result = result
+            localStarts[server.id] = nil
+            lock.broadcast()
+        }
+        lock.unlock()
+        return try result.get()
+    }
+
+    private func startClient(for server: MacMCPServer, generation: (Int, Int)) throws -> MCPConnection {
         let client: MCPConnection
         if server.isRemote, let link = server.url.flatMap(URL.init(string:)) {
             if let issue = server.environmentIssue {
