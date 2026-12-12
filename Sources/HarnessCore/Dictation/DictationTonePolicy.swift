@@ -54,8 +54,12 @@ public struct DictationTonePolicy: Equatable {
         return .none
     }
 
+    public func remainingIdleTime(at now: Double) -> Double {
+        guard let quietAt else { return 0 }
+        return max(0, quietAt + Self.idleRelease - now)
+    }
+
     public func idle(at now: Double) -> Bool {
-        guard let quietAt else { return true }
-        return now >= quietAt + Self.idleRelease
+        remainingIdleTime(at: now) == 0
     }
 }
