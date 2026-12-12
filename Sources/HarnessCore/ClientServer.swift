@@ -754,12 +754,11 @@ public final class ClientServer {
             writer.respondJSON(status: 400, ["error": "expected {\"chat\": <id>, \"text\": <message>} or an \"audio\" field"])
             return
         }
-        let goalCommand = GoalCommand.parse(text)
-        let goalContext = GoalCommand.context(text)
-        var settingGoal: (condition: String, turns: Int, seconds: Int)?
+        let (goalCommand, planTask) = ClientServer.goalOrPlan(text)
+        var settingGoal: (condition: String, turns: Int, seconds: Int, context: String)?
         switch goalCommand {
         case let .set(condition, turns, seconds)? where !temporary && goals != nil:
-            settingGoal = (condition, turns, seconds)
+            settingGoal = (condition, turns, seconds, GoalCommand.context(text))
         case .some:
             let reply = temporary ? ChatGoals.temporaryRefusal : goalReply(goalCommand!, chat: chat)
             if object["stream"] as? Bool == true {
@@ -788,7 +787,7 @@ public final class ClientServer {
                     }
                     return
                 }
-            } else if object["stream"] as? Bool == true, PlanMode.task(text) == nil {
+            } else if object["stream"] as? Bool == true, planTask == nil {
                 if let names = routeCandidate(text, chat: chat) {
                     gate = routeAlongside(text, names: names, chat: chat, broker: broker, temporary: temporary)
                 }
@@ -796,9 +795,9 @@ public final class ClientServer {
                 return
             }
         }
-        let ownText = PlanMode.task(text) ?? settingGoal?.condition ?? ClientServer.commandPayload(text) ?? text
+        let ownText = planTask ?? settingGoal?.condition ?? ClientServer.commandPayload(text) ?? text
         var planning = object["plan"] as? Bool == true
-        if let task = PlanMode.task(text) {
+        if let task = planTask {
             planning = true
             text = task
         }
@@ -826,7 +825,7 @@ public final class ClientServer {
         if let settingGoal, let goals, !temporary {
             let goal = goals.set(chat: chat, key: agentChat ?? chat, agent: goalAgent, condition: settingGoal.condition, turns: settingGoal.turns, seconds: settingGoal.seconds)
             goals.userMessage(chat: chat, text: settingGoal.condition)
-            text = ChatGoals.directive(goal) + goalContext
+            text = ChatGoals.directive(goal) + settingGoal.context
         } else if !temporary, goals?.goal(chat: chat) != nil {
             goals?.userMessage(chat: chat, text: text)
         }
@@ -1180,6 +1179,17 @@ public final class ClientServer {
             return InjectionGuard.ownWords(typed)
         }
         return [forwarded ? "" : transcript ?? "", own].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    static func goalOrPlan(_ text: String) -> (goal: GoalCommand?, plan: String?) {
+        let whitespace = CharacterSet.whitespacesAndNewlines
+        guard text.unicodeScalars.first(where: { !whitespace.contains($0) }) == "/" else {
+            return (nil, nil)
+        }
+        if let goal = GoalCommand.parse(text) {
+            return (goal, nil)
+        }
+        return (nil, PlanMode.task(text))
     }
 
     static func commandPayload(_ text: String) -> String? {
