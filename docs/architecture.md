@@ -78,6 +78,10 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   [docs/building-ui.md](building-ui.md).
 - Removing an app hook also removes its queued message batches from the local hook inbox. Removing an
   agent's hooks clears only the batches owned by those hooks.
+- A hook batch closes to new messages as soon as it stores 20 valid entries. Later deliveries can skip
+  its JSON. Full batches still run in order, including after a restart. Older inboxes can contain full
+  batches marked open, so the receiver also checks the stored count before appending. If the inbox write
+  fails, retry it before processing the batch even when it is already closed.
 - The Computer overview polls VM stats every five seconds while the Settings window is visible. Polling
   pauses while the window is fully covered and resumes on the next timer tick after it becomes visible.
   Only one request runs at a time, and results from a previous VM run are discarded.
