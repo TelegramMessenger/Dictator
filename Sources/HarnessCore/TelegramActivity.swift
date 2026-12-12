@@ -110,8 +110,18 @@ public enum TelegramActivityLog {
         let verified = previous.flatMap { $0.matches(data) ? $0 : nil }
         var total = verified?.total ?? 0
         let prefixEnd = data.startIndex + (verified?.bytes ?? 0)
-        for line in data.split(separator: UInt8(ascii: "\n")).reversed() {
-            let counted = line.startIndex < prefixEnd
+        let newline = UInt8(ascii: "\n")
+        let separator = Data([newline])
+        var end = data.endIndex
+        while end > data.startIndex {
+            if data[end - 1] == newline {
+                end -= 1
+                continue
+            }
+            let start = data.range(of: separator, options: .backwards, in: data.startIndex ..< end)?.upperBound ?? data.startIndex
+            let line = data[start ..< end]
+            end = start
+            let counted = start < prefixEnd
             if counted && entries.count >= limit {
                 break
             }
