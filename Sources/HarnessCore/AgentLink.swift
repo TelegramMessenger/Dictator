@@ -785,22 +785,30 @@ public final class AgentLink {
     public static let summaryLimit = 12_000
 
     public static func seed(_ history: [ChatTurn]) -> String? {
+        func clipped(_ text: String, to limit: Int) -> String {
+            guard text.utf8.count > limit,
+                  let end = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex),
+                  end < text.endIndex else { return text }
+            return String(text[..<end]) + "…"
+        }
+
         var summary: String?
         var lines: [String] = []
         var total = 0
         if let turn = history.last(where: { $0.role == "summary" }), let clean = HistoryMarker.cleaned(turn.text) {
             let text = clean.trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty {
-                summary = "Summary of the earlier conversation:\n\(text.count > summaryLimit ? String(text.prefix(summaryLimit)) + "…" : text)"
+                summary = "Summary of the earlier conversation:\n\(clipped(text, to: summaryLimit))"
                 total = summary?.count ?? 0
             }
         }
         for turn in history.reversed() where turn.role != "summary" {
             let raw = turn.role == "assistant" ? HistoryMarker.cleaned(turn.text) : turn.text
             guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-            let line = "\(turn.name ?? (turn.role == "user" ? "User" : "You")): \(text.count > 2000 ? String(text.prefix(2000)) + "…" : text)"
-            guard total + line.count <= historyLimit + (summary == nil ? 0 : summaryLimit) else { break }
-            total += line.count
+            let line = "\(turn.name ?? (turn.role == "user" ? "User" : "You")): \(clipped(text, to: 2000))"
+            let length = line.count
+            guard total + length <= historyLimit + (summary == nil ? 0 : summaryLimit) else { break }
+            total += length
             lines.append(line)
         }
         let entries = [summary].compactMap { $0 } + lines.reversed()
