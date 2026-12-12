@@ -249,8 +249,9 @@ public final class ToolLearning {
             journal?.log("tools", "\(tool) changed; dropped what was learned about it")
             recipes?.forget(tool: tool)
         }
-        if let recipe = given?.recipe {
-            let used = trajectory.calls.filter { recipe.tools.contains($0.tool) }
+        if let recipe = given?.recipe, !trajectory.calls.isEmpty {
+            let tools = recipe.tools
+            let used = trajectory.calls.filter { tools.contains($0.tool) }
             if !used.isEmpty {
                 recipes?.credit(recipe, worked: used.contains(where: \.ok))
             }

@@ -308,6 +308,33 @@ final class ToolLearningTests: XCTestCase {
         XCTAssertTrue(recipes.all.isEmpty)
     }
 
+    func testOnlyMatchingCallsCountTowardAShortcut() throws {
+        let recipes = TurnRecipes(url: nil)
+        let learning = ToolLearning(url: nil, recipes: recipes, catalog: [:])
+        let timer = bridged("t", "mcp_tasks_set_timer", #"{"seconds": 10}"#, ok)
+        let failed = bridged("f", "mcp_tasks_set_timer", #"{"seconds": 10}"#, #"{"ok": false, "error": "timers are off"}"#)
+        let other = bridged("o", "mcp_tasks_list_tasks", "{}", ok)
+        let request = "timer for 10 sec"
+        recipes.note(body: body(user: request, calls: [timer]))
+        recipes.learn(chat: "5-1", request: request)
+
+        func run(_ calls: [Call]) throws -> TurnRecipe {
+            XCTAssertTrue(learning.hint(for: request, chat: "5-2")?.contains("Shortcut from an earlier turn") == true)
+            turn(learning, chat: "5-2", user: request, calls: calls)
+            return try XCTUnwrap(recipes.all.first)
+        }
+
+        let unrelated = try run([other])
+        XCTAssertNil(unrelated.uses)
+        XCTAssertNil(unrelated.misses)
+        let missed = try run([other, failed])
+        XCTAssertNil(missed.uses)
+        XCTAssertEqual(missed.misses, 1)
+        let recovered = try run([failed, timer])
+        XCTAssertEqual(recovered.uses, 1)
+        XCTAssertEqual(recovered.misses, 1)
+    }
+
     func testAShortcutThatWorksIsCountedAndKept() {
         let recipes = TurnRecipes(url: nil)
         let learning = ToolLearning(url: nil, recipes: recipes, catalog: [:])
