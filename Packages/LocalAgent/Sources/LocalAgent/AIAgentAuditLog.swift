@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public struct AIAgentAuditEntry: Codable, Equatable {
@@ -66,6 +67,7 @@ public final class AIAgentAuditLog {
     private let url: URL
     private let trimSize: Int
     private let keep: Int
+    private var checkedPrefix: (bytes: Int, digest: Data)?
 
     public init(url: URL = LocalAgentPermissions.defaultURL.deletingLastPathComponent().appendingPathComponent(AIAgentAuditLog.fileName), trimSize: Int = AIAgentAuditLog.trimSize, keep: Int = AIAgentAuditLog.limit) {
         self.url = url
@@ -101,24 +103,50 @@ public final class AIAgentAuditLog {
         }
     }
 
+    private func checkPrefix(in data: Data) -> (verified: Int, digest: Data?) {
+        guard #available(macOS 10.15, *) else { return (0, nil) }
+        guard let checkedPrefix, checkedPrefix.bytes <= data.count else {
+            return (0, Data(SHA256.hash(data: data)))
+        }
+        var hash = SHA256()
+        hash.update(data: data.prefix(checkedPrefix.bytes))
+        let checkpoint = hash
+        let matches = Data(checkpoint.finalize()) == checkedPrefix.digest
+        hash.update(data: data.dropFirst(checkedPrefix.bytes))
+        return (matches ? checkedPrefix.bytes : 0, Data(hash.finalize()))
+    }
+
     private func sanitizeLocked() -> Bool {
-        guard FileManager.default.fileExists(atPath: url.path) else { return true }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            checkedPrefix = nil
+            return true
+        }
         do {
             let data = try Data(contentsOf: url)
-            var sanitized = Data()
+            let check = checkPrefix(in: data)
+            var sanitized = data.prefix(check.verified)
             let allowed: Set<String> = ["date", "action", "chatKey", "agent", "source", "outcome"]
-            for line in data.split(separator: UInt8(ascii: "\n")) {
+            for line in data.dropFirst(check.verified).split(separator: UInt8(ascii: "\n")) {
                 guard let object = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any] else { continue }
                 let metadata = object.filter { allowed.contains($0.key) }
                 sanitized.append(try JSONSerialization.data(withJSONObject: metadata, options: [.sortedKeys]))
                 sanitized.append(UInt8(ascii: "\n"))
             }
-            if sanitized != data {
+            let changed = sanitized != data
+            if changed {
                 try sanitized.write(to: url, options: .atomic)
             }
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            if !changed, let digest = check.digest {
+                checkedPrefix = (data.count, digest)
+            } else if check.verified == 0 {
+                checkedPrefix = nil
+            }
             return true
-        } catch { return false }
+        } catch {
+            checkedPrefix = nil
+            return false
+        }
     }
 
     private func appendLocked(_ data: Data) {
@@ -160,6 +188,7 @@ public final class AIAgentAuditLog {
         guard trimmed.count < data.count, before != nil, before == stamp() else {
             return
         }
+        checkedPrefix = nil
         try? trimmed.write(to: url, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
