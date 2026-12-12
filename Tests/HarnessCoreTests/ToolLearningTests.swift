@@ -61,6 +61,26 @@ final class ToolLearningTests: XCTestCase {
         XCTAssertTrue(trajectory.user.hasSuffix("last messages from Mom"))
     }
 
+    func testSnapshotChecksEarlierMessagesButKeepsOnlyTheLastTurn() throws {
+        func snapshot(_ messages: [Any]) throws -> ToolTurnSnapshot? {
+            ToolTurnSnapshot(try JSONSerialization.data(withJSONObject: ["messages": messages]))
+        }
+        let history: [Any] = [
+            ["role": "user", "content": "earlier"],
+            ["role": "tool", "tool_call_id": "old", "content": "obsolete"],
+            ["role": "user", "content": [["text": "Résumé"], ["type": "image"]]],
+            ["role": "assistant", "content": "checking"],
+            ["role": "tool", "tool_call_id": "a", "content": "first"],
+            ["role": "tool", "tool_call_id": "a", "content": [["text": "last"]]]
+        ]
+        let turn = try XCTUnwrap(snapshot(history))
+        XCTAssertEqual(turn.user, "Résumé\n[image]")
+        XCTAssertEqual(turn.messages.compactMap { $0["role"] as? String }, ["assistant", "tool", "tool"])
+        XCTAssertEqual(turn.outputs, ["a": "last"])
+        XCTAssertNil(try snapshot([NSNull()] + history))
+        XCTAssertNil(try snapshot(history + [NSNull()]))
+    }
+
     func testOneSnapshotCanFeedBothCompletionLearners() throws {
         let request = "Read the sample summary"
         let calls = [
