@@ -4,6 +4,39 @@ import TelegramCore
 @testable import LocalAgent
 
 final class LocalAgentMessageFilterTests: LocalAgentTestCase {
+    func testCatchUpSkipsUnwatchedPayloadsButAdvancesPastThem() {
+        let account = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
+        let chat = group.toInt64()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let watches = [
+            LocalAgentHookWatch(id: 1, event: "message_received", chats: nil, since: now),
+            LocalAgentHookWatch(id: 2, event: "mention_received", chats: [chat], since: now)
+        ]
+        let watched = LocalAgentMessageHooks.WatchedEvents(watches, chat: chat, kind: "group")
+        func candidate(_ id: Int32, _ attributes: [MessageAttribute], media: [Media] = []) -> LocalAgentHookCandidate {
+            let message = Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: id),
+                                  globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: Int32(now.timeIntervalSince1970),
+                                  flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
+                                  author: nil, text: "sample \(id)", attributes: attributes, media: media, peers: SimpleDictionary(),
+                                  associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
+                                  associatedThreadInfo: nil, associatedStories: [:])
+            return LocalAgentMessageHooks.candidate(message, title: "Test", accountPeerId: account, watched: watched)
+        }
+        let voice = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1),
+                                      previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: 10,
+                                      attributes: [.Audio(isVoice: true, duration: 3, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])
+        let mention = candidate(1, [ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false)], media: [voice])
+        let ordinary = candidate(2, [])
+        XCTAssertTrue(ordinary.payload.isEmpty)
+        let plan = LocalAgentHookCatchUp.plan(chat: chat, kind: "group", title: "Test", candidates: [mention, ordinary], watches: watches, cursor: 0, top: 2, now: now)
+        XCTAssertEqual(plan.cursor, 2)
+        XCTAssertEqual(plan.deliveries.map(\.event), ["mention_received"])
+        let messages = plan.deliveries.first?.messageList
+        XCTAssertEqual(messages?.compactMap { $0["id"] as? Int }, [1])
+        XCTAssertEqual(messages?.first?["seconds"] as? Int, 3)
+    }
+
     func testContentTypesUseTelegramMediaAndEntities() {
         let id = MediaId(namespace: 0, id: 1)
         func file(_ mime: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {

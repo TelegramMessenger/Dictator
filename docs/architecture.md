@@ -76,6 +76,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   app and screen updates. Sign-in, passcode, proxy, recovery, payments, wallet and privacy screens can't be changed.
   Each change can be undone; Settings → Plugins lists the add-ons the assistant made. See
   [docs/building-ui.md](building-ui.md).
+- During message catch-up, LocalAgent prepares the sender and text only for events watched in that chat.
+  Other messages still advance the scan cursor so the next pass can start after them.
 - Removing an app hook also removes its queued message batches from the local hook inbox. Removing an
   agent's hooks clears only the batches owned by those hooks.
 - The Computer overview polls VM stats every five seconds while the Settings window is visible. Polling
