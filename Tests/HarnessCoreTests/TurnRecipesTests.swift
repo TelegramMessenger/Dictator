@@ -108,6 +108,17 @@ final class TurnRecipesTests: XCTestCase {
         XCTAssertEqual(recipes.all.count, 1, "Telegram's own wrappers around a user message are still learned from")
     }
 
+    func testStepLimitCountsOnlyDistinctSuccessfulCallsInOrder() throws {
+        let calls = ["A", "B", "A", "C", "D", "E", "F"].enumerated().map { index, chat in
+            let arguments = index == 2
+                ? #"{"arguments":{"chat":"A"},"name":"mcp__telegram__get_messages"}"#
+                : #"{"name":"mcp__telegram__get_messages","arguments":{"chat":"\#(chat)"}}"#
+            return (id: "c\(index)", name: "tool_call", arguments: arguments, output: chat == "B" ? "error" : "ok")
+        }
+        let parsed = try XCTUnwrap(TurnRecipes.parse(body(user: "review these chats", calls: calls)))
+        XCTAssertEqual(parsed.steps.map(\.arguments), [0, 3, 4, 5].map { TurnRecipes.compact(calls[$0].arguments) })
+    }
+
     func testOnlySafeSucceededBridgedCallsAreKept() {
         let parsed = TurnRecipes.parse(body(user: "do it", calls: [
             (id: "a", name: "terminal", arguments: #"{"command": "sleep 10"}"#, output: "done"),
