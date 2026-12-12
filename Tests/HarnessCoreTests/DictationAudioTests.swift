@@ -179,6 +179,21 @@ final class DictationAudioTests: XCTestCase {
         XCTAssertTrue(recorder.activeIDs.isEmpty)
     }
 
+    func testFinishingInsideABufferKeepsTheOriginalSnapshot() {
+        var recorder = DictationClipRecorder()
+        let start = DictationClock.second
+        let frame = DictationAudioFormat.nanoseconds(samples: 1)
+        let input: [Float] = [0.25, 0.5, -0.5, 0.75, -0.25]
+        _ = recorder.begin(1, from: start)
+        _ = recorder.ingest(input, at: start)
+        let snapshot = recorder.samples(1)
+
+        let event = recorder.finish(1, releasedAt: start + 2 * frame, through: start + 3 * frame, deadline: start + ms)
+        XCTAssertEqual(event, .finished(DictationClip(id: 1, start: start, samples: [0.25, 0.5, -0.5], tailSamples: 1)))
+        XCTAssertEqual(snapshot, input)
+        XCTAssertTrue(recorder.activeIDs.isEmpty)
+    }
+
     func testAColdClipStartsAtTheFirstBuffer() {
         var recorder = DictationClipRecorder()
         let first = 5 * DictationClock.second
