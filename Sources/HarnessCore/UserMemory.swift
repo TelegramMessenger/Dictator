@@ -119,6 +119,10 @@ public final class UserMemory {
     }
 
     static func normalized(_ text: String) -> String {
+        return normalizedASCII(text) ?? normalizedUnicodeWords(text).joined(separator: " ")
+    }
+
+    private static func normalizedASCII(_ text: String) -> String? {
         let input = text.utf8
         if input.allSatisfy({ $0 < 128 }) {
             var output: [UInt8] = []
@@ -143,13 +147,17 @@ public final class UserMemory {
             }
             return String(decoding: output, as: UTF8.self)
         }
+        return nil
+    }
+
+    private static func normalizedUnicodeWords(_ text: String) -> [Substring] {
         let lowercased = text.lowercased()
         var mapped = String()
         mapped.reserveCapacity(lowercased.utf8.count)
         for character in lowercased {
             mapped.append(character.isLetter || character.isNumber ? character : " ")
         }
-        return mapped.split(separator: " ").joined(separator: " ")
+        return mapped.split(separator: " ")
     }
 
     public static let recallQueryLimit = 240
@@ -318,7 +326,8 @@ public final class UserMemory {
     static let stopwords: Set<String> = ["the", "and", "for", "you", "your", "are", "was", "what", "which", "who", "whom", "when", "where", "why", "how", "did", "does", "can", "could", "should", "would", "will", "have", "has", "had", "not", "but", "with", "about", "this", "that", "these", "those", "there", "from", "into", "set", "get", "got", "any", "all", "some", "my", "me", "mine", "our", "its", "his", "her", "him", "they", "them", "their", "please", "tell", "know", "remember"]
 
     static func keywords(_ text: String) -> [String] {
-        return normalized(text).split(separator: " ").map(String.init).filter { $0.count > 2 && !stopwords.contains($0) }
+        let words = normalizedASCII(text)?.split(separator: " ") ?? normalizedUnicodeWords(text)
+        return words.map(String.init).filter { $0.count > 2 && !stopwords.contains($0) }
     }
 
     static func turnText(_ turn: ConversationTurn) -> String {
