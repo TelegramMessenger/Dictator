@@ -95,6 +95,18 @@ final class AIAssistantMarkdownTests: LocalAgentTestCase {
         XCTAssertEqual(parsed.entities.first?.range, 0 ..< 7)
     }
 
+    func testRepliesKeepWholeCharactersAndOnlyMarkTruncatedText() {
+        let body = String(repeating: "x", count: 799) + "👩\u{200D}🔬"
+        let content = String(repeating: "y", count: 3_999) + "e\u{301}"
+        for suffix in ["", "!"] {
+            let mark = suffix.isEmpty ? "" : "…"
+            let widget = AIAssistantRecord.Widget(html: "", width: 0, height: 0, data: content + suffix)
+            let record = AIAssistantRecord(id: 1, outgoing: false, text: body + suffix, date: 1, widget: widget)
+            let reply = AIAssistantHistory.replyContext(record)
+            XCTAssertTrue(reply.contains("«\(body)\(mark); widget card; its content: \(content)\(mark)»"))
+        }
+    }
+
     func testReplyToAWidgetCarriesItsContent() {
         var record = AIAssistantRecord(id: 1, outgoing: false, text: "", date: 1)
         record.widget = .init(html: "<html><style>td{color:red}</style><script>var x=1</script><table><tr><td>PR #12 Fix login</td><td>open</td></tr></table></html>", width: 0, height: 0, name: "prs")
@@ -581,6 +593,18 @@ final class AIAssistantWidgetTests: LocalAgentTestCase {
         let old = try JSONDecoder().decode(AIAssistantRecord.Quote.self, from: Data(#"{"peer":1,"namespace":0,"id":5,"chat":"A","author":"B","text":"hi"}"#.utf8))
         XCTAssertNil(old.messages, "quotes saved before selections still load")
         XCTAssertFalse(old.isSynthetic)
+    }
+
+    func testQuotesAndSelectionsKeepTheSameCharacterBoundary() {
+        let body = String(repeating: "a", count: 1_499) + "🏳\u{FE0F}\u{200D}🌈"
+        for suffix in ["", "b"] {
+            let text = body + suffix
+            let expected = body + (suffix.isEmpty ? "" : "…")
+            let quote = AIAssistantRecord.Quote(peer: 1, namespace: 0, id: 1, chat: "Group", author: "A", text: text)
+            XCTAssertTrue(quote.context.contains("«\(expected)»"))
+            let selected = AIAssistantRecord.Quote.Selected(id: 1, date: 0, author: "A", text: text)
+            XCTAssertTrue(AIAssistantRecord.Quote.selectionTranscript([selected]).hasSuffix(expected))
+        }
     }
 
     func testAHugeSelectionIsClippedAndSaysHowManyMessagesDidNotFit() {

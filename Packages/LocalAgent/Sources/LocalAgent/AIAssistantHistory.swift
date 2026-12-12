@@ -570,14 +570,15 @@ public struct AIAssistantRecord: Codable, Equatable {
             var used = 0
             let sorted = selected.sorted { $0.id < $1.id }
             for (index, item) in sorted.enumerated() {
-                let body = item.text.isEmpty ? "[message without text]" : item.text.count > selectionMessageLimit ? String(item.text.prefix(selectionMessageLimit)) + "…" : item.text
+                let body = item.text.isEmpty ? "[message without text]" : AIAssistantHistory.clippedContext(item.text, limit: selectionMessageLimit)
                 let line = "[\(formatter.string(from: Date(timeIntervalSince1970: TimeInterval(item.date)))), message id \(item.id)] \(item.author): \(body)"
-                if used + line.count > selectionLimit, !lines.isEmpty {
+                let length = line.count
+                if used + length > selectionLimit, !lines.isEmpty {
                     lines.append("… and \(sorted.count - index) more selected messages that did not fit")
                     break
                 }
                 lines.append(line)
-                used += line.count + 1
+                used += length + 1
             }
             return lines.joined(separator: "\n")
         }
@@ -589,7 +590,7 @@ public struct AIAssistantRecord: Codable, Equatable {
             guard namespace != Quote.attachmentNamespace else {
                 return ""
             }
-            let body = text.isEmpty ? "a message without text" : "«\(text.count > 1500 ? String(text.prefix(1500)) + "…" : text)»"
+            let body = text.isEmpty ? "a message without text" : "«\(AIAssistantHistory.clippedContext(text, limit: 1_500))»"
             return "[The user is asking about a specific message in the Telegram chat \(chat) (chat id \(peer), message id \(id)) from \(author): \(body). Their question is about that message.]\n\n"
         }
     }
@@ -764,11 +765,18 @@ public final class AIAssistantHistory {
 
     public static let widgetAskPrefix = "ask:"
 
+    fileprivate static func clippedContext(_ text: String, limit: Int) -> String {
+        guard text.utf8.count > limit, let end = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex), end < text.endIndex else {
+            return text
+        }
+        return String(text[..<end]) + "…"
+    }
+
     public static func replyContext(_ record: AIAssistantRecord) -> String {
         var parts: [String] = []
         let text = record.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty {
-            parts.append(text.count > 800 ? String(text.prefix(800)) + "…" : text)
+            parts.append(clippedContext(text, limit: 800))
         }
         if let attachment = record.attachment {
             parts.append("attached file \(attachment.name)")
@@ -810,7 +818,7 @@ public final class AIAssistantHistory {
         guard !text.isEmpty else {
             return nil
         }
-        return text.count > widgetContentLimit ? String(text.prefix(widgetContentLimit)) + "…" : text
+        return clippedContext(text, limit: widgetContentLimit)
     }
 
     public static func widgetAsk(_ data: String) -> String?? {
