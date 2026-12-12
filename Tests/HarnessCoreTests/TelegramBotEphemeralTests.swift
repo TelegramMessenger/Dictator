@@ -200,6 +200,20 @@ final class TelegramBotEphemeralRulesTests: XCTestCase {
         XCTAssertNil(TelegramBotTurn.request(TelegramBotRequest(text: "hi"))["temporary"])
     }
 
+    func testGuestHistoryRemovesLineBreaksBeforeClippingEachMessage() throws {
+        let prefix = String(repeating: "a", count: 999)
+        let data = try JSONSerialization.data(withJSONObject: [
+            "chat": ["id": "sample", "type": "group"],
+            "messages": [
+                ["from": "A\u{200B}B", "text": "first\nsecond\r\nthird\rfourth"],
+                ["from": "C", "text": prefix + "\n\u{200E}e\u{301}X"],
+                ["from": "D", "text": "\n\n"]
+            ]
+        ])
+        let history = try XCTUnwrap(TelegramBotGuestHost.history(data, chat: "sample"))
+        XCTAssertTrue(history.utf8.elementsEqual("AB: firstsecondthirdfourth\nC: \(prefix)e\u{301}\nD: ".utf8))
+    }
+
     func testTheReaderReportsToolsSeparatelyFromThinkingSteps() {
         let reader = TelegramBotTurn.Reader()
         let events = reader.read(Data(#"{"progress":{"type":"tool","status":"running","tool":"mcp__telegram__read_messages","label":"Reading"}}\#n{"delta":"Hi"}\#n"#.utf8))
