@@ -99,6 +99,7 @@ public struct HarnessPaths {
     public var telegramPermissions: URL { root.appendingPathComponent("telegram-permissions.json") }
     public var macPermissions: URL { root.appendingPathComponent("mac-permissions.json") }
     public var dictation: URL { root.appendingPathComponent("dictation.json") }
+    public var vocabulary: URL { root.appendingPathComponent("vocabulary.json") }
 
     public static let telegramAppGroup = "6N38VWS5BX.ru.keepcoder.Telegram"
     public static let sandboxedSocketName = "agent-harness.sock"

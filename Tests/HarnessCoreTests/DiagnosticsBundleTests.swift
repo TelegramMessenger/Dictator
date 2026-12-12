@@ -121,6 +121,28 @@ final class DiagnosticsBundleTests: XCTestCase {
         XCTAssertEqual((summary["included"] as? [String])?.last, "summary.json")
     }
 
+    func testTheArchiveLeavesTheVocabularyOut() throws {
+        let paths = HarnessPaths(root: root.appendingPathComponent("home", isDirectory: true))
+        try file(paths.journal, "2026-11-03 [image] extracting disk image")
+        try file(paths.vocabulary, "{\"terms\":[{\"written\":\"PRIVATE WORD\"}]}")
+        let bundle = DiagnosticsBundle(paths: paths, summary: [:], reportDirectories: [], now: now)
+        XCTAssertFalse(bundle.copiedFiles.contains { $0.source == paths.vocabulary || $0.name.contains("vocabulary") })
+        let out = root.appendingPathComponent("out", isDirectory: true)
+        let archive = try bundle.write(to: out)
+        let unpacked = root.appendingPathComponent("unpacked", isDirectory: true)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-x", "-k", archive.path, unpacked.path]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+        let folder = unpacked.appendingPathComponent((archive.lastPathComponent as NSString).deletingPathExtension, isDirectory: true)
+        let files = (FileManager.default.enumerator(atPath: folder.path)?.allObjects as? [String]) ?? []
+        XCTAssertFalse(files.contains { $0.contains("vocabulary") })
+        let summaryText = try String(contentsOf: folder.appendingPathComponent("summary.json"), encoding: .utf8)
+        XCTAssertFalse(summaryText.contains("vocabulary") || summaryText.contains("PRIVATE"))
+    }
+
     func testRepeatedExportsPreserveTheUnpackedFolderInTheDestination() throws {
         let paths = HarnessPaths(root: root.appendingPathComponent("home", isDirectory: true))
         let bundle = DiagnosticsBundle(paths: paths, summary: [:], reportDirectories: [], now: now)

@@ -8,6 +8,11 @@ final class DictationLoomPage: DictatorLoomPage {
     let screenID = "dictation"
 
     private static let modifierSides: [ModifierSide] = [.left, .either, .right]
+    static let handyURL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/com.pais.handy/settings_store.json")
+    static let wisprURL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Wispr Flow/flow.sqlite")
+
     private static let engineChoices: [DictationEngineChoice] = [.automatic, .apple, .whisper, .tinyasr]
 
     private let controller: HarnessController
@@ -26,6 +31,11 @@ final class DictationLoomPage: DictatorLoomPage {
     var allowPermission: @MainActor (DictationPermissionKind) -> Void
     var cancelInstall: @MainActor () -> Void
     var presentMenu: @MainActor ([DictatorLoomMenuItem]) -> Void
+    var readImport: @MainActor (@escaping @MainActor @Sendable ([DictationImportCandidate], String?) -> Void) -> Void
+    var findHarvestFiles: @MainActor () -> [URL]
+    var chooseHarvestFiles: @MainActor (@escaping @MainActor ([URL]) -> Void) -> Void
+    var inspectHarvest: @MainActor ([URL], @escaping @MainActor @Sendable ([DictationHarvestFileInfo]) -> Void) -> Void
+    var readHarvest: @MainActor ([DictationHarvestSource], [DictationTerm], DictationHarvestCancel, @escaping @MainActor @Sendable (DictationHarvestResult?) -> Void) -> Void
     var presentLanguagePicker: @MainActor (
         String,
         [PickerLoomPanel.Option],
@@ -67,6 +77,54 @@ final class DictationLoomPage: DictatorLoomPage {
         self.allowPermission = { [weak store] in store?.allow($0) }
         self.cancelInstall = { [weak controller] in controller?.cancelInstall() }
         self.presentMenu = { DictatorLoomMenu.present(items: $0) }
+        self.readImport = { done in
+            DispatchQueue.global().async {
+                let result = DictationLoomPage.readImportSources(handy: DictationLoomPage.handyURL, wispr: DictationLoomPage.wisprURL)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        done(result.found, result.error)
+                    }
+                }
+            }
+        }
+        self.findHarvestFiles = { Self.harvestFiles(home: FileManager.default.homeDirectoryForCurrentUser) }
+        self.chooseHarvestFiles = { done in
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = true
+            panel.showsHiddenFiles = true
+            guard panel.runModal() == .OK else { return }
+            done(panel.urls)
+        }
+        self.inspectHarvest = { urls, done in
+            DispatchQueue.global().async {
+                let infos = urls.map { url -> DictationHarvestFileInfo in
+                    let format = DictationHarvest.format(of: url)
+                    guard format != nil else { return DictationHarvestFileInfo(format: nil, empty: DictationHarvest.empty(url)) }
+                    guard format == .telegram || format == .telegramChat else { return DictationHarvestFileInfo(format: format) }
+                    switch DictationHarvest.telegramAuthors(url) {
+                    case let .success(found): return DictationHarvestFileInfo(format: format, own: found.own, authors: found.authors)
+                    case let .failure(failure): return DictationHarvestFileInfo(format: format, failure: failure)
+                    }
+                }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        done(infos)
+                    }
+                }
+            }
+        }
+        self.readHarvest = { sources, existing, cancel, done in
+            DispatchQueue.global().async {
+                let result = DictationHarvest.collect(sources, existing: existing, cancelled: { cancel.isCancelled })
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        done(result)
+                    }
+                }
+            }
+        }
         self.presentLanguagePicker = { title, options, selected, copy, choose in
             PickerLoomPanel.present(
                 title: title,
@@ -83,6 +141,30 @@ final class DictationLoomPage: DictatorLoomPage {
         if controller.focusTarget?.hasPrefix("dictation.microphone") == true {
             state.moreOptions = true
         }
+
+        if store.vocabulary.reload() {
+            state.vocabularyPending?.cancel()
+            state.vocabularyPending = nil
+            state.vocabularyDraft = nil
+            state.vocabularyRejected = []
+        }
+        let vocabulary = store.vocabulary.current
+        let vocabularyText = state.vocabularyDraft ?? DictationVocabulary.render(store.vocabulary.entries)
+        let vocabularySubtitle = Self.vocabularySubtitle(draftRejected: state.vocabularyRejected, vocabulary: vocabulary)
+        let importRows = makeImportRows()
+        let importSubtitle = makeImportSubtitle()
+        let harvestRows = makeHarvestRows()
+        let harvestUnrecognized = harvestStepOpen && state.harvestUnrecognized > 0
+            ? L10n.tr("dictationPage.vocabulary.harvest.unrecognized", state.harvestUnrecognized)
+            : ""
+        let harvestSourceCount = state.harvestFiles?.compactMap(Self.harvestSource).count ?? 0
+        let harvestHasSource = harvestSourceCount > 0
+        let harvestCanCollect = harvestStepOpen && harvestIdle && harvestHasSource
+        let harvestTitle = state.harvestCancel != nil
+            ? L10n.tr("dictationPage.vocabulary.harvest.title.reading")
+            : harvestHasSource
+            ? L10n.tr("dictationPage.vocabulary.harvest.title.checked", harvestSourceCount)
+            : L10n.tr("dictationPage.vocabulary.harvest.title.empty")
 
         let settings = store.settings
         let permissions = makePermissionRecords()
@@ -182,6 +264,21 @@ final class DictationLoomPage: DictatorLoomPage {
             "showsLog": .bool(state.showsLog),
             "cleanUp": .bool(settings.cleanUp),
             "cleanUpSubtitle": .string(cleanUpSubtitle),
+            "vocabulary": .string(vocabularyText),
+            "vocabularySubtitle": .string(vocabularySubtitle),
+            "showsImport": .bool(state.importCandidates != nil),
+            "importRows": .list(importRows),
+            "importSubtitle": .string(importSubtitle),
+            "importCanAdd": .bool(state.importCandidates?.contains(where: \.checked) ?? false),
+            "showsHarvest": .bool(harvestStepOpen),
+            "harvestRows": .list(harvestRows),
+            "harvestUnrecognized": .string(harvestUnrecognized),
+            "harvestCanCollect": .bool(harvestCanCollect),
+            "harvestTitle": .string(harvestTitle),
+            "harvestStartEnabled": .bool(!state.harvestReading),
+            "harvestAddEnabled": .bool(harvestIdle),
+            "harvestBusy": .bool(harvestStepOpen && (state.harvestCancel != nil || state.harvestFiles?.contains { $0.info == nil } == true)),
+            "harvestNote": .string(makeHarvestNote()),
             "moreOptions": .bool(state.moreOptions),
             "microphoneTitle": .string(microphoneTitle),
             "avoidBluetoothMicrophone": .bool(settings.avoidBluetoothMicrophone),
@@ -197,6 +294,292 @@ final class DictationLoomPage: DictatorLoomPage {
             "restoreClipboard": .bool(settings.restoreClipboard),
             "copyOnly": .bool(settings.copyOnly)
         ]
+    }
+
+    func flushVocabulary() {
+        guard let work = state.vocabularyPending else { return }
+        work.perform()
+        work.cancel()
+        state.vocabularyPending = nil
+    }
+
+    private static func saveVocabulary(state: DictationPageState, store: DictationSettingsStore) {
+        let text = state.vocabularyDraft ?? ""
+        let parsed = DictationVocabulary.parseDetailed(text, now: Date())
+        let saved = store.vocabulary.update { DictationVocabulary.merged(parsed.entries, into: $0) }
+        state.vocabularyRejected = parsed.rejected
+        if !saved {
+            state.vocabularyDraft = nil
+        }
+        state.vocabularyPending = nil
+    }
+
+    nonisolated static func readImportSources(handy: URL, wispr: URL) -> (found: [DictationImportCandidate], error: String?) {
+        let now = Date()
+        var found: [DictationImportCandidate] = []
+        var errors: [String] = []
+        if FileManager.default.fileExists(atPath: handy.path) {
+            if let data = try? Data(contentsOf: handy), let rows = DictationVocabularyImport.handy(data, now: now) {
+                found += rows
+            } else {
+                errors.append(HarnessMessage.text(DictationVocabularyImport.handyUnreadable()))
+            }
+        }
+        if FileManager.default.fileExists(atPath: wispr.path) {
+            switch DictationVocabularyImport.wisprRows(wispr) {
+            case let .success(rows): found += DictationVocabularyImport.wispr(rows, now: now)
+            case let .failure(error): errors.append(HarnessMessage.text(error))
+            }
+        }
+        return (found, errors.isEmpty ? nil : errors.joined(separator: "\n"))
+    }
+
+    nonisolated static func harvestFiles(home: URL) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
+        let folders = [".claude"] + names.filter { $0.hasPrefix(".claude") }.sorted()
+        let projects = ((try? FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent(".gemini/tmp").path)) ?? []).sorted()
+        let paths = folders.map { "\($0)/history.jsonl" } + [".codex/history.jsonl", ".gemini/antigravity-cli/history.jsonl"] + projects.map { ".gemini/tmp/\($0)/logs.json" }
+        var seen = Set<String>()
+        return paths.map { home.appendingPathComponent($0) }.filter { url in
+            FileManager.default.fileExists(atPath: url.path) && seen.insert(url.resolvingSymlinksInPath().path).inserted
+        }
+    }
+
+    private func addHarvestFiles(_ urls: [URL], chosen: Bool) {
+        guard state.harvestFiles != nil else { return }
+        var present = Set(state.harvestFiles?.map { $0.url.resolvingSymlinksInPath().path } ?? []).union(state.harvestRejected)
+        let added = urls.filter { !DictationHarvest.forbidden($0) }.filter { present.insert($0.resolvingSymlinksInPath().path).inserted }
+        guard !added.isEmpty else { return }
+        state.harvestFiles? += added.map { url in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            return DictationHarvestFile(url: url, info: nil, size: size, chosen: chosen, checked: false)
+        }
+        inspectHarvest(added) { [weak self, state] infos in
+            guard state.harvestFiles != nil else { return }
+            for (url, info) in zip(added, infos) {
+                guard let index = state.harvestFiles?.firstIndex(where: { $0.url == url && $0.info == nil }) else { continue }
+                if info.format == nil {
+                    state.harvestFiles?.remove(at: index)
+                    if state.harvestRejected.insert(url.resolvingSymlinksInPath().path).inserted, !info.empty {
+                        state.harvestUnrecognized += 1
+                    }
+                } else {
+                    let chosen = state.harvestFiles?[index].chosen ?? false
+                    state.harvestFiles?[index].info = info
+                    state.harvestFiles?[index].checked = chosen && info.ready
+                }
+            }
+            self?.invalidate()
+        }
+    }
+
+    private func makeHarvestRows() -> [Value] {
+        guard let files = state.harvestFiles else { return [] }
+        let sizes = ByteCountFormatter()
+        sizes.countStyle = .file
+        return files.enumerated().flatMap { index, file -> [Value] in
+            var subtitle = "\((file.url.path as NSString).abbreviatingWithTildeInPath) · \(sizes.string(fromByteCount: Int64(file.size)))"
+            if let reason = Self.harvestReason(file) {
+                subtitle += "\n" + reason
+            }
+            let row = Value.record([
+                "id": .string(String(index)),
+                "file": .string(String(index)),
+                "author": .string(""),
+                "title": .string(file.info?.format?.title ?? file.url.lastPathComponent),
+                "subtitle": .string(subtitle),
+                "checked": .bool(file.info?.format == .telegramChat ? file.author != nil : file.checked),
+                "ready": .bool(file.info?.ready == true)
+            ])
+            guard file.info?.format == .telegramChat, file.info?.failure == nil else { return [row] }
+            return [row] + (file.info?.authors ?? []).map { author in
+                .record([
+                    "id": .string("\(index)-\(author.id)"),
+                    "file": .string(String(index)),
+                    "author": .string(author.id),
+                    "title": .string(L10n.tr("dictationPage.vocabulary.harvest.author", author.name, author.messages)),
+                    "subtitle": .string(""),
+                    "checked": .bool(file.author == author.id),
+                    "ready": .bool(true)
+                ])
+            }
+        }
+    }
+
+    private var harvestIdle: Bool {
+        !state.harvestReading && state.harvestFiles?.allSatisfy { $0.info != nil } != false
+    }
+
+    private var harvestStepOpen: Bool {
+        state.harvestFiles != nil && state.harvestResult == nil
+    }
+
+    private func closeHarvest() {
+        state.harvestCancel?.cancel()
+        state.harvestCancel = nil
+        state.harvestFiles = nil
+        state.harvestUnrecognized = 0
+        state.harvestRejected = []
+        state.harvestSkipped = []
+    }
+
+    private static func harvestReason(_ file: DictationHarvestFile) -> String? {
+        guard let info = file.info else { return nil }
+        if let failure = info.failure {
+            return HarnessMessage.text(failure)
+        }
+        switch info.format {
+        case .telegram where info.own == nil: return L10n.tr("dictationPage.vocabulary.harvest.no.account")
+        case .telegramChat where file.author == nil: return L10n.tr("dictationPage.vocabulary.harvest.choose.self")
+        default: return nil
+        }
+    }
+
+    private static func harvestSource(_ file: DictationHarvestFile) -> DictationHarvestSource? {
+        guard let info = file.info, let format = info.format, info.failure == nil else { return nil }
+        if format == .telegramChat {
+            return file.author.map { DictationHarvestSource(url: file.url, format: format, author: $0) }
+        }
+        return file.checked && info.ready ? DictationHarvestSource(url: file.url, format: format) : nil
+    }
+
+    private func makeImportRows() -> [Value] {
+        guard let candidates = state.importCandidates else { return [] }
+        return candidates.enumerated().compactMap { index, candidate in
+            guard DictationVocabularyImport.visible([candidate]).count == 1 else { return nil }
+            let term = candidate.term
+            let text = term.heard.isEmpty ? term.written : term.heard.map { "\($0) → \(term.written)" }.joined(separator: ", ")
+            return .record([
+                "id": .string(String(index)),
+                "text": .string(text),
+                "origin": .string(candidate.origin),
+                "reason": .string(Self.importReason(candidate.reason)),
+                "checked": .bool(candidate.checked)
+            ])
+        }
+    }
+
+    private func makeImportSubtitle() -> String {
+        guard let candidates = state.importCandidates else { return "" }
+        let summary = DictationVocabularyImport.summary(candidates)
+        var lines = [L10n.tr("dictationPage.vocabulary.import.summary", summary.adding, summary.total)]
+        if summary.existing > 0 || summary.unfit > 0 {
+            lines.append(L10n.tr("dictationPage.vocabulary.import.skipped", summary.existing, summary.unfit))
+        }
+        if let result = state.harvestResult {
+            lines.append(L10n.tr("dictationPage.vocabulary.harvest.summary", result.candidates.count, result.total, result.secrets, result.common))
+        }
+        if let error = state.importError {
+            lines.append(error)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private func makeHarvestNote() -> String {
+        guard let result = state.harvestResult else { return "" }
+        var lines = result.candidates.isEmpty ? [L10n.tr("dictationPage.vocabulary.harvest.nothing")] : []
+        lines += state.harvestSkipped.map { L10n.tr("dictationPage.vocabulary.harvest.skipped.self", $0.lastPathComponent) }
+        lines += result.unreadable
+            .sorted { $0.key.path < $1.key.path }
+            .map { "\($0.key.lastPathComponent): \(HarnessMessage.text($0.value))" }
+        return lines.joined(separator: "\n")
+    }
+
+    private func collectHarvest() {
+        guard harvestStepOpen, harvestIdle, let files = state.harvestFiles else { return }
+        let sources = files.compactMap(Self.harvestSource)
+        guard !sources.isEmpty else { return }
+        let skipped = files.filter { $0.info?.format == .telegramChat && $0.info?.failure == nil && $0.author == nil }.map(\.url)
+        flushVocabulary()
+        let existing = store.vocabulary.entries
+        let cancel = DictationHarvestCancel()
+        state.harvestReading = true
+        state.harvestCancel = cancel
+        invalidate()
+        readHarvest(sources, existing, cancel) { [weak self, state, controller] result in
+            state.harvestReading = false
+            if state.harvestCancel === cancel {
+                state.harvestCancel = nil
+            }
+            guard !cancel.isCancelled, state.harvestFiles != nil, let result else {
+                self?.invalidate()
+                return
+            }
+            state.harvestSkipped = skipped
+            state.harvestResult = result
+            state.importCandidates = result.candidates
+            state.importError = nil
+            controller.harness?.journal.log(
+                "dictation",
+                "harvest: candidates \(result.candidates.count), total \(result.total), secrets \(result.secrets), common \(result.common), unreadable \(result.unreadable.count)"
+            )
+            self?.invalidate()
+        }
+    }
+
+    private static func importReason(_ code: String?) -> String {
+        switch code {
+        case DictationVocabularyImport.learned: return L10n.tr("dictationPage.vocabulary.import.learned")
+        case DictationVocabularyImport.team: return L10n.tr("dictationPage.vocabulary.import.team")
+        case DictationVocabularyImport.conflict: return L10n.tr("dictationPage.vocabulary.import.conflict")
+        case DictationVocabularyImport.notTerm: return L10n.tr("dictationPage.vocabulary.import.not.a.term")
+        default: return ""
+        }
+    }
+
+    private func closeImport() {
+        state.importCandidates = nil
+        state.importError = nil
+        state.harvestResult = nil
+        state.harvestSkipped = []
+    }
+
+    private func addImport() {
+        flushVocabulary()
+        let chosen = state.importCandidates ?? []
+        let source = state.harvestResult == nil ? DictationTerm.imported : DictationTerm.harvested
+        var saved = store.vocabulary.update { DictationVocabularyImport.adding(chosen, to: $0, source: source) }
+        if !saved {
+            saved = store.vocabulary.update { DictationVocabularyImport.adding(chosen, to: $0, source: source) }
+        }
+        if saved {
+            closeImport()
+            closeHarvest()
+            let kept = state.vocabularyRejected.map(\.line)
+            let text = ([DictationVocabulary.render(store.vocabulary.entries)] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
+            state.vocabularyDraft = kept.isEmpty ? nil : text
+        }
+        invalidate()
+    }
+
+    private static func rejectionReason(_ reason: DictationVocabulary.Rejection) -> String {
+        switch reason {
+        case .lines: return L10n.tr("dictationPage.vocabulary.reason.lines")
+        case .length: return L10n.tr("dictationPage.vocabulary.reason.length")
+        case .words: return L10n.tr("dictationPage.vocabulary.reason.words")
+        case .empty: return L10n.tr("dictationPage.vocabulary.reason.empty")
+        case .duplicate: return L10n.tr("dictationPage.vocabulary.reason.duplicate")
+        case .chain: return L10n.tr("dictationPage.vocabulary.reason.chain")
+        case .nested: return L10n.tr("dictationPage.vocabulary.reason.nested")
+        case .overlap: return L10n.tr("dictationPage.vocabulary.reason.overlap")
+        case .conflict: return L10n.tr("dictationPage.vocabulary.reason.conflict")
+        case .arrows: return L10n.tr("dictationPage.vocabulary.reason.arrows")
+        }
+    }
+
+    private static func vocabularySubtitle(draftRejected: [(line: String, reason: DictationVocabulary.Rejection)], vocabulary: DictationVocabulary) -> String {
+        var lines = [L10n.tr("dictationPage.vocabulary.format")]
+        let rejected = (draftRejected + zip(vocabulary.rejected, vocabulary.rejectedReasons).map { (line: $0, reason: $1) })
+            .map { "\($0.line) – \(rejectionReason($0.reason))" }
+        if !rejected.isEmpty {
+            let shown = rejected.prefix(3).joined(separator: "; ")
+            let more = rejected.count > 3 ? " +\(rejected.count - 3)" : ""
+            lines.append(L10n.tr("dictationPage.vocabulary.rejected", shown + more))
+        }
+        if vocabulary.hidden > 0 {
+            lines.append(L10n.tr("dictationPage.vocabulary.hidden", vocabulary.hidden))
+        }
+        return lines.joined(separator: "\n")
     }
 
     func handle(event: String, args: [Value]) {
@@ -335,6 +718,107 @@ final class DictationLoomPage: DictatorLoomPage {
         case "setCleanUp":
             guard let value = Self.boolArg(args.first) else { return }
             store.update { $0.cleanUp = value }
+            invalidate()
+
+        case "setVocabulary":
+            state.vocabularyDraft = args.first?.asString ?? ""
+            state.vocabularyPending?.cancel()
+            let work = DispatchWorkItem { [state, store, invalidate] in
+                MainActor.assumeIsolated {
+                    Self.saveVocabulary(state: state, store: store)
+                    invalidate()
+                }
+            }
+            state.vocabularyPending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+            invalidate()
+
+        case "startImport":
+            guard !state.importReading, state.harvestFiles == nil, !state.harvestReading else { return }
+            state.importReading = true
+            readImport { [weak self, state] found, error in
+                state.importReading = false
+                guard let self else { return }
+                self.flushVocabulary()
+                self.state.importCandidates = DictationVocabularyImport.candidates(found, existing: self.store.vocabulary.entries)
+                self.state.importError = error
+                self.invalidate()
+            }
+
+        case "setImportRow":
+            guard let index = args.first?.asString.flatMap(Int.init),
+                  let candidates = state.importCandidates,
+                  let value = Self.boolArg(args.dropFirst().first),
+                  candidates.indices.contains(index) else { return }
+            if value, !candidates[index].checked, !DictationVocabularyImport.canCheck(index, in: candidates, existing: store.vocabulary.entries) {
+                invalidate()
+                return
+            }
+            state.importCandidates?[index].checked = value
+            invalidate()
+
+        case "addImport":
+            guard state.importCandidates?.contains(where: \.checked) == true else { return }
+            addImport()
+
+        case "cancelImport":
+            closeImport()
+            invalidate()
+
+        case "startHarvest":
+            guard !state.harvestReading, !state.importReading, state.harvestFiles == nil, state.importCandidates == nil else { return }
+            state.harvestFiles = []
+            state.harvestUnrecognized = 0
+            state.harvestRejected = []
+            addHarvestFiles(findHarvestFiles(), chosen: false)
+            invalidate()
+
+        case "addHarvestFile":
+            guard harvestStepOpen, harvestIdle else { return }
+            chooseHarvestFiles { [weak self] urls in
+                self?.addHarvestFiles(urls, chosen: true)
+                self?.invalidate()
+            }
+
+        case "setHarvestSource":
+            guard let index = args.first?.asString.flatMap(Int.init),
+                  let value = Self.boolArg(args.dropFirst().first),
+                  harvestStepOpen,
+                  let files = state.harvestFiles,
+                  files.indices.contains(index),
+                  files[index].info?.ready == true else { return }
+            state.harvestFiles?[index].checked = value
+            invalidate()
+
+        case "setHarvestAuthor":
+            guard let index = args.first?.asString.flatMap(Int.init),
+                  let author = args.dropFirst().first?.asString,
+                  let value = Self.boolArg(args.dropFirst(2).first),
+                  harvestStepOpen,
+                  let files = state.harvestFiles,
+                  files.indices.contains(index),
+                  let info = files[index].info,
+                  info.format == .telegramChat,
+                  info.failure == nil,
+                  info.authors.contains(where: { $0.id == author }) else { return }
+            if value {
+                state.harvestFiles?[index].author = author
+            } else if files[index].author == author {
+                state.harvestFiles?[index].author = nil
+            }
+            invalidate()
+
+        case "collectHarvest":
+            collectHarvest()
+
+        case "cancelHarvest":
+            guard harvestStepOpen else { return }
+            if state.harvestReading {
+                state.harvestCancel?.cancel()
+                state.harvestCancel = nil
+            } else {
+                closeHarvest()
+            }
             invalidate()
 
         case "toggleMoreOptions":

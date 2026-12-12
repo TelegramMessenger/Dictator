@@ -81,6 +81,7 @@ final class DictationSettingsStore: ObservableObject {
     var log: (String) -> Void = { _ in }
 
     let url: URL
+    nonisolated let vocabulary: DictationVocabularyStore
     private let launchPreflight = CGPreflightPostEventAccess()
     private let requirement = DictationSettingsStore.designatedRequirement()
     private var tracker = DictationStalePermissionTracker()
@@ -91,6 +92,7 @@ final class DictationSettingsStore: ObservableObject {
 
     init(url: URL = HarnessPaths().dictation) {
         self.url = url
+        vocabulary = DictationVocabularyStore(url: url.deletingLastPathComponent().appendingPathComponent("vocabulary.json"))
         settings = DictationSettings.load(from: url)
         permissions = DictationPermissionStatus(microphone: .needsRequest, accessibility: .needsSettings)
         permissions = readPermissions()

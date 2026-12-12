@@ -58,6 +58,19 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    func testVocabularyPrivacyNoteNamesTheSwitchAndOneRecipient() throws {
+        for language in languages {
+            let translated = try strings(directory("AgentHarnessApp", language).appendingPathComponent("Localizable.strings"))
+            let note = try XCTUnwrap(translated["dictationPage.vocabulary.privacy"])
+            let label = try XCTUnwrap(translated["dictationPage.clean.up.with.ai"])
+            XCTAssertTrue(note.contains("«\(label)»") || note.contains("“\(label)”"), language)
+        }
+        let russian = try strings(directory("AgentHarnessApp", "ru").appendingPathComponent("Localizable.strings"))
+        XCTAssertEqual(russian["dictationPage.vocabulary.privacy"], "Если включено «Исправлять с помощью ИИ», словарь уходит в эту модель, к провайдеру агента.")
+        let persian = try strings(directory("AgentHarnessApp", "fa").appendingPathComponent("Localizable.strings"))
+        XCTAssertFalse(try XCTUnwrap(persian["dictationPage.vocabulary.privacy"]).contains(" و "))
+    }
+
     func testEveryUsageDescriptionIsLocalized() throws {
         let base = try strings(directory("AgentHarnessApp", "en").appendingPathComponent("InfoPlist.strings"))
         let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: package.appendingPathComponent("App/Info.plist")), format: nil) as? [String: Any])

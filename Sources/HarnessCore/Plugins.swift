@@ -27,6 +27,8 @@ public enum HarnessPlugins {
     public static let whisperPort: UInt32 = 8643
     public static let whisperModelBytes: Int64 = 148_000_000
     public static let maximumAudioBytes = 25 * 1024 * 1024
+    static let maximumHints = 100
+    static let maximumHintBytes = 800
 
     public static let all: [HarnessPlugin] = [toolbox(), memory, whisper, speech, office, devkit, browser, search, desktop, tinyasr()]
     public static let defaults = [toolboxId, memoryId]
@@ -94,6 +96,7 @@ public enum HarnessPlugins {
     }
 
     static let whisperServer = #"""
+import inspect
 import io
 import json
 import os
@@ -107,6 +110,7 @@ from faster_whisper import WhisperModel
 
 MODEL = WhisperModel(os.environ.get("WHISPER_MODEL", "base"), device="cpu", compute_type="int8",
                      download_root="/opt/harness-whisper/models", local_files_only=True)
+HOTWORDS = "hotwords" in inspect.signature(MODEL.transcribe).parameters
 LOCK = threading.Lock()
 LIMIT = 25 * 1024 * 1024
 try:
@@ -125,13 +129,19 @@ def candidates(query):
     return result
 
 
-def run(audio, languages):
+def hints(query):
+    raw = parse_qs(query).get("hints", [""])[0]
+    return " ".join(raw.split())[:800]
+
+
+def run(audio, languages, hints):
+    kwargs = {"hotwords": hints} if hints and HOTWORDS else {}
     forced = languages[0] if len(languages) == 1 else None
-    segments, info = MODEL.transcribe(audio, beam_size=1, vad_filter=True, language=forced)
+    segments, info = MODEL.transcribe(audio, beam_size=1, vad_filter=True, language=forced, **kwargs)
     if len(languages) > 1 and info.language not in languages:
         probabilities = dict(info.all_language_probs or [])
         best = max(languages, key=lambda code: probabilities.get(code, 0.0))
-        segments, info = MODEL.transcribe(audio, beam_size=1, vad_filter=True, language=best)
+        segments, info = MODEL.transcribe(audio, beam_size=1, vad_filter=True, language=best, **kwargs)
     return " ".join(segment.text.strip() for segment in segments).strip(), info.language
 
 
@@ -176,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             with io.BytesIO(data) as source:
                 audio = decode(source)
             with LOCK:
-                text, language = run(audio, candidates(url.query))
+                text, language = run(audio, candidates(url.query), hints(url.query))
         except Exception as error:
             return self.reply(422, {"error": "could not decode the audio: %s" % error})
         self.reply(200, {"text": text, "language": language})
@@ -260,7 +270,8 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         done
         [ "$ready" = 1 ] || { journalctl -u harness-whisper.service -n 30 --no-pager >>"$LOG"; fail "whisper service did not start"; }
         report "plugin whisper: transcription service ready"
-        """
+        """,
+        previousSignatures: ["c1e5fd6f9edf1e1b"]
     )
 
     public static let desktopId = "desktop"
@@ -775,7 +786,7 @@ public struct HarnessTranscript: Equatable {
 }
 
 public enum PluginClient {
-    public static func transcribe(audio: Data, languages: [String] = [], timeout seconds: TimeInterval = 180, connect: () throws -> Int32) -> Result<HarnessTranscript, HarnessFailure> {
+    public static func transcribe(audio: Data, languages: [String] = [], hints: [String] = [], timeout seconds: TimeInterval = 180, connect: () throws -> Int32) -> Result<HarnessTranscript, HarnessFailure> {
         guard !audio.isEmpty, audio.count <= HarnessPlugins.maximumAudioBytes else {
             return .failure(HarnessFailure("The voice message is empty or too long."))
         }
@@ -789,7 +800,19 @@ public enum PluginClient {
         var timeout = timeval(tv_sec: max(Int(seconds.rounded(.up)), 1), tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         let codes = languages.filter { !$0.isEmpty && $0.allSatisfy { $0.isLetter && $0.isASCII } }
-        let path = codes.isEmpty ? "/transcribe" : "/transcribe?languages=" + codes.joined(separator: ",")
+        var path = codes.isEmpty ? "/transcribe" : "/transcribe?languages=" + codes.joined(separator: ",")
+        var kept: [String] = []
+        var size = 0
+        for hint in hints.prefix(HarnessPlugins.maximumHints) where !hint.isEmpty {
+            size += hint.utf8.count + (kept.isEmpty ? 0 : 2)
+            guard size <= HarnessPlugins.maximumHintBytes else { break }
+            kept.append(hint)
+        }
+        if !kept.isEmpty {
+            var allowed = CharacterSet.urlQueryAllowed
+            allowed.remove(charactersIn: "&+=#,")
+            path += (codes.isEmpty ? "?hints=" : "&hints=") + (kept.joined(separator: ", ").addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
+        }
         let head = "POST \(path) HTTP/1.1\r\nHost: 127.0.0.1:\(HarnessPlugins.whisperPort)\r\nContent-Type: application/octet-stream\r\nContent-Length: \(audio.count)\r\nConnection: close\r\n\r\n"
         let writer = SocketWriter(fd: fd)
         writer.write(Data(head.utf8))

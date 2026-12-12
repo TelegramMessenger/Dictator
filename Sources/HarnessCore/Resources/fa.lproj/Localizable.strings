@@ -1876,7 +1876,12 @@
 "diagnostic.DictationAudio.the.engine.refused.to.prepare" = "موتور برای اجرا آماده نشد";
 "diagnostic.DictationCleanup.the.agent.isn.t.running.so.its.model.can.t.clean.up.the.text" = "عامل اجرا نشده است و مدل آن نمی‌تواند متن را اصلاح کند.";
 "diagnostic.DictationEventTap.dictator.listens.for.its.dictation.shortcut" = "Dictator میان‌بر گفتارنویسی را دنبال می‌کند";
+"diagnostic.DictationHarvest.the.file.can.t.be.read" = "خواندن فایل ممکن نیست.";
+"diagnostic.DictationHarvest.the.file.is.too.big.export.individual.chats" = "فایل خیلی بزرگ است: گفتگوها را جداگانه صادر کنید.";
 "diagnostic.DictationSession.dictating" = "گفتارنویسی";
+"diagnostic.DictationVocabularyImport.handy.s.dictionary.can.t.be.read" = "فرهنگ‌لغت Handy خوانده نمی‌شود.";
+"diagnostic.DictationVocabularyImport.quit.wispr.flow.and.try.again" = "Wispr Flow را ببندید و دوباره امتحان کنید.";
+"diagnostic.DictationVocabularyImport.wispr.flow.s.dictionary.can.t.be.read" = "فرهنگ‌لغت Wispr Flow خوانده نمی‌شود.";
 "diagnostic.GuestReviewWidget.send.it" = "ارسال";
 "diagnostic.GuestReviewWidget.try.again" = "تلاش دوباره";
 "diagnostic.GuestReviewWidget.show.more.options" = "نمایش گزینه‌های بیشتر";

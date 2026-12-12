@@ -887,6 +887,87 @@ final class PluginTests: XCTestCase {
         XCTAssertEqual(python.terminationStatus, 0)
     }
 
+    private func runWhisperServer(supportsHotwords: Bool, script: String) throws -> String {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("whisper_probe_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = directory.appendingPathComponent("server.py")
+        try HarnessPlugins.whisperServer.write(to: server, atomically: true, encoding: .utf8)
+        let driver = directory.appendingPathComponent("driver.py")
+        try Data("""
+        import sys, types, json
+        calls = []
+        class Segment:
+            text = " hi "
+        class Info:
+            language = "de"
+            all_language_probs = None
+        class WhisperModel:
+            def __init__(self, *args, **kwargs):
+                pass
+        if sys.argv[2] == "1":
+            def transcribe(self, audio, beam_size=1, vad_filter=True, language=None, hotwords=None):
+                calls.append([hotwords] if hotwords else [])
+                return iter([Segment()]), Info()
+        else:
+            def transcribe(self, audio, beam_size=1, vad_filter=True, language=None):
+                calls.append([])
+                return iter([Segment()]), Info()
+        WhisperModel.transcribe = transcribe
+        for name in ("av", "numpy", "faster_whisper"):
+            sys.modules[name] = types.ModuleType(name)
+        sys.modules["av"].audio = types.SimpleNamespace(resampler=None)
+        sys.modules["faster_whisper"].WhisperModel = WhisperModel
+        source = open(sys.argv[1]).read()
+        namespace = {"__name__": "probe"}
+        exec(compile(source[:source.rindex("ThreadingHTTPServer((")], "server", "exec"), namespace)
+        \(script)
+        """.utf8).write(to: driver)
+        let python = Process()
+        python.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        python.arguments = ["-I", driver.path, server.path, supportsHotwords ? "1" : "0"]
+        let output = Pipe()
+        let errors = Pipe()
+        python.standardOutput = output
+        python.standardError = errors
+        try python.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        let failure = errors.fileHandleForReading.readDataToEndOfFile()
+        python.waitUntilExit()
+        XCTAssertEqual(python.terminationStatus, 0, String(decoding: failure, as: UTF8.self))
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func testWhisperServerPassesHotwordsOnlyWhenSupported() throws {
+        XCTAssertTrue(HarnessPlugins.whisperServer.contains("inspect.signature(MODEL.transcribe)"))
+        XCTAssertTrue(HarnessPlugins.whisperServer.contains("{\"hotwords\": hints}"))
+        let probe = """
+        print(json.dumps([namespace["hints"]("hints=a%2C%20b"), len(namespace["hints"]("hints=" + "x" * 900)), namespace["hints"]("languages=ru"), namespace["hints"]("hints=a%20%20%20b%0Ac"), namespace["HOTWORDS"]]))
+        """
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: true, script: probe), #"["a, b", 800, "", "a b c", true]"#)
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: false, script: probe), #"["a, b", 800, "", "a b c", false]"#)
+        let run = """
+        namespace["run"](None, ["ru", "en"], "a, b")
+        namespace["run"](None, ["ru", "en"], "")
+        print(json.dumps(calls))
+        """
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: true, script: run), #"[["a, b"], ["a, b"], [], []]"#)
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: false, script: run), "[[], [], [], []]")
+        let post = """
+        import io
+        handler = namespace["Handler"].__new__(namespace["Handler"])
+        handler.path = "/transcribe?languages=ru&hints=a%2C%20b"
+        handler.headers = {"Content-Length": "3"}
+        handler.rfile = io.BytesIO(b"abc")
+        handler.reply = lambda status, payload: calls.append([status, payload["text"]])
+        namespace["decode"] = lambda source: None
+        handler.do_POST()
+        print(json.dumps(calls))
+        """
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: true, script: post), #"[["a, b"], [200, "hi"]]"#)
+        XCTAssertEqual(try runWhisperServer(supportsHotwords: false, script: post), #"[[], [200, "hi"]]"#)
+    }
+
     func testImageCarriesTheMaintenanceHook() {
         let userData = GuestScripts.userData(config: .default)
         XCTAssertTrue(userData.contains("/etc/systemd/system/harness-maintenance.service"))
@@ -934,6 +1015,42 @@ final class PluginTests: XCTestCase {
         XCTAssertEqual(received, "POST /transcribe?languages=ru,en OggS-audio")
         XCTAssertEqual(PluginClient.transcribe(audio: Data()) { -1 }, .failure(HarnessFailure("The voice message is empty or too long.")))
         XCTAssertEqual(PluginClient.transcribe(audio: Data([1])) { throw AgentLinkError.notConnected }, .failure(HarnessFailure("Whisper isn't running in the VM yet.")))
+    }
+
+    private func requestPath(languages: [String], hints: [String]) -> String {
+        var fds: [Int32] = [0, 0]
+        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds), 0)
+        let served = expectation(description: "served")
+        var received = ""
+        DispatchQueue.global().async {
+            let request = try? HTTPRequestReader(source: FileDescriptorSource(fd: fds[1])).readRequest()
+            received = "\(request?.path ?? "")\(request?.query.map { "?" + $0 } ?? "")"
+            SocketWriter(fd: fds[1]).respondJSON(status: 200, ["text": "ok"])
+            close(fds[1])
+            served.fulfill()
+        }
+        _ = PluginClient.transcribe(audio: Data([1]), languages: languages, hints: hints) { fds[0] }
+        wait(for: [served], timeout: 5)
+        return received
+    }
+
+    func testTranscribeSendsHintsInTheQuery() {
+        XCTAssertEqual(requestPath(languages: ["ru", "en"], hints: ["HLTB", "CLAUDE.md"]), "/transcribe?languages=ru,en&hints=HLTB%2C%20CLAUDE.md")
+        XCTAssertEqual(requestPath(languages: [], hints: ["HLTB", "CLAUDE.md"]), "/transcribe?hints=HLTB%2C%20CLAUDE.md")
+        XCTAssertEqual(requestPath(languages: ["ru"], hints: ["a&b", "c=d+e#f"]), "/transcribe?languages=ru&hints=a%26b%2C%20c%3Dd%2Be%23f")
+        XCTAssertEqual(requestPath(languages: ["ru"], hints: []), "/transcribe?languages=ru")
+        XCTAssertEqual(requestPath(languages: [], hints: ["", ""]), "/transcribe")
+    }
+
+    func testTranscribeTrimsHintsToTheLimits() {
+        let many = (0..<150).map { "w\($0)" }
+        let counted = requestPath(languages: [], hints: many)
+        let hinted = counted.removingPercentEncoding.map { String($0.dropFirst("/transcribe?hints=".count)) } ?? ""
+        XCTAssertEqual(hinted.components(separatedBy: ", ").count, 100)
+        let russian = (0..<100).map { _ in "слово" }
+        let bytes = requestPath(languages: [], hints: russian).removingPercentEncoding.map { String($0.dropFirst("/transcribe?hints=".count)) } ?? ""
+        XCTAssertLessThanOrEqual(bytes.utf8.count, 800)
+        XCTAssertEqual(bytes, Array(repeating: "слово", count: 66).joined(separator: ", "))
     }
 }
 
