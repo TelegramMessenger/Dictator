@@ -333,6 +333,32 @@ final class MissionsTests: XCTestCase {
         XCTAssertNotNil(missions.mission(mission.id)?.contacts.first?.followUpAt, "and the follow-up the agent just set is kept for that retry")
     }
 
+    func testCompletedFollowUpAndItsNoteSurviveTogether() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("missions.json")
+        let clock = Clock()
+        let snapshots = Box<Mission>()
+        let missions = Missions(url: url, journal: Journal(url: nil), now: {
+            if let stored = StateFile.load([Mission].self, from: url, dates: true)?.first {
+                snapshots.add(stored)
+            }
+            return clock.date
+        })
+        let mission = try missions.create(title: "Check", goal: "Check progress", kind: nil, chat: "42", deadline: clock.date).get()
+        let changed = expectation(description: "saved follow-up")
+        missions.onChange = { changed.fulfill() }
+        missions.run = { _, _ in .success("NO_REPLY") }
+        missions.tick()
+        wait(for: [changed], timeout: 5)
+
+        let reopened = Missions(url: url, journal: Journal(url: nil))
+        let saved = try XCTUnwrap(reopened.mission(mission.id))
+        XCTAssertEqual(saved.deadlineNoted, true)
+        XCTAssertEqual(saved.events.last?.text, "Follow-up turn: NO_REPLY")
+        XCTAssertFalse(snapshots.all.contains { $0.deadlineNoted == true && $0.events == mission.events })
+    }
+
     func testAFollowUpCutOffByAQuitIsStillDueAfterARestart() throws {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("missions-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

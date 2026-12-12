@@ -373,6 +373,14 @@ public final class Missions {
             lock.unlock()
             return .failure(failure)
         }
+        recordUpdateLocked(&mission, at: index, date: date)
+        saveLocked()
+        lock.unlock()
+        onChange?()
+        return .success(mission)
+    }
+
+    private func recordUpdateLocked(_ mission: inout Mission, at index: Int, date: Date) {
         if mission.events.count > Missions.maximumEvents {
             mission.events.removeFirst(mission.events.count - Missions.maximumEvents)
         }
@@ -382,10 +390,6 @@ public final class Missions {
         } else {
             items[index] = mission
         }
-        saveLocked()
-        lock.unlock()
-        onChange?()
-        return .success(mission)
     }
 
     static func clean(_ value: String?) -> String? {
@@ -461,10 +465,10 @@ public final class Missions {
         """
     }
 
-    private func settle(_ due: Due, failed: Bool) -> Int {
+    private func settle(_ due: Due, failed: Bool, note: (Int) -> String?) -> Int {
         lock.lock()
-        defer { lock.unlock() }
         guard let index = items.firstIndex(where: { $0.id == due.mission.id }) else {
+            lock.unlock()
             return 0
         }
         let failures = failed ? (items[index].failedWakes ?? 0) + 1 : 0
@@ -490,7 +494,18 @@ public final class Missions {
                 items[index].deadlineRetryAt = nil
             }
         }
-        saveLocked()
+        let event = Missions.clean(note(failures))
+        if let event {
+            let date = now()
+            var mission = items[index]
+            mission.events.append(.init(at: date, text: event))
+            recordUpdateLocked(&mission, at: index, date: date)
+        }
+        saveLocked(attempts: event == nil ? 1 : 2)
+        lock.unlock()
+        if event != nil {
+            onChange?()
+        }
         return failures
     }
 
@@ -513,14 +528,14 @@ public final class Missions {
         switch result {
         case let .success(reply):
             text = SilentReplyFilter.isSilent(reply) || reply.trimmingCharacters(in: .whitespacesAndNewlines) == Automations.silentReply ? nil : "🎯 **\(mission.title)**\n\n\(reply)"
-            _ = settle(due, failed: false)
-            _ = update(mission.id, note: "Follow-up turn: \(reply.prefix(300))")
+            _ = settle(due, failed: false) { _ in "Follow-up turn: \(reply.prefix(300))" }
         case let .failure(error):
-            let failures = settle(due, failed: true)
+            let failures = settle(due, failed: true) { count in
+                count >= Missions.maximumFailedWakes ? "Follow-ups paused after \(count) failed tries: \(error.message.prefix(200))" : nil
+            }
             journal.log("missions", "#\(mission.id) couldn't wake (\(failures) of \(Missions.maximumFailedWakes)): \(error.message)")
             if failures >= Missions.maximumFailedWakes {
                 text = CoreL10n.tr("notice.follow.ups.keep.failing.so.they.re.paused.ask.me", CoreL10n.argument(mission.title), CoreL10n.argument(error.localizedMessage))
-                _ = update(mission.id, note: "Follow-ups paused after \(failures) failed tries: \(error.message.prefix(200))")
             } else if failures == 1 {
                 text = CoreL10n.tr("notice.a.follow.up.couldn.t.run.i.ll.try.again", CoreL10n.argument(mission.title), CoreL10n.argument(error.localizedMessage))
             } else {
@@ -532,13 +547,18 @@ public final class Missions {
         }
     }
 
-    private func saveLocked() {
+    private func saveLocked(attempts: Int = 1) {
         guard let url else {
             return
         }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? encoder.encode(items).write(to: url, options: .atomic)
+        guard let data = try? encoder.encode(items) else { return }
+        for _ in 0 ..< attempts {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if (try? data.write(to: url, options: .atomic)) != nil {
+                break
+            }
+        }
     }
 }
