@@ -1631,6 +1631,16 @@ final class TelegramBotFormatTests: XCTestCase {
         assertValid(wrapped)
     }
 
+    func testEmphasisMatchesWholeMarkersAfterPlainText() {
+        let text = "Ready *️⃣ ***one*** ___two___ **three** __four__ *five* _six_ ~~seven~~ **unfinished"
+        let formatted = TelegramBotMarkdown.render(text)
+        XCTAssertEqual(formatted.text, "Ready *️⃣ one two three four five six seven **unfinished")
+        XCTAssertEqual(entity(formatted, "bold"), ["one", "two", "three", "four"])
+        XCTAssertEqual(entity(formatted, "italic"), ["one", "two", "five", "six"])
+        XCTAssertEqual(entity(formatted, "strikethrough"), ["seven"])
+        assertValid(formatted)
+    }
+
     func testLongReportKeepsEmphasisOnEitherSideOfEachCodeRange() {
         let row = "**🧩 ready `first` and `second` done**"
         let report = Array(repeating: row, count: 100).joined(separator: "\n")
