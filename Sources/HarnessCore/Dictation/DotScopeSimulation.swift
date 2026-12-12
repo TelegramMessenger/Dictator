@@ -606,7 +606,7 @@ public struct DotScopeSimulation {
                 let n = j * columns + i
                 var now: Float = 0
                 var total: Float = 0
-                var lit: [Float] = [0, 0]
+                var lit = SIMD2<Float>.zero
                 for k in 0..<2 {
                     let base = k * samples
                     var best = Float.greatestFiniteMagnitude
