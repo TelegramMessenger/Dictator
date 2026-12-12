@@ -261,7 +261,7 @@ final class ServiceGuardRulesTests: XCTestCase {
 
     func testAnUpgradeKeepsTheInstalledPluginsCurrent() {
         XCTAssertTrue(HarnessPlugins.memory.previousSignatures.contains("48065d2f32bcf784"))
-        for (id, previous) in [("speech", "19882269ca423946"), ("office", "0f34a00ada71ea69"), ("search", "2445a36c1763c624")] {
+        for (id, previous) in [("speech", "19882269ca423946"), ("office", "0f34a00ada71ea69"), ("search", "2445a36c1763c624"), ("whisper", "c1e5fd6f9edf1e1b")] {
             XCTAssertTrue(HarnessPlugins.plugin(id: id)?.previousSignatures.contains(previous) == true, id)
         }
     }

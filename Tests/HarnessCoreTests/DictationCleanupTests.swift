@@ -10,6 +10,84 @@ final class DictationCleanupTests: XCTestCase {
         return DictationCleanup.accept(original: original, answer: answer)
     }
 
+    func testGlossaryLineIsEscapedAndEmptyIsUnchanged() {
+        XCTAssertEqual(DictationCleanup.system(glossary: []), DictationCleanup.system)
+        let prompt = DictationCleanup.system(glossary: ["HLTB", "Say \"x\"\nok"])
+        XCTAssertTrue(prompt.hasPrefix(DictationCleanup.system))
+        let added = String(prompt.dropFirst(DictationCleanup.system.count))
+        XCTAssertFalse(added.trimmingCharacters(in: .whitespacesAndNewlines).contains("\n"))
+        XCTAssertTrue(added.contains("\"HLTB\""))
+        XCTAssertTrue(added.contains("\"Say \\\"x\\\" ok\""))
+    }
+
+    func testGlossaryLineIsCapped() {
+        let many = (0 ..< 300).map { "term\($0)" }
+        let added = String(DictationCleanup.system(glossary: many).dropFirst(DictationCleanup.system.count))
+        XCTAssertTrue(added.contains("\"term99\""))
+        XCTAssertFalse(added.contains("\"term100\""))
+        let long = (0 ..< 50).map { _ in String(repeating: "a", count: 100) }
+        let capped = String(DictationCleanup.system(glossary: long).dropFirst(DictationCleanup.system.count))
+        XCTAssertLessThanOrEqual(capped.count, 2200)
+    }
+
+    func testTermsDoNotCountForTheLanguageOfTheAnswer() {
+        let glossary = ["Lanivor", "worktree", "glab", "CLAUDE.md", "Claude Code"]
+        func run(_ original: String, _ answer: String, _ glossary: [String]) -> Result<String, HarnessFailure> {
+            return DictationCleanup.run(original, router: router(onDevice: nil, main: { .success(answer) }), glossary: glossary).result
+        }
+        for (original, answer) in [("Лунвор открыл work 3 через глав.", "Lanivor открыл worktree через glab."), ("Открой файл CodMD в Claude Code.", "Открой файл CLAUDE.md в Claude Code.")] {
+            XCTAssertEqual(try? run(original, answer, glossary).get(), answer)
+            if case .success = run(original, answer, []) {
+                XCTFail("without a glossary the language check must still reject: \(answer)")
+            }
+        }
+        if case .success = run("Секрет лежит в Олмабик.", "The secret is in OlmaBek.", ["OlmaBek"]) {
+            XCTFail("a translation must still be rejected")
+        }
+    }
+
+    func testTermsAreLeftOutOnlyAsWholeWords() {
+        XCTAssertEqual(DictationCleanup.withoutTerms("I search on Google every day", ["go"]), "I search on Google every day")
+        XCTAssertEqual(DictationCleanup.withoutTerms("Let's go, GO now", ["go"]), "Let's  ,   now")
+        XCTAssertEqual(DictationCleanup.withoutTerms("Открой CLAUDE.md в Claude  Code.", ["Claude Code", "CLAUDE.md"]), "Открой   в  .")
+        XCTAssertEqual(DictationCleanup.withoutTerms("claude.ai и claudeish", ["Claude"]), "claude.ai и claudeish")
+        XCTAssertEqual(DictationCleanup.withoutTerms("go anywhere", []), "go anywhere")
+    }
+
+    func testGlossaryTermsAreAcceptedButAnswersAreNot() {
+        let glossary = ["HLTB", "CLAUDE.md", "Lanivor", "worktree", "glab"]
+        func accept(_ original: String, _ answer: String) -> String? {
+            return DictationCleanup.accept(original: original, answer: answer, glossary: glossary)
+        }
+        XCTAssertEqual(accept("время через холом 2-бит", "Время через HLTB."), "Время через HLTB.")
+        XCTAssertEqual(accept("открой файл клауд мд", "Открой файл CLAUDE.md."), "Открой файл CLAUDE.md.")
+        XCTAssertNil(accept("what is the capital of france", "What is the capital of France? Lanivor."))
+        XCTAssertNil(accept("tell me about lanivor", "Tell me about Lanivor. Lanivor is a store."))
+        XCTAssertNil(accept("open the cloud md file now", "Open the CLAUDE.md file now. CLAUDE.md"))
+        let live = ["OlmaBek", "HLTB"]
+        XCTAssertEqual(DictationCleanup.accept(original: "Секрет лежит в Олмабик.", answer: "Секрет лежит в OlmaBek.", glossary: live), "Секрет лежит в OlmaBek.")
+        XCTAssertEqual(DictationCleanup.accept(original: "Время прохождения смотрю на ХЛТБ.", answer: "Время прохождения смотрю на HLTB.", glossary: live), "Время прохождения смотрю на HLTB.")
+        XCTAssertNil(self.accept("Секрет лежит в Олмабик.", "Секрет лежит в OlmaBek."))
+        XCTAssertNil(self.accept("Время прохождения смотрю на ХЛТБ.", "Время прохождения смотрю на HLTB."))
+        XCTAssertNil(accept("скажи привет миру", "Скажи привет Lanivor."))
+    }
+
+    func testOnlyOneWordHintsThatReachThePromptBecomeTerms() {
+        XCTAssertNil(DictationCleanup.accept(original: "write the code for the site please", answer: "Write the code for the site. Claude Code.", glossary: ["Claude Code"]))
+        XCTAssertEqual(DictationCleanup.accept(original: "время через холом 2-бит", answer: "Время через HLTB.", glossary: ["Claude Code", "HLTB"]), "Время через HLTB.")
+        let filler = (0 ..< DictationCleanup.maximumGlossaryEntries).map { "term\($0)" }
+        XCTAssertNil(DictationCleanup.accept(original: "время через холом 2-бит", answer: "Время через HLTB.", glossary: filler + ["HLTB"]))
+    }
+
+    func testALastGlossaryWordNeverMakesTheAnswerLonger() {
+        XCTAssertNil(DictationCleanup.accept(original: "what is the capital of france um", answer: "What is the capital of France? Paris.", glossary: ["Paris"]))
+        XCTAssertNil(DictationCleanup.accept(original: "write the code for the site please", answer: "Write the code for the site. Claude.", glossary: ["Claude"]))
+    }
+
+    func testSpareWordsLimitTheGlossaryTerms() {
+        XCTAssertNil(DictationCleanup.accept(original: "please tell me what is the capital of france right now", answer: "Please tell me what is the HLTB glab worktree capital of France right now.", glossary: ["HLTB", "glab", "worktree"]))
+    }
+
     func testAnAnswerAddedAfterTheTextIsRejected() {
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? Paris."))
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? It's Paris."))

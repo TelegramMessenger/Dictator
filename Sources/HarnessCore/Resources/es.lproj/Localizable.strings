@@ -1877,6 +1877,7 @@
 "diagnostic.DictationCleanup.the.agent.isn.t.running.so.its.model.can.t.clean.up.the.text" = "El agente no está en ejecución, así que su modelo no puede corregir el texto.";
 "diagnostic.DictationEventTap.dictator.listens.for.its.dictation.shortcut" = "Dictator escucha el atajo de dictado";
 "diagnostic.DictationSession.dictating" = "Dictando";
+"diagnostic.DictationVocabularyImport.handy.s.dictionary.can.t.be.read" = "No se puede leer el diccionario de Handy.";
 "diagnostic.GuestReviewWidget.send.it" = "Enviar";
 "diagnostic.GuestReviewWidget.try.again" = "Reintentar";
 "diagnostic.GuestReviewWidget.show.more.options" = "Mostrar más opciones";

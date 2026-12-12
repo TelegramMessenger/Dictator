@@ -64,7 +64,7 @@ struct DictationPageProviders {
 
 @MainActor
 final class DictationSettingsStore: ObservableObject {
-    static let shared = DictationSettingsStore()
+    static let shared = DictationSettingsStore(journal: HarnessController.shared.harness?.journal)
     static let pollInterval: TimeInterval = 0.25
 
     @Published private(set) var settings: DictationSettings
@@ -81,6 +81,7 @@ final class DictationSettingsStore: ObservableObject {
     var log: (String) -> Void = { _ in }
 
     let url: URL
+    nonisolated let vocabulary: DictationVocabularyStore
     private let launchPreflight = CGPreflightPostEventAccess()
     private let requirement = DictationSettingsStore.designatedRequirement()
     private var tracker = DictationStalePermissionTracker()
@@ -89,8 +90,9 @@ final class DictationSettingsStore: ObservableObject {
     private var watchers = 0
     private var observer: NSObjectProtocol?
 
-    init(url: URL = HarnessPaths().dictation) {
+    init(url: URL = HarnessPaths().dictation, vocabularyURL: URL = HarnessPaths().vocabulary, journal: Journal? = nil) {
         self.url = url
+        vocabulary = DictationVocabularyStore(url: vocabularyURL, journal: journal)
         settings = DictationSettings.load(from: url)
         permissions = DictationPermissionStatus(microphone: .needsRequest, accessibility: .needsSettings)
         permissions = readPermissions()

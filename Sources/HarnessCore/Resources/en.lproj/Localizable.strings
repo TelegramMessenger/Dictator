@@ -1887,6 +1887,7 @@
 "diagnostic.DictationCleanup.the.agent.isn.t.running.so.its.model.can.t.clean.up.the.text" = "The agent isn't running, so its model can't clean up the text.";
 "diagnostic.DictationEventTap.dictator.listens.for.its.dictation.shortcut" = "Dictator listens for its dictation shortcut";
 "diagnostic.DictationSession.dictating" = "Dictating";
+"diagnostic.DictationVocabularyImport.handy.s.dictionary.can.t.be.read" = "Handy's dictionary can't be read.";
 "diagnostic.GuestReviewWidget.send.it" = "Send it";
 "diagnostic.GuestReviewWidget.try.again" = "Try again";
 "diagnostic.GuestReviewWidget.show.more.options" = "Show more options";

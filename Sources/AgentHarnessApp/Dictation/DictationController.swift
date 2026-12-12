@@ -66,6 +66,7 @@ final class DictationLink: @unchecked Sendable {
     let diagnostics = DictationDiagnostics()
     var harness: Harness?
     var journal: Journal?
+    var vocabulary: DictationVocabularyStore?
     var driver: DictationSessionDriver?
 
     var settings: DictationSettings {
@@ -223,22 +224,30 @@ final class DictationLink: @unchecked Sendable {
         switch kind {
         case .speechTranscriber, .dictationTranscriber:
             if #available(macOS 26.0, *) {
+                let hints = vocabulary?.current.hints ?? []
                 return racing(kind) { [weak self] in
                     let recognizer = AppleAnalyzerRecognizer(kind: kind)
+                    recognizer.contextualStrings = hints
                     recognizer.log = { line in self?.log(line) }
                     return recognizer
                 }
             }
             return nil
         case .speechRecognizer:
-            return racing(kind) { LegacySpeechRecognizer() }
+            let hints = vocabulary?.current.hints ?? []
+            return racing(kind) {
+                let recognizer = LegacySpeechRecognizer()
+                recognizer.contextualStrings = hints
+                return recognizer
+            }
         case .whisper:
             guard let harness else { return nil }
             let settings = settings
             let planned = locales.compactMap { Locale(identifier: $0).language.languageCode?.identifier }
             let languages = WhisperVMRecognizer.languages(locale: locale.identifier(.bcp47), extra: planned + settings.whisperLanguages)
-            return WhisperVMRecognizer(languages: languages) { audio, languages, timeout in
-                harness.transcribe(audio, languages: languages, timeout: timeout)
+            let hints = vocabulary?.current.hints ?? []
+            return WhisperVMRecognizer(languages: languages, hints: hints) { audio, languages, hints, timeout in
+                harness.transcribe(audio, languages: languages, hints: hints, timeout: timeout)
             }
         case .tinyasr:
             guard let harness else { return nil }
@@ -268,6 +277,7 @@ final class DictationLink: @unchecked Sendable {
         if update.decided, let language = update.language, !DictationShownText.text(of: update).isEmpty {
             tracks[id, default: DictationSessionTrack()].language = language
         }
+        let vocabulary = self.vocabulary?.current ?? DictationVocabulary(entries: [])
         var stable: String?
         if update.decided {
             var words = stableWords[id] ?? DictationStableWords()
@@ -275,11 +285,11 @@ final class DictationLink: @unchecked Sendable {
             live.committed = words.typeable(committed: update.committed, volatile: update.volatile)
             stableWords[id] = words
             if DictationLiveTyping.enabled(settings: settings, update: live) {
-                stable = live.committed
+                stable = vocabulary.apply(vocabulary.holdBack(live.committed))
             }
         }
         if settings.typesAsYouSpeak, !settings.copyOnly {
-            DictationPaster.shared.typeLive(session: id, heard: DictationShownText.text(of: update), stable: stable, target: peekTarget(id)) { [weak self] in
+            DictationPaster.shared.typeLive(session: id, heard: vocabulary.apply(DictationShownText.text(of: update)), stable: stable, target: peekTarget(id)) { [weak self] in
                 !(self?.stopped ?? true)
             }
         }
@@ -311,11 +321,26 @@ final class DictationLink: @unchecked Sendable {
         let target = takeTarget(id)
         let secure = secured.contains(id)
         secured = secured.filter { $0 > id }
+        let vocabulary = self.vocabulary?.current ?? DictationVocabulary(entries: [])
         cleaning.async { [weak self] in
             guard let self else { return }
-            let final = settings.cleanUp ? self.cleaned(text, target: target, secure: secure) : text
+            let final = Self.finalText(text, vocabulary: vocabulary, cleanUp: settings.cleanUp, passwordField: Self.passwordField(target, secure: secure)) {
+                self.cleaned($0, target: target, secure: secure)
+            }
             self.paste(id, final, target: target, settings: settings, paster: paster, done: done)
         }
+    }
+
+    static func finalText(_ text: String, vocabulary: DictationVocabulary, cleanUp: Bool, passwordField: Bool, clean: (String) -> String) -> String {
+        guard !passwordField else {
+            return cleanUp ? clean(text) : text
+        }
+        let heard = vocabulary.apply(text)
+        return cleanUp ? vocabulary.apply(clean(heard)) : heard
+    }
+
+    private static func passwordField(_ target: DictationPressTarget?, secure: Bool) -> Bool {
+        secure || target?.focus?.secure == true || DictationEventTap.secureEventInputEnabled
     }
 
     func noteSecureInput() {
@@ -327,7 +352,7 @@ final class DictationLink: @unchecked Sendable {
         guard DictationCleanup.worthCleaning(text) else {
             return text
         }
-        guard !secure, target?.focus?.secure != true, !DictationEventTap.secureEventInputEnabled else {
+        guard !Self.passwordField(target, secure: secure) else {
             log("clean-up skipped for a password field")
             return text
         }
@@ -335,7 +360,7 @@ final class DictationLink: @unchecked Sendable {
         guard let harness, started >= cleanUpPausedUntil else {
             return text
         }
-        let result = harness.cleanDictation(text)
+        let result = harness.cleanDictation(text, glossary: vocabulary?.current.hints ?? [])
         let elapsed = Double(DictationClock.saturating(DictationClock.now(), since: started)) / 1_000_000_000
         switch result {
         case .success(let value):
@@ -547,6 +572,7 @@ final class DictationController: ObservableObject {
         let harness = HarnessController.shared.harness
         link.harness = harness
         link.journal = harness?.journal
+        link.vocabulary = store.vocabulary
         link.stopped = false
         previous = store.settings
         link.settings = store.settings

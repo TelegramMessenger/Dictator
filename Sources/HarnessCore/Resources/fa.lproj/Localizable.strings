@@ -1877,6 +1877,7 @@
 "diagnostic.DictationCleanup.the.agent.isn.t.running.so.its.model.can.t.clean.up.the.text" = "عامل اجرا نشده است و مدل آن نمی‌تواند متن را اصلاح کند.";
 "diagnostic.DictationEventTap.dictator.listens.for.its.dictation.shortcut" = "Dictator میان‌بر گفتارنویسی را دنبال می‌کند";
 "diagnostic.DictationSession.dictating" = "گفتارنویسی";
+"diagnostic.DictationVocabularyImport.handy.s.dictionary.can.t.be.read" = "فرهنگ‌لغت Handy خوانده نمی‌شود.";
 "diagnostic.GuestReviewWidget.send.it" = "ارسال";
 "diagnostic.GuestReviewWidget.try.again" = "تلاش دوباره";
 "diagnostic.GuestReviewWidget.show.more.options" = "نمایش گزینه‌های بیشتر";

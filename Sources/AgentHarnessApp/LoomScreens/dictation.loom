@@ -45,6 +45,12 @@ state showsLog = false
 
 state cleanUp = false
 state cleanUpSubtitle = ""
+state vocabulary = ""
+state vocabularySubtitle = ""
+state showsImport = false
+state importRows = []
+state importSubtitle = ""
+state importCanAdd = false
 
 state moreOptions = false
 
@@ -244,6 +250,47 @@ SettingsPage {
             Toggle(value: cleanUp).onChange { emit("setCleanUp", newValue) }.accessibilityLabel(l10n("dictationPage.clean.up.with.ai")).id("dictation-cleanup")
         }
     }
+
+    SectionGap()
+    SettingsCard {
+        SettingsRow(title: l10n("dictationPage.vocabulary.title"), subtitle: l10n("dictationPage.vocabulary.about")).id("vocabulary-header")
+        RowDivider(inset: 14)
+        HStack(spacing: 8, alignment: .center) {
+            TextField(l10n("dictationPage.vocabulary.title"), text: $vocabulary)
+                .lineLimit(8)
+                .fillWidth()
+                .onChange { emit("setVocabulary", newValue) }
+                .accessibilityLabel(l10n("dictationPage.vocabulary.title"))
+                .id("dictation-vocabulary")
+        }.padding(h: rowPadH, v: rowPadV).fillWidth()
+
+        RowDivider(inset: 14)
+        if showsImport {
+            for item, i in importRows key item.id {
+                VStack(spacing: 0, alignment: .leading) {
+                    SettingsRow(title: item.text, subtitle: item.reason == "" ? item.origin : "\(item.origin) · \(item.reason)") {
+                        Toggle(value: item.checked).onChange { emit("setImportRow", item.id, newValue) }.accessibilityLabel(item.text).id("import-row-\(item.id)")
+                    }
+                    RowDivider(inset: 14)
+                }.fillWidth()
+            }
+            SettingsRow(title: importSubtitle) {
+                HStack(spacing: 8, alignment: .center) {
+                    SecondaryButton(title: l10n("hUDLabView.cancel")).onTap { emit("cancelImport") }.accessibilityLabel(l10n("hUDLabView.cancel")).id("import-cancel")
+                    SecondaryButton(title: l10n("dictationPage.vocabulary.import.add"), enabled: importCanAdd).onTap { emit("addImport") }.accessibilityLabel(l10n("dictationPage.vocabulary.import.add")).id("import-add")
+                }
+            }.id("import-preview")
+            RowDivider(inset: 14)
+        }
+        SettingsRow(title: vocabularySubtitle).id("vocabulary-subtitle")
+        if !showsImport {
+            RowDivider(inset: 14)
+            SettingsRow(title: l10n("dictationPage.vocabulary.import.button")) {
+                Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+            }.onTap { emit("startImport") }.accessibilityLabel(l10n("dictationPage.vocabulary.import.button")).id("import-start")
+        }
+    }
+    SectionNote(text: l10n("dictationPage.vocabulary.privacy")).id("vocabulary-note")
 
     SectionGap()
     SettingsCard {

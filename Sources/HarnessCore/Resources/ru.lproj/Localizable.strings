@@ -1877,6 +1877,7 @@
 "diagnostic.DictationCleanup.the.agent.isn.t.running.so.its.model.can.t.clean.up.the.text" = "Агент не запущен, поэтому его модель не может обработать текст.";
 "diagnostic.DictationEventTap.dictator.listens.for.its.dictation.shortcut" = "Dictator отслеживает сочетание клавиш для диктовки";
 "diagnostic.DictationSession.dictating" = "Диктовка";
+"diagnostic.DictationVocabularyImport.handy.s.dictionary.can.t.be.read" = "Не удалось прочитать словарь Handy.";
 "diagnostic.GuestReviewWidget.send.it" = "Отправить";
 "diagnostic.GuestReviewWidget.try.again" = "Попробовать снова";
 "diagnostic.GuestReviewWidget.show.more.options" = "Показать другие варианты";

@@ -8,6 +8,9 @@ final class DictationLoomPage: DictatorLoomPage {
     let screenID = "dictation"
 
     private static let modifierSides: [ModifierSide] = [.left, .either, .right]
+    nonisolated static let handyURL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/com.pais.handy/settings_store.json")
+
     private static let engineChoices: [DictationEngineChoice] = [.automatic, .apple, .whisper, .tinyasr]
 
     private let controller: HarnessController
@@ -26,6 +29,7 @@ final class DictationLoomPage: DictatorLoomPage {
     var allowPermission: @MainActor (DictationPermissionKind) -> Void
     var cancelInstall: @MainActor () -> Void
     var presentMenu: @MainActor ([DictatorLoomMenuItem]) -> Void
+    var readImport: @MainActor (@escaping @MainActor @Sendable ([DictationImportCandidate], String?) -> Void) -> Void
     var presentLanguagePicker: @MainActor (
         String,
         [PickerLoomPanel.Option],
@@ -67,6 +71,16 @@ final class DictationLoomPage: DictatorLoomPage {
         self.allowPermission = { [weak store] in store?.allow($0) }
         self.cancelInstall = { [weak controller] in controller?.cancelInstall() }
         self.presentMenu = { DictatorLoomMenu.present(items: $0) }
+        self.readImport = { done in
+            DispatchQueue.global().async {
+                let result = DictationLoomPage.readImportSource(handy: DictationLoomPage.handyURL)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        done(result.found, result.error)
+                    }
+                }
+            }
+        }
         self.presentLanguagePicker = { title, options, selected, copy, choose in
             PickerLoomPanel.present(
                 title: title,
@@ -83,6 +97,18 @@ final class DictationLoomPage: DictatorLoomPage {
         if controller.focusTarget?.hasPrefix("dictation.microphone") == true {
             state.moreOptions = true
         }
+
+        if store.vocabulary.reload() {
+            state.vocabularyPending?.cancel()
+            state.vocabularyPending = nil
+            state.vocabularyDraft = nil
+            state.vocabularyRejected = []
+        }
+        let vocabulary = store.vocabulary.current
+        let vocabularyText = state.vocabularyDraft ?? DictationVocabulary.render(store.vocabulary.entries)
+        let vocabularySubtitle = Self.vocabularySubtitle(draftRejected: state.vocabularyRejected, vocabulary: vocabulary)
+        let importRows = makeImportRows()
+        let importSubtitle = makeImportSubtitle()
 
         let settings = store.settings
         let permissions = makePermissionRecords()
@@ -182,6 +208,12 @@ final class DictationLoomPage: DictatorLoomPage {
             "showsLog": .bool(state.showsLog),
             "cleanUp": .bool(settings.cleanUp),
             "cleanUpSubtitle": .string(cleanUpSubtitle),
+            "vocabulary": .string(vocabularyText),
+            "vocabularySubtitle": .string(vocabularySubtitle),
+            "showsImport": .bool(state.importCandidates != nil),
+            "importRows": .list(importRows),
+            "importSubtitle": .string(importSubtitle),
+            "importCanAdd": .bool(state.importCandidates?.contains(where: \.checked) ?? false),
             "moreOptions": .bool(state.moreOptions),
             "microphoneTitle": .string(microphoneTitle),
             "avoidBluetoothMicrophone": .bool(settings.avoidBluetoothMicrophone),
@@ -197,6 +229,119 @@ final class DictationLoomPage: DictatorLoomPage {
             "restoreClipboard": .bool(settings.restoreClipboard),
             "copyOnly": .bool(settings.copyOnly)
         ]
+    }
+
+    func flushVocabulary() {
+        guard let work = state.vocabularyPending else { return }
+        work.perform()
+        work.cancel()
+        state.vocabularyPending = nil
+    }
+
+    private static func saveVocabulary(state: DictationPageState, store: DictationSettingsStore) {
+        let text = state.vocabularyDraft ?? ""
+        let parsed = DictationVocabulary.parseDetailed(text, now: Date())
+        let saved = store.vocabulary.update { DictationVocabulary.merged(parsed.entries, into: $0) }
+        state.vocabularyRejected = parsed.rejected
+        if !saved {
+            state.vocabularyDraft = nil
+        }
+        state.vocabularyPending = nil
+    }
+
+    nonisolated static func readImportSource(handy: URL) -> (found: [DictationImportCandidate], error: String?) {
+        guard FileManager.default.fileExists(atPath: handy.path) else {
+            return ([], nil)
+        }
+        guard let data = try? Data(contentsOf: handy), let rows = DictationVocabularyImport.handy(data, now: Date()) else {
+            return ([], HarnessMessage.text(DictationVocabularyImport.handyUnreadable()))
+        }
+        return (rows, nil)
+    }
+
+    private func makeImportRows() -> [Value] {
+        guard let candidates = state.importCandidates else { return [] }
+        return candidates.enumerated().compactMap { index, candidate in
+            guard DictationVocabularyImport.visible([candidate]).count == 1 else { return nil }
+            let term = candidate.term
+            let text = term.heard.isEmpty ? term.written : term.heard.map { "\($0) → \(term.written)" }.joined(separator: ", ")
+            return .record([
+                "id": .string(String(index)),
+                "text": .string(text),
+                "origin": .string(candidate.origin),
+                "reason": .string(Self.importReason(candidate.reason)),
+                "checked": .bool(candidate.checked)
+            ])
+        }
+    }
+
+    private func makeImportSubtitle() -> String {
+        guard let candidates = state.importCandidates else { return "" }
+        let summary = DictationVocabularyImport.summary(candidates)
+        var lines = [L10n.tr("dictationPage.vocabulary.import.summary", summary.adding, summary.total)]
+        if summary.existing > 0 || summary.unfit > 0 {
+            lines.append(L10n.tr("dictationPage.vocabulary.import.skipped", summary.existing, summary.unfit))
+        }
+        if let error = state.importError {
+            lines.append(error)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func importReason(_ code: String?) -> String {
+        switch code {
+        case DictationVocabularyImport.conflict: return L10n.tr("dictationPage.vocabulary.import.conflict")
+        case DictationVocabularyImport.notTerm: return L10n.tr("dictationPage.vocabulary.import.not.a.term")
+        default: return ""
+        }
+    }
+
+    private func closeImport() {
+        state.importCandidates = nil
+        state.importError = nil
+    }
+
+    private func addImport() {
+        flushVocabulary()
+        let chosen = state.importCandidates ?? []
+        var saved = store.vocabulary.update { DictationVocabularyImport.adding(chosen, to: $0) }
+        if !saved {
+            saved = store.vocabulary.update { DictationVocabularyImport.adding(chosen, to: $0) }
+        }
+        if saved {
+            closeImport()
+            let kept = state.vocabularyRejected.map(\.line)
+            let text = ([DictationVocabulary.render(store.vocabulary.entries)] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
+            state.vocabularyDraft = kept.isEmpty ? nil : text
+        }
+        invalidate()
+    }
+
+    private static func rejectionReason(_ reason: DictationVocabulary.Rejection) -> String {
+        switch reason {
+        case .lines: return L10n.tr("dictationPage.vocabulary.reason.lines")
+        case .length: return L10n.tr("dictationPage.vocabulary.reason.length")
+        case .words: return L10n.tr("dictationPage.vocabulary.reason.words")
+        case .empty: return L10n.tr("dictationPage.vocabulary.reason.empty")
+        case .duplicate: return L10n.tr("dictationPage.vocabulary.reason.duplicate")
+        case .chain: return L10n.tr("dictationPage.vocabulary.reason.chain")
+        case .nested: return L10n.tr("dictationPage.vocabulary.reason.nested")
+        case .overlap: return L10n.tr("dictationPage.vocabulary.reason.overlap")
+        case .conflict: return L10n.tr("dictationPage.vocabulary.reason.conflict")
+        case .arrows: return L10n.tr("dictationPage.vocabulary.reason.arrows")
+        }
+    }
+
+    private static func vocabularySubtitle(draftRejected: [(line: String, reason: DictationVocabulary.Rejection)], vocabulary: DictationVocabulary) -> String {
+        var lines = [L10n.tr("dictationPage.vocabulary.format")]
+        let rejected = (draftRejected + zip(vocabulary.rejected, vocabulary.rejectedReasons).map { (line: $0, reason: $1) })
+            .map { "\($0.line) – \(rejectionReason($0.reason))" }
+        if !rejected.isEmpty {
+            let shown = rejected.prefix(3).joined(separator: "; ")
+            let more = rejected.count > 3 ? " +\(rejected.count - 3)" : ""
+            lines.append(L10n.tr("dictationPage.vocabulary.rejected", shown + more))
+        }
+        return lines.joined(separator: "\n")
     }
 
     func handle(event: String, args: [Value]) {
@@ -335,6 +480,51 @@ final class DictationLoomPage: DictatorLoomPage {
         case "setCleanUp":
             guard let value = Self.boolArg(args.first) else { return }
             store.update { $0.cleanUp = value }
+            invalidate()
+
+        case "setVocabulary":
+            state.vocabularyDraft = args.first?.asString ?? ""
+            state.vocabularyPending?.cancel()
+            let work = DispatchWorkItem { [state, store, invalidate] in
+                MainActor.assumeIsolated {
+                    Self.saveVocabulary(state: state, store: store)
+                    invalidate()
+                }
+            }
+            state.vocabularyPending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+            invalidate()
+
+        case "startImport":
+            guard !state.importReading else { return }
+            state.importReading = true
+            readImport { [weak self, state] found, error in
+                state.importReading = false
+                guard let self else { return }
+                self.flushVocabulary()
+                self.state.importCandidates = DictationVocabularyImport.candidates(found, existing: self.store.vocabulary.entries)
+                self.state.importError = error
+                self.invalidate()
+            }
+
+        case "setImportRow":
+            guard let index = args.first?.asString.flatMap(Int.init),
+                  let candidates = state.importCandidates,
+                  let value = Self.boolArg(args.dropFirst().first),
+                  candidates.indices.contains(index) else { return }
+            if value, !candidates[index].checked, !DictationVocabularyImport.canCheck(index, in: candidates, existing: store.vocabulary.entries) {
+                invalidate()
+                return
+            }
+            state.importCandidates?[index].checked = value
+            invalidate()
+
+        case "addImport":
+            guard state.importCandidates?.contains(where: \.checked) == true else { return }
+            addImport()
+
+        case "cancelImport":
+            closeImport()
             invalidate()
 
         case "toggleMoreOptions":
