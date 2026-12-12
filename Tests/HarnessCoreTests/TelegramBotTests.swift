@@ -1677,6 +1677,25 @@ final class TelegramBotFormatTests: XCTestCase {
         XCTAssertEqual(long.entities.map(\.type), ["expandable_blockquote"])
     }
 
+    func testSlicesAcrossSurrogatePairsAndCombiningMarks() {
+        let reply = TelegramBotFormatted("A😀e\u{301}B", entities: [TelegramBotEntity("bold", offset: 1, length: 4)])
+        XCTAssertEqual(reply.slice(1, 2).text, "\u{FFFD}")
+        XCTAssertEqual(reply.slice(2, 5), TelegramBotFormatted("\u{FFFD}e\u{301}", entities: [TelegramBotEntity("bold", offset: 0, length: 3)]))
+        XCTAssertEqual(reply.slice(4, 6), TelegramBotFormatted("\u{301}B", entities: [TelegramBotEntity("bold", offset: 0, length: 1)]))
+        XCTAssertEqual(reply.slice(-1, 20), reply)
+        XCTAssertEqual(reply.slice(5, 2), TelegramBotFormatted(""))
+    }
+
+    func testSplitMovesAWholeEmojiAndClipsItsFormattingAtTheLimit() {
+        let prefix = String(repeating: "x", count: TelegramBotReply.limit - 1)
+        let bold = TelegramBotEntity("bold", offset: TelegramBotReply.limit - 2, length: 3)
+        let reply = TelegramBotFormatted(prefix + "😀y", entities: [bold])
+        XCTAssertEqual(reply.split(), [
+            TelegramBotFormatted(prefix, entities: [TelegramBotEntity("bold", offset: bold.offset, length: 1)]),
+            TelegramBotFormatted("😀y", entities: [TelegramBotEntity("bold", offset: 0, length: 2)])
+        ])
+    }
+
     func testSplittingReopensEntitiesInTheNextPart() {
         let source = "```\n" + (1 ... 12).map { "line \($0)" }.joined(separator: "\n") + "\n```\n**" + String(repeating: "bold ", count: 6) + "end**"
         let parts = TelegramBotMarkdown.render(source).split(limit: 50)
