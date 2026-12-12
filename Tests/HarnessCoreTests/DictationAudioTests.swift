@@ -247,6 +247,22 @@ final class DictationAudioTests: XCTestCase {
         XCTAssertEqual(Int16(bitPattern: u16(48)), -32767)
     }
 
+    func testWAVClipsAndRoundsSignedSamplesInLittleEndianOrder() {
+        let data = DictationClip.wav([-2, -0.5, 0, 0.5, 2])
+        XCTAssertEqual(Array(data.dropFirst(44)), [
+            0x01, 0x80, 0x00, 0xc0, 0x00, 0x00, 0x00, 0x40, 0xff, 0x7f
+        ])
+        XCTAssertEqual(DictationClip.wav([]).count, 44)
+    }
+
+    func testWAVKeepsSamplesAcrossBlocksWithoutPaddingTheLastBlock() {
+        var samples = [Float](repeating: 0, count: 32_767)
+        samples += [1, -1, 0.5]
+        let data = DictationClip.wav(samples)
+        XCTAssertEqual(data.count, 44 + 2 * samples.count)
+        XCTAssertEqual(Array(data.suffix(6)), [0xff, 0x7f, 0x01, 0x80, 0x00, 0x40])
+    }
+
     func testBluetoothIsAvoidedForTheBuiltInMicUnlessTheLidIsClosed() {
         let builtIn = DictationInputDevice(id: 1, uid: "builtin", name: "MacBook Pro Microphone", transport: .builtIn)
         let airpods = DictationInputDevice(id: 2, uid: "airpods", name: "AirPods", transport: .bluetooth)
