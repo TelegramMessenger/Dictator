@@ -450,6 +450,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private var keys: Any?
     private var query = ""
     private var dictationBadge = 0
+    private var watchingDictation = false
     private var effects = SettingsEffects()
     private var stagedEffects = SettingsEffects()
     private var stagedTake = 0
@@ -646,9 +647,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             NSEvent.removeMonitor(keys)
         }
         keys = nil
-        if section == .dictation {
-            DictationSettingsStore.shared.disappear()
-        }
+        stopWatchingDictation()
         dictation.shortcut.stop()
         dictation.cancel.stop()
         ticker?.invalidate()
@@ -741,7 +740,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         if section == .dictation {
             dictation.shortcut.stop()
             dictation.cancel.stop()
-            DictationSettingsStore.shared.disappear()
+            stopWatchingDictation()
         }
         if section == .setupLab {
             lab?.pause()
@@ -776,6 +775,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
     }
 
+    private func stopWatchingDictation() {
+        guard watchingDictation else { return }
+        watchingDictation = false
+        DictationSettingsStore.shared.disappear()
+    }
+
     private func refresh(_ section: Section) {
         switch section {
         case .overview:
@@ -802,6 +807,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             controller.loadModels()
             controller.refreshChatGPT()
         case .dictation:
+            guard SettingsWindow.shared === self, !watchingDictation else { return }
+            watchingDictation = true
             DictationSettingsStore.shared.appear()
         default:
             break

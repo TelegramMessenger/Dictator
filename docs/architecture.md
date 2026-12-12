@@ -79,6 +79,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   Only one request runs at a time, and results from a previous VM run are discarded.
 - A plugin install completes only after Dictator saves its registration. If registration fails, Dictator reports that failure and ends the current startup attempt.
 - Settings refreshes time-sensitive labels once per second while its window is visible. The ticker pauses when the window is fully covered and refreshes the page when it becomes visible again.
+- The Dictation settings page and its onboarding sheet each hold one permission watcher while open.
+  Leaving the page or closing Settings releases the page's watcher even if several refreshes were queued.
+  Polling stops when the last watcher leaves.
 - When the macOS user session becomes inactive, Dictator suspends the dictation shortcut and microphone readiness. Dictation uses its usual availability checks when the session becomes active again.
 - Dictation releases its audio players after five idle minutes. When tones overlap, the countdown starts when the last sound ends.
 - Apple dictation cancels its pending timer when recognition succeeds or fails. If the deadline expires first,
