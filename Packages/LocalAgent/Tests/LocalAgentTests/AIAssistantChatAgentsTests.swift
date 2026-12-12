@@ -23,6 +23,17 @@ final class AIAssistantChatAgentsTests: LocalAgentTestCase {
         XCTAssertEqual(AIAssistantChatAgents.agents(in: 99, hooks: hooks), [])
     }
 
+    func testRoutingChecksTheFirstWordAndStillFindsALateMention() {
+        let agents = [AIAssistantChatAgents.Named(id: 1, name: "A B")]
+        let text = String(repeating: "notes ", count: 500) + "kick A B"
+        XCTAssertNil(AIAssistantChatAgents.kickTarget(text))
+        XCTAssertNil(AIAssistantChatAgents.addressed(text, agents: agents))
+        XCTAssertEqual(AIAssistantChatAgents.addressed("A B: notes", agents: agents)?.text, "notes")
+        XCTAssertEqual(AIAssistantChatAgents.addressed(text + "\n@AB?", agents: agents)?.agent, 1)
+        XCTAssertEqual(AIAssistantChatAgents.kickTarget("  Kíck\t A\u{2003}B\r\nfrom this chat"), "A B")
+        XCTAssertNil(AIAssistantChatAgents.kickTarget("remove \t\n"))
+    }
+
     func testRemovingAnAgentDropsTheChatOrTheWholeHook() {
         let hooks = [hook(1, agent: 2, chats: [10, 20]), hook(4, agent: 2, chats: [10]), hook(5, agent: 2, chats: [10], paused: true), hook(6, agent: 1, chats: [10])]
         XCTAssertEqual(AIAssistantChatAgents.removal(of: 2, from: 10, hooks: hooks), [.update(hook: 1, chats: [20]), .remove(hook: 4), .remove(hook: 5)])
