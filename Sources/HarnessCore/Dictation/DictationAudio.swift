@@ -359,7 +359,7 @@ public struct DictationClipRecorder {
     }
 
     private mutating func complete(_ id: UInt64, now: UInt64, expired: Bool = false, force: Bool = false) -> DictationClipEvent? {
-        guard let clip = active[id], let through = clip.through, let deadline = clip.deadline else {
+        guard var clip = active[id], let through = clip.through, let deadline = clip.deadline else {
             return nil
         }
         let recordedThrough = clip.start + DictationAudioFormat.nanoseconds(samples: clip.samples.count)
@@ -368,10 +368,11 @@ public struct DictationClipRecorder {
         }
         active[id] = nil
         let keep = min(DictationAudioFormat.samples(nanoseconds: DictationClock.saturating(through, since: clip.start)), clip.samples.count)
-        let samples = Array(clip.samples.prefix(keep))
-        let released = min(DictationAudioFormat.samples(nanoseconds: DictationClock.saturating(clip.releasedAt ?? through, since: clip.start)), samples.count)
-        let tail = samples.count - released
-        return .finished(DictationClip(id: id, start: clip.start, samples: samples, tailSamples: tail))
+        if keep < clip.samples.count {
+            clip.samples.removeLast(clip.samples.count - keep)
+        }
+        let released = min(DictationAudioFormat.samples(nanoseconds: DictationClock.saturating(clip.releasedAt ?? through, since: clip.start)), keep)
+        return .finished(DictationClip(id: id, start: clip.start, samples: clip.samples, tailSamples: keep - released))
     }
 }
 
