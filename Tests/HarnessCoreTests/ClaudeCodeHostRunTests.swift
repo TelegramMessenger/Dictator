@@ -78,6 +78,30 @@ final class ClaudeCodeHostRunTests: XCTestCase {
         XCTAssertTrue(arguments.contains("Bash"))
     }
 
+    func testTruncatedOutputStillReportsTheFinalError() throws {
+        always()
+        let runner = servers.claudeCode
+        let fake = root.appendingPathComponent("partial-output")
+        let script = """
+        #!/bin/sh
+        /bin/cat partial.jsonl
+        printf 'fixture stopped early' >&2
+        exit 1
+        """
+        try script.write(to: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+        runner.binaryPath = { fake.path }
+        let partial = "{\"type\":\"result\",\"result\":\"" + String(repeating: "x", count: 256 * 1024)
+        try partial.write(to: project.appendingPathComponent("partial.jsonl"), atomically: true, encoding: .utf8)
+
+        let job = try start(project)
+        XCTAssertNotNil(job.finished)
+        let saved = try XCTUnwrap(runner.job(job.id))
+        XCTAssertEqual(runner.result(saved)["status"] as? String, "failed")
+        XCTAssertEqual(runner.result(saved)["error"] as? String, "fixture stopped early")
+        XCTAssertNil(saved.summary)
+    }
+
     func testALargeOutputLineKeepsItsStepAndTheFollowingResult() throws {
         always()
         let runner = servers.claudeCode

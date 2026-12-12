@@ -327,11 +327,12 @@ public final class ClaudeCodeRunner {
             }
             guard let self, let job else { return }
             self.condition.lock()
+            defer { self.condition.unlock() }
+            guard job.finished == nil else { return }
             job.errorTail.append(data)
             if job.errorTail.count > 4000 {
                 job.errorTail = job.errorTail.suffix(4000)
             }
-            self.condition.unlock()
         }
         process.terminationHandler = { [weak self, weak job] process in
             let deadline = DispatchTime.now() + ClaudeCodeRunner.drainWait
@@ -378,6 +379,10 @@ public final class ClaudeCodeRunner {
     private func received(_ data: Data, job: Job) {
         guard !data.isEmpty else { return }
         condition.lock()
+        guard job.finished == nil else {
+            condition.unlock()
+            return
+        }
         let previouslyScannedBytes = job.buffer.count
         job.buffer.append(data)
         var lines: [Data] = []
@@ -496,6 +501,8 @@ public final class ClaudeCodeRunner {
                 }
             }
         }
+        job.buffer = Data()
+        job.errorTail = Data()
         job.process = nil
         let seconds = Int(job.finished!.timeIntervalSince(job.started))
         let failed = job.error
