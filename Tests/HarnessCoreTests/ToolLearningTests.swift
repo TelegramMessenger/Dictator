@@ -423,6 +423,21 @@ final class ToolLearningTests: XCTestCase {
         XCTAssertTrue(report.contains("- media_\(name.lowercased()): 1 call, 0% failed, 2.0s average"), report)
     }
 
+    func testLessonsKeepIdOrderAndRespectTheGlobalLimit() {
+        let learning = ToolLearning(url: nil, catalog: [:])
+        let limit = ToolLearning.maximumLessons
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        func failure(_ index: Int) -> Call {
+            bridged("a\(index)", "mcp__test__tool\(index)", "{}", limitError)
+        }
+        turn(learning, user: "first", calls: [failure(1)], now: start)
+        turn(learning, user: "fill", calls: (2 ... limit).map(failure), now: start.addingTimeInterval(1))
+        XCTAssertEqual(learning.lessons.map(\.id), Array(1 ... limit))
+
+        turn(learning, user: "overflow", calls: [failure(limit + 1)], now: start.addingTimeInterval(2))
+        XCTAssertEqual(learning.lessons.map(\.id), Array(2 ... (limit + 1)))
+    }
+
     func testLessonsAndProfilesPersist() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("tool-learning-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
