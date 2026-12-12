@@ -70,10 +70,19 @@ public struct TelegramBotFormatted: Equatable {
     }
 
     func slice(_ lower: Int, _ upper: Int) -> TelegramBotFormatted {
-        let units = Array(text.utf16)
-        let low = max(0, min(lower, units.count))
-        let high = max(low, min(upper, units.count))
-        let piece = String(decoding: units[low ..< high], as: UTF16.self)
+        let units = text.utf16
+        let count = units.count
+        let low = max(0, min(lower, count))
+        let high = max(low, min(upper, count))
+        let start = units.index(units.startIndex, offsetBy: low)
+        let end = high == count ? units.endIndex : units.index(start, offsetBy: high - low)
+        let scalars = text.unicodeScalars
+        let piece: String
+        if let first = start.samePosition(in: scalars), let last = end.samePosition(in: scalars) {
+            piece = String(scalars[first ..< last])
+        } else {
+            piece = String(decoding: units[start ..< end], as: UTF16.self)
+        }
         let kept = entities.compactMap { entity -> TelegramBotEntity? in
             let start = max(entity.offset, low)
             let end = min(entity.end, high)
