@@ -55,6 +55,34 @@ final class UsageLogCalendarTests: XCTestCase {
         }
     }
 
+    func testUnsortedLogExpiresEntriesOnOpenAndWhileIdle() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("usage.json")
+        try Data("""
+        {"enabled":true,"events":[
+          {"kind":"chat","name":"Recent","date":"2025-04-03T08:00:00Z"},
+          {"kind":"feature","name":"Expired","date":"2025-03-04T08:00:00Z"},
+          {"kind":"chat","name":"Boundary","date":"2025-03-05T00:00:00Z"}
+        ]}
+        """.utf8).write(to: url)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        var now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2025-04-04T00:00:00Z"))
+        let log = UsageLog(url: url, journal: Journal(url: nil), calendar: calendar, now: { now })
+        func savedNames() throws -> [String] {
+            let file = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            let events = try XCTUnwrap(file["events"] as? [[String: Any]])
+            return events.compactMap { $0["name"] as? String }.sorted()
+        }
+        XCTAssertEqual(try savedNames(), ["Boundary", "Recent"])
+        XCTAssertEqual(log.digests(after: nil).map(\.day), ["2025-03-05", "2025-04-03"])
+        now.addTimeInterval(1)
+        XCTAssertEqual(log.count, 1)
+        XCTAssertEqual(try savedNames(), ["Recent"])
+    }
+
     func testDigestsGroupPreviouslyStoredEventsInUnsortedDayOrder() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
