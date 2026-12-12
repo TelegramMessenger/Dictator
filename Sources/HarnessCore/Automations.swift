@@ -23,8 +23,11 @@ public struct Automation: Codable, Equatable {
     public var agent: Int? = nil
 
     public var json: [String: Any] {
+        json(using: ISO8601DateFormatter())
+    }
+
+    func json(using formatter: ISO8601DateFormatter) -> [String: Any] {
         var json: [String: Any] = ["id": id, "kind": kind.rawValue, "title": title, "instructions": instructions, "every_minutes": everyMinutes, "paused": paused, "runs": runs, "chat_key": reportTo]
-        let formatter = ISO8601DateFormatter()
         json["next_run"] = paused ? NSNull() : formatter.string(from: nextRun) as Any
         if let chat {
             json["chat"] = chat

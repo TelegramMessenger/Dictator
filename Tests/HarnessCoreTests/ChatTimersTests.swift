@@ -65,6 +65,19 @@ final class ChatTimersTests: XCTestCase {
         XCTAssertEqual(timers.list(chat: "42-11").map(\.id), [timer.id], "it waits in the list until it has rung")
     }
 
+    func testTimerListKeepsDatesAndOnlyIncludesThisChat() throws {
+        let timers = ChatTimers(url: nil, journal: journal()) { _ in true }
+        let start = Date(timeIntervalSince1970: 0)
+        let first = try timers.set(seconds: 10, message: "First", chat: "1-1", now: start).get()
+        _ = try timers.set(seconds: 20, message: "Other", chat: "1-2", now: start).get()
+        let last = try timers.set(seconds: 30, message: "Last", chat: "1-1", now: start).get()
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: nil, timers: timers, account: { _ in "1-1" })
+        let reply = handler.call("list_timers", body: Data("{}".utf8))
+        let result = try XCTUnwrap(reply.body["result"] as? [String: Any])
+        let rows = try XCTUnwrap(result["timers"] as? [[String: Any]])
+        XCTAssertEqual(rows as NSArray, [first.json, last.json] as NSArray)
+    }
+
     func testBadInputIsRefused() {
         let timers = ChatTimers(url: nil, journal: journal()) { _ in true }
         XCTAssertThrowsError(try timers.set(seconds: 0, message: "x", chat: "1-1").get())

@@ -12,8 +12,11 @@ public struct ChatTimer: Codable, Equatable {
     }
 
     var json: [String: Any] {
-        let iso = ISO8601DateFormatter()
-        return ["id": id, "message": message, "rings_at": iso.string(from: due), "seconds_left": max(0, Int(due.timeIntervalSinceNow.rounded(.up)))]
+        json(using: ISO8601DateFormatter())
+    }
+
+    func json(using formatter: ISO8601DateFormatter) -> [String: Any] {
+        return ["id": id, "message": message, "rings_at": formatter.string(from: due), "seconds_left": max(0, Int(due.timeIntervalSinceNow.rounded(.up)))]
     }
 }
 

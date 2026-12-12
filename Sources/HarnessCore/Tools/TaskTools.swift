@@ -163,7 +163,8 @@ final class TaskToolHandler: ToolHandler {
                 ["timer": timer.json, "message": timer.ringsAtOnce ? "The time had already passed since the user's message, so it rings right now; tell the user in one short line." : "Set. It rings on its own at rings_at; confirm in one short line and don't wait for it."]
             }
         case "list_timers":
-            return .ok(["timers": timers.list(chat: chat).map(\.json)])
+            lazy var formatter = ISO8601DateFormatter()
+            return .ok(["timers": timers.list(chat: chat).map { $0.json(using: formatter) }])
         default:
             let cancelled = arguments.int("id").map { timers.cancel(id: $0, chat: chat) } ?? false
             return cancelled ? .ok(["cancelled": true]) : .fail("no pending timer with that id in this chat")
@@ -474,7 +475,8 @@ final class TaskToolHandler: ToolHandler {
                 default: return mission.status.rawValue == filter
                 }
             }
-            return .ok(["missions": all.map(\.summary)])
+            lazy var formatter = ISO8601DateFormatter()
+            return .ok(["missions": all.map { $0.summary(using: formatter) }])
         default:
             break
         }
@@ -534,7 +536,8 @@ final class TaskToolHandler: ToolHandler {
             return respond(automations.schedule(title: arguments.string("title"), prompt: arguments.string("prompt"), at: at, inMinutes: arguments.int("in_minutes"), everyMinutes: arguments.int("every_minutes"), reportTo: reportTo, agent: agent), "Scheduled. The result is posted to the user's chat when it runs.")
         case "list_automations":
             let mine = automations.all.filter { TaskToolHandler.sameAccount($0.reportTo, reportTo) }
-            return .ok(["automations": mine.map(\.json), "now": ISO8601DateFormatter().string(from: Date())])
+            let formatter = ISO8601DateFormatter()
+            return .ok(["automations": mine.map { $0.json(using: formatter) }, "now": formatter.string(from: Date())])
         default:
             break
         }
