@@ -200,15 +200,12 @@ extension Harness {
             let machine = HarnessVirtualMachine(paths: paths, config: HarnessResources.setup(config, plugins: defaults), mode: .provision, proxy: proxy, journal: journal)
             self.machine = machine
             created = machine
-            let timeout = DispatchWorkItem { [weak self] in
-                self?.journal.log("provision", "timed out after 60 minutes")
-                machine.stop(graceful: false)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3600, execute: timeout)
+            let timeout = machine.scheduleStop(after: 3600, channel: "provision")
             limit = timeout
             let watchdog = DispatchSource.makeTimerSource(queue: .main)
             watchdog.schedule(deadline: .now() + 30, repeating: 30)
-            watchdog.setEventHandler { [weak self] in
+            watchdog.setEventHandler { [weak self, weak machine] in
+                guard let machine else { return }
                 eventLock.lock()
                 let silent = ProcessInfo.processInfo.systemUptime - lastEvent
                 let heard = heardFromGuest
@@ -227,9 +224,9 @@ extension Harness {
             watchdog.resume()
             watching = watchdog
             machine.onStop = { [weak self] error in
-                guard let self else { return }
                 timeout.cancel()
                 watchdog.cancel()
+                guard let self else { return }
                 self.machine = nil
                 eventLock.lock()
                 let reported = networkFailures
@@ -1444,15 +1441,11 @@ extension Harness {
             self.machine = machine
             created = machine
             let limit = Harness.maintenanceTimeout * Double(plugins.count)
-            let timeout = DispatchWorkItem { [weak self] in
-                self?.journal.log("plugin", "timed out after \(Int(limit / 60)) minutes")
-                machine.stop(graceful: false)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: timeout)
+            let timeout = machine.scheduleStop(after: limit, channel: "plugin")
             stopTimer = timeout
             machine.onStop = { [weak self, weak machine] error in
-                guard let self else { return }
                 timeout.cancel()
+                guard let self else { return }
                 let stopRequested = machine?.stopRequested ?? false
                 self.machine = nil
                 eventLock.lock()
