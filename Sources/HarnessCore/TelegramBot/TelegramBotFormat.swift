@@ -484,7 +484,7 @@ public enum TelegramBotMarkdown {
 
     static func matches(_ chars: ArraySlice<Character>, at index: Int, _ delimiter: [Character]) -> Bool {
         guard index >= chars.startIndex, index + delimiter.count <= chars.endIndex else { return false }
-        return Array(chars[index ..< (index + delimiter.count)]) == delimiter
+        return chars[index ..< (index + delimiter.count)].elementsEqual(delimiter)
     }
 
     static func opens(_ chars: ArraySlice<Character>, at index: Int, _ delimiter: [Character]) -> Bool {
