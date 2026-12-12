@@ -376,12 +376,24 @@ public final class MacMCPServers {
         return PluginLibrary.builtIn.compactMap(\.mcpServer)
     }
 
-    public var availablePresets: [MacMCPServer] {
-        let builtIn = MacMCPServers.presets
+    private static var bundledPresets: [MacMCPServer] {
+        let builtIn = presets
         let ids = Set(builtIn.map(\.id))
-        let user = PluginLibrary.load(from: url?.deletingLastPathComponent().appendingPathComponent("plugins")).compactMap(\.mcpServer).filter { !ids.contains($0.id) }
-        let remote = RemoteMCPApp.catalog.map(\.server).filter { !ids.contains($0.id) }
-        return builtIn + remote + user.filter { server in !remote.contains { $0.id == server.id } }
+        return builtIn + RemoteMCPApp.catalog.filter { !ids.contains($0.id) }.map(\.server)
+    }
+
+    private var userPresets: [MacMCPServer] {
+        PluginLibrary.load(from: url?.deletingLastPathComponent().appendingPathComponent("plugins")).compactMap(\.mcpServer)
+    }
+
+    public var availablePresets: [MacMCPServer] {
+        let bundled = MacMCPServers.bundledPresets
+        let ids = Set(bundled.map(\.id))
+        return bundled + userPresets.filter { !ids.contains($0.id) }
+    }
+
+    func availablePreset(id: String) -> MacMCPServer? {
+        MacMCPServers.bundledPresets.first { $0.id == id } ?? userPresets.first { $0.id == id }
     }
 
     @discardableResult
