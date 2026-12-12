@@ -42,7 +42,7 @@ public enum TelegramVocabulary {
     }
 
     public static func instantUnread(_ text: String) -> TelegramIntent? {
-        guard text.count <= shortCharacters, !text.hasPrefix("/") else {
+        guard text.dropFirst(shortCharacters).isEmpty, !text.hasPrefix("/") else {
             return nil
         }
         if text.allSatisfy({ $0.isLetter || $0.isNumber || $0.isWhitespace || $0.isPunctuation }), foldedExactUnread.contains(exactKey(text)) {
@@ -103,7 +103,7 @@ public enum TelegramVocabulary {
         if tokens.contains(where: { token in strongPrefixes.contains(where: { token.hasPrefix($0) }) || soundsLikeTelegram(token) }) {
             return true
         }
-        guard tokens.count <= shortWords, text.count <= shortCharacters else {
+        guard tokens.count <= shortWords, text.dropFirst(shortCharacters).isEmpty else {
             return false
         }
         return tokens.contains(where: { token in weakWords.contains(token) || weakPrefixes.contains(where: { token.hasPrefix($0) }) })

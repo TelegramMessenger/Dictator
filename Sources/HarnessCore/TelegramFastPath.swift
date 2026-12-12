@@ -68,7 +68,7 @@ public enum TelegramFastPath {
 
     public static func intent(_ raw: String) -> TelegramIntent? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.count <= 200, !text.contains("\n"), !text.hasPrefix("/") else {
+        guard !text.isEmpty, text.dropFirst(200).isEmpty, !text.contains("\n"), !text.hasPrefix("/") else {
             return nil
         }
         let trimmed = text.trimmingCharacters(in: CharacterSet(charactersIn: "?!.…").union(.whitespaces))
