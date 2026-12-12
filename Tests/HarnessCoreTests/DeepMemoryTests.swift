@@ -188,6 +188,46 @@ final class DeepMemoryTests: XCTestCase {
         XCTAssertEqual(server.calls.last?.path, "/v1/default/banks/\(DeepMemory.bank)/documents/fact-\(item.id)")
     }
 
+    func testUnchangedFactsSkipTheIntermediateWriteButDeletionsPersist() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let server = FakeHindsight()
+        let deep = DeepMemory(stateURL: url, journal: Journal(url: nil)) { try server.connect() }
+        let memory = makeMemory(turns: [])
+        let item = try memory.remember("Use short labels for samples", source: "test").get()
+        XCTAssertTrue(deep.sync(memory: memory, usage: nil, force: false).didWork)
+        let stamp = Date(timeIntervalSince1970: 1_600_000_000)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: url.path)
+        let unchanged = deep.sync(memory: memory, usage: nil, force: false)
+        XCTAssertNil(unchanged.failureMessage)
+        XCTAssertFalse(unchanged.didWork)
+        XCTAssertEqual(try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, stamp)
+        memory.forget(id: item.id)
+        XCTAssertTrue(deep.sync(memory: memory, usage: nil, force: false).didWork)
+        let reopened = DeepMemory(stateURL: url, journal: Journal(url: nil)) { try server.connect() }
+        XCTAssertFalse(reopened.sync(memory: memory, usage: nil, force: false).didWork)
+        XCTAssertEqual(server.calls.filter { $0.method == "DELETE" && $0.path.hasSuffix("/documents/fact-\(item.id)") }.count, 1)
+    }
+
+    func testUnchangedFactsRetryAnUnwrittenCheckpoint() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("state.json")
+        let server = FakeHindsight()
+        let deep = DeepMemory(stateURL: url, journal: Journal(url: nil)) { try server.connect() }
+        let memory = makeMemory(turns: [])
+        _ = try memory.remember("Use short labels for samples", source: "test").get()
+        try Data().write(to: directory)
+        XCTAssertTrue(deep.sync(memory: memory, usage: nil, force: false).didWork)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        try FileManager.default.removeItem(at: directory)
+        XCTAssertNil(deep.sync(memory: memory, usage: nil, force: false).failureMessage)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        let reopened = DeepMemory(stateURL: url, journal: Journal(url: nil)) { try server.connect() }
+        XCTAssertFalse(reopened.sync(memory: memory, usage: nil, force: false).didWork)
+        XCTAssertEqual(server.calls.filter { $0.path.hasSuffix("/memories") }.count, 1)
+    }
+
     func testRebuildAfterDataLossResendsEverything() throws {
         let server = FakeHindsight()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("deep-\(UUID().uuidString).json")
