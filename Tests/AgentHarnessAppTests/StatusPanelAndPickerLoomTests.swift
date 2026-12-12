@@ -401,6 +401,29 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
         XCTAssertEqual(chosenLanguages, ["en-US"])
     }
 
+    func testPickerLoomPanelSearchesSharedLabelsAndSubtitlesAcrossTerms() {
+        let picker = PickerLoomPanel(
+            title: "Model",
+            options: [
+                .init(id: "alpha/one", title: "alpha/one", subtitle: "Local"),
+                .init(id: "alpha/two", title: "Second", subtitle: "Remote"),
+                .init(id: "Cafe\u{301}/three", title: "Café/three")
+            ],
+            selectedID: "alpha/two",
+            copy: Self.modelPickerCopy
+        ) { _ in }
+
+        picker.filter("LOCAL\tone")
+        XCTAssertEqual(picker.results.map(\.id), ["alpha/one"])
+        picker.filter("alpha second")
+        XCTAssertEqual(picker.results.map(\.id), ["alpha/two"])
+        picker.filter("\u{301}/three")
+        XCTAssertEqual(picker.results.map(\.title), ["Café/three"])
+        picker.filter(" \n ")
+        XCTAssertEqual(picker.results, picker.options)
+        XCTAssertEqual(picker.highlightedIndex, 1)
+    }
+
     func testPickerLoomPanelHandlesEmptyStateTapsAndEscape() throws {
         var chosen: [String] = []
         var dismissCount = 0
