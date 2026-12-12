@@ -59,4 +59,56 @@ final class DictationRecognizerTests: XCTestCase {
         XCTAssertEqual(DictationFallback.decide(engine: .speechRecognizer, result: .failure(.permissionUndetermined), loudestDBFS: -45, plan: automatic, retried: false), .retry(.whisper))
         XCTAssertEqual(DictationFallback.decide(engine: .speechRecognizer, result: .failure(.permissionUndetermined), loudestDBFS: -45, plan: apple, retried: false), .fail(.permissionUndetermined))
     }
+
+    private final class TimeoutCapture: Sendable {
+        let released: XCTestExpectation
+
+        init(_ released: XCTestExpectation) {
+            self.released = released
+        }
+
+        deinit {
+            released.fulfill()
+        }
+    }
+
+    func testFinishingEarlyReleasesTheTimeoutHandler() async throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("SpeechAnalyzer requires macOS 26") }
+        enum Failure: Error { case expected }
+        for fails in [false, true] {
+            let released = expectation(description: "Timeout handler released")
+            let result = await AppleAnalyzerRecognizer.withDeadline(60) {
+                if fails { throw Failure.expected }
+                return 42
+            } onTimeout: { [capture = TimeoutCapture(released)] in
+                withExtendedLifetime(capture) { XCTFail("Unexpected timeout") }
+            }
+            if fails {
+                guard case .failure(Failure.expected)? = result else { return XCTFail("Expected failure") }
+            } else {
+                XCTAssertEqual(try result?.get(), 42)
+            }
+            await fulfillment(of: [released], timeout: 2)
+        }
+    }
+
+    func testLateResultDoesNotCancelTimeoutCleanup() async throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("SpeechAnalyzer requires macOS 26") }
+        let work = AsyncStream<Void>.makeStream()
+        let cleaned = expectation(description: "Timeout cleanup completed")
+        let result = await AppleAnalyzerRecognizer.withDeadline(0) {
+            for await _ in work.stream {}
+            return 42
+        } onTimeout: {
+            work.continuation.finish()
+            do {
+                try await Task.sleep(nanoseconds: 50_000_000)
+            } catch {
+                XCTFail("Cleanup was cancelled")
+            }
+            cleaned.fulfill()
+        }
+        XCTAssertNil(result)
+        await fulfillment(of: [cleaned], timeout: 2)
+    }
 }
