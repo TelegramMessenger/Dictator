@@ -247,6 +247,8 @@ endpoint, the placeholder key, the per-boot API key, the toolsets and the two MC
 
 For Blender renders on the Mac, Dictator checks the 40 MiB attachment limit before loading the finished image.
 For larger images, reduce the render size or choose JPEG output.
+If Blender exits with an error before confirming completion, Dictator keeps the log and removes the
+partial image only when a single file matches the expected output name and format.
 
 ## Loom widgets
 

@@ -299,10 +299,18 @@ print("HARNESS_DONE", flush=True)
         let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
         outcome.device = text.components(separatedBy: "\n").first { $0.hasPrefix("HARNESS_DEVICE: ") }.map { String($0.dropFirst("HARNESS_DEVICE: ".count)) }
         let extensions = format == "jpg" ? ["jpg", "jpeg"] : [format]
-        let output = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil))?.first { $0.lastPathComponent.hasPrefix("render") && extensions.contains($0.pathExtension.lowercased()) }
-        if let output, text.contains("HARNESS_DONE") {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        let images = files.lazy.filter { $0.lastPathComponent.hasPrefix("render") && extensions.contains($0.pathExtension.lowercased()) }
+        if let output = images.first, text.contains("HARNESS_DONE") {
             outcome.output = output
             return
+        }
+        if !process.isRunning, process.terminationStatus != 0 {
+            let partials = images.filter { $0.deletingPathExtension().lastPathComponent == "render" }
+            if partials.count == 1, let image = partials.first,
+               (try? image.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                try? FileManager.default.removeItem(at: image)
+            }
         }
         let reported = text.components(separatedBy: "\n").first { $0.contains("HARNESS_ERROR: ") }.map { String($0[$0.range(of: "HARNESS_ERROR: ")!.upperBound...]) }
         let tail = text.components(separatedBy: "\n").filter { !$0.isEmpty }.suffix(12).joined(separator: "\n")
