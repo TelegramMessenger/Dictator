@@ -69,6 +69,19 @@ final class PluginManifestTests: XCTestCase {
         XCTAssertEqual(try PluginManifest.parse(manifest.markdown).get(), manifest)
     }
 
+    func testSetupUsesOnlyLinesAfterTheFrontMatter() throws {
+        let header = "---\nid: sample\nname: Sample\n---\n"
+        for prefix in ["", "## Setup\n\n"] {
+            let text = header + prefix + "```bash setup\nprepare\n```\nGuide"
+            let manifest = try PluginManifest.parse(text.replacingOccurrences(of: "\n", with: "\r\n")).get()
+            XCTAssertEqual(manifest.setup, "prepare")
+            XCTAssertEqual(manifest.guide, "Guide")
+        }
+        let unfinished = try PluginManifest.parse(header + "Guide\n```bash setup\nprepare").get()
+        XCTAssertEqual(unfinished.guide, "Guide")
+        XCTAssertEqual(unfinished.setup, "prepare")
+    }
+
     func testBundledPluginsAllLoad() throws {
         let directory = try XCTUnwrap(PluginLibrary.directory)
         let names = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".md") && $0 != "README.md" }
