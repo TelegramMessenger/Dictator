@@ -35,6 +35,27 @@ final class WorkspaceEndpointTests: XCTestCase {
         XCTAssertTrue(automations.all.isEmpty)
     }
 
+    func testTaskListsKeepTheSameSummariesAndExposeChatOnlyToTheClient() throws {
+        let journal = Journal(url: nil)
+        let tasks = BackgroundTasks(journal: journal, link: { nil }, isAppConnected: { true }, deliver: { _ in true })
+        let handler = TaskToolHandler(tasks: tasks, automations: nil, agents: nil, account: { _ in nil })
+        let socket = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let server = ClientServer(socketURL: socket, hooks: ClientHooks(link: { nil }), journal: journal, tasks: tasks)
+        for chat in ["first", "second"] {
+            let task = tasks.track(title: chat, prompt: "Build", chat: chat, source: "Sample", session: chat, stop: {})
+            tasks.finishTracked(task.id, result: "Done", failed: false)
+        }
+
+        let reply = handler.call("list_background_tasks", body: Data())
+        let result = try XCTUnwrap(reply.body["result"] as? [String: Any])
+        let toolRows = try XCTUnwrap(result["tasks"] as? [[String: Any]])
+        let clientRows = try XCTUnwrap(groupsRequest(server, "GET", "/v1/tasks").json["tasks"] as? [[String: Any]])
+        XCTAssertEqual(toolRows as NSArray, tasks.all.reversed().map(\.json) as NSArray)
+        XCTAssertTrue(toolRows.allSatisfy { $0["chat"] == nil })
+        XCTAssertEqual(clientRows.compactMap { $0["chat"] as? String }, ["second", "first"])
+        XCTAssertEqual(clientRows.map { $0.filter { $0.key != "chat" } } as NSArray, toolRows as NSArray)
+    }
+
     func testTelegramCanReadAndForgetMemoriesAndShareUsage() throws {
         let memory = UserMemory(url: nil, journal: Journal(url: nil))
         let usage = UsageLog(url: nil, journal: Journal(url: nil))

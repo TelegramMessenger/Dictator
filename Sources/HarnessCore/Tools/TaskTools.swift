@@ -105,7 +105,8 @@ final class TaskToolHandler: ToolHandler {
             }
         case "list_background_tasks":
             guard let tasks else { return .fail(ToolCatalog.tasks.unavailable) }
-            return .ok(["tasks": tasks.all.reversed().map(\.json)])
+            lazy var formatter = ISO8601DateFormatter()
+            return .ok(["tasks": tasks.all.reversed().map { $0.json(using: formatter) }])
         case "stop_background_task":
             guard let tasks else { return .fail(ToolCatalog.tasks.unavailable) }
             return stopBackgroundTask(arguments.int("id"), tasks: tasks)

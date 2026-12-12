@@ -82,7 +82,11 @@ public struct BackgroundTask: Equatable, Codable {
     }
 
     public var json: [String: Any] {
-        var json: [String: Any] = ["id": id, "title": title, "status": status.rawValue, "started": ISO8601DateFormatter().string(from: startedAt)]
+        json(using: ISO8601DateFormatter())
+    }
+
+    func json(using formatter: ISO8601DateFormatter) -> [String: Any] {
+        var json: [String: Any] = ["id": id, "title": title, "status": status.rawValue, "started": formatter.string(from: startedAt)]
         if let agentName {
             json["agent"] = agentName
         }
