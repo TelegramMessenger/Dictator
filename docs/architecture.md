@@ -59,6 +59,10 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
 - The name lookup used for Telegram routing reads chats, then contacts. If the user declines either read,
   the current lookup stops and automatic name refreshes for that account pause until Dictator restarts.
 - Clearing Telegram Activity discards any refresh that began before the log was cleared. The page then reads new activity from disk.
+- Before reading or appending Telegram activity, LocalAgent filters the log to the allowed metadata fields.
+  On macOS 10.15 and later it remembers only the length and SHA-256 digest of a prefix that passed filtering
+  byte for byte. It verifies those bytes again before skipping their JSON conversion. Earlier systems filter
+  every row on each pass.
 - Video analysis samples frames through AVFoundation. Samples that resolve to the same source timestamp reuse
   the Vision result within that request. Each sample still appears in the response.
 - Widgets: ask for weather, a chart, a tracker or a game and the agent builds an interactive widget that appears right

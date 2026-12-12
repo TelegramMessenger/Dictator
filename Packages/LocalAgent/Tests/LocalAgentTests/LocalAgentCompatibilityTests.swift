@@ -38,6 +38,43 @@ final class LocalAgentCompatibilityTests: LocalAgentTestCase {
         XCTAssertEqual(try lines.map { try decoder.decode(AIAgentAuditEntry.self, from: Data($0.utf8)) }, entries)
     }
 
+    func testAuditLogFiltersNewRowsAndRechecksSameSizeReplacements() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("audit-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let row = #"{"action":"read","agent":7,"date":"2026-01-01T00:00:00Z","outcome":"done","source":"agent"}"# + "\n"
+        let changed = row.replacingOccurrences(of: #""agent":7"#, with: #""extra":7"#)
+        try Data(row.utf8).write(to: url)
+        let log = AIAgentAuditLog(url: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: url.path)
+        XCTAssertEqual(log.all.map(\.agent), [7])
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o600)
+
+        try Data((row + changed).utf8).write(to: url, options: .atomic)
+        XCTAssertEqual(log.all.map(\.agent), [7, nil])
+        XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains("extra"))
+
+        try Data((row + row).utf8).write(to: url, options: .atomic)
+        XCTAssertEqual(log.all.map(\.agent), [7, 7])
+        try Data((changed + row).utf8).write(to: url, options: .atomic)
+        XCTAssertEqual(log.all.map(\.agent), [nil, 7])
+        XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains("extra"))
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o600)
+    }
+
+    func testRewrittenAuditRowsGetTheSameNextPassAsAReopenedLog() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("audit-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let row = #"{"action":"read","agent":-0.0,"date":"2026-01-01T00:00:00Z","outcome":"done","source":"agent"}"# + "\n"
+        try Data(row.utf8).write(to: url)
+        let log = AIAgentAuditLog(url: url)
+        let first = try Data(contentsOf: url)
+        _ = log.all
+        let second = try Data(contentsOf: url)
+        try first.write(to: url, options: .atomic)
+        _ = AIAgentAuditLog(url: url)
+        XCTAssertEqual(try Data(contentsOf: url), second)
+    }
+
     func testALogClearedByDictatorStaysClearedWhenTelegramWritesAndTrims() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
