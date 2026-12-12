@@ -263,10 +263,10 @@ public enum DictationHarvest {
     }
 
     static let markers: Set<String> = [
-        "password", "passwords", "passwd", "passphrase", "token", "secret", "secrets", "bearer", "key", "keys", "apikey",
+        "password", "passwords", "passwd", "passphrase", "passphrases", "token", "secret", "secrets", "bearer", "key", "keys", "apikey", "apikeys",
         "пароль", "пароля", "паролю", "паролем", "пароле", "пароли", "паролей", "паролям", "паролями", "паролях",
         "ключ", "ключа", "ключу", "ключом", "ключе", "ключи", "ключей", "ключам", "ключами", "ключах",
-        "токен", "токена", "токену", "токеном", "токене",
+        "токен", "токена", "токену", "токеном", "токене", "токені",
         "паролі", "паролів", "ключі", "ключів", "ключем",
         "contraseña", "clave", "chiave", "رمز"
     ]

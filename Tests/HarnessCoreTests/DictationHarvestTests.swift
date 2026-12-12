@@ -135,6 +135,14 @@ final class DictationHarvestTests: XCTestCase {
         XCTAssertNil(DictationHarvest.secretRule("hotkey"))
     }
 
+    func testSecretMarkerFormsDropWholeMessage() {
+        for phrase in ["мои passphrases на GitHub", "список apikeys для GitHub", "у токені GitHub"] {
+            let counted = tally(thrice("глянь GitHub \(phrase)"))
+            XCTAssertEqual(counted.secrets, 3, phrase)
+            XCTAssertNil(counted.counts["github"], phrase)
+        }
+    }
+
     func testCommonWords() {
         let file = DictationHarvest.result(tally(["открой file 1", "открой file 2", "открой file 3"]), titles: ["Claude Code"], existing: [])
         XCTAssertEqual(file.candidates.map(\.term.written), [])
