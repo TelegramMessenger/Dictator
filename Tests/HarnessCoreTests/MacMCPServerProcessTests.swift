@@ -32,6 +32,26 @@ final class MacMCPServerProcessTests: XCTestCase {
         print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
     """
 
+    func testToolResultTruncationPreservesWholeCharactersAndLineEndings() throws {
+        let servers = MacMCPServers(url: nil, journal: Journal(url: nil))
+        defer { servers.stopAll() }
+        let server = MacMCPServer(id: "echo", name: "Echo", command: "python3", args: ["-c", Self.server], rules: ["echo": "allow"])
+        _ = try servers.save(server).get()
+        let short = String(repeating: "🌿", count: 59_999)
+        let exact = short + "e\u{301}"
+        let line = short + "\r\n"
+        let cases = [
+            (short, short),
+            (exact, exact),
+            (exact + "x", exact + "\n[truncated]"),
+            (line + "x", line + "\n[truncated]")
+        ]
+        for (index, (input, expected)) in cases.enumerated() {
+            let result = try servers.call(server: "echo", tool: "echo", arguments: ["text": input]).get()
+            XCTAssertTrue(result.utf8.elementsEqual(expected.utf8), "case \(index)")
+        }
+    }
+
     func testConcurrentToolListsStartOneLocalServer() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

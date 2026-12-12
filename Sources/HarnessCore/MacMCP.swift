@@ -1065,11 +1065,21 @@ public final class MacMCPServers {
             if result.isError, XcodeAutopilot.handles(server), tool == XcodeAutopilot.openTool, XcodeAutopilot.stillResolving(result.text) {
                 result = ("Opened. Xcode is still loading the project; the other Xcode tools work now.", false)
             }
-            let text = result.text.count > 60000 ? String(result.text.prefix(60000)) + "\n[truncated]" : result.text
+            let text = Self.clippedResult(result.text)
             return result.isError ? .failure(HarnessFailure(text.isEmpty ? "\(tool) failed" : text)) : .success(text)
         } catch {
             return .failure((error as? HarnessFailure) ?? HarnessFailure(error))
         }
+    }
+
+    private static func clippedResult(_ text: String) -> String {
+        let limit = 60_000
+        guard text.utf8.count > limit,
+              let end = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex),
+              end < text.endIndex else {
+            return text
+        }
+        return String(text[..<end]) + "\n[truncated]"
     }
 
     private func callApproving(_ client: MCPConnection, server: MacMCPServer, tool: String, arguments: [String: Any]) throws -> (text: String, isError: Bool) {
