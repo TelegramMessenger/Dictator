@@ -151,6 +151,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   Dictator records the job as stopped and skips launching the local helper.
 - While there are unfinished video or audio uploads on the Mac, the media tool checks for abandoned chunks every
   15 minutes. Chunks older than one hour are eligible for removal even if no new upload starts.
+- The in-memory chat upload store schedules cleanup for the oldest attachment's 24-hour expiry.
+  It drops expired entries even when no new upload arrives and stops its timer when the store is empty.
 - Temporary chats can use the Telegram phrasebook for direct replies. Their requests do not add phrases,
   increment phrase usage, or contribute language observations.
 - Phone Calls checks the connection again after approval. Disconnecting invalidates an outstanding request even
