@@ -46,7 +46,8 @@ public final class UsageLog {
         gregorian.timeZone = calendar.timeZone
         self.calendar = gregorian
         self.now = now
-        if let value = StateFile.load(Stored.self, from: url, dates: true, journal: journal) {
+        if var value = StateFile.load(Stored.self, from: url, dates: true, journal: journal) {
+            value.events.sort { $0.date < $1.date }
             stored = value
             expireEvents(asOf: now())
         }
