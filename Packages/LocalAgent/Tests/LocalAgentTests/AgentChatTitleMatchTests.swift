@@ -32,6 +32,20 @@ final class AgentChatTitleMatchTests: LocalAgentTestCase {
         XCTAssertEqual(AgentChatTitleMatch.candidates("FAMILY", among: chats).map(\.id), ["9", "4"])
     }
 
+    func testExactTitlesKeepTiesAndUseTheFirstEligibleEntryPerId() {
+        let hidden = LocalAgentChat(id: "1", title: "Cafe Team", kind: .service, username: nil, unread: 0)
+        let secretChat = LocalAgentChat(id: "6", title: "Cafe Team", kind: .secret, username: nil, unread: 0)
+        let first = chat("1", "Café Team")
+        let second = chat("2", "CAFE  TEAM")
+        let compact = chat("3", "Cafe-Team")
+        let chats = [hidden, first, compact, secretChat, chat("4", "Other"), chat("4", "Cafe Team"), second]
+
+        XCTAssertEqual(AgentChatTitleMatch.candidates("cafe team", among: chats), [first, second])
+        XCTAssertEqual(AgentChatTitleMatch.candidates("cafe-team", among: chats), [compact])
+        XCTAssertEqual(AgentChatTitleMatch.candidates("cafeteam", among: chats), [first, compact, second])
+        XCTAssertEqual(AgentChatTitleMatch.candidates("!", among: [chat("5", "!")]), [chat("5", "!")])
+    }
+
     func testExactAndPartialTitlesBeatLookalikesInEitherOrder() {
         let latin = chat("1", "COCHA")
         let russian = chat("2", "СОСНА")
