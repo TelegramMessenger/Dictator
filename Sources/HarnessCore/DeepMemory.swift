@@ -379,6 +379,7 @@ public final class DeepMemory {
     private let lock = NSLock()
     private let syncQueue = DispatchQueue(label: "deep-memory.sync", qos: .utility)
     private var state = State()
+    private var needsSave = false
     private var slowRecalls = 0
     private var recentRecalls: [TimeInterval] = []
     private var recallPausedUntil: Date?
@@ -1005,8 +1006,10 @@ public final class DeepMemory {
             result.didWork = true
         }
         lock.lock()
-        state.facts = knownFacts
-        saveLocked()
+        if needsSave || state.facts != knownFacts {
+            state.facts = knownFacts
+            saveLocked()
+        }
         lock.unlock()
         if let usage, usage.isEnabled {
             for (day, digest) in usage.digests(after: usageThrough) {
@@ -1045,7 +1048,8 @@ public final class DeepMemory {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         try? FileManager.default.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? encoder.encode(state).write(to: stateURL, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stateURL.path)
+        let written = (try? encoder.encode(state).write(to: stateURL, options: .atomic)) != nil
+        let permissionsSet = (try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stateURL.path)) != nil
+        needsSave = !written || !permissionsSet
     }
 }

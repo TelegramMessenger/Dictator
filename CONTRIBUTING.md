@@ -236,7 +236,9 @@ the first message skips recall. Evicting a session from that cache leaves the sa
 
 Deep memory (`DeepMemory.swift`) is the Hindsight plugin plus its Mac-side client. `HarnessPlugins.defaults` installs
 it in the provisioning boot, next to Hermes, like the toolbox. `DeepMemory.sync` sends unsent turns, changed or forgotten facts and
-`UsageLog` digests and remembers what it sent. A missing bank (404 on `stats`) resets that state, so everything is
+`UsageLog` digests and remembers what it sent. The intermediate fact checkpoint runs only when facts change
+or a previous save needs a retry. Scheduled sync still saves the final status on every run.
+A missing bank (404 on `stats`) resets that state, so everything is
 sent again. `UserMemory.context(..., deep:)` runs the deep recall alongside the local one under one deadline, so a
 slow VM never delays a reply. App usage comes from Telegram through `POST /v1/usage` (`LocalAgentUsageCollector`) and
 is kept only while learning is on (`POST /v1/memory/settings`). Tests: `DeepMemoryTests`, `UsageLogTests`, with
