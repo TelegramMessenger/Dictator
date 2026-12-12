@@ -165,8 +165,7 @@ public struct DictationAudioRing {
                     write([Float](repeating: 0, count: DictationAudioFormat.samples(nanoseconds: gap)))
                 }
             } else {
-                let overlap = min(DictationAudioFormat.samples(nanoseconds: end - start), samples.count)
-                write(Array(samples[overlap...]))
+                write(samples, skipping: DictationAudioFormat.samples(nanoseconds: end - start))
                 endTime = max(end, start + DictationAudioFormat.nanoseconds(samples: samples.count))
                 return true
             }
@@ -176,18 +175,21 @@ public struct DictationAudioRing {
         return gapless
     }
 
-    private mutating func write(_ samples: [Float]) {
-        guard !samples.isEmpty else {
+    private mutating func write(_ samples: [Float], skipping overlap: Int = 0) {
+        let block = samples.dropFirst(overlap).suffix(capacity)
+        guard !block.isEmpty else {
             return
         }
-        let slice = samples.count > capacity ? Array(samples.suffix(capacity)) : samples
-        for sample in slice {
-            storage[(head + count) % capacity] = sample
-            if count == capacity {
-                head = (head + 1) % capacity
-            } else {
-                count += 1
-            }
+        let start = (head + count) % capacity
+        let first = min(block.count, capacity - start)
+        storage.replaceSubrange(start ..< start + first, with: block.prefix(first))
+        if first < block.count {
+            storage.replaceSubrange(0 ..< block.count - first, with: block.dropFirst(first))
+        }
+        count += block.count
+        if count > capacity {
+            head = (head + count - capacity) % capacity
+            count = capacity
         }
     }
 
