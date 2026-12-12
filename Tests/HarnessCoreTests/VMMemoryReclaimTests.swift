@@ -2,6 +2,23 @@ import XCTest
 @testable import HarnessCore
 
 final class VMMemoryReclaimTests: XCTestCase {
+    func testWaitingForTheNextMemoryCheckDoesNotRetainARemovedLink() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let harness = try Harness(paths: HarnessPaths(root: root), secrets: SecretStore(service: UUID().uuidString))
+        weak var waiting: AgentLink?
+        do {
+            let link = AgentLink(apiKey: "", sessions: AgentSessions(url: nil), journal: Journal(url: nil)) {
+                throw HarnessFailure("Guest stopped")
+            }
+            waiting = link
+            harness.stateLock.withLock { harness.currentLink = link }
+            harness.reclaimMemoryWhileIdle(link)
+        }
+        harness.stateLock.withLock { harness.currentLink = nil }
+        XCTAssertNil(waiting)
+    }
+
     func testWaitsForTenIdleMinutesAndHalfAnHourBetweenRuns() {
         XCTAssertFalse(VMMemoryReclaim.shouldReclaim(idleFor: 599, sinceLast: nil))
         XCTAssertTrue(VMMemoryReclaim.shouldReclaim(idleFor: 600, sinceLast: nil))

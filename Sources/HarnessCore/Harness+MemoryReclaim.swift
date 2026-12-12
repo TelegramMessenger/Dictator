@@ -9,24 +9,28 @@ extension Harness {
     }
 
     func reclaimMemoryWhileIdle(_ link: AgentLink, settings: VMMemoryReclaim.Settings = .standard) {
-        Thread.detachNewThread { [weak self] in
-            var lastBusy = Date()
-            var lastReclaim: Date?
-            while true {
-                Thread.sleep(forTimeInterval: settings.tick)
-                guard let self, self.isCurrent(link) else {
+        scheduleMemoryCheck(link, settings: settings, lastBusy: Date(), lastReclaim: nil)
+    }
+
+    private func scheduleMemoryCheck(_ link: AgentLink, settings: VMMemoryReclaim.Settings, lastBusy: Date, lastReclaim: Date?) {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + settings.tick) { [weak self, weak link] in
+            guard let self, let link, self.isCurrent(link) else {
+                return
+            }
+            let now = Date()
+            let blocked = self.reclaimBlocked
+            guard !blocked, VMMemoryReclaim.shouldReclaim(idleFor: now.timeIntervalSince(lastBusy), sinceLast: lastReclaim.map { now.timeIntervalSince($0) }, settings: settings) else {
+                self.scheduleMemoryCheck(link, settings: settings, lastBusy: blocked ? now : lastBusy, lastReclaim: lastReclaim)
+                return
+            }
+            Thread.detachNewThread { [weak self, weak link] in
+                guard let self, let link, self.isCurrent(link) else {
                     return
                 }
-                let now = Date()
-                if self.reclaimBlocked {
-                    lastBusy = now
-                    continue
-                }
-                guard VMMemoryReclaim.shouldReclaim(idleFor: now.timeIntervalSince(lastBusy), sinceLast: lastReclaim.map { now.timeIntervalSince($0) }, settings: settings) else {
-                    continue
-                }
-                lastReclaim = now
                 autoreleasepool { self.reclaimOnce(link, settings: settings) }
+                if self.isCurrent(link) {
+                    self.scheduleMemoryCheck(link, settings: settings, lastBusy: lastBusy, lastReclaim: now)
+                }
             }
         }
     }
