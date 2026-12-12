@@ -297,11 +297,15 @@ public final class LiveTurn {
         guard bytes > 0 else {
             return text
         }
-        let utf8 = Array(text.utf8)
+        let utf8 = text.utf8
         guard bytes < utf8.count else {
             return ""
         }
-        return String(decoding: utf8[bytes...], as: UTF8.self)
+        let start = utf8.index(utf8.startIndex, offsetBy: bytes)
+        if let position = start.samePosition(in: text.unicodeScalars) {
+            return String(text.unicodeScalars[position...])
+        }
+        return String(decoding: utf8[start...], as: UTF8.self)
     }
 
     public func attach(_ writer: SocketWriter, afterText: Int = 0, afterEvents: Int = 0, timeout: TimeInterval = TimeInterval(BackgroundTasks.timeout), hangupCheck: TimeInterval = LiveTurn.hangupCheck) {
