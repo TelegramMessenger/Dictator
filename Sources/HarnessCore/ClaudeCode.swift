@@ -378,11 +378,14 @@ public final class ClaudeCodeRunner {
     private func received(_ data: Data, job: Job) {
         guard !data.isEmpty else { return }
         condition.lock()
+        let previouslyScannedBytes = job.buffer.count
         job.buffer.append(data)
         var lines: [Data] = []
-        while let newline = job.buffer.firstIndex(of: 10) {
+        var searchStart = job.buffer.startIndex + previouslyScannedBytes
+        while let newline = job.buffer[searchStart...].firstIndex(of: 10) {
             lines.append(job.buffer[job.buffer.startIndex ..< newline])
             job.buffer = Data(job.buffer[(newline + 1)...])
+            searchStart = job.buffer.startIndex
         }
         condition.unlock()
         for line in lines {
