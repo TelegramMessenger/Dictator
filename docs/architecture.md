@@ -29,6 +29,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   - Before pasting dictated text, Dictator checks the clipboard formats so it can restore ordinary contents afterward.
     If any item declares `org.nspasteboard.ConcealedType`, Dictator skips reading and restoring the clipboard contents.
   - During cold start, readiness polling stops when the VM has stopped and its link is no longer current.
+  - Idle memory checks wait a minute between runs without keeping a thread or the VM link alive.
+    If a reclaim attempt lowers the memory target, its worker requests the original machine's full
+    target again before finishing, even if work resumes or the VM restarts during the hold.
   - Chat session mappings and run IDs are written in order so overlapping updates survive a restart.
   - `agent-harness` is the same core as a command line tool, for scripting and tests.
   - `third-party/agent-desktop` is a submodule: [agent-desktop](https://github.com/vercel-labs/agent-desktop) by Vercel
