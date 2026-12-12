@@ -1011,13 +1011,15 @@ def tree_digest(tops, keep):
         digest.update(("@%s\n" % install).encode())
         for folder, folders, files in os.walk(top, followlinks=False):
             folders.sort()
-            inside_cache = "__pycache__" in os.path.relpath(folder, top).split(os.sep)
+            relative_folder = os.path.relpath(folder, top)
+            inside_cache = "__pycache__" in relative_folder.split(os.sep)
+            prefix = "" if relative_folder == "." else relative_folder + os.sep
             for name in folders:
                 if not keep(inside_cache or is_bytecode(name)):
                     continue
                 path = os.path.join(folder, name)
                 target = os.readlink(path) if os.path.islink(path) else ""
-                digest.update(("%s/\0%s\n" % (os.path.relpath(path, top), target)).encode(errors="surrogateescape"))
+                digest.update(("%s/\0%s\n" % (prefix + name, target)).encode(errors="surrogateescape"))
                 count += 1
             for name in sorted(files):
                 bytecode = inside_cache or is_bytecode(name)
@@ -1027,7 +1029,7 @@ def tree_digest(tops, keep):
                     info = os.lstat(os.path.join(folder, name))
                 except OSError:
                     continue
-                digest.update(("%s\0%o\0%d\0%d\0%d\0%d\n" % (os.path.relpath(os.path.join(folder, name), top), info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)).encode(errors="surrogateescape"))
+                digest.update(("%s\0%o\0%d\0%d\0%d\0%d\n" % (prefix + name, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)).encode(errors="surrogateescape"))
                 count += 1
     return digest.hexdigest(), count
 
