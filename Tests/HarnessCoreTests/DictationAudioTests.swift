@@ -84,6 +84,32 @@ final class DictationAudioTests: XCTestCase {
         XCTAssertEqual(early.samples.count, 1_600)
     }
 
+    func testRingWrapsAfterSkippingOverlapAndKeepsTheOldWindow() {
+        let start = DictationClock.second
+        let tick = DictationAudioFormat.nanoseconds(samples: 1)
+        var ring = DictationAudioRing(capacity: 4)
+        let initial: [Float] = [0, Float(bitPattern: 0x7fc00001), -0.0]
+        ring.append(initial, at: start)
+        let previous = ring
+        ring.append([1, .infinity, -.infinity], at: start + 2 * tick)
+
+        let expected: [Float] = [initial[1], -0.0, .infinity, -.infinity]
+        XCTAssertEqual(ring.startTime, start + tick)
+        XCTAssertEqual(ring.samples(from: start).samples.map(\.bitPattern), expected.map(\.bitPattern))
+        XCTAssertEqual(previous.samples(from: start).samples.map(\.bitPattern), initial.map(\.bitPattern))
+    }
+
+    func testRingKeepsOnlyTheEndOfAnOversizedBlock() {
+        let start = DictationClock.second
+        let tick = DictationAudioFormat.nanoseconds(samples: 1)
+        var ring = DictationAudioRing(capacity: 3)
+        ring.append([1, 2], at: start)
+        ring.append([3, 4, 5, 6, 7], at: start + 2 * tick)
+        ring.append([8], at: start + 7 * tick)
+        XCTAssertEqual(ring.startTime, start + 5 * tick)
+        XCTAssertEqual(ring.samples(from: start).samples, [6, 7, 8])
+    }
+
     func testMeterUsesTheLastAlignedBlockAndKeepsItsReadingOnEmptyInput() throws {
         let meter = DictationMeter()
         meter.ingest([], endingAt: 0)
