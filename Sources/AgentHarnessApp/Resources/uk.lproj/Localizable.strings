@@ -245,6 +245,11 @@
 "dictationPage.try.a.language.name.or.a.code.like" = "Введіть назву мови або код, наприклад en-US.";
 "dictationPage.turns.your.speech.into.text.on.this.mac" = "Перетворює ваше мовлення на текст на цьому Mac.";
 "dictationPage.type.as.you.speak" = "Вводити під час диктування";
+"dictationPage.whisper.change" = "%1$@. Під час встановлення агент перезапуститься, а модель зміниться для диктування й голосових повідомлень.";
+"dictationPage.whisper.current" = "Встановлена модель: %1$@";
+"dictationPage.whisper.model" = "Модель Whisper";
+"dictationPage.whisper.shared" = "%1$@. Для диктування й голосових повідомлень.";
+"dictationPage.whisper.size" = "≈%1$@ МБ · %2$@ ГБ ОЗП ВМ";
 "dictationPage.update.to.latest" = "Оновити до останньої";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Використовувати мікрофон Mac замість Bluetooth";
 "dictationPage.vocabulary.import.add" = "Додати позначені";
@@ -271,6 +276,8 @@
 "dictationPage.volume" = "Гучність";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "Скопійовані дані повернуться невдовзі після вставлення слів.";
 "dictationPage.which.key.starts.dictation" = "Яка клавіша %1$@ запускає диктування.";
+"dictationPage.whisper.languages" = "Додаткові мови";
+"dictationPage.whisper.languageChoice" = "Для кожного диктування Whisper обирає одну з вибраних мов. Виберіть «Автоматично», щоб дозволити всі мови.";
 "dictationPage.words.appear.where.you.type.while.you.talk" = "Слова з’являються в полі введення, поки ви говорите, і виправляються на місці, коли завершите. У браузерах текст вставляється після виправлення.";
 "dictationPage.words.appear.where.you.type.while.you.talk.372" = "Слова з’являються в полі введення, поки ви говорите, й уточнюються під час розпізнавання. У браузерах вводяться лише впевнено розпізнані слова, у паролях текст вставляється в кінці.";
 "dictationPage.works.in.every.app" = "Працює в усіх застосунках.";

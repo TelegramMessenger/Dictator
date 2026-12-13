@@ -130,7 +130,7 @@ extension Harness {
         if !installed.isEmpty {
             var store = PluginStore()
             for plugin in installed {
-                store.installed[plugin.id] = PluginStore.Record(version: plugin.version, installedAt: Date(), signature: HarnessPlugins.signature(plugin))
+                store.installed[plugin.id] = PluginStore.Record(version: plugin.version, installedAt: Date(), signature: HarnessPlugins.signature(plugin), whisperModelID: plugin.whisperModel?.rawValue)
             }
             try? store.save(to: paths.plugins)
         }
@@ -395,6 +395,13 @@ extension Harness {
     }
 
     func resolvedPlugin(id: String) -> HarnessPlugin? {
+        resolvedPlugin(id: id, whisperModel: nil)
+    }
+
+    func resolvedPlugin(id: String, whisperModel: WhisperModel?) -> HarnessPlugin? {
+        if id == "whisper" {
+            return HarnessPlugins.whisper(model: whisperModel ?? plugins.whisperModel)
+        }
         if id == HarnessPlugins.toolboxId {
             return HarnessPlugins.toolbox(extras: ToolboxExtras.load(from: paths.toolboxExtras))
         }
@@ -1267,8 +1274,8 @@ extension Harness {
         return currentLink === link
     }
 
-    public func installPlugin(id: String, latest: Bool = false, completion: @escaping (Result<Void, Error>) -> Void) {
-        guard let plugin = latest && id == HarnessPlugins.tinyasrId ? HarnessPlugins.tinyasr(latest: true) : resolvedPlugin(id: id) else {
+    public func installPlugin(id: String, latest: Bool = false, whisperModel: WhisperModel? = nil, completion: @escaping (Result<Void, Error>) -> Void) {
+        guard let plugin = latest && id == HarnessPlugins.tinyasrId ? HarnessPlugins.tinyasr(latest: true) : resolvedPlugin(id: id, whisperModel: whisperModel) else {
             completion(.failure(HarnessError.invalidArgument("unknown plugin \(id); available: \(HarnessPlugins.all.map(\.id).joined(separator: ", "))")))
             return
         }
@@ -1289,6 +1296,10 @@ extension Harness {
                 self?.recordPluginInstall(plugin.id, .finished)
             }
             completion(result)
+        }
+        if let model = plugin.whisperModel, !model.fits(memoryMB: HarnessResources.limits.memoryMB) {
+            finish(.failure(HarnessFailure(CoreL10n.tr("vm.whisper.memory", CoreL10n.argument(model.minimumMemoryMB / 1024)))))
+            return
         }
         guard paths.isProvisioned else {
             finish(.failure(HarnessError.notProvisioned))
@@ -1311,11 +1322,16 @@ extension Harness {
             targets.append(paths.disk)
         }
         setPhase(.installingPlugin, CoreL10n.tr("setup.installNamed", CoreL10n.argument(plugin.localizedName)))
-        maintain(targets: targets, plugins: [plugin]) { [weak self] result in
+        let transaction = plugin.whisperModel == nil ? nil : WhisperInstall()
+        maintain(targets: targets, plugins: [plugin], whisper: transaction) { [weak self] result in
             guard let self else { return }
-            let result = result.flatMap { self.registerInstalledPlugins([plugin]) }
+            let registration = result.flatMap { self.registerInstalledPlugins([plugin]) }
+            let result = transaction?.finish(registration) ?? registration
             switch result {
             case .success:
+                if transaction != nil {
+                    self.pendingDiskPlugins.installed([plugin.id])
+                }
                 self.journal.log("plugin", "\(plugin.name) installed")
                 self.setPhase(self.idlePhase)
             case let .failure(error) where error is PluginInstallCancelled || error is VMStopRequested:
@@ -1383,7 +1399,7 @@ extension Harness {
     private func registerInstalledPlugins(_ batch: [HarnessPlugin]) -> Result<Void, Error> {
         var store = plugins
         for plugin in batch {
-            store.installed[plugin.id] = PluginStore.Record(version: plugin.version, installedAt: Date(), signature: HarnessPlugins.signature(plugin))
+            store.installed[plugin.id] = PluginStore.Record(version: plugin.version, installedAt: Date(), signature: HarnessPlugins.signature(plugin), whisperModelID: plugin.whisperModel?.rawValue)
         }
         do {
             try store.save(to: paths.plugins)
@@ -1438,7 +1454,7 @@ extension Harness {
         }
     }
 
-    private func maintain(targets: [URL], plugins: [HarnessPlugin], index: Int = 0, completion: @escaping (Result<Void, Error>) -> Void) {
+    private func maintain(targets: [URL], plugins: [HarnessPlugin], index: Int = 0, whisper: WhisperInstall? = nil, completion: @escaping (Result<Void, Error>) -> Void) {
         if index == 0, let config = try? loadConfig(), config.isRemoteBackend {
             let names = ListFormatter.localizedString(byJoining: plugins.map(\.name))
             completion(.failure(HarnessError.notAvailableRemote(.pluginsDisk(names))))
@@ -1513,18 +1529,22 @@ extension Harness {
                 }
                 if succeeded {
                     do {
-                        try Harness.replace(target, with: self.paths.maintenanceDisk)
+                        if let whisper {
+                            try whisper.replace(target, with: self.paths.maintenanceDisk)
+                        } else {
+                            try Harness.replace(target, with: self.paths.maintenanceDisk)
+                        }
                         try? FileManager.default.removeItem(at: log)
                     } catch {
                         self.keepMaintenanceLog(log, target: target)
                         completion(.failure(error))
                         return
                     }
-                    if target == self.paths.disk {
+                    if target == self.paths.disk, whisper == nil {
                         self.pendingDiskPlugins.installed(plugins.map(\.id))
                     }
-                    self.maintain(targets: targets, plugins: plugins, index: index + 1, completion: completion)
-                } else if target == self.paths.disk {
+                    self.maintain(targets: targets, plugins: plugins, index: index + 1, whisper: whisper, completion: completion)
+                } else if target == self.paths.disk, whisper == nil {
                     try? FileManager.default.removeItem(at: self.paths.maintenanceDisk)
                     self.pendingDiskPlugins.recordFailure(plugins.map(\.id))
                     self.journal.log("plugin", "\(names) couldn't be added to the agent's current disk (\(result ?? error.map { "\($0)" } ?? "no result")); it is in the clean snapshot, and adding it to the current disk is tried again before the next start")
@@ -1547,6 +1567,45 @@ extension Harness {
             try? FileManager.default.removeItem(at: paths.maintenanceDisk)
             completion(.failure(error))
         }
+    }
+}
+
+final class WhisperInstall {
+    private var originals: [(target: URL, backup: URL)] = []
+
+    func replace(_ target: URL, with prepared: URL) throws {
+        let fileManager = FileManager.default
+        let backup = target.appendingPathExtension("whisper-\(UUID().uuidString)")
+        do {
+            try fileManager.linkItem(at: target, to: backup)
+        } catch {
+            try fileManager.copyItem(at: target, to: backup)
+        }
+        do {
+            try Harness.replace(target, with: prepared)
+            originals.append((target, backup))
+        } catch {
+            try? fileManager.removeItem(at: backup)
+            throw error
+        }
+    }
+
+    func finish(_ result: Result<Void, Error>) -> Result<Void, Error> {
+        var outcome = result
+        for (target, backup) in originals.reversed() {
+            switch result {
+            case .success:
+                try? FileManager.default.removeItem(at: backup)
+            case .failure:
+                do {
+                    try Harness.replace(target, with: backup)
+                } catch {
+                    outcome = .failure(PluginRegistrationFailed(underlying: error))
+                }
+            }
+        }
+        originals.removeAll()
+        return outcome
     }
 }
 

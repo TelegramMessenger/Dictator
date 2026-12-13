@@ -245,6 +245,11 @@
 "dictationPage.try.a.language.name.or.a.code.like" = "Prueba un idioma o un código como en-US.";
 "dictationPage.turns.your.speech.into.text.on.this.mac" = "Convierte tu voz en texto en este Mac.";
 "dictationPage.type.as.you.speak" = "Escribir mientras hablas";
+"dictationPage.whisper.change" = "%1$@. La instalación reinicia el agente y cambia el modelo para el dictado y los mensajes de voz.";
+"dictationPage.whisper.current" = "Modelo instalado: %1$@";
+"dictationPage.whisper.model" = "Modelo de Whisper";
+"dictationPage.whisper.shared" = "%1$@. Para el dictado y los mensajes de voz.";
+"dictationPage.whisper.size" = "≈%1$@ MB · %2$@ GB de RAM de la MV";
 "dictationPage.update.to.latest" = "Actualizar a la última";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Usar el micrófono del Mac en vez de Bluetooth";
 "dictationPage.vocabulary.import.add" = "Añadir las marcadas";
@@ -271,6 +276,8 @@
 "dictationPage.volume" = "Volumen";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "Lo que copiaste vuelve poco después de pegar tus palabras.";
 "dictationPage.which.key.starts.dictation" = "Qué tecla %1$@ inicia el dictado.";
+"dictationPage.whisper.languages" = "Idiomas adicionales";
+"dictationPage.whisper.languageChoice" = "Whisper elige uno de los idiomas seleccionados para cada dictado. Selecciona Automático para permitir todos los idiomas.";
 "dictationPage.words.appear.where.you.type.while.you.talk" = "Las palabras aparecen mientras hablas y se corrigen al terminar. En los navegadores se pegan una vez corregidas.";
 "dictationPage.words.appear.where.you.type.while.you.talk.372" = "Las palabras aparecen y se ajustan mientras hablas. En navegadores solo se escriben las palabras seguras; en contraseñas, el texto llega al final.";
 "dictationPage.works.in.every.app" = "Funciona en cualquier app.";

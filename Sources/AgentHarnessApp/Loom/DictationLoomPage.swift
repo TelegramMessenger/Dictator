@@ -158,6 +158,11 @@ final class DictationLoomPage: DictatorLoomPage {
         let engineSubtitle = Self.engineStatus(store)
         let engineTitle = Self.engineTitle(settings.engine)
         let languageTitle = Self.selectedLanguageTitle(store)
+        let whisperLanguages = settings.engine == .whisper ? WhisperVMRecognizer.languages(settings: settings, planned: []) : []
+        let canAddLanguage = !whisperLanguages.isEmpty && store.status.languages.contains { item in
+            guard let code = WhisperVMRecognizer.languageCode(item.id) else { return false }
+            return !whisperLanguages.contains(code)
+        }
 
         let whisper = makeWhisperPresentation()
         let tiny = makeTinyPresentation()
@@ -212,7 +217,15 @@ final class DictationLoomPage: DictatorLoomPage {
             "showsClearQuickAsk": .bool(settings.quickAskShortcut != nil && state.quickAsk.phase == .idle),
             "engineSubtitle": .string(engineSubtitle),
             "engineTitle": .string(engineTitle),
+            "showWhisperLanguages": .bool(!whisperLanguages.isEmpty),
+            "canAddWhisperLanguage": .bool(canAddLanguage),
+            "whisperLanguages": .list(whisperLanguages.dropFirst().map { code in
+                .record(["id": .string(code), "title": .string(Self.languageName(code))])
+            }),
             "languageTitle": .string(languageTitle),
+            "whisperModelTitle": .string(whisperSelection.rawValue),
+            "whisperModelDetail": .string(whisperModelDetail),
+            "whisperModelEnabled": .bool(canChooseWhisperModel),
             "whisperSubtitle": .string(whisper.subtitle),
             "whisperMode": .string(whisper.mode),
             "whisperButtonTitle": .string(whisper.buttonTitle),
@@ -459,24 +472,53 @@ final class DictationLoomPage: DictatorLoomPage {
             guard let index = Self.intArg(args.first), Self.engineChoices.indices.contains(index) else { return }
             selectEngine(Self.engineChoices[index])
 
-        case "pickLanguage":
-            let selected = store.settings.locale ?? ""
-            let automatic = L10n.tr("dictationOnboardingView.automatic")
-            let options = [PickerLoomPanel.Option(id: "", title: automatic)]
-                + store.status.languages.map { PickerLoomPanel.Option(id: $0.id, title: $0.title) }
-            let title = L10n.tr("dictationOnboardingView.language")
+        case "pickLanguage", "addWhisperLanguage":
+            let adding = event == "addWhisperLanguage"
+            let options: [PickerLoomPanel.Option]
+            if adding {
+                guard store.settings.engine == .whisper, store.settings.locale?.isEmpty == false else { return }
+                options = whisperOptions()
+                guard !options.isEmpty else { return }
+            } else {
+                options = [PickerLoomPanel.Option(id: "", title: L10n.tr("dictationOnboardingView.automatic"))]
+                    + store.status.languages.map { PickerLoomPanel.Option(id: $0.id, title: $0.title) }
+            }
+            let selected = adding ? "" : store.settings.locale ?? ""
+            let title = adding ? L10n.tr("dictationPage.whisper.languages") : L10n.tr("dictationOnboardingView.language")
             let copy = PickerLoomPanel.Copy(
                 searchPlaceholder: L10n.tr("dictationPage.search.languages"),
                 emptyTitle: L10n.tr("dictationPage.no.languages.found"),
                 emptySubtitle: L10n.tr("dictationPage.try.a.language.name.or.a.code.like")
             )
             presentLanguagePicker(title, options, selected, copy) { [weak self] id in
-                self?.selectLanguage(id)
+                if adding {
+                    self?.addWhisperLanguage(id)
+                } else {
+                    self?.selectLanguage(id)
+                }
             }
+
+        case "removeWhisperLanguage":
+            guard let code = args.first?.asString, store.settings.engine == .whisper else { return }
+            store.update { $0.whisperLanguages.removeAll { WhisperVMRecognizer.languageCode($0) == code } }
+            invalidate()
 
         case "selectLanguage":
             guard let id = args.first?.asString else { return }
             selectLanguage(id)
+
+        case "openWhisperModelMenu":
+            guard canChooseWhisperModel else { return }
+            let available = HarnessResources.limits.memoryMB
+            presentMenu(WhisperModel.allCases.map { model in
+                let title = "\(model.rawValue) · \(Self.whisperSize(model))"
+                let fits = model.fits(memoryMB: available)
+                return DictatorLoomMenuItem(title, selected: model == whisperSelection, enabled: fits) { [weak self] in
+                    guard let self, fits, canChooseWhisperModel else { return }
+                    state.whisperSelection = model
+                    invalidate()
+                }
+            })
 
         case "whisperAction":
             handleWhisperAction()
@@ -491,7 +533,8 @@ final class DictationLoomPage: DictatorLoomPage {
         case "retryInstall":
             guard let id = args.first?.asString else { return }
             if id == "whisper" {
-                store.providers.installWhisper()
+                guard canChooseWhisperModel else { return }
+                store.providers.installWhisper(controller.requestedWhisperModel ?? whisperSelection)
                 invalidate()
             } else if id == HarnessPlugins.tinyasrId {
                 store.providers.retryTiny()
@@ -735,6 +778,23 @@ final class DictationLoomPage: DictatorLoomPage {
         invalidate()
     }
 
+    private static func languageName(_ code: String) -> String {
+        DictationLanguageCandidates.title([code])
+    }
+
+    private func whisperOptions() -> [PickerLoomPanel.Option] {
+        let selected = WhisperVMRecognizer.languages(settings: store.settings, planned: [])
+        let available = WhisperVMRecognizer.languages(locale: nil, extra: store.status.languages.map(\.id))
+        return available.filter { !selected.contains($0) }.map { PickerLoomPanel.Option(id: $0, title: Self.languageName($0)) }
+    }
+
+    private func addWhisperLanguage(_ code: String) {
+        guard store.settings.engine == .whisper, store.settings.locale?.isEmpty == false,
+              whisperOptions().contains(where: { $0.id == code }) else { return }
+        store.update { $0.whisperLanguages.append(code) }
+        invalidate()
+    }
+
     private func selectMicrophone(at index: Int) {
         let ids: [String?] = [nil] + store.status.microphones.map { Optional($0.id) }
         guard ids.indices.contains(index) else { return }
@@ -762,22 +822,40 @@ final class DictationLoomPage: DictatorLoomPage {
         invalidate()
     }
 
+    private var whisperSelection: WhisperModel {
+        state.whisperSelection ?? controller.installedWhisperModel
+    }
+
+    private var canChooseWhisperModel: Bool {
+        store.status.whisper != .unknown && controller.isProvisioned && !controller.isRemote &&
+        !controller.isBusy && !controller.stopping && controller.installingPlugin == nil &&
+        controller.waitingToInstall == nil && installProgress(for: "whisper")?.isActive != true &&
+        !store.providers.isDictating()
+    }
+
+    private static func whisperSize(_ model: WhisperModel) -> String {
+        L10n.tr("dictationPage.whisper.size", L10n.argument(model.modelMB), L10n.argument(model.minimumMemoryMB / 1024))
+    }
+
+    private var whisperModelDetail: String {
+        let size = Self.whisperSize(whisperSelection)
+        if store.status.whisper == .notInstalled || controller.installedWhisperModel != whisperSelection {
+            return L10n.tr("dictationPage.whisper.change", L10n.argument(size))
+        }
+        return L10n.tr("dictationPage.whisper.shared", L10n.argument(size))
+    }
+
     private func handleWhisperAction() {
         let installing = installProgress(for: "whisper")?.isActive == true
         let starting = store.status.whisper == .agentStopped && controller.phase == .starting
         guard !installing, !starting else { return }
-        switch store.status.whisper {
-        case .notInstalled:
-            guard controller.isProvisioned,
-                  controller.installingPlugin == nil,
-                  controller.waitingToInstall == nil else { return }
-            store.providers.installWhisper()
+        if store.status.whisper == .notInstalled || whisperSelection != controller.installedWhisperModel {
+            guard canChooseWhisperModel else { return }
+            store.providers.installWhisper(whisperSelection)
             invalidate()
-        case .agentStopped:
+        } else if store.status.whisper == .agentStopped {
             store.providers.startAgent()
             invalidate()
-        case .installed, .unknown:
-            break
         }
     }
 
@@ -937,6 +1015,14 @@ final class DictationLoomPage: DictatorLoomPage {
                 buttonEnabled: false
             )
         }
+        if whisperSelection != controller.installedWhisperModel, store.status.whisper != .notInstalled {
+            return EngineAddonPresentation(
+                subtitle: L10n.tr("dictationPage.whisper.current", L10n.argument(controller.installedWhisperModel.rawValue)),
+                mode: "button",
+                buttonTitle: L10n.tr("computerPage.install"),
+                buttonEnabled: canChooseWhisperModel
+            )
+        }
         switch store.status.whisper {
         case .installed:
             return EngineAddonPresentation(
@@ -958,7 +1044,7 @@ final class DictationLoomPage: DictatorLoomPage {
                 subtitle: subtitle,
                 mode: "button",
                 buttonTitle: L10n.tr("dictationOnboardingView.install.whisper"),
-                buttonEnabled: controller.isProvisioned && controller.installingPlugin == nil && controller.waitingToInstall == nil
+                buttonEnabled: canChooseWhisperModel
             )
         case .agentStopped:
             return EngineAddonPresentation(

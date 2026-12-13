@@ -4,6 +4,7 @@ import HarnessCore
 @MainActor
 final class DictationPageState {
     var moreOptions = false
+    var whisperSelection: WhisperModel?
     var showsLog = false
     var ticks = false
     var vocabularyDraft: String?

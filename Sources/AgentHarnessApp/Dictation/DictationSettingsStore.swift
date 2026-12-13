@@ -56,7 +56,7 @@ struct DictationPageProviders {
     var engineLanguages: @MainActor () -> String? = { nil }
     var speechRecognitionNeeded: @MainActor () -> Bool = { ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 26 }
     var isDictating: @MainActor () -> Bool = { false }
-    var installWhisper: @MainActor () -> Void = {}
+    var installWhisper: @MainActor (WhisperModel) -> Void = { _ in }
     var installTiny: @MainActor (Bool) -> Void = { _ in }
     var retryTiny: @MainActor () -> Void = {}
     var startAgent: @MainActor () -> Void = {}
@@ -119,6 +119,13 @@ final class DictationSettingsStore: ObservableObject {
         change(&next)
         if let ask = next.quickAskShortcut, !ask.canQuickAsk(alongside: next.shortcut, cancel: next.cancel) {
             return false
+        }
+        if next.locale != settings.locale {
+            if let locale = next.locale, !locale.isEmpty {
+                next.whisperLanguages = Array(WhisperVMRecognizer.languages(locale: locale, extra: next.whisperLanguages).dropFirst())
+            } else {
+                next.whisperLanguages = []
+            }
         }
         guard next != settings else { return true }
         settings = next

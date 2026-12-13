@@ -87,6 +87,7 @@ final class HarnessController {
     private var volumeObservers: [NSObjectProtocol] = []
     private(set) var diskUsedGB: Double = 0
     private(set) var installedPlugins: Set<String> = []
+    private(set) var installedWhisperModel: WhisperModel = .base
     private(set) var internet = true
     private(set) var autoApprove = true
     private(set) var reviewReports = true
@@ -574,7 +575,9 @@ final class HarnessController {
         update(\.autoSpeed, config.autoSpeed)
         update(\.priority, config.serviceTier == "priority")
         update(\.fastModel, config.fastModel)
-        update(\.installedPlugins, Set(harness.plugins.installed.keys))
+        let plugins = harness.plugins
+        update(\.installedPlugins, Set(plugins.installed.keys))
+        update(\.installedWhisperModel, plugins.whisperModel)
         update(\.pluginProgress, harness.pluginInstallProgress)
         let display = harness.isRunning ? harness.displayMachine : nil
         if display !== displayMachine {
@@ -988,13 +991,17 @@ final class HarnessController {
     }
 
     private var latestInstalls: Set<String> = []
+    private(set) var requestedWhisperModel: WhisperModel?
 
     func retryInstall(_ plugin: HarnessPlugin) {
-        install(plugin, latest: latestInstalls.contains(plugin.id))
+        install(plugin, latest: latestInstalls.contains(plugin.id), whisperModel: plugin.id == "whisper" ? requestedWhisperModel : nil)
     }
 
-    func install(_ plugin: HarnessPlugin, latest: Bool = false) {
+    func install(_ plugin: HarnessPlugin, latest: Bool = false, whisperModel: WhisperModel? = nil) {
         guard let harness, installingPlugin == nil, waitingToInstall == nil else { return }
+        if plugin.id == "whisper" {
+            requestedWhisperModel = whisperModel ?? installedWhisperModel
+        }
         if latest {
             latestInstalls.insert(plugin.id)
         } else {
@@ -1015,7 +1022,7 @@ final class HarnessController {
                     self.message = L10n.tr("harnessController.install.cancelled", L10n.argument(plugin.localizedName))
                     return
                 }
-                self.install(plugin, latest: latest)
+                self.install(plugin, latest: latest, whisperModel: whisperModel)
             }
             return
         }
@@ -1024,7 +1031,7 @@ final class HarnessController {
         harness.beginPluginInstall(plugin, stage: wasRunning ? .stopping : .preparing)
         let begin = { [weak self] in
             guard let self else { return }
-            harness.installPlugin(id: plugin.id, latest: latest) { result in
+            harness.installPlugin(id: plugin.id, latest: latest, whisperModel: whisperModel) { result in
                 Task { @MainActor in
                     self.installingPlugin = nil
                     self.refresh()
@@ -1059,7 +1066,7 @@ final class HarnessController {
 
     func retryInstall(_ id: String) {
         guard let plugin = HarnessPlugins.all.first(where: { $0.id == id }) else { return }
-        install(plugin)
+        retryInstall(plugin)
     }
 
     func resetAgent() {

@@ -36,7 +36,13 @@ state showsClearQuickAsk = false
 state engineSubtitle = ""
 state engineTitle = ""
 state languageTitle = ""
+state showWhisperLanguages = false
+state canAddWhisperLanguage = false
+state whisperLanguages = []
 
+state whisperModelTitle = ""
+state whisperModelDetail = ""
+state whisperModelEnabled = false
 state whisperSubtitle = ""
 state whisperMode = "none"
 state whisperButtonTitle = ""
@@ -237,6 +243,26 @@ SettingsPage {
                 Image("mark:chevron.right:gray").frame(width: 8, height: 12)
             }
         }.onTap { emit("pickLanguage") }.accessibilityLabel(l10n("dictationOnboardingView.language")).accessibilityValue(languageTitle).id("speech-language")
+
+        if showWhisperLanguages {
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:globe:accent", title: l10n("dictationPage.whisper.languages"), subtitle: l10n("dictationPage.whisper.languageChoice")) {
+                SecondaryButton(title: l10n("memoryPage.add"), enabled: canAddWhisperLanguage).onTap { emit("addWhisperLanguage") }.accessibilityLabel("\(l10n("memoryPage.add")) \(l10n("dictationPage.whisper.languages"))").id("whisper-language-add")
+            }
+            for item in whisperLanguages key item.id {
+                VStack(spacing: 0, alignment: .leading) {
+                    RowDivider(inset: 52)
+                    SettingsRow(title: item.title) {
+                        SecondaryButton(title: l10n("modelPage.remove")).onTap { emit("removeWhisperLanguage", item.id) }.accessibilityLabel("\(l10n("modelPage.remove")) \(item.title)").id("whisper-language-remove-\(item.id)")
+                    }
+                }.fillWidth()
+            }
+        }
+
+        RowDivider(inset: 52)
+        SettingsRow(icon: "icon:cpu:violet", title: l10n("dictationPage.whisper.model"), subtitle: whisperModelDetail) {
+            MenuButton(title: whisperModelTitle).disabled(!whisperModelEnabled).onTap { emit("openWhisperModelMenu") }.accessibilityLabel(l10n("dictationPage.whisper.model")).accessibilityValue(whisperModelTitle).id("whisper-model")
+        }
 
         RowDivider(inset: 52)
         SettingsRow(icon: "icon:waveform.badge.mic:violet", title: l10n("dictationOnboardingView.whisper.backup"), subtitle: whisperSubtitle) {

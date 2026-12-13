@@ -150,7 +150,11 @@ and leaves other destination files intact.
    starts the agent. The pinned AI Assistant chat shows the progress in its header.
    Dictator discards an unsaved provider key when you leave the Model page or close Settings.
 4. For voice messages, install Whisper in Agent Harness → Plugins. Plugins install in a maintenance boot with NAT,
-   even when internet access is off.
+   even when internet access is off. To choose a multilingual model, use **Dictation → Whisper model** and click
+   **Install**. The default is `base`. The menu also offers `tiny`, `small`, `medium`, `large-v3-turbo` and `large-v3`.
+   Each choice shows approximate model size and minimum VM memory. Larger models can take longer on the VM’s CPU.
+   Switching replaces the model for both dictation and voice messages and restarts a running agent. Installation can
+   download the model once per VM disk. After setup, recognition runs offline.
 5. Connect Calendar, Reminders, Contacts and Notes individually in Dictator → Plugins. Allow full access for Calendar
    and Reminders, Contacts access for the address book, and Automation access to Notes. Each change asks for approval.
 

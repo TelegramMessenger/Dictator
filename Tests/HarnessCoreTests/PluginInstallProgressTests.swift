@@ -100,6 +100,72 @@ final class PluginInstallProgressTests: XCTestCase {
         XCTAssertFalse(progress.canCancel)
     }
 
+    func testWhisperVariantsDownloadAndRunTheSameModelOffline() {
+        var signatures = Set<String>()
+        for model in WhisperModel.allCases {
+            let plugin = HarnessPlugins.whisper(model: model)
+            let script = plugin.installScript
+            XCTAssertTrue(signatures.insert(HarnessPlugins.signature(plugin)).inserted)
+            XCTAssertTrue(script.contains("WhisperModel('\(model.rawValue)'"))
+            XCTAssertTrue(script.contains("Environment=WHISPER_MODEL=\(model.rawValue)"))
+            XCTAssertTrue(script.contains("Environment=HF_HUB_OFFLINE=1"))
+            XCTAssertTrue(script.contains("MemoryMax=\(model.serviceMemoryMB)M"))
+            XCTAssertTrue(script.contains("stage=model bytes=0 total=\(model.modelMB * 1_000_000)"))
+            XCTAssertTrue(script.contains("systemctl restart harness-whisper.service"))
+            XCTAssertGreaterThan(plugin.minimumMemoryMB, UInt64(model.serviceMemoryMB))
+            XCTAssertTrue(model.fits(memoryMB: plugin.minimumMemoryMB))
+            XCTAssertEqual(HarnessPlugins.isCurrent(plugin, installed: "8ce55fa3f039f313"), model == .base)
+        }
+        XCTAssertFalse(WhisperModel.large.fits(memoryMB: 4096))
+        XCTAssertNil(WhisperModel(rawValue: "other/model"))
+    }
+
+    func testWhisperModelPersistsForTheNextMaintenanceBoot() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let harness = try Harness(paths: HarnessPaths(root: root), secrets: SecretStore(service: UUID().uuidString))
+        var store = PluginStore()
+        store.installed["whisper"] = PluginStore.Record(version: 3, installedAt: Date())
+        try store.save(to: harness.paths.plugins)
+        XCTAssertEqual(harness.plugins.whisperModel, .base)
+        store.installed["whisper"]?.whisperModelID = WhisperModel.turbo.rawValue
+        try store.save(to: harness.paths.plugins)
+        XCTAssertEqual(harness.resolvedPlugin(id: "whisper")?.whisperModel, .turbo)
+        XCTAssertEqual(harness.plugins.minimumMemoryMB, WhisperModel.turbo.minimumMemoryMB)
+        XCTAssertEqual(harness.resolvedPlugin(id: "whisper", whisperModel: .small)?.whisperModel, .small)
+        XCTAssertEqual(harness.plugins.whisperModel, .turbo)
+        store.installed["whisper"]?.whisperModelID = "unsupported"
+        XCTAssertEqual(store.whisperModel, .base)
+    }
+
+    func testWhisperDiskSwitchRollsBackCancellationAndRegistrationFailure() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let base = root.appendingPathComponent("base")
+        let current = root.appendingPathComponent("current")
+        let prepared = root.appendingPathComponent("prepared")
+        try Data("base".utf8).write(to: base)
+        try Data("current".utf8).write(to: current)
+        for count in 1...2 {
+            let transaction = WhisperInstall()
+            for target in [base, current].prefix(count) {
+                try Data("new".utf8).write(to: prepared)
+                try transaction.replace(target, with: prepared)
+            }
+            let error: Error = count == 1 ? PluginInstallCancelled() : PluginRegistrationFailed(underlying: HarnessFailure("write failed"))
+            XCTAssertThrowsError(try transaction.finish(.failure(error)).get())
+            XCTAssertEqual(try Data(contentsOf: base), Data("base".utf8))
+            XCTAssertEqual(try Data(contentsOf: current), Data("current".utf8))
+        }
+        let transaction = WhisperInstall()
+        try Data("new".utf8).write(to: prepared)
+        try transaction.replace(base, with: prepared)
+        try transaction.finish(.success(())).get()
+        XCTAssertEqual(try Data(contentsOf: base), Data("new".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["base", "current"])
+    }
+
     func testWhisperScriptReportsEveryStageAndStopsItsWatchers() {
         let script = HarnessPlugins.plugin(id: "whisper")!.installScript
         for stage in ["environment", "pip", "model", "service"] {
@@ -111,8 +177,9 @@ final class PluginInstallProgressTests: XCTestCase {
     }
 
     func testWhisperMaintenanceScriptIsValidBash() throws {
-        let plugin = HarnessPlugins.plugin(id: "whisper")!
-        for script in [HarnessPlugins.maintenanceScript(for: plugin), HarnessPlugins.maintenanceScript(together: [plugin, HarnessPlugins.plugin(id: HarnessPlugins.memoryId)!])] {
+        let single = WhisperModel.allCases.map { HarnessPlugins.maintenanceScript(for: HarnessPlugins.whisper(model: $0)) }
+        let together = HarnessPlugins.maintenanceScript(together: [HarnessPlugins.whisper, HarnessPlugins.plugin(id: HarnessPlugins.memoryId)!])
+        for script in single + [together] {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("whisper-\(UUID().uuidString).sh")
             try script.write(to: url, atomically: true, encoding: .utf8)
             defer { try? FileManager.default.removeItem(at: url) }

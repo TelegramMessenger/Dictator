@@ -245,6 +245,11 @@
 "dictationPage.try.a.language.name.or.a.code.like" = "Try a language name or a code like en-US.";
 "dictationPage.turns.your.speech.into.text.on.this.mac" = "Turns your speech into text on this Mac.";
 "dictationPage.type.as.you.speak" = "Type as you speak";
+"dictationPage.whisper.change" = "%1$@. Installing restarts the agent and changes Whisper for dictation and voice messages.";
+"dictationPage.whisper.current" = "Installed model: %1$@";
+"dictationPage.whisper.model" = "Whisper model";
+"dictationPage.whisper.shared" = "%1$@. Used for dictation and voice messages.";
+"dictationPage.whisper.size" = "≈%1$@ MB · %2$@ GB VM RAM";
 "dictationPage.update.to.latest" = "Update to Latest";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Use the Mac's microphone instead of Bluetooth";
 "dictationPage.vocabulary.import.add" = "Add Checked";
@@ -271,6 +276,8 @@
 "dictationPage.volume" = "Volume";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "What you copied comes back a moment after your words are pasted.";
 "dictationPage.which.key.starts.dictation" = "Which %1$@ key starts dictation.";
+"dictationPage.whisper.languages" = "Additional languages";
+"dictationPage.whisper.languageChoice" = "Whisper picks one of your selected languages per dictation. Choose Automatic to allow all languages.";
 "dictationPage.words.appear.where.you.type.while.you.talk" = "Words appear where you type while you talk and are corrected in place when you finish. In browsers they are pasted once corrected.";
 "dictationPage.words.appear.where.you.type.while.you.talk.372" = "Words appear where you type while you talk and change in place as Dictator hears better. In browsers only the sure words are typed; passwords get the text at the end.";
 "dictationPage.works.in.every.app" = "Works in every app.";

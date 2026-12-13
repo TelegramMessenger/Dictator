@@ -245,6 +245,11 @@
 "dictationPage.try.a.language.name.or.a.code.like" = "نام زبان یا کدی مانند en-US را امتحان کنید.";
 "dictationPage.turns.your.speech.into.text.on.this.mac" = "گفتار شما را روی این Mac به متن تبدیل می‌کند.";
 "dictationPage.type.as.you.speak" = "تایپ هنگام صحبت";
+"dictationPage.whisper.change" = "%1$@. نصب، عامل را دوباره راه‌اندازی می‌کند و مدل گفتارنویسی و پیام‌های صوتی را تغییر می‌دهد.";
+"dictationPage.whisper.current" = "مدل نصب‌شده: %1$@";
+"dictationPage.whisper.model" = "مدل Whisper";
+"dictationPage.whisper.shared" = "%1$@. برای گفتارنویسی و پیام‌های صوتی.";
+"dictationPage.whisper.size" = "حدود %1$@ مگابایت · %2$@ گیگابایت رم ماشین مجازی";
 "dictationPage.update.to.latest" = "به‌روزرسانی به جدیدترین نسخه";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "استفاده از میکروفون Mac به‌جای Bluetooth";
 "dictationPage.vocabulary.import.add" = "افزودن موارد انتخاب‌شده";
@@ -271,6 +276,8 @@
 "dictationPage.volume" = "بلندی صدا";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "آنچه کپی کرده‌اید، کمی پس از جای‌گذاری واژه‌ها بازمی‌گردد.";
 "dictationPage.which.key.starts.dictation" = "کدام کلید %1$@ گفتارنویسی را شروع کند.";
+"dictationPage.whisper.languages" = "زبان‌های دیگر";
+"dictationPage.whisper.languageChoice" = "برای هر گفتارنویسی، Whisper یکی از زبان‌های انتخاب‌شده را برمی‌گزیند. برای استفاده از همهٔ زبان‌ها، «خودکار» را انتخاب کنید.";
 "dictationPage.words.appear.where.you.type.while.you.talk" = "واژه‌ها هنگام صحبت در محل تایپ ظاهر می‌شوند و پس از پایان در همان‌جا اصلاح می‌شوند. در مرورگرها پس از اصلاح جای‌گذاری می‌شوند.";
 "dictationPage.words.appear.where.you.type.while.you.talk.372" = "واژه‌ها هنگام صحبت در محل تایپ ظاهر می‌شوند و با تشخیص بهتر Dictator تغییر می‌کنند. در مرورگرها فقط واژه‌های قطعی تایپ می‌شوند؛ متن رمز عبور در پایان وارد می‌شود.";
 "dictationPage.works.in.every.app" = "در همهٔ برنامه‌ها کار می‌کند.";
