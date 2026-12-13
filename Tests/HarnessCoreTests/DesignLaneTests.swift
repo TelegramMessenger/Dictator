@@ -504,6 +504,16 @@ final class DesignLaneTests: XCTestCase {
         XCTAssertEqual(DesignPatch.nearest(matches, to: 2, in: text), matches.last)
     }
 
+    func testPatchLineNumbersCountOnlyStandaloneLineFeeds() {
+        let text = "é\r\n東京\n\n🇯🇵\rX\u{2028}Y\n"
+        XCTAssertEqual(DesignPatch.line(of: text.startIndex, in: text), 1)
+        XCTAssertEqual(DesignPatch.line(of: text.endIndex, in: text), 4)
+        for index in text.unicodeScalars.indices {
+            let expected = 1 + text[..<index].filter { $0 == "\n" }.count
+            XCTAssertEqual(DesignPatch.line(of: index, in: text), expected)
+        }
+    }
+
     func testAnswersAreStrictJSON() {
         XCTAssertEqual(try DesignAnswer.parse("```json\n{\"edits\":[{\"old\":\"a\",\"new\":\"b\",\"line\":3}],\"summary\":\"x\"}\n```", lines: 10).get().edits, [DesignEdit(old: "a", new: "b", line: 3)])
         XCTAssertEqual(try DesignAnswer.parse("{\"need\":[[5,900]]}", lines: 100).get().need, [5 ... 100])

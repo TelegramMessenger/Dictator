@@ -93,7 +93,15 @@ public struct DesignPatch: Equatable {
     }
 
     static func line(of index: String.Index, in text: String) -> Int {
-        return text[text.startIndex ..< index].reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        var number = 1
+        var previous: UInt8 = 0
+        for byte in text[..<index].utf8 {
+            if byte == UInt8(ascii: "\n") && previous != UInt8(ascii: "\r") {
+                number += 1
+            }
+            previous = byte
+        }
+        return number
     }
 
     static func nearest(_ orderedRanges: [Range<String.Index>], to hint: Int?, in text: String) -> Range<String.Index>? {
