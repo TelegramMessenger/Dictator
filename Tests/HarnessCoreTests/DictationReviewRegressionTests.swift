@@ -34,7 +34,7 @@ final class DictationReviewRegressionTests: XCTestCase {
             now: { start + 3 * DictationClock.second },
             schedule: { at, work in box.lock.withLock { box.timers.append((at, work)) } },
             locale: { Locale(identifier: "en-US") },
-            makeRecognizer: { Recognizer(kind: $0) },
+            makeRecognizer: { _, kind in Recognizer(kind: kind) },
             indicator: { event in box.lock.withLock { box.indicator.append(event) } },
             insert: { _, text, done in
                 box.lock.withLock { box.inserted.append(text) }
@@ -126,7 +126,7 @@ final class DictationReviewRegressionTests: XCTestCase {
             now: { now },
             schedule: { at, work in box.lock.withLock { box.timers.append((at, work)) } },
             locale: { Locale(identifier: "en-US") },
-            makeRecognizer: { Hanging(kind: $0) },
+            makeRecognizer: { _, kind in Hanging(kind: kind) },
             indicator: { event in box.lock.withLock { box.indicator.append(event) } },
             insert: { _, text, done in
                 box.lock.withLock { box.inserted.append(text) }

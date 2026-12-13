@@ -131,6 +131,7 @@ public enum DictationHistoryLimit: Int, Codable, CaseIterable, Sendable {
 public struct DictationSettings: Equatable, Codable, Sendable {
     public var enabled = false
     public var shortcut = ShortcutBinding.option
+    public var quickAskShortcut: ShortcutBinding?
     public var mode = DictationShortcutMode.holdOrDoubleTap
     public var tapOrHold = false
     public var cancel = ShortcutBinding.cancelDefault
@@ -168,6 +169,7 @@ public struct DictationSettings: Equatable, Codable, Sendable {
     enum CodingKeys: String, CodingKey {
         case enabled
         case shortcut
+        case quickAskShortcut
         case mode
         case tapOrHold
         case cancel
@@ -200,6 +202,10 @@ public struct DictationSettings: Equatable, Codable, Sendable {
         mode = container.lenientRaw(DictationShortcutMode.self, .mode) ?? defaults.mode
         tapOrHold = container.lenient(Bool.self, .tapOrHold) ?? defaults.tapOrHold
         cancel = container.lenient(ShortcutBinding.self, .cancel) ?? defaults.cancel
+        if let ask = container.lenient(ShortcutBinding.self, .quickAskShortcut),
+           ask.canQuickAsk(alongside: shortcut, cancel: cancel) {
+            quickAskShortcut = ask
+        }
         engine = container.lenientRaw(DictationEngineChoice.self, .engine) ?? defaults.engine
         locale = container.lenient(String.self, .locale)
         whisperLanguages = container.lenient([String].self, .whisperLanguages) ?? defaults.whisperLanguages
@@ -226,7 +232,7 @@ public struct DictationSettings: Equatable, Codable, Sendable {
     }
 
     public var gestureConfiguration: DictationGesture.Configuration {
-        DictationGesture.Configuration(binding: shortcut, mode: effectiveMode, tapOrHold: tapOrHold, cancel: cancel)
+        DictationGesture.Configuration(binding: shortcut, mode: effectiveMode, tapOrHold: tapOrHold, cancel: cancel, quickAskShortcut: quickAskShortcut)
     }
 
     public static func load(from url: URL, journal: Journal? = nil) -> DictationSettings {

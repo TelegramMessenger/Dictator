@@ -26,6 +26,13 @@ state cancelButtonEnabled = true
 state cancelRecording = false
 state showsCancelDefault = false
 
+state quickAskSubtitle = ""
+state quickAskCapsText = ""
+state quickAskButtonTitle = ""
+state quickAskButtonEnabled = true
+state quickAskRecording = false
+state showsClearQuickAsk = false
+
 state engineSubtitle = ""
 state engineTitle = ""
 state languageTitle = ""
@@ -200,6 +207,21 @@ SettingsPage {
                 }
             }
         }
+
+        RowDivider(inset: 52)
+        SettingsRow(icon: "icon:sparkles:accent", title: l10n("quickAsk.settings.title"), subtitle: quickAskSubtitle) {
+            HStack(spacing: 8, alignment: .center) {
+                if quickAskCapsText != "" {
+                    KeycapPill(text: quickAskCapsText, dimmed: quickAskRecording).id("quick-ask-caps")
+                }
+                SecondaryButton(title: quickAskButtonTitle, enabled: quickAskButtonEnabled).onTap { emit("toggleQuickAskRecorder") }.accessibilityLabel(l10n("quickAsk.settings.title")).accessibilityValue(quickAskButtonTitle).id("quick-ask-record")
+                if showsClearQuickAsk {
+                    Button {
+                        Image("mark:xmark.circle.fill:gray").frame(width: 16, height: 16)
+                    }.frame(width: 26, height: 26).onTap { emit("clearQuickAsk") }.accessibilityLabel(l10n("quickAsk.settings.clear")).id("quick-ask-clear")
+                }
+            }
+        }.id("quick-ask-row")
     }
 
     SectionCaption(text: l10n("dictationPage.speech")).id("speech-caption")

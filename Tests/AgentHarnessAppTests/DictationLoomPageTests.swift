@@ -111,6 +111,12 @@ final class DictationLoomPageTests: XCTestCase {
             "cancelButtonEnabled",
             "cancelRecording",
             "showsCancelDefault",
+            "quickAskSubtitle",
+            "quickAskCapsText",
+            "quickAskButtonTitle",
+            "quickAskButtonEnabled",
+            "quickAskRecording",
+            "showsClearQuickAsk",
             "engineSubtitle",
             "engineTitle",
             "languageTitle",
@@ -623,6 +629,38 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(view.loomView.runtime.value(of: "showsSetup"), .bool(false))
         XCTAssertEqual(view.loomView.runtime.value(of: "showsReopen"), .bool(false))
         XCTAssertEqual(view.loomView.runtime.value(of: "permissions"), .list([]))
+    }
+
+    func testQuickAskRecorderAndRemovingTheShortcut() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let state = DictationPageState()
+        let page = DictationLoomPage(controller: controller, state: state, store: store, invalidate: {})
+        let view = try DictatorLoomPageView(page: page)
+        defer {
+            state.quickAsk.stop()
+            state.shortcut.stop()
+        }
+        XCTAssertTrue(SettingsSearch.results(for: L10n.tr("quickAsk.settings.title"), setupDone: true).contains { $0.focus == "dictation.quickAsk" })
+        XCTAssertEqual(page.makeState()["quickAskCapsText"], .string(""))
+        XCTAssertEqual(page.makeState()["showsClearQuickAsk"], .bool(false))
+        page.handle(event: "toggleQuickAskRecorder", args: [])
+        view.syncState()
+        XCTAssertEqual(view.loomView.runtime.value(of: "quickAskRecording"), .bool(true))
+        page.handle(event: "toggleShortcutRecorder", args: [])
+        XCTAssertEqual(state.quickAsk.phase, .idle)
+        state.shortcut.stop()
+        let ask = ShortcutBinding(modifiers: ShortcutModifiers(control: .either, shift: .either), keyCode: ShortcutKeys.space, keyLabel: "Space")
+        XCTAssertTrue(store.update { $0.quickAskShortcut = ask })
+        XCTAssertFalse(store.update { $0.shortcut = ask })
+        XCTAssertEqual(store.settings.shortcut, .option)
+        XCTAssertEqual(DictationSettings.load(from: store.url).quickAskShortcut, ask)
+        view.syncState()
+        XCTAssertEqual(view.loomView.runtime.value(of: "quickAskCapsText"), .string(Keycaps.caps(ask).joined(separator: " ")))
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsClearQuickAsk"), .bool(true))
+        page.handle(event: "clearQuickAsk", args: [])
+        XCTAssertNil(DictationSettings.load(from: store.url).quickAskShortcut)
+        XCTAssertEqual(page.makeState()["showsClearQuickAsk"], .bool(false))
     }
 
     func testShortcutRecorderSideModeAndCancelFlows() throws {

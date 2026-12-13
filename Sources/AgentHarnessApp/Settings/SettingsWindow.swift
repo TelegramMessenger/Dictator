@@ -574,6 +574,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             DictationSettingsStore.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
             DictationController.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
             dictation.shortcut.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            dictation.quickAsk.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
             dictation.cancel.objectWillChange.map { _ in () }.eraseToAnyPublisher()
         ]
         Publishers.MergeMany(changes).sink { [weak self] in
@@ -679,6 +680,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         keys = nil
         stopWatchingDictation()
         dictation.shortcut.stop()
+        dictation.quickAsk.stop()
         dictation.cancel.stop()
         ticker?.invalidate()
         ticker = nil
@@ -770,6 +772,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         SectionTiming.begin(target, from: section, journal: controller.harness?.journal)
         if section == .dictation {
             dictation.shortcut.stop()
+            dictation.quickAsk.stop()
             dictation.cancel.stop()
             stopWatchingDictation()
         }

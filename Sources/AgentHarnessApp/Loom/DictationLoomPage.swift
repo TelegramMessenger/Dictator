@@ -148,6 +148,12 @@ final class DictationLoomPage: DictatorLoomPage {
             warnings: []
         )
         let showsCancelDefault = showsCancelShortcut && settings.cancel != .cancelDefault
+        let quickAskRecorder = Self.recorderPresentation(
+            subtitle: L10n.tr("quickAsk.settings.about"),
+            model: state.quickAsk,
+            binding: settings.quickAskShortcut ?? ShortcutBinding(),
+            warnings: settings.quickAskShortcut.map { ShortcutValidation.warnings(for: $0, systemShortcuts: store.systemShortcuts) } ?? []
+        )
 
         let engineSubtitle = Self.engineStatus(store)
         let engineTitle = Self.engineTitle(settings.engine)
@@ -198,6 +204,12 @@ final class DictationLoomPage: DictatorLoomPage {
             "cancelButtonEnabled": .bool(cancelRecorder.enabled),
             "cancelRecording": .bool(cancelRecorder.recording),
             "showsCancelDefault": .bool(showsCancelDefault),
+            "quickAskSubtitle": .string(quickAskRecorder.subtitle),
+            "quickAskCapsText": .string(quickAskRecorder.capsText),
+            "quickAskButtonTitle": .string(settings.quickAskShortcut == nil && state.quickAsk.phase == .idle ? L10n.tr("quickAsk.settings.set") : quickAskRecorder.buttonTitle),
+            "quickAskButtonEnabled": .bool(quickAskRecorder.enabled),
+            "quickAskRecording": .bool(quickAskRecorder.recording),
+            "showsClearQuickAsk": .bool(settings.quickAskShortcut != nil && state.quickAsk.phase == .idle),
             "engineSubtitle": .string(engineSubtitle),
             "engineTitle": .string(engineTitle),
             "languageTitle": .string(languageTitle),
@@ -396,17 +408,7 @@ final class DictationLoomPage: DictatorLoomPage {
             invalidate()
 
         case "toggleShortcutRecorder":
-            guard state.shortcut.phase != .saved else { return }
-            state.shortcut.toggle(
-                others: { [weak store] in
-                    guard let store else { return [] }
-                    return store.settings.mode.toggle ? [store.settings.cancel] : []
-                },
-                save: { [weak store] binding in
-                    store?.update { $0.shortcut = binding }
-                },
-                setActive: store.setRecorderActive
-            )
+            state.shortcut.toggle(store: store)
             invalidate()
 
         case "setShortcutSide":
@@ -429,17 +431,16 @@ final class DictationLoomPage: DictatorLoomPage {
             selectShortcutMode(modes[index])
 
         case "toggleCancelRecorder":
-            guard state.cancel.phase != .saved else { return }
-            state.cancel.toggle(
-                others: { [weak store] in
-                    guard let store else { return [] }
-                    return [store.settings.shortcut]
-                },
-                save: { [weak store] binding in
-                    store?.update { $0.cancel = binding }
-                },
-                setActive: store.setRecorderActive
-            )
+            state.cancel.toggle(store: store)
+            invalidate()
+
+        case "toggleQuickAskRecorder":
+            state.quickAsk.toggle(store: store)
+            invalidate()
+
+        case "clearQuickAsk":
+            guard state.quickAsk.phase == .idle else { return }
+            store.update { $0.quickAskShortcut = nil }
             invalidate()
 
         case "restoreCancelDefault":

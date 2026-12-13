@@ -222,6 +222,15 @@ public struct DictationClip: Equatable, Sendable {
         return DictationClipStats(samples: samples.count, loudestDBFS: levels.loudest, voicedSeconds: levels.voiced)
     }
 
+    func bounded(from press: UInt64, through release: UInt64) -> DictationClip {
+        let period = DictationAudioFormat.nanoseconds(samples: 1)
+        let leading = DictationClock.saturating(press, since: start)
+        let skip = leading == 0 ? 0 : Int((leading - 1) / period) + 1
+        let keep = Int(DictationClock.saturating(release, since: start) / period)
+        let audio = Array(released.prefix(keep).dropFirst(skip))
+        return DictationClip(id: id, start: start + UInt64(skip) * period, samples: audio, tailSamples: 0)
+    }
+
     static func wavByteCount(samples: Int) -> Int {
         44 + samples * 2
     }
@@ -290,6 +299,16 @@ public struct DictationClipRecorder {
 
     public mutating func reset() {
         ring.reset()
+    }
+
+    mutating func forgetBefore(_ time: UInt64) {
+        let (start, samples) = ring.samples(from: time)
+        ring = DictationAudioRing(capacity: ring.capacity)
+        if start < time && !samples.isEmpty {
+            ring.append(Array(samples.dropFirst()), at: start + DictationAudioFormat.nanoseconds(samples: 1))
+        } else {
+            ring.append(samples, at: max(start, time))
+        }
     }
 
     public mutating func begin(_ id: UInt64, from time: UInt64) -> [Float] {

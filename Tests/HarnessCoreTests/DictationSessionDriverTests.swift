@@ -51,7 +51,7 @@ final class DictationSessionDriverTests: XCTestCase {
             now: { t0 + 3 * DictationClock.second },
             schedule: { at, work in box.lock.withLock { box.timers.append((at, work)) } },
             locale: { Locale(identifier: "en-US") },
-            makeRecognizer: { kind in
+            makeRecognizer: { _, kind in
                 let recognizer = FakeRecognizer(kind: kind, reply: kind == .whisper ? .success("hello from whisper") : .failure(.failed("analyzer")))
                 box.lock.withLock { box.recognizers.append(recognizer) }
                 return recognizer
@@ -121,7 +121,7 @@ final class DictationSessionDriverTests: XCTestCase {
             now: { t0 + 3 * DictationClock.second },
             schedule: { at, work in box.lock.withLock { box.timers.append((at, work)) } },
             locale: { Locale(identifier: "ru-RU") },
-            makeRecognizer: { kind in
+            makeRecognizer: { _, kind in
                 if kind == .tinyasr {
                     return Chatty()
                 }
@@ -163,7 +163,7 @@ final class DictationSessionDriverTests: XCTestCase {
             now: { clock.withLock { now } },
             schedule: { at, work in box.lock.withLock { box.timers.append((at, work)) } },
             locale: { Locale(identifier: "en-US") },
-            makeRecognizer: { kind in
+            makeRecognizer: { _, kind in
                 let recognizer = FakeRecognizer(kind: kind, reply: .success("a long note"))
                 box.lock.withLock { box.recognizers.append(recognizer) }
                 return recognizer

@@ -420,6 +420,7 @@ public struct ShortcutCapture: Sendable {
 public enum ShortcutRole: Sendable {
     case dictation
     case cancel
+    case quickAsk
 }
 
 public enum ShortcutValidation {
@@ -429,9 +430,41 @@ public enum ShortcutValidation {
         ShortcutBinding(modifiers: ShortcutModifiers(command: .either), keyCode: ShortcutKeys.space, keyLabel: "Space")
     ]
 
+    public static func error(for binding: ShortcutBinding, role: ShortcutRole, settings: DictationSettings, systemShortcuts: [ShortcutBinding]) -> String? {
+        switch role {
+        case .dictation:
+            if let ask = settings.quickAskShortcut, !ask.canQuickAsk(alongside: binding, cancel: settings.cancel) {
+                return CoreL10n.tr("shortcutBinding.already.in.use")
+            }
+            return error(for: binding, role: role, others: settings.mode.toggle ? [settings.cancel] : [])
+        case .cancel:
+            if let ask = settings.quickAskShortcut, !ask.canQuickAsk(alongside: settings.shortcut, cancel: binding) {
+                return CoreL10n.tr("shortcutBinding.already.in.use")
+            }
+            return error(for: binding, role: role, others: [settings.shortcut])
+        case .quickAsk:
+            if systemShortcuts.contains(where: { $0.overlaps(binding) }) {
+                return CoreL10n.tr("shortcutBinding.macos.uses.this.shortcut")
+            }
+            return error(for: binding, role: role, others: [settings.shortcut, settings.cancel])
+        }
+    }
+
     public static func error(for binding: ShortcutBinding, role: ShortcutRole, others: [ShortcutBinding]) -> String? {
-        if role == .cancel && binding.keyCode == nil {
+        if role != .dictation && binding.keyCode == nil {
             return CoreL10n.tr("shortcutBinding.add.a.key")
+        }
+        if role == .quickAsk {
+            if binding.keyCode == ShortcutKeys.escape {
+                return CoreL10n.tr("shortcutBinding.already.in.use")
+            }
+            if binding.modifiers.isEmpty {
+                return CoreL10n.tr("shortcutBinding.add.a.modifier")
+            }
+            if reserved.contains(where: { $0.overlaps(binding) }) {
+                return CoreL10n.tr("shortcutBinding.macos.uses.this.shortcut")
+            }
+            return others.allSatisfy { binding.canQuickAsk(alongside: $0, cancel: nil) } ? nil : CoreL10n.tr("shortcutBinding.already.in.use")
         }
         if others.contains(where: { $0.overlaps(binding) }) {
             return CoreL10n.tr("shortcutBinding.already.in.use")

@@ -117,6 +117,9 @@ final class DictationSettingsStore: ObservableObject {
     func update(_ change: (inout DictationSettings) -> Void) -> Bool {
         var next = settings
         change(&next)
+        if let ask = next.quickAskShortcut, !ask.canQuickAsk(alongside: next.shortcut, cancel: next.cancel) {
+            return false
+        }
         guard next != settings else { return true }
         settings = next
         let saved = (try? next.save(to: url)) != nil

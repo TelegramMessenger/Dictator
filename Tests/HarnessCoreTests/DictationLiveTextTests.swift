@@ -63,7 +63,7 @@ final class DictationLiveTextTests: XCTestCase {
             now: { self.t0 },
             schedule: { _, _ in },
             locale: { Locale(identifier: "ru-RU") },
-            makeRecognizer: { _ in Talker() },
+            makeRecognizer: { _, _ in Talker() },
             insert: { _, _, _ in }
         )
         dependencies.transcript = { id, update in

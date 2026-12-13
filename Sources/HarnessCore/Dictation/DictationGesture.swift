@@ -35,10 +35,29 @@ public enum DictationDiscardCause: String, Sendable {
 
 public enum DictationGestureAction: Equatable, Sendable {
     case start
+    case startQuickAsk
     case finish
     case discard(DictationDiscardCause)
     case cancel
     case cancelShortcut
+}
+
+extension ShortcutBinding {
+    public func canQuickAsk(alongside dictation: ShortcutBinding, cancel: ShortcutBinding?) -> Bool {
+        guard let keyCode, keyCode != ShortcutKeys.escape, modifiers.sided.contains(where: { $0 != nil }) else { return false }
+        for other in [dictation, cancel].compactMap({ $0 }) + ShortcutValidation.reserved where other.keyCode == keyCode {
+            var required = other.modifiers
+            if ShortcutKeys.reportsFunctionFlag(keyCode) {
+                required.fn = modifiers.fn
+            }
+            if modifiers.overlaps(required) { return false }
+        }
+        guard dictation.keyCode == nil, !dictation.modifiers.isEmpty else { return true }
+        if dictation.modifiers.fn && !modifiers.fn { return true }
+        return zip(modifiers.sided, dictation.modifiers.sided).contains { held, required in
+            held != .either && !ShortcutModifiers.covers(held, required)
+        }
+    }
 }
 
 public struct DictationPhysicalKeyboard {
@@ -68,12 +87,14 @@ public struct DictationGesture {
         public var mode: DictationShortcutMode
         public var tapOrHold: Bool
         public var cancel: ShortcutBinding?
+        public var quickAskShortcut: ShortcutBinding?
 
-        public init(binding: ShortcutBinding = .option, mode: DictationShortcutMode = .holdOrDoubleTap, tapOrHold: Bool = false, cancel: ShortcutBinding? = .cancelDefault) {
+        public init(binding: ShortcutBinding = .option, mode: DictationShortcutMode = .holdOrDoubleTap, tapOrHold: Bool = false, cancel: ShortcutBinding? = .cancelDefault, quickAskShortcut: ShortcutBinding? = nil) {
             self.binding = binding
             self.mode = mode
             self.tapOrHold = tapOrHold
             self.cancel = cancel
+            self.quickAskShortcut = quickAskShortcut
         }
     }
 
@@ -83,6 +104,7 @@ public struct DictationGesture {
         case awaitingSecondTap(releasedAt: UInt64)
         case secondTapPressed(firstReleasedAt: UInt64)
         case recording(startedAt: UInt64, previousRelease: UInt64?)
+        case quickAsk(startedAt: UInt64)
         case locked
         case dirty
 
@@ -150,7 +172,7 @@ public struct DictationGesture {
 
     public var isRecording: Bool {
         switch state {
-        case .recording, .locked:
+        case .recording, .quickAsk, .locked:
             return true
         default:
             return false
@@ -159,6 +181,15 @@ public struct DictationGesture {
 
     public var isLocked: Bool {
         state == .locked
+    }
+
+    var isAsking: Bool {
+        if case .quickAsk = state { return true }
+        return false
+    }
+
+    var canDismissQuickAsk: Bool {
+        state.isIdle && !pressedKeys.contains(ShortcutKeys.escape)
     }
 
     public var hasPendingConfiguration: Bool {
@@ -194,6 +225,9 @@ public struct DictationGesture {
 
     private mutating func install(_ configuration: Configuration) {
         self.configuration = configuration
+        if let ask = configuration.quickAskShortcut, !ask.canQuickAsk(alongside: configuration.binding, cancel: configuration.cancel) {
+            self.configuration.quickAskShortcut = nil
+        }
         if configuration.binding != binding {
             binding = configuration.binding
             state = .idle(lastRelease: nil)
@@ -225,10 +259,13 @@ public struct DictationGesture {
         return wasRecording ? .cancel : nil
     }
 
-    public mutating func waitForRelease(at now: UInt64, flags: UInt64, bindingKeyDown: Bool) {
+    public mutating func waitForRelease(at now: UInt64, flags: UInt64, bindingKeyDown: Bool, quickAskKeyDown: Bool = false) {
         _ = suspend(at: now)
         ignoreBefore = now
         if bindingKeyDown, let code = binding.keyCode {
+            pressedKeys.insert(code)
+        }
+        if quickAskKeyDown, let code = configuration.quickAskShortcut?.keyCode {
             pressedKeys.insert(code)
         }
         if flags & ShortcutFlags.modifiers != 0 || !pressedKeys.isEmpty {
@@ -252,7 +289,7 @@ public struct DictationGesture {
         switch state {
         case .locked:
             state = .idle(lastRelease: nil)
-        case .recording:
+        case .recording, .quickAsk:
             state = .dirty
         default:
             return false
@@ -428,8 +465,8 @@ public struct DictationGesture {
             return nil
         }
 
-        if freshKeyDown, toggle, isRecording, case .key(code: let code, down: true, flags: let flags) = input,
-           let cancel, cancel.matchesKeyPress(code: code, flags: flags) {
+        if freshKeyDown, toggle || isAsking, isRecording, case .key(code: let code, down: true, flags: let flags) = input,
+           (isAsking && code == ShortcutKeys.escape) || cancel?.matchesKeyPress(code: code, flags: flags) == true {
             state = .dirty
             return .cancelShortcut
         }
@@ -438,13 +475,20 @@ public struct DictationGesture {
             _ = resyncStalePress(at: now)
         }
         let triggerPressed = isTriggerPressed(input, freshKeyDown: freshKeyDown)
-        if case .physicalKeyDown(code: let code) = input, binding.keyCode != code {
+        let askPressed: Bool
+        if freshKeyDown, pressedKeys.count == 1, case .key(let code, true, let flags) = input {
+            askPressed = configuration.quickAskShortcut?.matchesKeyPress(code: code, flags: flags) == true
+        } else {
+            askPressed = false
+        }
+        let active = isAsking ? configuration.quickAskShortcut ?? binding : binding
+        if case .physicalKeyDown(code: let code) = input, active.keyCode != code {
             if physicalKeyDowns.count == Self.physicalHistoryLimit {
                 physicalKeyDowns.removeFirst()
             }
             physicalKeyDowns.append((now, code))
         }
-        if triggerPressed {
+        if triggerPressed || askPressed {
             var overtakable = state.isIdle
             if case .awaitingSecondTap = state {
                 overtakable = true
@@ -462,17 +506,17 @@ public struct DictationGesture {
         }
         let flags = input.eventFlags
         let triggerDown = flags.map { flags in
-            binding.requiredModifiersDown(flags) && (binding.keyCode.map { pressedKeys.contains($0) } ?? true)
+            active.requiredModifiersDown(flags) && (active.keyCode.map { pressedKeys.contains($0) } ?? true)
         } ?? false
         let triggerReleased = flags != nil && !triggerDown
         let unrelatedKeyDown: Bool
         switch input {
         case .key(code: let code, down: true, flags: _), .physicalKeyDown(code: let code):
-            unrelatedKeyDown = binding.keyCode != code
+            unrelatedKeyDown = active.keyCode != code
         default:
             unrelatedKeyDown = false
         }
-        let extraModifiers = flags.map { binding.requiredModifiersDown($0) && !binding.exactModifiers($0) } ?? false
+        let extraModifiers = flags.map { active.requiredModifiersDown($0) && !active.exactModifiers($0) } ?? false
         let chordKeyDown = unrelatedKeyDown && input.keyCode != ShortcutKeys.escape
         let mouseDown = input == .mouseDown
         let isPhysical: Bool
@@ -483,6 +527,12 @@ public struct DictationGesture {
         }
 
         switch state {
+        case .idle where askPressed, .awaitingSecondTap where askPressed:
+            state = .quickAsk(startedAt: now)
+            return .startQuickAsk
+        case .quickAsk where triggerReleased:
+            state = .idle(lastRelease: nil)
+            return .finish
         case .idle where doubleTapOnly && !toggle && triggerPressed:
             state = .firstTapPressed
             return nil
@@ -522,9 +572,12 @@ public struct DictationGesture {
         case .recording where triggerReleased:
             state = .idle(lastRelease: doubleTapEnabled ? now : nil)
             return .finish
-        case .recording(let startedAt, _) where !(isPhysical && now < startedAt)
-            && ((DictationClock.saturating(now, since: startedAt) < Self.minimumHold && (chordKeyDown || mouseDown || extraModifiers))
-                || (chordKeyDown && binding.keyCode == nil && !toggle)):
+        case .recording(let startedAt, _), .quickAsk(let startedAt):
+            guard !(isPhysical && now < startedAt),
+                  (DictationClock.saturating(now, since: startedAt) < Self.minimumHold && (chordKeyDown || mouseDown || extraModifiers))
+                    || (chordKeyDown && active.keyCode == nil && !toggle) else {
+                return nil
+            }
             state = .dirty
             if isPhysical {
                 return .discard(.hidKey)

@@ -328,6 +328,8 @@ public final class SocketWriter {
     private let fd: Int32
     private let lock = NSLock()
     var modelResponseRedactor: ModelResponseRedactor?
+    var privateModelCancellation: (() -> Bool)?
+    var privateModelRequest: Bool { privateModelCancellation != nil }
     public private(set) var failed = false
 
     public init(fd: Int32) {

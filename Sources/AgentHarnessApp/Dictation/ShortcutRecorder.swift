@@ -21,7 +21,7 @@ final class ShortcutRecorderModel: ObservableObject {
     private var capture = ShortcutCapture()
     private var monitor: Any?
     private var savedReset: DispatchWorkItem?
-    private var others: () -> [ShortcutBinding] = { [] }
+    private var validate: (ShortcutBinding) -> String? = { _ in nil }
     private var save: (ShortcutBinding) -> Void = { _ in }
     private var setActive: (Bool) -> Void = { _ in }
 
@@ -37,12 +37,29 @@ final class ShortcutRecorderModel: ObservableObject {
         }
     }
 
-    func toggle(others: @escaping () -> [ShortcutBinding], save: @escaping (ShortcutBinding) -> Void, setActive: @escaping (Bool) -> Void) {
+    func toggle(store: DictationSettingsStore) {
+        guard phase != .saved else { return }
+        let role = self.role
+        toggle(validate: { [weak store] binding in
+            guard let store else { return nil }
+            return ShortcutValidation.error(for: binding, role: role, settings: store.settings, systemShortcuts: store.systemShortcuts)
+        }, save: { [weak store] binding in
+            store?.update {
+                switch role {
+                case .dictation: $0.shortcut = binding
+                case .cancel: $0.cancel = binding
+                case .quickAsk: $0.quickAskShortcut = binding
+                }
+            }
+        }, setActive: store.setRecorderActive)
+    }
+
+    func toggle(validate: @escaping (ShortcutBinding) -> String?, save: @escaping (ShortcutBinding) -> Void, setActive: @escaping (Bool) -> Void) {
         if phase == .recording {
             stop()
             return
         }
-        self.others = others
+        self.validate = validate
         self.save = save
         self.setActive = setActive
         start()
@@ -98,7 +115,7 @@ final class ShortcutRecorderModel: ObservableObject {
             held = modifiers
             error = nil
         case .captured(let binding):
-            if let message = ShortcutValidation.error(for: binding, role: role, others: others()) {
+            if let message = validate(binding) {
                 held = nil
                 error = message
             } else {
@@ -199,7 +216,8 @@ struct ShortcutRecorderRow: View {
                     Keycaps(caps: caps, dimmed: model.phase == .recording)
                     Button(model.buttonTitle) {
                         let others = others
-                        model.toggle(others: { others }, save: save, setActive: setActive)
+                        let role = model.role
+                        model.toggle(validate: { ShortcutValidation.error(for: $0, role: role, others: others) }, save: save, setActive: setActive)
                     }
                     .disabled(model.phase == .saved)
                 }
