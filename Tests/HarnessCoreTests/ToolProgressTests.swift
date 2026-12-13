@@ -21,6 +21,16 @@ final class ToolProgressTests: XCTestCase {
         XCTAssertEqual(long.text, String(repeating: grapheme, count: 119) + "…")
     }
 
+    func testProgressClipsOnlyAfterTheDisplayLimitAndKeepsWholeCharacters() {
+        for character in ["a", "e\u{301}", "👩🏽\u{200D}🚀"] {
+            let atLimit = String(repeating: character, count: ToolProgressUpdate.textLimit)
+            let prefix = String(repeating: character, count: ToolProgressUpdate.textLimit - 1)
+            XCTAssertEqual(Array(ToolProgressUpdate(text: atLimit).text.utf8), Array(atLimit.utf8))
+            let overLimit = "First line\r\n \(atLimit + character) \t\n\u{2028}"
+            XCTAssertEqual(Array(ToolProgressUpdate(text: overLimit).text.utf8), Array((prefix + "…").utf8))
+        }
+    }
+
     func testTheThrottleDropsRepeatsAndBurstsButNotTheLastStep() {
         var throttle = ToolProgressThrottle()
         let a = ToolProgressUpdate(text: "Reading Foo.swift")

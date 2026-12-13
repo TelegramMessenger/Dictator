@@ -78,7 +78,13 @@ public struct ToolProgressUpdate: Equatable {
 
     public init(text: String, title: String? = nil, fraction: Double? = nil, done: Int? = nil, total: Int? = nil) {
         let line = Self.lastNonblankLine(text)
-        self.text = line.count > ToolProgressUpdate.textLimit ? String(line.prefix(ToolProgressUpdate.textLimit - 1)) + "…" : line
+        if line.utf8.count > Self.textLimit,
+           let end = line.index(line.startIndex, offsetBy: Self.textLimit, limitedBy: line.endIndex),
+           end < line.endIndex {
+            self.text = String(line[..<line.index(before: end)]) + "…"
+        } else {
+            self.text = line
+        }
         self.title = title
         if let fraction, fraction.isFinite {
             self.fraction = min(1, max(0, fraction))
