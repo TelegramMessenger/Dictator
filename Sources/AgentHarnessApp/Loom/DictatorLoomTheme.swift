@@ -357,7 +357,7 @@ final class DictatorLogScrollView: NSView {
     }
 }
 
-final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldDelegate {
+final class DictatorNativeTextField: NSObject, LoomSecretInput, NSTextFieldDelegate {
     private let field: NSTextField
     private let changed: (Value) -> Void
     private var limit: Int = 0
@@ -367,6 +367,7 @@ final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldD
 
     var view: NSView { field }
     var responder: NSResponder? { field }
+    var secretText: String { field.stringValue }
 
     init(secure: Bool, changed: @escaping (Value) -> Void) {
         self.field = secure ? NSSecureTextField() : NSTextField()
@@ -415,6 +416,7 @@ final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldD
         }
         field.isEnabled = !element.style.disabled
         field.setAccessibilityLabel(element.style.accessibilityLabel.isEmpty ? element.style.placeholder : element.style.accessibilityLabel)
+        guard element.style.secretField.isEmpty else { return }
         let incoming = element.style.text
         if incoming == lastEmittedText {
             lastEmittedText = nil
@@ -422,11 +424,19 @@ final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldD
         }
         lastEmittedText = nil
         if field.stringValue != incoming {
-            if let editor = field.currentEditor() as? NSTextView {
-                editor.string = incoming
-            }
-            field.stringValue = incoming
+            setSecretText(incoming)
         }
+    }
+
+    func setSecretText(_ text: String) {
+        if let editor = field.currentEditor() as? NSTextView {
+            editor.string = text
+        }
+        field.stringValue = text
+    }
+
+    func submitSecretText() {
+        onSubmit?(secretText)
     }
 
     func shake() {

@@ -61,12 +61,14 @@ protocol DictatorLoomPage: AnyObject {
     var screenID: String { get }
     func makeState() -> [String: Value]
     func handle(event: String, args: [Value])
+    func bind(to view: LoomView)
     func reveal(_ focus: String)
     func makeMedia(name: String) -> NSView?
     func updateTheme()
 }
 
 extension DictatorLoomPage {
+    func bind(to view: LoomView) {}
     func reveal(_ focus: String) {}
     func makeMedia(name: String) -> NSView? { nil }
     func updateTheme() {}
@@ -141,6 +143,7 @@ final class DictatorLoomPageView: NSView {
             }
         }
         addSubview(loomView)
+        page.bind(to: loomView)
     }
 
     required init?(coder: NSCoder) {

@@ -102,12 +102,14 @@ component SettingsChoice(titles, selected) {
         .onPress { emit("controlPress", pressed, x, y, false) }
 }
 
-component SettingsInputRow(spacing = 8) {
+component SettingsInputRow(spacing = 8, leading = 52, divider = true) {
     ZStack(alignment: .topLeading) {
         HStack(spacing: spacing, alignment: .center) {
             content
-        }.padding(leading: 52, trailing: rowPadH).frame(height: 44).fillWidth()
-        RowDivider(inset: 52)
+        }.padding(leading: leading, trailing: rowPadH).frame(height: 44).fillWidth()
+        if divider {
+            RowDivider(inset: leading)
+        }
     }.fillWidth()
 }
 
