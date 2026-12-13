@@ -1139,7 +1139,7 @@ public final class AIAssistantHistory {
 
     public static func mediaDigest(_ data: Data) -> String {
         if #available(macOS 10.15, *) {
-            return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            return mediaDigestHex(SHA256.hash(data: data))
         }
         var context = CC_SHA256_CTX()
         CC_SHA256_Init(&context)
@@ -1150,7 +1150,19 @@ public final class AIAssistantHistory {
         }
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         CC_SHA256_Final(&digest, &context)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return mediaDigestHex(digest)
+    }
+
+    private static let mediaDigestDigits = Array("0123456789abcdef".utf8)
+
+    private static func mediaDigestHex<Bytes: Sequence>(_ digest: Bytes) -> String where Bytes.Element == UInt8 {
+        var encoded: [UInt8] = []
+        encoded.reserveCapacity(Int(CC_SHA256_DIGEST_LENGTH) * 2)
+        for byte in digest {
+            encoded.append(mediaDigestDigits[Int(byte >> 4)])
+            encoded.append(mediaDigestDigits[Int(byte & 0x0f)])
+        }
+        return String(decoding: encoded, as: UTF8.self)
     }
 
     private static func mediaName() -> String {
