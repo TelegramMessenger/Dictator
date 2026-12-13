@@ -430,6 +430,29 @@ final class DesignLaneTests: XCTestCase {
         ])
     }
 
+    func testBlockDepthCountsOnlyStrictlyEnclosingRanges() {
+        let lines = [
+            "Root {",
+            "    Box {",
+            "    // Next {",
+            "        Row {",
+            "            first",
+            "            second",
+            "            third",
+            "        }",
+            "    } else {",
+            "        first",
+            "        second",
+            "        third",
+            "    }",
+            "}"
+        ]
+        let blocks = DesignSource(lines.joined(separator: "\n")).blocks()
+        XCTAssertEqual(blocks.map(\.open), [0, 1, 2, 3, 8])
+        XCTAssertEqual(blocks.map(\.close), [13, 8, 8, 7, 12])
+        XCTAssertEqual(blocks.map(\.depth), [0, 1, 1, 3, 1])
+    }
+
     func testRenderRecountsMarkersWhenNestedFoldsMerge() {
         let source = DesignSource("""
         Root {

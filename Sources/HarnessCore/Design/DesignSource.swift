@@ -113,8 +113,16 @@ public struct DesignSource {
             }
         }
         found.sort { $0.open < $1.open }
+        var parents: [(close: Int, depth: Int)] = []
         return found.map { block in
-            let depth = found.filter { $0.open < block.open && $0.close > block.close }.count
+            while let parent = parents.last, parent.close <= block.open {
+                parents.removeLast()
+            }
+            var depth = parents.count
+            if let parent = parents.last, parent.close == block.close {
+                depth = parent.depth
+            }
+            parents.append((block.close, depth))
             var kind = 3
             if block.indent == 0 {
                 let word = lines[block.open].split(separator: " ").first.map(String.init) ?? ""
