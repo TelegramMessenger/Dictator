@@ -1995,6 +1995,15 @@ final class TelegramBotFormattedStreamTests: XCTestCase {
 }
 
 final class TelegramBotRichChoiceTests: XCTestCase {
+    func testRichChoiceMatchesSplittingTheRenderedTextAtTheLimit() {
+        for source in ["# 😀", "# 😀x", "# a\u{301}", "# **bold**  \n\n", "> hello\n> world", "- one\n- two"] {
+            let formatted = TelegramBotMarkdown.render(source)
+            for limit in 1...(formatted.text.utf16.count + 1) {
+                XCTAssertEqual(TelegramBotMarkdown.wantsRich(source, limit: limit), formatted.split(limit: limit).count > 1)
+            }
+        }
+    }
+
     func testOnlyTablesOrLongStructuredAnswersGoRich() {
         XCTAssertFalse(TelegramBotMarkdown.wantsRich(String(repeating: "plain words ", count: 500)), "long prose stays ordinary messages")
         XCTAssertTrue(TelegramBotMarkdown.wantsRich("# Report\n" + String(repeating: "- point with some words\n", count: 200)))

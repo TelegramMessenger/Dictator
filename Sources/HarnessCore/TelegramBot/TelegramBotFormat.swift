@@ -669,7 +669,9 @@ public enum TelegramBotMarkdown {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             return heading(trimmed) != nil || fence(line) != nil || quoted(line) != nil || ["- ", "* ", "+ "].contains { trimmed.hasPrefix($0) }
         }
-        return structured && render(source).split(limit: limit).count > 1
+        guard structured else { return false }
+        let text = render(source).trimmed().text
+        return text.utf16.count > limit && !text.dropFirst().isEmpty
     }
 
     public static func richMarkdown(_ source: String) -> String? {
