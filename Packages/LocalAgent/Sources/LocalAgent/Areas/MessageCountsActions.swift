@@ -317,11 +317,12 @@ extension LocalAgentActionDispatcher {
             }
             counts[sender.id, default: 0] += 1
         }
-        let rows: [(sender: LocalAgentChat?, count: Int)] = order.enumerated().sorted { lhs, rhs in
-            let left = counts[lhs.element] ?? 0
-            let right = counts[rhs.element] ?? 0
-            return left != right ? left > right : lhs.offset < rhs.offset
-        }.map { (people[$0.element], counts[$0.element] ?? 0) }
+        let countsByIndex = order.map { counts[$0] ?? 0 }
+        let rows = countsByIndex.indices.sorted { lhs, rhs in
+            let left = countsByIndex[lhs]
+            let right = countsByIndex[rhs]
+            return left != right ? left > right : lhs < rhs
+        }.map { (people[order[$0]], countsByIndex[$0]) }
         return (rows, hidden)
     }
 

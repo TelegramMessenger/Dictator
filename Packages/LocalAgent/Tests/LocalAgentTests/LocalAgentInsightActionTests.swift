@@ -324,6 +324,22 @@ final class LocalAgentInsightActionTests: LocalAgentTestCase {
         XCTAssertEqual(open["common_groups_approximate"] as? Bool, true)
     }
 
+    func testSenderTallyKeepsFirstSenderDetailsAndFirstSeenOrderOnTies() {
+        let first = LocalAgentChat(id: "31", title: "First", kind: .user, username: nil, unread: nil)
+        let renamed = LocalAgentChat(id: "31", title: "Updated", kind: .user, username: nil, unread: nil)
+        let second = LocalAgentChat(id: "12", title: "Second", kind: .user, username: nil, unread: nil)
+        let top = LocalAgentChat(id: "23", title: "Most frequent", kind: .user, username: nil, unread: nil)
+        let blocked = LocalAgentChat(id: "9", title: "Example", kind: .user, username: nil, unread: nil)
+
+        let tally = LocalAgentActionDispatcher.senderTally(
+            [first, second, top, renamed, blocked, nil, top, second, top],
+            permissions: LocalAgentPermissions(fullAccess: false, blockedChats: ["9"])
+        )
+        XCTAssertEqual(tally.rows.compactMap(\.sender), [top, first, second])
+        XCTAssertEqual(tally.rows.map(\.count), [3, 2, 2])
+        XCTAssertEqual(tally.hidden, 2)
+    }
+
     func testMessageCountsRankSendersAndHideBlockedPeople() throws {
         environment.senderScan = LocalAgentSenderScan(senders: [bob, alice, bob, nil, me, bob, alice], total: 40)
         let ranked = try perform("message_counts", ["chat": "-100", "by": "sender", "type": "link", "since": "2026-11-10", "limit": 2])
