@@ -67,7 +67,8 @@ final class UpdatesLoomPageTests: XCTestCase {
             let frame = loom.absoluteFrame(resized)
             XCTAssertEqual(frame.height > original.height, open)
             let layer = try XCTUnwrap(resized.renderObject as? CALayer)
-            let glow = try XCTUnwrap(layer.superlayer?.sublayers?.first { $0.animation(forKey: "expandGlow") != nil })
+            XCTAssertTrue(layer.masksToBounds)
+            let glow = try XCTUnwrap(layer.sublayers?.first { $0.animation(forKey: "expandGlow") != nil })
             XCTAssertEqual(glow.frame.height, max(frame.height, original.height), accuracy: 0.5)
             XCTAssertEqual(try XCTUnwrap(glow.animation(forKey: "expandGlow")).duration, open ? 0.8 : 0.5)
         }

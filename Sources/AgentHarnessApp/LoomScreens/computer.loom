@@ -347,7 +347,7 @@ SettingsPage {
                     }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth().id("computer-resources-actions")
                 }
             }
-        }.id("computer-vm-card")
+        }.clip().id("computer-vm-card")
 
         if count(diskCopies) > 0 {
             SectionCaption(text: l10n("computerPage.saved.disks")).id("computer-disk-copies-caption")
@@ -448,7 +448,7 @@ SettingsPage {
                     }
                 }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth().id("computer-console-suggestions")
             }
-        }.id("computer-console-card")
+        }.clip().id("computer-console-card")
 
         SectionGap(height: 8)
         SettingsCard {
@@ -491,7 +491,7 @@ SettingsPage {
                     }
                 }
             }
-        }.id("computer-processes-card")
+        }.clip().id("computer-processes-card")
         if processesOpen && servicesNote != "" {
             SectionNote(text: servicesNote).id("computer-services-note")
         }
@@ -541,7 +541,7 @@ SettingsPage {
                         .id("computer-software-install")
                 }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
             }
-        }.id("computer-software-card")
+        }.clip().id("computer-software-card")
         if softwareOpen {
             SectionNote(text: l10n("computerPage.the.vm.restarts.once.the.agent.is.idle")).id("computer-software-note")
         }

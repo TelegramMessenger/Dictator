@@ -116,6 +116,90 @@ final class DictatorLoomMotionTests: XCTestCase {
         XCTAssertEqual(animatedLayers(view), [])
     }
 
+    func testExpandingTheAISetupKeepsTheHeaderTextAtItsLeadingEdge() throws {
+        let (view, page) = try pageView(["showAISetup": .bool(true), "aiSetupOpen": .bool(false)])
+        clock += DictatorLoomPageView.settleDelay + 0.05
+        let header = try XCTUnwrap(view.loomView.element(id: "ai-setup-header"))
+        let card = try XCTUnwrap(view.loomView.element(id: "home-ai-setup")?.renderObject as? CALayer)
+        XCTAssertTrue(card.masksToBounds)
+        func subtitleLayer() throws -> CALayer {
+            var layer: CALayer?
+            header.forEachDescendant { element in
+                if element.kind == .text, element.style.text != L10n.tr("homePage.set.up.with.an.ai.agent") {
+                    layer = element.renderObject as? CALayer
+                }
+            }
+            return try XCTUnwrap(layer)
+        }
+        let subtitle = try subtitleLayer()
+        let left = subtitle.frame.minX
+        let x = subtitle.position.x
+        let width = subtitle.bounds.width
+
+        page.state["aiSetupOpen"] = .bool(true)
+        view.syncState()
+        XCTAssertTrue(try subtitleLayer() === subtitle)
+        XCTAssertEqual(subtitle.bounds.width, width, accuracy: 0.5)
+        XCTAssertEqual(subtitle.frame.minX, left, accuracy: 0.5)
+        XCTAssertEqual(subtitle.position.x, x, accuracy: 0.5)
+
+        page.state["aiSetupOpen"] = .bool(false)
+        view.syncState()
+        XCTAssertEqual(subtitle.position.x, x, accuracy: 0.5)
+    }
+
+    func testSmallSpinnerKeepsItsSweepCenteredOnTheRotationPivot() throws {
+        let source = """
+        SettingsSpinner(side: 12).id("small-spinner")
+        """
+        let document = try LoomCompiler.compile(source, prelude: DictatorLoomCatalog.preludeSource(), libraries: nil, trust: .app)
+        let loom = LoomView(document: document, context: DictatorLoomTheme.context(), frame: NSRect(x: 0, y: 0, width: 40, height: 40), trust: .app)
+        loom.updateNow()
+        let spinner = try XCTUnwrap(loom.element(id: "small-spinner"))
+        var spinningLayer: CALayer?
+        var stroke: CAShapeLayer?
+        spinner.forEachDescendant { element in
+            guard let layer = element.renderObject as? CALayer else { return }
+            if layer.animation(forKey: "loom.kf.rotation") != nil { spinningLayer = layer }
+            if let shape = layer.sublayers?.first(where: { $0 is CAShapeLayer }) as? CAShapeLayer { stroke = shape }
+        }
+        let rotationLayer = try XCTUnwrap(spinningLayer)
+        let arc = try XCTUnwrap(stroke)
+        let circle = try XCTUnwrap(arc.path).boundingBoxOfPath
+        let center = arc.convert(CGPoint(x: circle.midX, y: circle.midY), to: rotationLayer)
+        XCTAssertEqual(center.x, rotationLayer.bounds.midX, accuracy: 0.001)
+        XCTAssertEqual(center.y, rotationLayer.bounds.midY, accuracy: 0.001)
+        XCTAssertNotNil(arc.animation(forKey: "loom.kf.strokeStart"))
+        XCTAssertNotNil(arc.animation(forKey: "loom.kf.strokeEnd"))
+    }
+
+    func testWorkingJourneyArcRotatesAroundTheNodeCenter() throws {
+        let (view, _) = try pageView([
+            "showJourney": .bool(true),
+            "journeySteps": .list([.record([
+                "id": .string("computer"), "state": .string("working"),
+                "title": .string("Prepare the agent's computer"), "detail": .string("Getting ready")
+            ])])
+        ])
+        let spinner = try XCTUnwrap(view.loomView.element(id: "journey-spinner-computer"))
+        var spinningLayer: CALayer?
+        spinner.forEachDescendant { element in
+            guard let layer = element.renderObject as? CALayer, layer.animation(forKey: "loom.kf.rotation") != nil else { return }
+            spinningLayer = layer
+        }
+        let rotationLayer = try XCTUnwrap(spinningLayer)
+        let curve = try XCTUnwrap(rotationLayer.animation(forKey: "loom.kf.rotation"))
+        let stroke = try XCTUnwrap(rotationLayer.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
+        let circle = try XCTUnwrap(stroke.path).boundingBoxOfPath
+        let center = stroke.convert(CGPoint(x: circle.midX, y: circle.midY), to: rotationLayer)
+        let pivot = rotationLayer.anchorPoint
+        XCTAssertEqual(center.x, rotationLayer.bounds.width * pivot.x, accuracy: 0.001)
+        XCTAssertEqual(center.y, rotationLayer.bounds.height * pivot.y, accuracy: 0.001)
+        XCTAssertEqual(circle.size, CGSize(width: 26, height: 26))
+        XCTAssertEqual(stroke.strokeEnd, 0.3, accuracy: 0.001)
+        XCTAssertEqual(curve.duration, 0.8, accuracy: 0.001)
+    }
+
     func testChangingTheHeroStatusCrossfadesWithoutRetiringRows() throws {
         let (view, page) = try pageView(Self.incidents(["a", "b"]))
         clock += DictatorLoomPageView.settleDelay + 0.05

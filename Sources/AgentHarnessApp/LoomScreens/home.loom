@@ -135,8 +135,8 @@ component JourneyNode(step) {
             }.frame(width: 28, height: 28)
         } else if step.state == "working" {
             ZStack(alignment: .center) {
-                Rect().frame(width: 28, height: 28).background(.surface).cornerRadius(14)
-                SettingsSpinner().id("journey-spinner-\(step.id)")
+                Rect().frame(width: 28, height: 28).cornerRadius(14).border("text@0.12", 1.5)
+                SettingsSpinner(side: 28, fixedArc: true).id("journey-spinner-\(step.id)")
             }.frame(width: 28, height: 28)
         } else if step.state == "failed" {
             ZStack(alignment: .center) {
@@ -482,7 +482,7 @@ SettingsPage(embedded: embedded) {
                     }
                 }.id("progress-actions")
             }
-        }.id("home-progress")
+        }.clip().id("home-progress")
 
         if progressRunning && progressHint != "" {
             SectionNote(text: progressHint).id("progress-hint")
@@ -594,7 +594,7 @@ SettingsPage(embedded: embedded) {
                     }.fillWidth()
                 }
             }
-        }.id("home-incidents")
+        }.clip().id("home-incidents")
     }
 
     if showStats {
@@ -820,7 +820,7 @@ SettingsPage(embedded: embedded) {
                     }
                 }
             }
-        }.id("home-recommended")
+        }.clip().id("home-recommended")
     }
 
     if showAISetup {
@@ -871,6 +871,6 @@ SettingsPage(embedded: embedded) {
                         .id("ai-setup-copy-guide")
                 }.id("ai-setup-guide")
             }
-        }.id("home-ai-setup")
+        }.clip().id("home-ai-setup")
     }
 }

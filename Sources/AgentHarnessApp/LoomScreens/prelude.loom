@@ -73,17 +73,23 @@ component SettingsProgress(fraction, tint = .accent) {
     Progress(fraction).tint(tint).frame(height: 22).fillWidth()
 }
 
-component SettingsSpinner(side = 16, strong = false) {
+component SettingsSpinner(side = 16, strong = false, fixedArc = false) {
     let line = side < 16 ? 1.5 : 2
-    let span = side - line - 1
+    let span = side - line - (fixedArc ? 0 : 1)
+    let ink = fixedArc ? .text : strong ? "text@0.82" : .secondary
+    let ring = "M 8 0 C 12.418 0 16 3.582 16 8 C 16 12.418 12.418 16 8 16 C 3.582 16 0 12.418 0 8 C 0 3.582 3.582 0 8 0"
     ZStack(alignment: .center) {
-        Path("M 8 0 C 12.418 0 16 3.582 16 8 C 16 12.418 12.418 16 8 16 C 3.582 16 0 12.418 0 8 C 0 3.582 3.582 0 8 0")
-            .frame(width: span, height: span)
-            .border(strong ? "text@0.82" : .secondary, line)
-            .lineCap("round").stroke(start: 0, end: 0.72)
-            .keyframes(strokeStart: [0, 0, 1], strokeEnd: [0, 1, 1], times: [0, 0.5, 1], duration: 2.5, repeat: true, curve: "easeInOut")
+        if fixedArc {
+            Path(ring).frame(width: span, height: span).border(ink, line).lineCap("round").stroke(start: 0, end: 0.3)
+                .keyframes(rotation: [0, 360], duration: 0.8, repeat: true, curve: "linear")
+        } else {
+            ZStack(alignment: .center) {
+                Path(ring).frame(width: span, height: span).border(ink, line).lineCap("round").stroke(start: 0, end: 0.72)
+                    .keyframes(strokeStart: [0, 0, 1], strokeEnd: [0, 1, 1], times: [0, 0.5, 1], duration: 2.5, repeat: true, curve: "easeInOut")
+            }.frame(width: span, height: span)
+                .keyframes(rotation: [213.23, 573.23], duration: 1.5, repeat: true, curve: "linear")
+        }
     }.frame(width: side, height: side)
-        .keyframes(rotation: [213.23, 573.23], duration: 1.5, repeat: true, curve: "linear")
         .accessibility(role: "progressIndicator")
 }
 
@@ -102,10 +108,10 @@ component RowIcon(image) {
 component RowText(title, subtitle = "") {
     VStack(spacing: 2, alignment: .leading) {
         if title != "" {
-            Text(title).font(.body).color(.text).lineLimit(2)
+            Text(title).font(.body).color(.text).lineLimit(2).fillWidth()
         }
         if subtitle != "" {
-            Text(subtitle).font(.callout).color(.secondary)
+            Text(subtitle).font(.callout).color(.secondary).fillWidth()
         }
     }.padding(v: 10)
 }
@@ -117,8 +123,7 @@ component SettingsRow(icon = "", title = "", subtitle = "", indented = false) {
         } else if indented {
             Spacer().frame(width: 26, height: 1)
         }
-        RowText(title: title, subtitle: subtitle)
-        Spacer()
+        RowText(title: title, subtitle: subtitle).grow(1)
         content
     }.padding(h: rowPadH).frame(minHeight: 44).fillWidth()
 }

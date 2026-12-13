@@ -5,7 +5,7 @@ import LoomUI
 final class DictatorExpandMotion {
     private struct Arm {
         let cardID: String
-        weak var container: CALayer?
+        weak var card: CALayer?
         let original: CGRect
         let point: CGPoint
         let deadline: CFTimeInterval
@@ -16,27 +16,26 @@ final class DictatorExpandMotion {
     private static let radius: CGFloat = 9
 
     func arm(_ id: String, at point: CGPoint, in loom: LoomView) {
-        guard let (container, frame) = Self.placement(id, in: loom) else { return }
-        armed = Arm(cardID: id, container: container, original: frame,
-                    point: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y), deadline: CACurrentMediaTime() + 0.5)
+        guard let card = Self.cardLayer(id, in: loom) else { return }
+        armed = Arm(cardID: id, card: card, original: card.bounds, point: point, deadline: CACurrentMediaTime() + 0.5)
     }
 
     func update(in loom: LoomView, animated: Bool) {
         guard let armed else { return }
         guard animated, CACurrentMediaTime() < armed.deadline,
-              let (container, frame) = Self.placement(armed.cardID, in: loom), container === armed.container else {
+              let card = Self.cardLayer(armed.cardID, in: loom), card === armed.card else {
             self.armed = nil
             return
         }
-        guard abs(frame.height - armed.original.height) > 0.5 else { return }
+        guard abs(card.bounds.height - armed.original.height) > 0.5 else { return }
         self.armed = nil
-        play(in: container, from: armed.original, to: frame, at: armed.point)
+        play(in: card, from: armed.original, to: card.bounds, at: armed.point)
     }
 
-    private static func placement(_ id: String, in loom: LoomView) -> (CALayer, CGRect)? {
-        guard let card = loom.element(id: id), let layer = card.renderObject as? CALayer,
-              let container = layer.superlayer, !layer.bounds.isEmpty else { return nil }
-        return (container, layer.convert(layer.bounds, to: container))
+    private static func cardLayer(_ id: String, in loom: LoomView) -> CALayer? {
+        guard let layer = loom.element(id: id)?.renderObject as? CALayer,
+              layer.superlayer != nil, !layer.bounds.isEmpty else { return nil }
+        return layer
     }
 
     private static func outline(_ size: CGSize) -> CGPath {
@@ -45,7 +44,7 @@ final class DictatorExpandMotion {
         return CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil)
     }
 
-    private func play(in container: CALayer, from start: CGRect, to end: CGRect, at point: CGPoint) {
+    private func play(in card: CALayer, from start: CGRect, to end: CGRect, at point: CGPoint) {
         overlay?.removeFromSuperlayer()
         let host = CALayer()
         host.frame = start.union(end)
@@ -108,7 +107,7 @@ final class DictatorExpandMotion {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { host.removeFromSuperlayer() }
-        container.addSublayer(host)
+        card.addSublayer(host)
         for layer in [body, rim] {
             layer.bounds = CGRect(origin: .zero, size: to.size)
             layer.position = CGPoint(x: to.midX, y: to.midY)

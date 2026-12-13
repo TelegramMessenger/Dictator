@@ -42,7 +42,7 @@ SettingsPage {
                 SettingsSwitch(value: autoUpdateAgent).onChange { emit("setAutoUpdateAgent", newValue) }.accessibilityLabel(l10n("updatesPage.update.the.agent.automatically.when.idle")).id("agentAuto")
             }
         }
-    }.id("updates-agent-card")
+    }.clip().id("updates-agent-card")
 
     SectionGap(height: 12)
 
@@ -69,5 +69,5 @@ SettingsPage {
                 SettingsSwitch(value: appAutoInstall).onChange { emit("setAppAutoInstall", newValue) }.disabled(!canUpdateApp).accessibilityLabel(l10n("section.install.dictator.updates.automatically")).id("appAuto")
             }
         }
-    }.id("updates-app-card")
+    }.clip().id("updates-app-card")
 }
