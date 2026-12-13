@@ -12,6 +12,19 @@ final class AgentChatTitleMatchTests: LocalAgentTestCase {
         XCTAssertEqual(AgentChatTitleMatch.normalized(" CAFÉ\u{00a0} ＴＥＡＭ "), "cafe team")
     }
 
+    func testCompactTitlesKeepASCIIAndUnicodeLettersAndDigits() {
+        let dashed = chat("1", "Build-02")
+        let spaced = chat("2", "BUILD 02")
+        let arabicDigit = chat("3", "Сборка № ٣")
+        let asciiDigit = chat("4", "Сборка 3")
+        let chats = [dashed, spaced, arabicDigit, asciiDigit]
+
+        XCTAssertEqual(AgentChatTitleMatch.candidates("build_02", among: chats), [dashed, spaced])
+        XCTAssertEqual(AgentChatTitleMatch.candidates("сборка٣", among: chats), [arabicDigit])
+        XCTAssertEqual(AgentChatTitleMatch.candidates("сборка3", among: chats), [asciiDigit])
+        XCTAssertTrue(AgentChatTitleMatch.candidates(".!?", among: chats).isEmpty)
+    }
+
     func testLookalikeLatinFindsTheCyrillicTitle() {
         let chats = [chat("1", "Работа"), chat("2", "СНИКЕРС"), chat("3", "Snickers fans")]
         XCTAssertEqual(AgentChatTitleMatch.candidates("CHUKEPC", among: chats).map(\.id), ["2"])

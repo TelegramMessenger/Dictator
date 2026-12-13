@@ -15,6 +15,14 @@ enum AgentChatTitleMatch {
         return folded.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
+    private static func compactTitle(_ text: String) -> String {
+        if text.utf8.allSatisfy({ $0 < 128 }) {
+            let bytes = text.utf8.filter { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+        return text.filter { $0.isLetter || $0.isNumber }
+    }
+
     static func candidates(_ reference: String, among chats: [LocalAgentChat]) -> [LocalAgentChat] {
         let title = normalized(reference)
         guard !title.isEmpty else { return [] }
@@ -24,10 +32,10 @@ enum AgentChatTitleMatch {
         }
         let exact = entries.filter { $0.title == title }
         if !exact.isEmpty { return exact.map(\.chat) }
-        let compact = title.filter { $0.isLetter || $0.isNumber }
+        let compact = compactTitle(title)
         guard !compact.isEmpty else { return [] }
         for index in entries.indices {
-            entries[index].compact = entries[index].title.filter { $0.isLetter || $0.isNumber }
+            entries[index].compact = compactTitle(entries[index].title)
         }
         let compactMatches = entries.filter { $0.compact == compact }
         if !compactMatches.isEmpty { return compactMatches.map(\.chat) }
