@@ -430,6 +430,37 @@ final class DesignLaneTests: XCTestCase {
         ])
     }
 
+    func testRenderRecountsMarkersWhenNestedFoldsMerge() {
+        let source = DesignSource("""
+        Root {
+            Before {
+                one
+                two
+                three
+            }
+            After {
+                four
+                five
+                six
+            }
+        }
+        Peer {
+            Alpha
+            Beta
+            Gamma
+        }
+        """)
+        let nested = source.render(budget: 125)
+        XCTAssertEqual(nested.hidden, [3 ... 5, 8 ... 10])
+        let combined = source.render(budget: 74)
+        XCTAssertEqual(combined.hidden, [2 ... 11])
+        XCTAssertEqual(combined.text.utf8.count, 73)
+        XCTAssertEqual(source.render(budget: 65).hidden, [2 ... 11, 14 ... 16])
+        let preserved = source.render(budget: 125, keep: [7 ... 8])
+        XCTAssertEqual(preserved.hidden, [3 ... 5, 14 ... 16])
+        XCTAssertTrue(preserved.text.contains("8|\t\tfour"))
+    }
+
     func testPatchesKeepIndentationAndMakeUniqueWireEdits() throws {
         let base = "VStack {\n    Text(\"A\")\n        .padding(4)\n    Text(\"B\")\n        .padding(4)\n}"
         let source = DesignSource(base)
