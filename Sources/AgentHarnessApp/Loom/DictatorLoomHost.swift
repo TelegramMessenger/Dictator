@@ -87,6 +87,11 @@ final class DictatorLoomPageView: NSView {
     let page: any DictatorLoomPage
     let loomView: LoomView
     private var lastState: [String: Value] = [:]
+    private var shownAt: CFTimeInterval?
+    private(set) var dissolved: [String] = []
+    static let structuralAnimation: Double = 0.2
+    static let settleDelay: CFTimeInterval = 0.35
+    var now: () -> CFTimeInterval = { CACurrentMediaTime() }
 
     init(page: any DictatorLoomPage, frame: NSRect = NSMakeRect(0, 0, 720, 600)) throws {
         self.page = page
@@ -127,6 +132,27 @@ final class DictatorLoomPageView: NSView {
         loomView.frame = bounds
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        shownAt = window == nil ? nil : now()
+        syncMotion()
+        guard window != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + DictatorLoomPageView.settleDelay) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.syncMotion()
+            }
+        }
+    }
+
+    var animatesStructure: Bool {
+        guard SettingsMotion.enabled, window != nil, let shownAt else { return false }
+        return now() - shownAt >= DictatorLoomPageView.settleDelay
+    }
+
+    private func syncMotion() {
+        loomView.structuralAnimation = animatesStructure ? DictatorLoomPageView.structuralAnimation : 0
+    }
+
     func syncState() {
         let next = page.makeState()
         var changed = false
@@ -137,8 +163,15 @@ final class DictatorLoomPageView: NSView {
             }
         }
         lastState = next
-        if changed {
-            loomView.updateNow()
+        guard changed else { return }
+        syncMotion()
+        let dust = SettingsDust.isArmed() ? DictatorLoomDust.capture(loomView) : nil
+        loomView.updateNow()
+        if let dust {
+            let gone = dust.release(in: loomView)
+            if !gone.isEmpty {
+                dissolved = gone
+            }
         }
     }
 

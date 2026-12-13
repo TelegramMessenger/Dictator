@@ -4,6 +4,21 @@ import XCTest
 
 @MainActor
 final class SettingsDustTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        SettingsDust.reset()
+    }
+
+    func testAnArmedDismissIsVisibleWithoutBeingClaimed() {
+        XCTAssertFalse(SettingsDust.isArmed(now: 10))
+        SettingsDust.arm(now: 10)
+        XCTAssertTrue(SettingsDust.isArmed(now: 11))
+        XCTAssertTrue(SettingsDust.isArmed(now: 12))
+        XCTAssertFalse(SettingsDust.isArmed(now: 13.5))
+        XCTAssertTrue(SettingsDust.claim(now: 12))
+        XCTAssertFalse(SettingsDust.isArmed(now: 12))
+    }
+
     func testNothingHasMovedOnTheFirstFrame() {
         for across in stride(from: Float(0), through: 1, by: 0.05) {
             XCTAssertEqual(SettingsDustMotion.age(phase: SettingsDustMotion.start, across: across), 0, accuracy: 0.0001)

@@ -1569,13 +1569,14 @@ final class HomeLoomPage: DictatorLoomPage {
 }
 
 @MainActor
-private final class HomeHeroBrainView: NSView {
+final class HomeHeroBrainView: NSView {
     private let onBurst: () -> Void
     private let iconView = NSImageView()
     private var mind: ChatNeuralActivityView?
     private var busy = false
     private var ready = false
     private var working = false
+    private(set) var lifted = false
     private var occlusionObserver: NSObjectProtocol?
 
     init(onBurst: @escaping () -> Void) {
@@ -1603,7 +1604,16 @@ private final class HomeHeroBrainView: NSView {
     override func layout() {
         super.layout()
         iconView.frame = bounds.insetBy(dx: 10, dy: 10)
-        mind?.stretch(to: bounds, cloudCenter: nil)
+        if !lifted {
+            mind?.stretch(to: bounds, cloudCenter: nil)
+        }
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            play(false)
+        }
     }
 
     override func viewDidMoveToWindow() {
@@ -1660,6 +1670,7 @@ private final class HomeHeroBrainView: NSView {
         guard shouldShowMind else {
             mind?.removeFromSuperview()
             mind = nil
+            lifted = false
             return
         }
         let view = mind ?? ChatNeuralActivityView(frame: bounds)
@@ -1669,14 +1680,73 @@ private final class HomeHeroBrainView: NSView {
         if mind == nil {
             view.cloudSide = min(bounds.width, bounds.height)
             view.isInteractive = true
+            view.interactionChanged = { [weak self] active in
+                self?.play(active)
+            }
             view.burst = { [weak self] in
-                self?.onBurst()
+                guard let self else { return }
+                if !self.showTipCard() {
+                    self.onBurst()
+                }
             }
             view.autoresizingMask = [.width, .height]
             addSubview(view)
             mind = view
         }
-        view.layer?.opacity = ready ? 1 : busy ? 0.72 : 0.42
+        if !lifted {
+            view.layer?.opacity = level
+        }
+    }
+
+    private var level: Float {
+        return ready ? 1 : busy ? 0.72 : 0.42
+    }
+
+    func play(_ active: Bool) {
+        guard let mind, lifted != active else { return }
+        let host = window?.contentView
+        guard !active || host != nil else { return }
+        lifted = active
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if active, let host {
+            let center = convert(NSPoint(x: bounds.midX, y: bounds.midY), to: nil)
+            host.addSubview(mind)
+            mind.autoresizingMask = []
+            let area = host.bounds
+            let point = host.convert(center, from: nil)
+            mind.stretch(to: area, cloudCenter: NSPoint(x: point.x - area.minX, y: host.isFlipped ? point.y - area.minY : area.maxY - point.y))
+            mind.layer?.zPosition = 1
+        } else {
+            addSubview(mind)
+            mind.autoresizingMask = [.width, .height]
+            mind.stretch(to: bounds, cloudCenter: nil)
+            mind.layer?.zPosition = 0
+        }
+        CATransaction.commit()
+        guard let layer = mind.layer else { return }
+        let target: Float = active ? 1 : level
+        if SettingsMotion.enabled {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
+            fade.toValue = target
+            fade.duration = active ? 0.18 : 0.6
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "level")
+        }
+        layer.opacity = target
+    }
+
+    var mindView: ChatNeuralActivityView? { mind }
+
+    @discardableResult
+    func showTipCard() -> Bool {
+        guard let mind, let window, window.occlusionState.contains(.visible), let host = window.contentView else { return false }
+        let point = host.convert(mind.reached ?? mind.convert(NSPoint(x: mind.bounds.midX, y: mind.bounds.midY), to: nil), from: nil)
+        let start = NSPoint(x: min(max(point.x, 0), host.bounds.width), y: min(max(point.y, 0), host.bounds.height))
+        let next = SettingsTips.next()
+        SettingsTipCard.show(next.tip, number: next.number, total: SettingsTips.all.count, in: host, from: start)
+        return true
     }
 }
 
