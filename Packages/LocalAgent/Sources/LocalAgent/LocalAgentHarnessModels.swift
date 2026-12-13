@@ -82,10 +82,14 @@ public struct LocalAgentAutomation: Equatable {
     }
 
     public init?(_ object: [String: Any]) {
+        self.init(object, using: ISO8601DateFormatter())
+    }
+
+    init?(_ object: [String: Any], using formatter: @autoclosure () -> ISO8601DateFormatter) {
         guard let id = (object["id"] as? NSNumber)?.intValue, let kind = (object["kind"] as? String).flatMap(Kind.init), let title = object["title"] as? String else {
             return nil
         }
-        self.init(id: id, kind: kind, title: title, instructions: object["instructions"] as? String ?? "", everyMinutes: (object["every_minutes"] as? NSNumber)?.intValue ?? 0, paused: object["paused"] as? Bool ?? false, nextRun: (object["next_run"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }, lastResult: object["last_result"] as? String, chatKey: object["chat_key"] as? String ?? "", agent: (object["agent"] as? NSNumber)?.intValue)
+        self.init(id: id, kind: kind, title: title, instructions: object["instructions"] as? String ?? "", everyMinutes: (object["every_minutes"] as? NSNumber)?.intValue ?? 0, paused: object["paused"] as? Bool ?? false, nextRun: (object["next_run"] as? String).flatMap { formatter().date(from: $0) }, lastResult: object["last_result"] as? String, chatKey: object["chat_key"] as? String ?? "", agent: (object["agent"] as? NSNumber)?.intValue)
     }
 
     public func belongs(toAccount account: Int64) -> Bool {
@@ -171,10 +175,14 @@ public struct LocalAgentCustomAgent: Equatable {
     }
 
     public init?(_ object: [String: Any]) {
+        self.init(object, using: ISO8601DateFormatter())
+    }
+
+    init?(_ object: [String: Any], using formatter: @autoclosure () -> ISO8601DateFormatter) {
         guard let id = (object["id"] as? NSNumber)?.intValue, let name = object["name"] as? String else {
             return nil
         }
-        self.init(id: id, name: name, instructions: object["instructions"] as? String ?? "", speed: (object["speed"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "auto", created: (object["created"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }, avatar: LocalAgentAvatar(object["avatar"]), role: object["role"] as? String ?? "", routines: (object["routines"] as? NSNumber)?.intValue ?? 0)
+        self.init(id: id, name: name, instructions: object["instructions"] as? String ?? "", speed: (object["speed"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "auto", created: (object["created"] as? String).flatMap { formatter().date(from: $0) }, avatar: LocalAgentAvatar(object["avatar"]), role: object["role"] as? String ?? "", routines: (object["routines"] as? NSNumber)?.intValue ?? 0)
     }
 }
 
@@ -202,10 +210,14 @@ public struct LocalAgentHook: Equatable {
     }
 
     public init?(_ object: [String: Any]) {
+        self.init(object, using: ISO8601DateFormatter())
+    }
+
+    init?(_ object: [String: Any], using formatter: @autoclosure () -> ISO8601DateFormatter) {
         guard let id = (object["id"] as? NSNumber)?.intValue, let event = object["event"] as? String, !event.isEmpty else {
             return nil
         }
-        self.init(id: id, event: event, title: object["title"] as? String ?? "", instructions: object["instructions"] as? String ?? "", chats: (object["chats"] as? [Any])?.compactMap { Int64("\($0)") }, paused: object["paused"] as? Bool ?? false, runs: (object["runs"] as? NSNumber)?.intValue ?? 0, agent: (object["agent"] as? NSNumber)?.intValue, lastRun: (object["last_run"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) })
+        self.init(id: id, event: event, title: object["title"] as? String ?? "", instructions: object["instructions"] as? String ?? "", chats: (object["chats"] as? [Any])?.compactMap { Int64("\($0)") }, paused: object["paused"] as? Bool ?? false, runs: (object["runs"] as? NSNumber)?.intValue ?? 0, agent: (object["agent"] as? NSNumber)?.intValue, lastRun: (object["last_run"] as? String).flatMap { formatter().date(from: $0) })
     }
 
     public var appEvent: LocalAgentAppHook.Event? {
@@ -218,13 +230,17 @@ public enum LocalAgentRoutine: Equatable {
     case hook(LocalAgentHook)
 
     public init?(_ object: [String: Any]) {
+        self.init(object, using: ISO8601DateFormatter())
+    }
+
+    init?(_ object: [String: Any], using formatter: @autoclosure () -> ISO8601DateFormatter) {
         if object["type"] as? String == "hook" {
-            guard let hook = LocalAgentHook(object) else {
+            guard let hook = LocalAgentHook(object, using: formatter()) else {
                 return nil
             }
             self = .hook(hook)
         } else {
-            guard let automation = LocalAgentAutomation(object) else {
+            guard let automation = LocalAgentAutomation(object, using: formatter()) else {
                 return nil
             }
             self = .automation(automation)
@@ -282,10 +298,14 @@ public struct LocalAgentGroup: Equatable {
     }
 
     public init?(_ object: [String: Any]) {
+        self.init(object, using: ISO8601DateFormatter())
+    }
+
+    init?(_ object: [String: Any], using formatter: @autoclosure () -> ISO8601DateFormatter) {
         guard let id = (object["id"] as? NSNumber)?.intValue, let name = object["name"] as? String else {
             return nil
         }
-        self.init(id: id, name: name, members: (object["members"] as? [NSNumber])?.map(\.intValue) ?? [], discuss: object["discuss"] as? Bool ?? false, summary: object["summary"] as? Bool ?? false, avatar: LocalAgentAvatar(object["avatar"]), created: (object["created"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) })
+        self.init(id: id, name: name, members: (object["members"] as? [NSNumber])?.map(\.intValue) ?? [], discuss: object["discuss"] as? Bool ?? false, summary: object["summary"] as? Bool ?? false, avatar: LocalAgentAvatar(object["avatar"]), created: (object["created"] as? String).flatMap { formatter().date(from: $0) })
     }
 
     public var lead: Int? {

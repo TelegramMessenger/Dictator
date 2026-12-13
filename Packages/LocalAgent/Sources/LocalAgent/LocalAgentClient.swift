@@ -364,7 +364,8 @@ public struct LocalAgentClient {
             guard status == 200, let list = object["groups"] as? [[String: Any]] else {
                 return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
             }
-            return .success(list.compactMap(LocalAgentGroup.init))
+            lazy var formatter = ISO8601DateFormatter()
+            return .success(list.compactMap { LocalAgentGroup($0, using: formatter) })
         }
     }
 
@@ -871,7 +872,8 @@ public struct LocalAgentClient {
             guard status == 200, let list = object["automations"] as? [[String: Any]] else {
                 return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
             }
-            return .success(list.compactMap(LocalAgentAutomation.init))
+            lazy var formatter = ISO8601DateFormatter()
+            return .success(list.compactMap { LocalAgentAutomation($0, using: formatter) })
         }
     }
 
@@ -913,7 +915,8 @@ public struct LocalAgentClient {
             guard status == 200, let list = object["hooks"] as? [[String: Any]] else {
                 return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
             }
-            return .success(list.compactMap(LocalAgentHook.init))
+            lazy var formatter = ISO8601DateFormatter()
+            return .success(list.compactMap { LocalAgentHook($0, using: formatter) })
         }
     }
 
@@ -981,7 +984,9 @@ public struct LocalAgentClient {
             guard status == 200, let list = object["hooks"] as? [[String: Any]] else {
                 return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
             }
-            return .success((list.compactMap(LocalAgentAppHook.init), (object["version"] as? NSNumber)?.intValue ?? 0))
+            lazy var formatter = ISO8601DateFormatter()
+            let hooks = list.compactMap { LocalAgentAppHook($0, using: formatter) }
+            return .success((hooks, (object["version"] as? NSNumber)?.intValue ?? 0))
         }
     }
 
@@ -1021,16 +1026,20 @@ public struct LocalAgentClient {
             guard status == 200, let list = object["agents"] as? [[String: Any]] else {
                 return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
             }
-            return .success(list.compactMap(LocalAgentCustomAgent.init))
+            lazy var formatter = ISO8601DateFormatter()
+            return .success(list.compactMap { LocalAgentCustomAgent($0, using: formatter) })
         }
     }
 
     public func agentProfile(id: Int) -> Result<(agent: LocalAgentCustomAgent, routines: [LocalAgentRoutine], groups: [LocalAgentGroup]), LocalAgentError> {
         return request(method: "POST", path: "/v1/agents/profile", json: ["id": id], timeout: 10).flatMap { status, object in
-            guard status == 200, let agent = (object["agent"] as? [String: Any]).flatMap(LocalAgentCustomAgent.init) else {
+            lazy var formatter = ISO8601DateFormatter()
+            guard status == 200, let agentRow = object["agent"] as? [String: Any], let agent = LocalAgentCustomAgent(agentRow, using: formatter) else {
                 return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
             }
-            return .success((agent, (object["routines"] as? [[String: Any]] ?? []).compactMap(LocalAgentRoutine.init), (object["groups"] as? [[String: Any]] ?? []).compactMap(LocalAgentGroup.init)))
+            let routines = (object["routines"] as? [[String: Any]] ?? []).compactMap { LocalAgentRoutine($0, using: formatter) }
+            let groups = (object["groups"] as? [[String: Any]] ?? []).compactMap { LocalAgentGroup($0, using: formatter) }
+            return .success((agent, routines, groups))
         }
     }
 
