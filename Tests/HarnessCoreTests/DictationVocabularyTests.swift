@@ -187,6 +187,25 @@ extension DictationVocabularyTests {
         text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
+    func testApplyPreservesTextAroundHintsAndReplacements() {
+        let vocabulary = DictationVocabulary(entries: [
+            Self.word("paint sample"), Self.pair("temp sample", "reading")
+        ])
+        XCTAssertEqual(vocabulary.rejected, [])
+        let unchanged = "Cafe\u{301} and PAINT SAMPLE.\tPaint Sample."
+        XCTAssertEqual(Array(vocabulary.apply(unchanged).utf8), Array(unchanged.utf8))
+        let mixed = "Cafe\u{301} and PAINT SAMPLE.\tTemp sample next. Paint Sample."
+        let corrected = "Cafe\u{301} and PAINT SAMPLE.\tReading next. Paint Sample."
+        XCTAssertEqual(Array(vocabulary.apply(mixed).utf8), Array(corrected.utf8))
+    }
+
+    func testApplyingOnlyHintsKeepsTheOriginalSpellingAndSpacing() {
+        let vocabulary = DictationVocabulary(entries: [Self.word("café"), Self.word("paint sample")])
+        let text = " CAFe\u{301}, PAINT\tSAMPLE "
+        XCTAssertEqual(Array(vocabulary.apply(text).utf8), Array(text.utf8))
+        XCTAssertEqual(vocabulary.holdBack("choose  paint"), "choose")
+    }
+
     func testHoldBack() {
         let vocabulary = DictationVocabulary(entries: Self.fixture)
         XCTAssertEqual(vocabulary.holdBack("Блунвор открыл. Порт"), "Блунвор открыл.")
