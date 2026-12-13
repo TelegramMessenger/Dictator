@@ -16,6 +16,22 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(SettingsSearch.results(for: query, setupDone: true).map(\.id), matches.map(\.id))
     }
 
+    func testWordsSeparatedByNonbreakingSpacesFindTheSameSettings() throws {
+        let shortcut = try XCTUnwrap(SettingsSearch.entries.first { $0.focus == "dictation.shortcut" })
+        let keyword = try XCTUnwrap(shortcut.keywords.split(whereSeparator: \.isWhitespace).last)
+        let expected = SettingsSearch.results(for: "\(keyword) \(shortcut.section.title)", setupDone: true).map(\.id)
+        XCTAssertTrue(expected.contains(shortcut.id))
+
+        for separator in [" ", "   ", "\u{00A0}", "\u{202F}", "\t"] {
+            let query = "  \(keyword)\(separator)\(shortcut.section.title)  "
+            XCTAssertEqual(SettingsSearch.results(for: query, setupDone: true).map(\.id), expected)
+        }
+
+        for query in ["", "  ", "\t\u{00A0}\u{202F}"] {
+            XCTAssertTrue(SettingsSearch.results(for: query, setupDone: true).isEmpty)
+        }
+    }
+
     func testSearchReflectsSetupCompletionOnEveryQuery() throws {
         let login = try XCTUnwrap(SettingsSearch.entries.first { $0.focus == "home.openAtLogin" })
         let menuBar = try XCTUnwrap(SettingsSearch.entries.first { $0.focus == "home.menuBarOnly" })
