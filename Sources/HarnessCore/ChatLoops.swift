@@ -449,13 +449,14 @@ public final class ChatLoops {
 
     private func perform(_ loop: ChatLoop, at date: Date) {
         let final = date >= loop.expires
-        let result = run(loop, ChatLoops.prompt(loop, final: final))
+        let active = lock.withLock { items.contains { $0.id == loop.id } }
+        let result = active ? run(loop, ChatLoops.prompt(loop, final: final)) : nil
         var posts: [String] = []
         defer { nudge() }
         lock.lock()
         let decision = decisions.removeValue(forKey: loop.id)
         running.removeValue(forKey: loop.id)
-        guard let index = items.firstIndex(where: { $0.id == loop.id }) else {
+        guard let result, let index = items.firstIndex(where: { $0.id == loop.id }) else {
             lock.unlock()
             onChange?()
             return

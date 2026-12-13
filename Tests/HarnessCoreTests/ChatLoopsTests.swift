@@ -310,6 +310,33 @@ final class ChatLoopsTests: XCTestCase {
         XCTAssertEqual(bench.loops.loops(chat: "43").count, 1)
     }
 
+    func testStoppingAQueuedLoopSkipsTheRunAndReleasesItsSession() throws {
+        var pending: [() -> Void] = []
+        var runs: [Int] = []
+        var posts: [String] = []
+        let loops = ChatLoops(url: nil, journal: Journal(url: nil), dispatch: { pending.append($0) }, run: { loop, _ in
+            runs.append(loop.id)
+            return .success("news")
+        }, deliver: { _, text in posts.append(text) })
+
+        let first = try loops.start(chat: "42", agent: nil, session: "42", prompt: "Check", interval: 300).get()
+        loops.tick()
+        XCTAssertTrue(loops.isRunning(first.id))
+        XCTAssertNotNil(loops.stop(chat: "42", id: first.id))
+        let queued = try XCTUnwrap(pending.popLast())
+        queued()
+        XCTAssertTrue(runs.isEmpty)
+        XCTAssertTrue(posts.isEmpty)
+        XCTAssertFalse(loops.isRunning(first.id))
+
+        let second = try loops.start(chat: "42", agent: nil, session: "42", prompt: "Check again", interval: 300).get()
+        loops.tick()
+        let next = try XCTUnwrap(pending.popLast())
+        next()
+        XCTAssertEqual(runs, [second.id])
+        XCTAssertEqual(posts.count, 1)
+    }
+
     func testStoppingTheRunningTurnOrRemovingTheAgentEndsTheLoop() throws {
         let bench = Bench()
         _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "watch", interval: 300).get()
