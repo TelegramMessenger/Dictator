@@ -89,28 +89,93 @@ public struct MCPHTTPResponse {
     }
 }
 
+private final class MCPHTTPExchange: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    let done = DispatchSemaphore(value: 0)
+    private(set) var outcome: Result<MCPHTTPResponse, Error> = .failure(HarnessFailure("no response"))
+    private let id: Int?
+    private var finished = false
+    private var status: Int?
+    private var headers: [String: String] = [:]
+    private var stream = false
+    private var body = Data()
+    private var searched = 0
+    private var lineStart = 0
+    private var eventStart = 0
+
+    init(request: URLRequest) {
+        if let body = request.httpBody,
+           let message = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+           message["jsonrpc"] as? String == "2.0", message["method"] is String {
+            self.id = message["id"] as? Int
+        } else {
+            self.id = nil
+        }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if let http = response as? HTTPURLResponse {
+            status = http.statusCode
+            for (key, value) in http.allHeaderFields {
+                headers["\(key)"] = "\(value)"
+            }
+            stream = (200 ..< 300).contains(http.statusCode) && isMCPEventStream(http.value(forHTTPHeaderField: "Content-Type"))
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard !finished else { return }
+        body.append(data)
+        guard stream, let id, let status else { return }
+        while let newline = body[searched...].firstIndex(of: 10) {
+            let emptyLine = newline == lineStart || (newline == lineStart + 1 && body[lineStart] == 13)
+            searched = newline + 1
+            lineStart = searched
+            guard emptyLine else { continue }
+            let response = MCPHTTPResponse(status: status, headers: headers, body: body.subdata(in: eventStart..<searched))
+            eventStart = searched
+            if MCPHTTPClient.reply(to: id, in: response) != nil {
+                finish(.success(response))
+                dataTask.cancel()
+                return
+            }
+        }
+        searched = body.endIndex
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error {
+            finish(.failure(HarnessFailure(error.localizedDescription)))
+        } else if let status {
+            finish(.success(MCPHTTPResponse(status: status, headers: headers, body: body)))
+        } else {
+            finish(.failure(HarnessFailure("no response")))
+        }
+    }
+
+    private func finish(_ result: Result<MCPHTTPResponse, Error>) {
+        guard !finished else { return }
+        finished = true
+        outcome = result
+        done.signal()
+    }
+}
+
+private func isMCPEventStream(_ contentType: String?) -> Bool {
+    contentType?.split(separator: ";", maxSplits: 1).first?.trimmingCharacters(in: .whitespaces).lowercased() == "text/event-stream"
+}
+
 public enum MCPHTTP {
     public static var send: (URLRequest) throws -> MCPHTTPResponse = { request in
-        let semaphore = DispatchSemaphore(value: 0)
-        var outcome: Result<MCPHTTPResponse, Error> = .failure(HarnessFailure("no response"))
-        let task = URLSession.shared.dataTask(with: request) { data, response, error in
-            if let error {
-                outcome = .failure(HarnessFailure(error.localizedDescription))
-            } else if let http = response as? HTTPURLResponse {
-                var headers: [String: String] = [:]
-                for (key, value) in http.allHeaderFields {
-                    headers["\(key)"] = "\(value)"
-                }
-                outcome = .success(MCPHTTPResponse(status: http.statusCode, headers: headers, body: data ?? Data()))
-            }
-            semaphore.signal()
-        }
+        let exchange = MCPHTTPExchange(request: request)
+        let task = URLSession.shared.dataTask(with: request)
+        task.delegate = exchange
         task.resume()
-        if semaphore.wait(timeout: .now() + request.timeoutInterval + 5) == .timedOut {
+        if exchange.done.wait(timeout: .now() + request.timeoutInterval + 5) == .timedOut {
             task.cancel()
             throw HarnessFailure("\(request.url?.host ?? "the server") didn't answer in time")
         }
-        return try outcome.get()
+        return try exchange.outcome.get()
     }
 
     static func json(_ response: MCPHTTPResponse) -> [String: Any]? {
@@ -546,12 +611,15 @@ public final class MCPHTTPClient: MCPConnection {
 
     static func reply(to id: Int, in response: MCPHTTPResponse) -> [String: Any]? {
         let matches: (Any) -> [String: Any]? = { value in
-            if let object = value as? [String: Any], (object["id"] as? NSNumber)?.intValue == id {
+            func isReply(_ object: [String: Any]) -> Bool {
+                object["id"] as? Int == id && object["method"] == nil && (object["result"] != nil || object["error"] != nil)
+            }
+            if let object = value as? [String: Any], isReply(object) {
                 return object
             }
-            return (value as? [[String: Any]])?.first { ($0["id"] as? NSNumber)?.intValue == id }
+            return (value as? [[String: Any]])?.first(where: isReply)
         }
-        if (response.header("Content-Type") ?? "").contains("text/event-stream") {
+        if isMCPEventStream(response.header("Content-Type")) {
             let text = String(decoding: response.body, as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n")
             for event in text.components(separatedBy: "\n\n") {
                 let data = event.split(separator: "\n").filter { $0.hasPrefix("data:") }.map { $0.dropFirst(5).trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
