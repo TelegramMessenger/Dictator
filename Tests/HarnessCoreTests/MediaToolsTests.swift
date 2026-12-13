@@ -396,3 +396,23 @@ final class MediaToolsTests: XCTestCase {
         }
     }
 }
+
+final class MediaBriefTextTests: XCTestCase {
+    func testPreviewKeepsOCRLineSeparatorsAndCutsAtAGraphemeBoundary() {
+        let cluster = "e\u{301}"
+        let result: [String: Any] = ["frames": [
+            ["text": "(same text as before)"],
+            ["text": "first\r\nsecond"],
+            ["text": String(repeating: cluster, count: 200)],
+            ["text": "unused"]
+        ]]
+        let text = "first\r / second / " + String(repeating: cluster, count: 200)
+        let expected = "text: \"" + String(text.prefix(84)) + " [cut]\""
+        XCTAssertEqual(Array(MediaAnalyzer.brief(result, limit: 100).utf8), Array(expected.utf8))
+    }
+
+    func testPreviewPreservesSeparatorsAroundEmptyFragments() {
+        let result: [String: Any] = ["text": "", "frames": [["text": "sample"], ["text": ""]]]
+        XCTAssertEqual(MediaAnalyzer.brief(result), "text: \" / sample / \"")
+    }
+}
