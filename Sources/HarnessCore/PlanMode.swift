@@ -6,10 +6,11 @@ enum PlanMode {
     static func task(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let prefix = "/" + command.command
-        guard trimmed.lowercased().hasPrefix(prefix) else {
+        let head = trimmed.prefix(prefix.count)
+        guard head.lowercased() == prefix else {
             return nil
         }
-        let rest = trimmed.dropFirst(prefix.count)
+        let rest = trimmed[head.endIndex...]
         guard rest.first?.isWhitespace == true else {
             return nil
         }

@@ -20,10 +20,11 @@ public enum GoalCommand: Equatable {
     public static func parse(_ text: String) -> GoalCommand? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let prefix = "/" + name
-        guard trimmed.lowercased().hasPrefix(prefix) else {
+        let head = trimmed.prefix(prefix.count)
+        guard head.lowercased() == prefix else {
             return nil
         }
-        let rest = trimmed.dropFirst(prefix.count)
+        let rest = trimmed[head.endIndex...]
         guard rest.isEmpty || rest.first?.isWhitespace == true else {
             return nil
         }

@@ -27,6 +27,17 @@ final class PlanModeTests: XCTestCase {
         }
     }
 
+    func testMixedCaseCommandsPreserveLongTaskTextAndRequireASeparator() {
+        let task = String(repeating: "Check Café и отчёт. ", count: 60) + "Done"
+        XCTAssertEqual(ClientServer.goalOrPlan("/pLaN\t" + task).plan, task)
+        XCTAssertEqual(
+            ClientServer.goalOrPlan("/gOaL " + task + " --turns 3").goal,
+            .set(condition: task, turns: 3, seconds: GoalCommand.defaultSeconds)
+        )
+        XCTAssertNil(ClientServer.goalOrPlan("/plan\u{301} " + task).plan)
+        XCTAssertNil(ClientServer.goalOrPlan("/goalkeeper " + task).goal)
+    }
+
     func testPlanPromptAsksForTheParseableFormatBeforeTheTask() {
         let prompt = PlanMode.prompt("book a table")
         XCTAssertTrue(prompt.hasPrefix("[Plan mode"))
