@@ -554,8 +554,10 @@ public enum TelegramFastPath {
         if text.isEmpty {
             text = message["has_media"] as? Bool == true ? "[media]" : "[empty]" //TODOLANG
         }
-        if text.count > maximumText {
-            text = String(text.prefix(maximumText)) + "…"
+        if text.utf8.count > maximumText,
+           let end = text.index(text.startIndex, offsetBy: maximumText, limitedBy: text.endIndex),
+           end < text.endIndex {
+            text = String(text[..<end]) + "…"
         }
         let forwarded = (message["forwarded_from"] as? String).map { " ↪︎ \(escape($0))" } ?? ""
         return "\(time)**\(escape(from))**\(forwarded): \(escape(text))"

@@ -104,6 +104,18 @@ final class TelegramFastPathTests: XCTestCase {
         XCTAssertFalse(AgentLink.asksQuestion("Is it late? It's moved to Friday.\nAll set."))
     }
 
+    func testMessageListClipsAfterWholeGraphemesAndTrimming() {
+        let base = String(repeating: "e\u{301}", count: TelegramFastPath.maximumText - 1) + "👩\u{200D}💻"
+        let messages: [[String: Any]] = [
+            ["from": "Fixture", "text": " \n" + base + "\n "],
+            ["from": "Fixture", "text": " \n" + base + "x\n "],
+            ["from": "Fixture", "text": "a\nb"]
+        ]
+        let actual = TelegramFastPath.render(messages, timeZone: TimeZone(secondsFromGMT: 0)!)
+        let expected = "**Fixture**: " + base + "\n**Fixture**: " + base + "…\n**Fixture**: a b"
+        XCTAssertTrue(actual.utf8.elementsEqual(expected.utf8))
+    }
+
     func testMessageTimesAndDayFilteringUseTheRequestTimeZone() throws {
         let messages: [[String: Any]] = [
             ["id": 1, "date": "2026-03-10T21:59:00Z", "from": "Fixture", "text": "first"],
