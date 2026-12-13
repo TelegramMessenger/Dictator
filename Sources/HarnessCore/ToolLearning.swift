@@ -160,6 +160,7 @@ public final class ToolLearning {
     }
 
     func note(_ turn: ToolTurnSnapshot, now: Date = Date()) {
+        guard !turn.outputs.isEmpty else { return }
         let trajectory = ToolLearning.parse(turn)
         guard !trajectory.calls.isEmpty || trajectory.lookups > 0 else {
             return

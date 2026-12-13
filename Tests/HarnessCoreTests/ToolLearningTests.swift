@@ -466,6 +466,26 @@ final class ToolLearningTests: XCTestCase {
         XCTAssertTrue(ToolLearning(url: url, catalog: [:]).lessons.isEmpty)
     }
 
+    func testNoteWithoutOutputsKeepsAnEarlierCompletedTurn() throws {
+        let learning = ToolLearning(url: nil, catalog: [:])
+        let request = "Résumé 東京"
+        let name = "mcp__fixture__inspect"
+        let tools: [[String: Any]] = [
+            ["type": "function", "function": ["name": name, "parameters": ["type": "object"]]]
+        ]
+        let withoutOutputs = body(user: request, calls: [], tools: tools)
+        let parsed = try XCTUnwrap(ToolLearning.parse(withoutOutputs))
+        XCTAssertTrue(parsed.calls.isEmpty)
+        XCTAssertNotNil(parsed.schemas["fixture_inspect"])
+
+        let withEmptyOutput = body(user: request, calls: [(id: "a", name: name, arguments: "{}", output: "")])
+        learning.note(body: withEmptyOutput)
+        learning.note(body: withoutOutputs)
+        learning.finish(chat: "fixture", request: request)
+        XCTAssertEqual(learning.profiles["fixture_inspect"]?.calls, 1)
+        XCTAssertEqual(learning.profiles["fixture_inspect"]?.failures, 0)
+    }
+
     func testUnknownOrToolFreeTurnsLearnNothing() {
         let learning = ToolLearning(url: nil, catalog: [:])
         learning.note(body: Data("not json".utf8))
