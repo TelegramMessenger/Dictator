@@ -273,6 +273,41 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertNil(make(nil).card())
     }
 
+    func testClearingMemoryDiscardsAnOutstandingReview() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let harness = try Harness(paths: HarnessPaths(root: root), secrets: SecretStore(service: UUID().uuidString))
+        let memory = try XCTUnwrap(harness.memory)
+        let hermes = FakeHermes()
+        let link = AgentLink(apiKey: "", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        XCTAssertTrue(link.waitUntilReady(timeout: 5))
+        harness.stateLock.withLock { harness.currentLink = link }
+        defer { harness.stateLock.withLock { harness.currentLink = nil } }
+        memory.record(chat: "fixture", user: "Use green labels", reply: "OK")
+        hermes.answer = { prompt, _ in
+            XCTAssertTrue(prompt.contains("Use green labels"))
+            memory.clear()
+            return #"[{"op":"add","text":"Use green labels"}]"#
+        }
+        XCTAssertEqual(try harness.reviewMemory().get(), 0)
+        XCTAssertTrue(memory.all.isEmpty)
+        XCTAssertNil(memory.lastReflection)
+
+        hermes.answer = { _, _ in #"[{"op":"add","text":"Use blue labels"}]"# }
+        XCTAssertEqual(try harness.reviewMemory().get(), 1)
+        XCTAssertEqual(memory.all.map(\.text), ["Use blue labels"])
+    }
+
+    func testClearDuringReviewStopsRemainingChanges() {
+        let memory = make()
+        memory.onChange = { [weak memory] in
+            memory?.onChange = nil
+            memory?.clear()
+        }
+        _ = memory.applyReflection(#"[{"op":"add","text":"First choice"},{"op":"add","text":"Second choice"}]"#)
+        XCTAssertTrue(memory.all.isEmpty)
+    }
+
     func testDailyReviewAppliesOperations() throws {
         let memory = make()
         _ = try memory.remember("Lives in Moscow", kind: .profile, source: "chat").get()

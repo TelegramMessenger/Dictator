@@ -944,6 +944,7 @@ extension Harness {
             return .failure(HarnessFailure("the agent isn't running"))
         }
         do {
+            let generation = memory.reviewGeneration
             let prompt = memory.reflectionPrompt(usage: appUsage.isEnabled ? appUsage.recentSummary() : nil)
             let scoped = accountMemories.owner(of: memory).map { link.withAccount(prompt, session: $0) } ?? prompt
             let reply = try link.runDetached(key: "memory-review-\(Int(Date().timeIntervalSince1970))", text: scoped, timeout: 600, memory: false)
@@ -953,7 +954,7 @@ extension Harness {
             guard stillLocal else {
                 return .failure(HarnessFailure("the agent changed during the memory review; its answer was dropped"))
             }
-            return .success(memory.applyReflection(reply))
+            return .success(memory.applyReflection(reply, generation: generation))
         } catch {
             return .failure(HarnessFailure((error as? AgentLinkError)?.description ?? "\(error)"))
         }
