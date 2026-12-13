@@ -1,3 +1,6 @@
+import motion
+
+state reduceDisclosureMotion = false from motion.reduced()
 state hasMoreActions = true
 state tabTitles = []
 state tabIndex = 0
@@ -113,23 +116,32 @@ component StepperPill(valueText, canDecrease, canIncrease, kind, label) {
     HStack(spacing: 0, alignment: .center) {
         Button {
             ZStack(alignment: .center) {
-                Text("−").font(.subheadline).color(.text)
+                Text("−").font(size: 14, weight: .medium).color(.text)
             }.frame(width: 30, height: 26)
-        }.frame(width: 30, height: 26).opacity(canDecrease ? 1 : 0.35).disabled(!canDecrease)
+        }.frame(width: 30, height: 26).background(.clear).hoverColor("text@0.08").pressColor("text@0.16")
+            .pressOpacity(1).pressScale(0.95).opacity(canDecrease ? 1 : 0.35).disabled(!canDecrease)
             .onTap { emit("stepResource", kind, -1) }
             .accessibilityLabel("\(l10n("settingsRows.decrease")) \(label)")
             .id("computer-\(kind)-decrease")
-        Text(valueText).font(.subheadline).color(.text).monospaced("digits").textAlign(.center).frame(width: 40)
-            .id("computer-\(kind)-value")
+        ZStack(alignment: .center) {
+            Text(valueText).font(size: 13, weight: .medium).color(.text).textAlign(.center).lineLimit(1)
+                .contentTransition("pushNumeric").id("computer-\(kind)-value")
+        }.frame(width: 40, height: 26).clip()
         Button {
             ZStack(alignment: .center) {
-                Text("+").font(.subheadline).color(.text)
+                Text("+").font(size: 14, weight: .medium).color(.text)
             }.frame(width: 30, height: 26)
-        }.frame(width: 30, height: 26).opacity(canIncrease ? 1 : 0.35).disabled(!canIncrease)
+        }.frame(width: 30, height: 26).background(.clear).hoverColor("text@0.08").pressColor("text@0.16")
+            .pressOpacity(1).pressScale(0.95).opacity(canIncrease ? 1 : 0.35).disabled(!canIncrease)
             .onTap { emit("stepResource", kind, 1) }
             .accessibilityLabel("\(l10n("settingsRows.increase")) \(label)")
             .id("computer-\(kind)-increase")
-    }.frame(width: 100, height: 26).background(.surface).cornerRadius(13)
+    }.frame(width: 100, height: 26).background(.surface).cornerRadius(13).clip()
+}
+
+component ComputerDisclosure(isOpen) {
+    Image("disclosure").frame(width: 14, height: 14).rotation(isOpen ? 180 : 0)
+        .animation(duration: reduceDisclosureMotion ? 0 : 0.2, curve: "easeOut")
 }
 
 component SingleLineRow(title = "", subtitle = "", indented = false) {
@@ -254,7 +266,8 @@ SettingsPage {
                 SettingsRow(
                     icon: "icon:lock.shield.fill:violet",
                     title: l10n("computerPage.lockdown.mode.is.on"),
-                    subtitle: lockdownSubtitle
+                    subtitle: lockdownSubtitle,
+                    prominentTitle: true
                 ).id("computer-lockdown")
             }.id("computer-lockdown-card")
         }
@@ -284,9 +297,10 @@ SettingsPage {
             SettingsRow(
                 icon: "icon:slider.horizontal.3:mint",
                 title: l10n("computerPage.virtual.machine"),
-                subtitle: vmOpen ? vmSubtitle : vmSummary
+                subtitle: vmOpen ? vmSubtitle : vmSummary,
+                prominentTitle: true
             ) {
-                Image("disclosure").frame(width: 14, height: 14).rotation(vmOpen ? 180 : 0).animation(0.2)
+                ComputerDisclosure(isOpen: vmOpen)
             }.onTap { emit("toggleSection", "computer.vm") }
                 .accessibilityLabel(l10n("computerPage.virtual.machine"))
                 .accessibilityValue(vmOpen ? expandedLabel : collapsedLabel)
@@ -382,7 +396,8 @@ SettingsPage {
             SettingsRow(
                 icon: "icon:terminal.fill:gray",
                 title: l10n("computerPage.take.over"),
-                subtitle: l10n("computerPage.run.commands.in.the.vm.as.the.agent")
+                subtitle: l10n("computerPage.run.commands.in.the.vm.as.the.agent"),
+                prominentTitle: true
             ) {
                 HStack(spacing: 8, alignment: .center) {
                     if consoleOpen && consoleTranscript != "" {
@@ -393,7 +408,7 @@ SettingsPage {
                                 .id("computer-console-clear")
                         }.onTap {}.pressOpacity(1)
                     }
-                    Image("disclosure").frame(width: 14, height: 14).rotation(consoleOpen ? 180 : 0).animation(0.2)
+                    ComputerDisclosure(isOpen: consoleOpen)
                 }
             }.onTap { emit("toggleSection", "computer.console") }
                 .accessibilityLabel(l10n("computerPage.take.over"))
@@ -412,17 +427,16 @@ SettingsPage {
                                 .color(.text)
                                 .selectable()
                                 .fillWidth()
-                                .padding(h: 10, v: 10)
+                                .padding(h: 8, v: 10)
                                 .id("computer-console-log-text")
-                        }.frame(height: 220).fillWidth().background(.surface).cornerRadius(10)
+                        }.frame(height: 240).fillWidth().background(.surface).cornerRadius(10)
                             .id("computer-console-log")
-                    }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                    }.padding(top: 8, bottom: 8, leading: 52, trailing: rowPadH).fillWidth()
                 }
 
-                RowDivider(inset: 52)
-                HStack(spacing: 8, alignment: .center) {
+                SettingsInputRow {
                     TextField(l10n("computerPage.command"), text: $commandText)
-                        .fillWidth()
+                        .font(.body).frame(height: 18).fillWidth()
                         .onChange { emit("setCommandText", newValue) }
                         .onTap { submitCommand() }
                         .accessibilityLabel(l10n("computerPage.command"))
@@ -431,7 +445,7 @@ SettingsPage {
                         .onTap { submitCommand() }
                         .accessibilityLabel(runTitle)
                         .id("computer-console-run")
-                }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                }.id("computer-console-input-row")
 
                 RowDivider(inset: 52)
                 Wrap(spacing: 6) {
@@ -455,13 +469,14 @@ SettingsPage {
             SettingsRow(
                 icon: "icon:list.bullet.rectangle.fill:accent",
                 title: l10n("computerPage.running.now"),
-                subtitle: processesOpen ? "" : processesSummary
+                subtitle: processesOpen ? "" : processesSummary,
+                prominentTitle: true
             ) {
                 HStack(spacing: 8, alignment: .center) {
                     if processesOpen {
                         Text(l10n("computerPage.processes.byCPU")).font(.callout).color(.secondary)
                     }
-                    Image("disclosure").frame(width: 14, height: 14).rotation(processesOpen ? 180 : 0).animation(0.2)
+                    ComputerDisclosure(isOpen: processesOpen)
                 }
             }.onTap { emit("toggleSection", "computer.processes") }
                 .accessibilityLabel(l10n("computerPage.running.now"))
@@ -501,9 +516,10 @@ SettingsPage {
             SettingsRow(
                 icon: "icon:shippingbox.fill:violet",
                 title: l10n("computerPage.software"),
-                subtitle: softwareOpen ? l10n("computerPage.installed.into.the.vm.s.base.image.so") : softwareSummary
+                subtitle: softwareOpen ? l10n("computerPage.installed.into.the.vm.s.base.image.so") : softwareSummary,
+                prominentTitle: true
             ) {
-                Image("disclosure").frame(width: 14, height: 14).rotation(softwareOpen ? 180 : 0).animation(0.2)
+                ComputerDisclosure(isOpen: softwareOpen)
             }.onTap { emit("toggleSection", "computer.software") }
                 .accessibilityLabel(l10n("computerPage.software"))
                 .accessibilityValue(softwareOpen ? expandedLabel : collapsedLabel)
@@ -525,12 +541,11 @@ SettingsPage {
                         .id("computer-software-source")
                 }
 
-                RowDivider(inset: 52)
-                HStack(spacing: 8, alignment: .center) {
+                SettingsInputRow {
                     TextField(
                         softwarePip ? l10n("computerPage.e.g.yfinance.openai") : l10n("computerPage.e.g.nodejs.sqlite3"),
                         text: $packagesText
-                    ).fillWidth()
+                    ).font(.body).frame(height: 18).fillWidth()
                         .onChange { emit("setPackagesText", newValue) }
                         .onTap { submitPackages() }
                         .accessibilityLabel(l10n("computerPage.software"))
@@ -539,7 +554,7 @@ SettingsPage {
                         .onTap { submitPackages() }
                         .accessibilityLabel(installTitle)
                         .id("computer-software-install")
-                }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                }.id("computer-software-input-row")
             }
         }.clip().id("computer-software-card")
         if softwareOpen {
@@ -551,7 +566,8 @@ SettingsPage {
             SettingsRow(
                 icon: "icon:checklist:violet",
                 title: l10n("computerPage.evaluations"),
-                subtitle: evalsSubtitle
+                subtitle: evalsSubtitle,
+                prominentTitle: true
             ) {
                 SecondaryButton(title: evalsButtonTitle, enabled: evalsEnabled)
                     .onTap { emit("runEvals") }
@@ -566,7 +582,8 @@ SettingsPage {
                 SettingsRow(
                     icon: "icon:display:accent",
                     title: l10n("computerPage.give.the.agent.a.desktop"),
-                    subtitle: desktopOfferSubtitle
+                    subtitle: desktopOfferSubtitle,
+                    prominentTitle: true
                 ) {
                     if desktopOfferMode == "spinner" {
                         SettingsSpinner().id("computer-desktop-spinner")

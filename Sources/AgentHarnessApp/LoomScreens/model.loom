@@ -58,15 +58,6 @@ func submitKey(id, working) {
     }
 }
 
-component ModelInputRow(spacing = 8) {
-    ZStack(alignment: .topLeading) {
-        HStack(spacing: spacing, alignment: .center) {
-            content
-        }.padding(leading: 52, trailing: rowPadH).frame(height: 44).fillWidth()
-        RowDivider(inset: 52)
-    }.fillWidth()
-}
-
 SettingsPage {
     let useTitle = l10n("modelPage.use")
     let removeTitle = l10n("modelPage.remove")
@@ -103,7 +94,7 @@ SettingsPage {
 
                 if item.expanded {
                     if item.isCustom {
-                        ModelInputRow(spacing: 12) {
+                        SettingsInputRow(spacing: 12) {
                             TextField(l10n("modelPage.name.optional"), text: $formName).font(.body).frame(width: 200, height: 18).accessibilityLabel(l10n("modelPage.name.optional")).id("custom-name-\(item.id)")
                             Rect().fill(.separator).frame(width: 0.5).fillHeight()
                             TextField(l10n("modelPage.address.like.https.api.example.com.v1"), text: $formAddress).font(.body).frame(height: 18).fillWidth().accessibilityLabel(l10n("modelPage.address.like.https.api.example.com.v1")).id("custom-address-\(item.id)")
@@ -119,7 +110,7 @@ SettingsPage {
                             SettingsSwitch(value: formSendsEffort).onChange { emit("setFormSendsEffort", newValue) }.accessibilityLabel(l10n("modelPage.sendEffort")).id("custom-effort-\(item.id)")
                         }
 
-                        ModelInputRow {
+                        SettingsInputRow {
                             TextField(l10n("modelPage.model.empty.picks.the.first"), text: $formModel).font(.body).frame(height: 18).fillWidth().accessibilityLabel(l10n("modelPage.model.empty.picks.the.first")).id("custom-model-\(item.id)")
                         }
 
@@ -129,12 +120,12 @@ SettingsPage {
                         }
 
                         if !formAutomaticContext {
-                            ModelInputRow {
+                            SettingsInputRow {
                                 TextField(l10n("modelPage.context.tokens"), text: $formContext).font(.body).frame(height: 18).fillWidth().accessibilityLabel(l10n("modelPage.context.tokens")).id("custom-context-tokens-\(item.id)")
                             }
                         }
 
-                        ModelInputRow {
+                        SettingsInputRow {
                             TextField(item.keyPlaceholder, text: $formKey).font(.body).secure().frame(height: 18).fillWidth().onTap { submitCustom(item.id, item.working) }.accessibilityLabel(item.keyPlaceholder).id("custom-key-\(item.id)")
                             if item.hasKeyPage {
                                 SecondaryButton(title: item.keyPageTitle).onTap { emit("openKeyPage", item.id) }.accessibilityLabel(item.keyPageTitle).id("custom-link-\(item.id)")
@@ -142,7 +133,7 @@ SettingsPage {
                             SecondaryButton(title: l10n("modelPage.check.connect"), enabled: !item.working).onTap { submitCustom(item.id, item.working) }.accessibilityLabel(l10n("modelPage.check.connect")).id("custom-connect-\(item.id)")
                         }
                     } else if item.isLocal {
-                        ModelInputRow {
+                        SettingsInputRow {
                             TextField(l10n("modelPage.address"), text: $formAddress).font(.body).frame(height: 18).fillWidth().onTap { submitLocal(item.id, item.working) }.accessibilityLabel(l10n("modelPage.address")).id("local-address-\(item.id)")
                             if item.hasKeyPage {
                                 SecondaryButton(title: item.keyPageTitle).onTap { emit("openKeyPage", item.id) }.accessibilityLabel(item.keyPageTitle).id("local-link-\(item.id)")
@@ -150,7 +141,7 @@ SettingsPage {
                             SecondaryButton(title: l10n("homePage.connect"), enabled: !item.working).onTap { submitLocal(item.id, item.working) }.accessibilityLabel(l10n("homePage.connect")).id("local-connect-\(item.id)")
                         }
                     } else {
-                        ModelInputRow {
+                        SettingsInputRow {
                             TextField(item.keyPlaceholder, text: $formKey).font(.body).secure().frame(height: 18).fillWidth().onTap { submitKey(item.id, item.working) }.accessibilityLabel(item.keyPlaceholder).id("key-input-\(item.id)")
                             if item.hasKeyPage {
                                 SecondaryButton(title: item.keyPageTitle).onTap { emit("openKeyPage", item.id) }.accessibilityLabel(item.keyPageTitle).id("key-link-\(item.id)")

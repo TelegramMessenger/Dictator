@@ -102,6 +102,15 @@ component SettingsChoice(titles, selected) {
         .onPress { emit("controlPress", pressed, x, y, false) }
 }
 
+component SettingsInputRow(spacing = 8) {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: spacing, alignment: .center) {
+            content
+        }.padding(leading: 52, trailing: rowPadH).frame(height: 44).fillWidth()
+        RowDivider(inset: 52)
+    }.fillWidth()
+}
+
 component RowDivider(inset = 14) {
     Divider().padding(leading: inset)
 }
@@ -110,10 +119,10 @@ component RowIcon(image) {
     Image(image).frame(width: 26, height: 26)
 }
 
-component RowText(title, subtitle = "") {
+component RowText(title, subtitle = "", prominentTitle = false) {
     VStack(spacing: 2, alignment: .leading) {
         if title != "" {
-            Text(title).font(.body).color(.text).lineLimit(2).fillWidth()
+            Text(title).font(size: prominentTitle ? 14 : 13, weight: prominentTitle ? .medium : .regular).color(.text).lineLimit(2).fillWidth()
         }
         if subtitle != "" {
             Text(subtitle).font(.callout).color(.secondary).fillWidth()
@@ -121,14 +130,14 @@ component RowText(title, subtitle = "") {
     }.padding(v: 10)
 }
 
-component SettingsRow(icon = "", title = "", subtitle = "", indented = false) {
+component SettingsRow(icon = "", title = "", subtitle = "", indented = false, prominentTitle = false) {
     HStack(spacing: 12, alignment: .center) {
         if icon != "" {
             RowIcon(image: icon)
         } else if indented {
             Spacer().frame(width: 26, height: 1)
         }
-        RowText(title: title, subtitle: subtitle).grow(1)
+        RowText(title: title, subtitle: subtitle, prominentTitle: prominentTitle).grow(1)
         content
     }.padding(h: rowPadH).frame(minHeight: 44).fillWidth()
 }

@@ -226,9 +226,12 @@ final class ComputerLoomPageTests: XCTestCase {
 
         let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 640))
         view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
 
         XCTAssertEqual(view.loomView.runtime.value(of: "resourcesDirty"), .bool(false))
         XCTAssertEqual(pageState.base, controller.resources)
+        let value = try XCTUnwrap(view.loomView.element(id: "computer-disk-value"))
+        XCTAssertEqual(value.style.contentTransition, "pushNumeric")
 
         // Step disk up by 8 GB.
         let baseDisk = controller.resources.diskGB
@@ -317,6 +320,16 @@ final class ComputerLoomPageTests: XCTestCase {
         let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 640))
         view.layoutSubtreeIfNeeded()
         view.loomView.updateNow()
+
+        for name in ["console", "software"] {
+            let row = try XCTUnwrap(view.loomView.element(id: "computer-\(name)-input-row"))
+            let field = try XCTUnwrap(view.loomView.element(id: "computer-\(name)-input"))
+            let rowFrame = view.loomView.rect(of: row)
+            let fieldFrame = view.loomView.rect(of: field)
+            XCTAssertEqual(rowFrame.height, 44)
+            XCTAssertEqual(fieldFrame.height, 18)
+            XCTAssertEqual(fieldFrame.midY, rowFrame.midY, accuracy: 0.5)
+        }
 
         // Usage stats & memory detail + uptime note.
         XCTAssertEqual(view.loomView.runtime.value(of: "hasUsageStats"), .bool(true))
