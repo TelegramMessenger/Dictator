@@ -34,6 +34,24 @@ final class DictationLiveTextPanel: NSPanel {
 }
 
 final class DictationLiveTextView: NSView {
+    struct WordWidths {
+        private var values: [Int: (text: String, width: CGFloat)] = [:]
+
+        mutating func update(_ words: [DictationLiveWord], visibleIDs: Set<Int>, measure: (String) -> CGFloat) -> [CGFloat] {
+            for id in values.keys where !visibleIDs.contains(id) {
+                values[id] = nil
+            }
+            return words.map { word in
+                if let measured = values[word.id], measured.text.utf8.elementsEqual(word.text.utf8) {
+                    return measured.width
+                }
+                let width = measure(word.text)
+                values[word.id] = (word.text, width)
+                return width
+            }
+        }
+    }
+
     static let panelSize = NSSize(width: 460, height: 58)
     static let pillHeight: CGFloat = 30
     static let padding: CGFloat = 14
@@ -48,6 +66,7 @@ final class DictationLiveTextView: NSView {
     private let wordsHost = CALayer()
     private let fade = CAGradientLayer()
     private var layers: [Int: CATextLayer] = [:]
+    private var wordWidths = WordWidths()
     private var model = DictationLiveWords()
     private var flown = 0
     static let sentOpacity: Float = 0.4
@@ -99,6 +118,7 @@ final class DictationLiveTextView: NSView {
             layer.removeFromSuperlayer()
         }
         layers = [:]
+        wordWidths = WordWidths()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         pill.opacity = 0
@@ -172,7 +192,7 @@ final class DictationLiveTextView: NSView {
         }
         let language = NLLanguageRecognizer.dominantLanguage(for: visible.map(\.text).joined(separator: " "))
         let rtl = NSParagraphStyle.defaultWritingDirection(forLanguage: language?.rawValue) == .rightToLeft
-        let widths = visible.map { Self.width($0.text) }
+        let widths = wordWidths.update(visible, visibleIDs: ids, measure: Self.width)
         let textWidth = widths.reduce(0, +) + Self.spacing * CGFloat(max(visible.count - 1, 0))
         let maxWidth = bounds.width - 16
         let pillWidth = visible.isEmpty ? Self.pillHeight : min(textWidth + 2 * Self.padding, maxWidth)
