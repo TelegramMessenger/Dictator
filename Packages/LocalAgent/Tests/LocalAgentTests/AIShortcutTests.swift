@@ -76,6 +76,20 @@ final class AIShortcutScriptTests: LocalAgentTestCase {
         XCTAssertFalse(LocalAgentActionService.actionSignatures.isEmpty)
     }
 
+    func testShortcutValidationPreservesErrorOrderAndNullParameterNames() {
+        let tool = LocalAgentTool(name: "sample", group: "", title: "Test", subtitle: "", rule: .allow, parameters: ["item"], required: ["item"])
+        XCTAssertNil(AIShortcutScript.check("run: sample {\"item\":null}", tools: [tool]))
+        let unknown = AIShortcutScript.check("run: sample {\"zeta\":0,\"alpha\":0}", tools: [tool])
+        XCTAssertEqual(unknown?.line, 1)
+        XCTAssertEqual(unknown?.message, LocalAgent.L.aiShortcut.unknownParameter("sample", "alpha", tool.signature))
+        let syntax = AIShortcutScript.check("run: sample {\"zeta\":0}\nrun: sample []", tools: [tool])
+        XCTAssertEqual(syntax?.line, 2)
+        XCTAssertEqual(syntax?.message, LocalAgent.L.aiShortcut.invalidParameters("sample"))
+        let missing = AIShortcutScript.check("say: Ready\nrun: sample {}", tools: [tool])
+        XCTAssertEqual(missing?.line, 2)
+        XCTAssertEqual(missing?.message, LocalAgent.L.aiShortcut.missingParameter("sample", "item", tool.signature))
+    }
+
     func testInterpolatesTextAndTypedJSON() throws {
         let values = ["chat_id": "12345", "topic": "say \"hi\"", "result": "x"]
         XCTAssertEqual(AIShortcutScript.interpolate("About {{topic}} in {{ chat_id }} {{unknown}}!", values), "About say \"hi\" in 12345 !")
