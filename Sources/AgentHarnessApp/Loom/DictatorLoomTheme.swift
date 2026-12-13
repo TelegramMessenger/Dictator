@@ -91,6 +91,7 @@ enum DictatorLoomTheme {
             "purple": SettingsColors.violet.cgColor,
             "pink": SettingsColors.rose.cgColor,
             "gray": colors.grayIcon.cgColor,
+            "sidebarStatusGray": NSColor(white: 0.62, alpha: 1).cgColor,
             "teal": Section.computer.nsColor.cgColor,
             "indigo": SettingsColors.violet.cgColor,
             "meterMint": SettingsTheme.tint(SettingsColors.mint).cgColor,

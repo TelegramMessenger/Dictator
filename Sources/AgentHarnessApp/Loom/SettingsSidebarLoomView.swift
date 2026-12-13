@@ -83,6 +83,7 @@ final class SettingsSidebarLoomView: NSView {
         var colorKind: String
         var symbol: String?
         var busy: Bool
+        var ready: Bool
         var label: String
         var canOpen: Bool
         var hint: String?
@@ -93,6 +94,7 @@ final class SettingsSidebarLoomView: NSView {
             colorKind: String = "gray",
             symbol: String? = nil,
             busy: Bool = false,
+            ready: Bool = false,
             label: String = "",
             canOpen: Bool = false,
             hint: String? = nil
@@ -102,6 +104,7 @@ final class SettingsSidebarLoomView: NSView {
             self.colorKind = colorKind
             self.symbol = symbol
             self.busy = busy
+            self.ready = ready
             self.label = label
             self.canOpen = canOpen
             self.hint = hint
@@ -242,7 +245,6 @@ final class SettingsSidebarLoomView: NSView {
             "statusSubtitle": .string(state.status.subtitle),
             "statusColorKind": .string(state.status.colorKind),
             "statusSymbol": .string(state.status.symbol ?? ""),
-            "statusBusy": .bool(state.status.busy),
             "statusLabel": .string(state.status.label),
             "statusCanOpen": .bool(state.status.canOpen),
             "statusHint": .string(state.status.hint ?? "")
@@ -270,6 +272,10 @@ final class SettingsSidebarLoomView: NSView {
                 loomView.runtime.set(key, value)
                 changed = true
             }
+        }
+        let statusActivity: Value = .record(["busy": .bool(state.status.busy), "ready": .bool(state.status.ready)])
+        if loomView.runtime.value(of: "statusActivity") != statusActivity {
+            changed = loomView.runtime.handle("updateStatusActivity", [statusActivity]) || changed
         }
         lastSlots = nextSlots
         if changed {
@@ -410,6 +416,7 @@ final class SettingsSidebarLoomView: NSView {
             colorKind: statusColorKind(for: controller),
             symbol: symbol,
             busy: busy,
+            ready: controller.phase == .ready && !controller.stopping,
             label: label,
             canOpen: controller.paired,
             hint: hint
