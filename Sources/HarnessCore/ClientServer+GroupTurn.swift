@@ -269,26 +269,49 @@ final class GroupTurn {
     }
 
     static func capped(_ text: String, _ limit: Int) -> String {
-        return text.count > limit ? String(text.prefix(limit)) + "…" : text
+        guard let end = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex), end < text.endIndex else {
+            return text
+        }
+        return String(text[..<end]) + "…"
+    }
+
+    private struct AnswerLine {
+        let agentId: Int
+        let text: String
+        let characters: Int
+
+        init(_ answer: (agent: CustomAgent, reply: String)) {
+            agentId = answer.agent.id
+            text = "\(answer.agent.name): \(GroupTurn.capped(answer.reply, GroupTurn.answerLimit))"
+            characters = text.count
+        }
     }
 
     static func listing(_ answers: [(agent: CustomAgent, reply: String)]) -> String {
+        return listing(answers.lazy.map(AnswerLine.init))
+    }
+
+    private static func listing(_ answers: some Sequence<AnswerLine>, excluding agentId: Int? = nil) -> String {
         var lines: [String] = []
         var total = 0
-        for answer in answers {
-            let line = "\(answer.agent.name): \(capped(answer.reply, answerLimit))"
-            guard total + line.count <= listingLimit else {
+        for answer in answers where answer.agentId != agentId {
+            guard total + answer.characters <= listingLimit else {
                 lines.append("…")
                 break
             }
-            total += line.count
-            lines.append(line)
+            total += answer.characters
+            lines.append(answer.text)
         }
         return lines.joined(separator: "\n\n")
     }
 
-    static func discussPrompt(_ answers: [(agent: CustomAgent, reply: String)], for agent: CustomAgent) -> String {
-        return "Here is what the others answered:\n\(listing(answers.filter { $0.agent.id != agent.id }))\n\nIf you disagree or have something important to add, answer briefly, otherwise reply \(SilentReplyFilter.token)."
+    static func discussionPrompts(_ answers: [(agent: CustomAgent, reply: String)]) -> [(agent: CustomAgent, prompt: String)] {
+        let prepared = answers.map(AnswerLine.init)
+        return answers.map { answer in
+            let others = listing(prepared, excluding: answer.agent.id)
+            let prompt = "Here is what the others answered:\n\(others)\n\nIf you disagree or have something important to add, answer briefly, otherwise reply \(SilentReplyFilter.token)."
+            return (answer.agent, prompt)
+        }
     }
 
     static func summaryPrompt(_ answers: [(agent: CustomAgent, reply: String)], text: String) -> String {
@@ -456,7 +479,7 @@ extension ClientServer {
                     link.handOff(from: speaker.agent.memberKey(in: chat), to: listener.agent.memberKey(in: chat))
                 }
             }
-            answers += turn.run(first.map { ($0.agent, GroupTurn.discussPrompt(first, for: $0.agent)) }, round: 2)
+            answers += turn.run(GroupTurn.discussionPrompts(first), round: 2)
         }
         if group.summary == true, first.count >= 2, let lead = members.first, !turn.isHalted {
             turn.consumeNotes(for: lead, from: [1, 2])
