@@ -28,6 +28,7 @@ final class DictatorTitleLift: NSView {
         super.init(frame: frame)
         wantsLayer = true
         isHidden = true
+        bar.backgroundToken = "clear"
         bar.autoresizingMask = [.width, .height]
         bar.onEmit = { [weak page] event, _ in
             MainActor.assumeIsolated {

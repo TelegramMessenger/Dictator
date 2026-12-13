@@ -72,6 +72,7 @@ final class DictatorPageMotionTests: XCTestCase {
         let bar = try XCTUnwrap(view.subviews.compactMap { $0 as? DictatorTitleLift }.first)
         XCTAssertFalse(bar.isHidden)
         let titleLoom = try XCTUnwrap(bar.subviews.first as? LoomView)
+        XCTAssertEqual(titleLoom.layer?.sublayers?.first?.backgroundColor?.alpha, 0)
         let button = try XCTUnwrap(titleLoom.element(id: "title-bar-button"))
         XCTAssertEqual(titleLoom.runtime.value(of: "title"), .string(L10n.tr("homePage.plugins")))
         XCTAssertNotNil(titleLoom.element(id: "title-bar-large")?.renderObject as? CALayer)
