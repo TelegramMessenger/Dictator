@@ -29,6 +29,16 @@ final class CustomAgentsTests: XCTestCase {
         XCTAssertEqual(CustomAgents(url: url, journal: Journal(url: nil)).all.map(\.id), [2])
     }
 
+    func testRoleKeepsTheFirstNonblankLineAndClipsWholeCharacters() {
+        XCTAssertEqual(CustomAgent.role("\u{2003}\r\n\t\u{2028}...Plan the agenda. Support the group.\nMore instructions"), "Plan the agenda")
+        XCTAssertEqual(CustomAgent.role(" ...Plan the agenda."), "")
+        XCTAssertEqual(CustomAgent.role("...\nFurther instructions"), "...")
+        XCTAssertEqual(CustomAgent.role("e.\u{301}x. Another sentence."), "e.\u{301}x")
+        let grapheme = "e\u{301}"
+        XCTAssertEqual(CustomAgent.role(String(repeating: grapheme, count: 90)), String(repeating: grapheme, count: 90))
+        XCTAssertEqual(CustomAgent.role(String(repeating: grapheme, count: 91)), String(repeating: grapheme, count: 89) + "…")
+    }
+
     func testAskUsesTheAgentsOwnSessionAndRole() throws {
         let agents = CustomAgents(url: nil, journal: Journal(url: nil))
         let agent = try agents.create(name: "Poet", instructions: "Answer in a haiku.").get()

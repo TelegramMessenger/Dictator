@@ -115,10 +115,28 @@ public struct CustomAgent: Codable, Equatable {
     }
 
     static func role(_ instructions: String) -> String {
-        let line = instructions.components(separatedBy: .newlines).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
-        let sentence = line.split(separator: ".", maxSplits: 1).first.map(String.init) ?? line
+        let lines = instructions as NSString
+        var start = 0
+        while start < lines.length {
+            let newline = lines.rangeOfCharacter(from: .newlines, range: NSRange(location: start, length: lines.length - start))
+            if newline.location == NSNotFound {
+                let line = start == 0 ? instructions : lines.substring(from: start)
+                return formatRoleLine(line)
+            }
+            let line = lines.substring(with: NSRange(location: start, length: newline.location - start))
+            if !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                return formatRoleLine(line)
+            }
+            start = NSMaxRange(newline)
+        }
+        return ""
+    }
+
+    private static func formatRoleLine(_ line: String) -> String {
+        let sentence = line.split(separator: ".", maxSplits: 1).first ?? line[...]
         let trimmed = sentence.trimmingCharacters(in: .whitespaces)
-        return trimmed.count > 90 ? String(trimmed.prefix(89)) + "…" : trimmed
+        let prefix = trimmed.prefix(91)
+        return prefix.count > 90 ? String(prefix.prefix(89)) + "…" : trimmed
     }
 }
 
