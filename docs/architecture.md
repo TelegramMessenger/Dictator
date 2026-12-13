@@ -96,6 +96,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
 - A plugin install completes only after Dictator saves its registration. If registration fails, Dictator reports that failure and ends the current startup attempt.
 - VM Add-ons shows plugins queued from For You as busy. The queue checks the installed set again before starting work so a successful install elsewhere is not repeated.
 - Settings refreshes time-sensitive labels once per second while its window is visible. The ticker pauses when the window is fully covered and refreshes the page when it becomes visible again.
+- Dictation settings keep the saved language selected even when the language list has not loaded.
+  Otherwise pressing Return in the picker can select Automatic and clear the Whisper language shortlist.
 - The Dictation settings page and its onboarding sheet each hold one permission watcher while open.
   Leaving the page or closing Settings releases the page's watcher even if several refreshes were queued.
   Polling stops when the last watcher leaves.

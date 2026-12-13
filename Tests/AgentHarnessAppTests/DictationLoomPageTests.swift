@@ -1028,6 +1028,41 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(installWhisperCalls, 2)
     }
 
+    func testReturnKeepsSavedLanguageUntilChoicesLoad() throws {
+        let saved = makeStore()
+        XCTAssertTrue(saved.update {
+            $0.engine = .whisper
+            $0.locale = "ru-RU"
+            $0.whisperLanguages = ["uk", "en"]
+        })
+        let store = DictationSettingsStore(url: saved.url, vocabularyURL: vocabularyFile)
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        var picker: PickerLoomPanel?
+        var choices: [String] = []
+        page.presentLanguagePicker = { title, options, selected, copy, choose in
+            choices = options.map(\.id)
+            picker = PickerLoomPanel(title: title, options: options, selectedID: selected, copy: copy, choose: choose)
+        }
+
+        XCTAssertTrue(store.status.languages.isEmpty)
+        XCTAssertEqual(page.makeState()["languageTitle"], .string(Locale.current.localizedString(forIdentifier: "ru-RU") ?? "ru-RU"))
+        page.handle(event: "pickLanguage", args: [])
+        XCTAssertTrue(try XCTUnwrap(picker).returnKeyAction())
+        XCTAssertEqual(store.settings.locale, "ru-RU")
+        let reloaded = DictationSettings.load(from: saved.url)
+        XCTAssertEqual(reloaded.locale, "ru-RU")
+        XCTAssertEqual(reloaded.whisperLanguages, ["uk", "en"])
+
+        store.providers.languages = { [DictationChoice(id: "ru-RU", title: "Russian")] }
+        page.handle(event: "pickLanguage", args: [])
+        XCTAssertEqual(choices, ["", "ru-RU"])
+        XCTAssertEqual(page.makeState()["languageTitle"], .string("Russian"))
+        try XCTUnwrap(picker).select(id: "")
+        XCTAssertNil(store.settings.locale)
+        XCTAssertTrue(DictationSettings.load(from: saved.url).whisperLanguages.isEmpty)
+    }
+
     func testWhisperLanguageShortlistAndAutomaticReset() throws {
         let store = makeStore()
         var providers = DictationPageProviders()

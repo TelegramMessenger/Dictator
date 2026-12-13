@@ -485,7 +485,7 @@ final class DictationLoomPage: DictatorLoomPage {
 
         case "pickLanguage", "addWhisperLanguage":
             let adding = event == "addWhisperLanguage"
-            let options: [PickerLoomPanel.Option]
+            var options: [PickerLoomPanel.Option]
             if adding {
                 guard store.settings.engine == .whisper, store.settings.locale?.isEmpty == false else { return }
                 options = whisperOptions()
@@ -495,6 +495,9 @@ final class DictationLoomPage: DictatorLoomPage {
                     + store.status.languages.map { PickerLoomPanel.Option(id: $0.id, title: $0.title) }
             }
             let selected = adding ? "" : store.settings.locale ?? ""
+            if !selected.isEmpty, !options.contains(where: { $0.id == selected }) {
+                options.insert(PickerLoomPanel.Option(id: selected, title: Self.selectedLanguageTitle(store)), at: 1)
+            }
             let title = adding ? L10n.tr("dictationPage.whisper.languages") : L10n.tr("dictationOnboardingView.language")
             let copy = PickerLoomPanel.Copy(
                 searchPlaceholder: L10n.tr("dictationPage.search.languages"),
@@ -1263,7 +1266,8 @@ final class DictationLoomPage: DictatorLoomPage {
         if selected.isEmpty {
             return automatic
         }
-        return store.status.languages.first { $0.id == selected }?.title ?? automatic
+        return store.status.languages.first { $0.id == selected }?.title
+            ?? Locale.current.localizedString(forIdentifier: selected) ?? selected
     }
 
     private static func selectedMicrophoneTitle(_ store: DictationSettingsStore) -> String {
