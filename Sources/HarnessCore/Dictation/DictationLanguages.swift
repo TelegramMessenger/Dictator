@@ -12,13 +12,17 @@ public enum DictationLanguageText {
     ]
 
     public static func join(_ head: String, _ tail: String) -> String {
-        guard let last = head.last, let first = tail.first else {
-            return head + tail
+        var result = head
+        append(tail, to: &result)
+        return result
+    }
+
+    fileprivate static func append(_ tail: String, to head: inout String) {
+        if let last = head.last, let first = tail.first,
+           !last.isWhitespace, !first.isWhitespace, !closing.contains(first), !opening.contains(last) {
+            head.append(" ")
         }
-        if last.isWhitespace || first.isWhitespace || closing.contains(first) || opening.contains(last) {
-            return head + tail
-        }
-        return head + " " + tail
+        head.append(tail)
     }
 
     private static let wordEdgeCharacters = CharacterSet.punctuationCharacters.union(.symbols)
@@ -499,19 +503,19 @@ public struct DictationRangeTranscript: Equatable, Sendable {
             if let previous, !segment.final, DictationLanguageText.repeatsSuffix(segment.text, of: previous.text) {
                 continue
             }
-            result = DictationLanguageText.join(result, segment.text)
+            DictationLanguageText.append(segment.text, to: &result)
             previous = segment
         }
         return DictationText.clean(result)
     }
 
     public var committed: String {
-        var parts: [String] = []
+        var result = ""
         for segment in segments {
             guard segment.final else { break }
-            parts.append(segment.text)
+            DictationLanguageText.append(segment.text, to: &result)
         }
-        return DictationText.clean(parts.reduce("") { DictationLanguageText.join($0, $1) })
+        return DictationText.clean(result)
     }
 
     public var volatile: String {
