@@ -35,6 +35,23 @@ final class DictationTonesTests: XCTestCase {
         }
     }
 
+    func testLoudnessKeepsTheLeadingAndTrailingWindows() {
+        let window = DictationTones.sampleRate * 4 / 10
+        let silence = [Double](repeating: 0, count: window)
+        for signal in [[], [1.0], [1.0] + silence + [-0.5], silence + [1.0]] {
+            let weighted = ToneBiquad.filter(silence + signal + silence, [.kWeightingShelf, .kWeightingHighPass])
+            var energy = [0.0]
+            for sample in weighted {
+                energy.append(energy[energy.count - 1] + sample * sample)
+            }
+            let peaks = stride(from: window, to: energy.count, by: DictationTones.sampleRate / 100).map {
+                (energy[$0] - energy[$0 - window]) / Double(window)
+            }
+            let expected = -0.691 + 10 * log10((peaks.max() ?? 0) + 1e-20)
+            XCTAssertEqual(DictationTones.maxMomentaryLoudness(signal), expected, accuracy: 1e-12)
+        }
+    }
+
     func testTheMeterReadsA997HzSineLikeBS1770() {
         for amplitude in [1.0, 0.1, 0.01] {
             let sine = (0..<48000).map { amplitude * sin(2 * Double.pi * 997 * Double($0) / 48000) }
@@ -58,6 +75,18 @@ final class DictationTonesTests: XCTestCase {
         XCTAssertEqual(limited[1], -0.5)
         XCTAssertLessThan(limited[2], DictationTones.ceiling)
         XCTAssertGreaterThan(limited[3], -DictationTones.ceiling)
+    }
+
+    func testWAVPreservesSignedSampleBytesWithoutPadding() {
+        let wav = DictationTones.wav([.min, -2, 0, 0x1234, .max], sampleRate: 16_000)
+        XCTAssertEqual(Array(wav.suffix(10)), [0x00, 0x80, 0xfe, 0xff, 0, 0, 0x34, 0x12, 0xff, 0x7f])
+        XCTAssertEqual(Array(wav[40..<44]), [10, 0, 0, 0])
+        XCTAssertEqual(Array(wav[24..<28]), [0x80, 0x3e, 0, 0])
+        XCTAssertEqual(wav.count, 54)
+
+        let empty = DictationTones.wav([], sampleRate: 16_000)
+        XCTAssertEqual(empty.count, 44)
+        XCTAssertEqual(Array(empty.suffix(4)), [0, 0, 0, 0])
     }
 
     func testWAVDataIs16BitMono48kHzAndScalesWithVolume() {
