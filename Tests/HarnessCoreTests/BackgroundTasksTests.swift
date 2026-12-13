@@ -1012,6 +1012,37 @@ extension BackgroundTasksTests {
         XCTAssertTrue(long.hasSuffix("x…"))
     }
 
+    func testReviewerPromptClipsWholeGraphemesAtEachLimit() {
+        let grapheme = "e\u{301}"
+        let date = Date(timeIntervalSinceReferenceDate: 100)
+        let step = String(repeating: grapheme, count: ReportReview.maxStepText)
+        let output = String(repeating: grapheme, count: ReportReview.maxStepOutput)
+        let report = String(repeating: grapheme, count: ReportReview.maxReport)
+
+        for tail in ["", "🐈\u{200D}⬛"] {
+            var task = BackgroundTask(id: 1, title: "Fixture", prompt: "Check fixture", chat: "test", startedAt: date)
+            task.transcript = [
+                BackgroundTask.Entry(
+                    kind: .tool, text: "\t" + step + tail + "\r\n", tool: "fixture",
+                    started: date, output: "\u{2002}" + output + tail + "\t"
+                )
+            ]
+            let ellipsis = tail.isEmpty ? "" : "…"
+            let expected = """
+            TASK "Fixture":
+            Check fixture
+
+            STEPS (1):
+            - tool fixture: \(step)\(ellipsis) → \(output)\(ellipsis)
+
+            REPORT:
+            \(report)\(ellipsis)
+            """
+            let actual = ReportReview.prompt(task: task, report: report + tail)
+            XCTAssertTrue(actual.utf8.elementsEqual(expected.utf8))
+        }
+    }
+
     func testReviewerSeesWhatEachToolReturned() {
         var task = BackgroundTask(id: 8, title: "Nicknames", prompt: "make a nickname generator and send it to vl", chat: "42", startedAt: Date())
         var transcript: [BackgroundTask.Entry] = []
