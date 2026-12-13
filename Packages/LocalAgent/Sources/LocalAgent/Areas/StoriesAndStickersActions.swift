@@ -267,12 +267,13 @@ extension TelegramAgentEnvironment {
         guard let subscriptions = wait(context.engine.messages.storySubscriptions(isHidden: false), timeout: 20) else {
             return nil
         }
+        lazy var formatter = ISO8601DateFormatter()
         return subscriptions.items.sorted { ($0.hasUnseen ? 0 : 1, -$0.lastTimestamp) < ($1.hasUnseen ? 0 : 1, -$1.lastTimestamp) }.prefix(limit).map { item in
             var object = chat(from: item.peer._asPeer(), unread: nil).json
             object.removeValue(forKey: "unread")
             object["stories"] = item.storyCount
             object["unseen"] = item.unseenCount
-            object["last_posted"] = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(item.lastTimestamp)))
+            object["last_posted"] = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(item.lastTimestamp)))
             return object
         }
     }
@@ -288,11 +289,16 @@ extension TelegramAgentEnvironment {
         guard let state = wait(list.state |> filter { !$0.isLoading }, timeout: 20) else {
             return nil
         }
+        return Self.storyRows(state)
+    }
+
+    static func storyRows(_ state: PeerExpiringStoryListContext.State) -> [[String: Any]] {
+        lazy var formatter = ISO8601DateFormatter()
         return state.items.compactMap { item -> [String: Any]? in
             guard case let .item(story) = item else {
                 return nil
             }
-            var object: [String: Any] = ["id": Int(story.id), "date": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(story.timestamp))), "seen": story.id <= state.maxReadId]
+            var object: [String: Any] = ["id": Int(story.id), "date": formatter.string(from: Date(timeIntervalSince1970: TimeInterval(story.timestamp))), "seen": story.id <= state.maxReadId]
             switch story.media {
             case .image:
                 object["media"] = "photo"

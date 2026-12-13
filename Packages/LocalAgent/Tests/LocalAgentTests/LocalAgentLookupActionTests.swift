@@ -2,6 +2,39 @@ import XCTest
 import TelegramCore
 @testable import LocalAgent
 
+final class LocalAgentStoryListTests: LocalAgentTestCase {
+    func testStoryRowsKeepDatesOrderAndOptionalFields() {
+        func story(_ id: Int32, timestamp: Int32, caption: String, views: EngineStoryItem.Views? = nil) -> PeerExpiringStoryListContext.Item {
+            .item(EngineStoryItem(
+                id: id, timestamp: timestamp, expirationTimestamp: timestamp, media: .unsupported(TelegramMediaUnsupported()),
+                alternativeMediaList: [], mediaAreas: [], text: caption, entities: [], views: views, privacy: nil,
+                isPinned: false, isExpired: false, isPublic: false, isPending: false, isCloseFriends: false, isContacts: false,
+                isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false,
+                myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil
+            ))
+        }
+
+        let placeholder = PeerExpiringStoryListContext.Item.placeholder(id: 3, timestamp: 0, expirationTimestamp: 0)
+        let empty = PeerExpiringStoryListContext.State(items: [placeholder], isCached: false, maxReadId: 0, isLoading: false)
+        XCTAssertTrue(TelegramAgentEnvironment.storyRows(empty).isEmpty)
+
+        let views = EngineStoryItem.Views(seenCount: 6, reactedCount: 2, forwardCount: 1, seenPeers: [], reactions: [], hasList: false)
+        let state = PeerExpiringStoryListContext.State(
+            items: [story(9, timestamp: .max, caption: "Résumé 🧪", views: views), placeholder, story(2, timestamp: .min, caption: "")],
+            isCached: false, maxReadId: 3, isLoading: false
+        )
+        let rows = TelegramAgentEnvironment.storyRows(state)
+        XCTAssertEqual(rows.compactMap { $0["id"] as? Int }, [9, 2])
+        XCTAssertEqual(rows.compactMap { $0["date"] as? String }, ["2038-01-19T03:14:07Z", "1901-12-13T20:45:52Z"])
+        XCTAssertEqual(rows.compactMap { $0["seen"] as? Bool }, [false, true])
+        XCTAssertEqual(rows.compactMap { $0["media"] as? String }, ["other", "other"])
+        XCTAssertEqual(rows.compactMap { $0["caption"] as? String }, ["Résumé 🧪"])
+        XCTAssertEqual(rows.compactMap { $0["views"] as? Int }, [6])
+        XCTAssertEqual(rows.compactMap { $0["reactions"] as? Int }, [2])
+        XCTAssertEqual(rows.compactMap { $0["reposts"] as? Int }, [1])
+    }
+}
+
 extension EngineEnvironment {
     func giveawayStatus(_ messageId: Int32, in chat: LocalAgentChat) -> Result<LocalAgentPeopleFacts, LocalAgentActionError> {
         calls.append("giveaway \(chat.id) \(messageId)")
