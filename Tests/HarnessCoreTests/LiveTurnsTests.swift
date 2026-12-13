@@ -343,6 +343,31 @@ final class LiveTurnsTests: XCTestCase {
         XCTAssertEqual(turn.state, .running)
     }
 
+    func testPruningKeepsTheCutoffInclusiveAndPreservesTurnOrder() {
+        var clock = Date(timeIntervalSince1970: 0)
+        let turns = LiveTurns(now: { clock })
+        let expired = turns.begin(chat: "first", key: "first", clientTurn: nil, stream: nil)
+        let running = turns.begin(chat: "second", key: "second", clientTurn: nil, stream: nil)
+        let boundary = turns.begin(chat: "first", key: "first", clientTurn: nil, stream: nil)
+        expired.emit(tool("old"))
+        expired.finish(["reply": "done"], state: .done)
+        clock.addTimeInterval(1)
+        boundary.emit(tool("recent"))
+        boundary.finish(["reply": "done"], state: .done)
+
+        clock.addTimeInterval(LiveTurns.kept)
+        XCTAssertEqual(turns.turns(chat: nil).map(\.id), [expired.id, running.id, boundary.id])
+        XCTAssertTrue(expired.storedEvents.isEmpty)
+        XCTAssertEqual(boundary.storedEvents.count, 1)
+
+        clock.addTimeInterval(LiveTurns.remembered - LiveTurns.kept)
+        XCTAssertEqual(turns.turns(chat: nil).map(\.id), [running.id, boundary.id])
+        XCTAssertNil(turns.turn(expired.id))
+        XCTAssertTrue(boundary.storedEvents.isEmpty)
+        clock.addTimeInterval(1)
+        XCTAssertEqual(turns.turns(chat: nil).map(\.id), [running.id])
+    }
+
     func testFinishedTurnsReplayFifteenMinutesAndAreRememberedForADay() {
         var clock = Date(timeIntervalSince1970: 1_800_000_000)
         let turns = LiveTurns(now: { clock })

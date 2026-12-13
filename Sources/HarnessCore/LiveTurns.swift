@@ -432,23 +432,14 @@ public final class LiveTurns {
     private func pruneLocked() {
         let compacted = now().addingTimeInterval(-LiveTurns.kept)
         let cutoff = now().addingTimeInterval(-LiveTurns.remembered)
-        for id in order {
-            if let turn = turns[id], let ended = turn.finished, ended < compacted {
+        order.removeAll { id in
+            guard let turn = turns[id], let ended = turn.finished else { return false }
+            if ended < compacted {
                 turn.compact()
             }
-        }
-        let expired = order.filter { id in
-            guard let ended = turns[id]?.finished else {
-                return false
-            }
-            return ended < cutoff
-        }
-        guard !expired.isEmpty else {
-            return
-        }
-        for id in expired {
+            guard ended < cutoff else { return false }
             turns[id] = nil
+            return true
         }
-        order.removeAll { turns[$0] == nil }
     }
 }
