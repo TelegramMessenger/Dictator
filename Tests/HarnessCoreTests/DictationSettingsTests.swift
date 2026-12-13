@@ -2,6 +2,19 @@ import XCTest
 @testable import HarnessCore
 
 final class DictationSettingsTests: XCTestCase {
+    func testHistoryLimitDefaultsAndRoundTrip() throws {
+        let decoder = JSONDecoder()
+        for json in ["{}", "{\"historyLimit\":999}", "{\"historyLimit\":\"bad\"}"] {
+            XCTAssertEqual(try decoder.decode(DictationSettings.self, from: Data(json.utf8)).historyLimit, .last)
+        }
+        for limit in DictationHistoryLimit.allCases {
+            var settings = DictationSettings()
+            settings.historyLimit = limit
+            let data = try JSONEncoder().encode(settings)
+            XCTAssertEqual(try decoder.decode(DictationSettings.self, from: data).historyLimit, limit)
+        }
+    }
+
     private let option = ShortcutFlags.option
     private let command = ShortcutFlags.command
     private let shift = ShortcutFlags.shift

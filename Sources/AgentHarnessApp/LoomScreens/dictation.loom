@@ -69,6 +69,10 @@ state processingLookTitle = ""
 state typeAsYouSpeak = true
 state restoreClipboard = true
 state copyOnly = false
+state historyLimit = ""
+state hasHistory = false
+state showingHistory = false
+state historyRows = []
 
 component MenuButton(title) {
     Button {
@@ -120,6 +124,37 @@ SettingsPage {
                         }
                     }.id("permission-\(item.id)")
                 }.fillWidth()
+            }
+        }
+    }
+
+    if hasHistory {
+        SettingsCard {
+            SettingsRow(icon: "icon:clock:accent", title: l10n("dictationHistory.title")) {
+                Image("disclosure").frame(width: 14, height: 14).rotation(showingHistory ? 180 : 0).animation(0.2)
+            }.onTap { emit("toggleHistory") }.accessibilityLabel(l10n("dictationHistory.title")).accessibilityValue(showingHistory ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed")).id("history-toggle")
+            if showingHistory {
+                for item in historyRows key item.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        RowDivider(inset: 14)
+                        HStack(spacing: 10, alignment: .center) {
+                            VStack(spacing: 4, alignment: .leading) {
+                                Text(item.time).font(.subheadline).color(.secondary)
+                                if item.expanded {
+                                    Text(item.text).font(.body).color(.text).fillWidth()
+                                } else {
+                                    Text(item.text).font(.body).color(.text).lineLimit(2).fillWidth()
+                                }
+                            }.fillWidth().onTap { emit("expandEntry", item.id) }.accessibilityLabel(item.text).id("history-text-\(item.id)")
+                            SecondaryButton(title: l10n("computerPage.copy")).onTap { emit("copyEntry", item.id) }.accessibilityLabel(l10n("computerPage.copy")).id("history-copy-\(item.id)")
+                            DestructiveButton(title: l10n("pluginsPage.delete")).onTap { emit("removeEntry", item.id) }.accessibilityLabel(l10n("pluginsPage.delete")).id("history-delete-\(item.id)")
+                        }.padding(h: rowPadH, v: rowPadV).fillWidth()
+                    }.fillWidth()
+                }
+                RowDivider(inset: 14)
+                SettingsRow(title: l10n("dictationHistory.memory")) {
+                    DestructiveButton(title: l10n("computerPage.clear")).onTap { emit("clearHistory") }.accessibilityLabel(l10n("computerPage.clear")).id("history-clear")
+                }
             }
         }
     }
@@ -365,6 +400,11 @@ SettingsPage {
             RowDivider(inset: 52)
             SettingsRow(icon: "icon:doc.on.doc:gray", title: l10n("dictationPage.copy.instead.of.pasting"), subtitle: l10n("dictationPage.your.words.go.to.the.clipboard.and.you")) {
                 Toggle(value: copyOnly).onChange { emit("setCopyOnly", newValue) }.accessibilityLabel(l10n("dictationPage.copy.instead.of.pasting")).id("pasting-copy-only")
+            }
+
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:clock:accent", title: l10n("dictationHistory.title"), subtitle: l10n("dictationHistory.memory")) {
+                MenuButton(title: historyLimit).onTap { emit("openHistoryMenu") }.accessibilityLabel(l10n("dictationHistory.title")).accessibilityValue(historyLimit).id("history-limit")
             }
         }
         SectionNote(text: l10n("dictationPage.speech.becomes.text.on.this.mac.and.audio")).id("pasting-note")

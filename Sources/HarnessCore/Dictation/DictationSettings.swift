@@ -121,6 +121,13 @@ public struct DictationOnboarding: Equatable, Codable, Sendable {
     }
 }
 
+public enum DictationHistoryLimit: Int, Codable, CaseIterable, Sendable {
+    case off = 0
+    case last = 1
+    case five = 5
+    case ten = 10
+}
+
 public struct DictationSettings: Equatable, Codable, Sendable {
     public var enabled = false
     public var shortcut = ShortcutBinding.option
@@ -140,6 +147,7 @@ public struct DictationSettings: Equatable, Codable, Sendable {
     public var processingLook = DictationProcessingLook.flow
     public var restoreClipboard = true
     public var copyOnly = false
+    public var historyLimit: DictationHistoryLimit = .last
     public var onboarding = DictationOnboarding()
     public var lastDetectedLanguage: String?
     public var typeAsYouSpeak: Bool?
@@ -176,6 +184,7 @@ public struct DictationSettings: Equatable, Codable, Sendable {
         case processingLook
         case restoreClipboard
         case copyOnly
+        case historyLimit
         case onboarding
         case lastDetectedLanguage
         case typeAsYouSpeak
@@ -204,6 +213,7 @@ public struct DictationSettings: Equatable, Codable, Sendable {
         processingLook = container.lenientRaw(DictationProcessingLook.self, .processingLook) ?? defaults.processingLook
         restoreClipboard = container.lenient(Bool.self, .restoreClipboard) ?? defaults.restoreClipboard
         copyOnly = container.lenient(Bool.self, .copyOnly) ?? defaults.copyOnly
+        historyLimit = container.lenient(DictationHistoryLimit.self, .historyLimit) ?? defaults.historyLimit
         onboarding = container.lenient(DictationOnboarding.self, .onboarding) ?? defaults.onboarding
         lastDetectedLanguage = container.lenient(String.self, .lastDetectedLanguage)
         typeAsYouSpeak = container.lenient(Bool.self, .typeAsYouSpeak)

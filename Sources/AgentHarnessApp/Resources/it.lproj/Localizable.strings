@@ -163,6 +163,10 @@
 "dictationOnboardingView.whisper.in.the.agent.s.vm" = "Whisper nella VM dell’agente";
 "dictationOnboardingView.your.language" = "La tua lingua";
 "dictationOnboardingView.your.turn" = "Tocca a te";
+"dictationHistory.title" = "Dettature recenti";
+"dictationHistory.last" = "Solo l’ultima";
+"dictationHistory.count" = "Ultime %1$@";
+"dictationHistory.memory" = "Restano in memoria fino alla chiusura di Dictator.";
 "dictationHistory.copyLast" = "Copia ultima dettatura";
 "dictationPage.a.model.fixes.grammar.punctuation.and.misheard.words" = "Un modello corregge grammatica, punteggiatura e parole fraintese prima di incollare, mantenendo il tuo stile. ";
 "dictationPage.a.short.tour.permissions.your.language.and.a" = "Un breve tour: permessi, lingua e una prima prova.";

@@ -44,6 +44,45 @@ final class DictationLoomPageTests: XCTestCase {
         return fields[field]
     }
 
+    func testLocalHistoryActionsAndPersistence() throws {
+        let store = makeStore()
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        var copied = ""
+        let history = DictationHistory { copied = $0 }
+        let page = DictationLoomPage(controller: controller, store: store, history: history, invalidate: {})
+        var options: [DictatorLoomMenuItem] = []
+        page.presentMenu = { options = $0 }
+        page.handle(event: "openHistoryMenu", args: [])
+        XCTAssertEqual(options.map(\.selected), [false, true, false, false])
+        try XCTUnwrap(options.last).action()
+        XCTAssertEqual(store.settings.historyLimit, .ten)
+        XCTAssertEqual(DictationSettings.load(from: store.url).historyLimit, .ten)
+        history.record("hello", outcome: .typed, secure: false)
+        history.record("second", outcome: .pasted, secure: false)
+        XCTAssertEqual(page.makeState()["historyRows"], .list([]))
+        page.handle(event: "toggleHistory", args: [])
+        let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 600))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+        let id = try XCTUnwrap(history.entries.first?.id)
+        page.handle(event: "expandEntry", args: [.string(id)])
+        guard case let .list(rows) = page.makeState()["historyRows"] else { return XCTFail() }
+        view.syncState()
+        view.loomView.updateNow()
+        XCTAssertEqual(view.loomView.runtime.value(of: "historyRows"), .list(rows))
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(recordField("expanded", in: rows[0]), .bool(true))
+        page.handle(event: "copyEntry", args: [.string(id)])
+        XCTAssertEqual(copied, "second")
+        let settingsData = try Data(contentsOf: store.url)
+        XCTAssertFalse(String(decoding: settingsData, as: UTF8.self).contains("second"))
+        page.handle(event: "removeEntry", args: [.string(id)])
+        XCTAssertEqual(history.lastText, "hello")
+        page.handle(event: "clearHistory", args: [])
+        XCTAssertEqual(page.makeState()["hasHistory"], .bool(false))
+        XCTAssertEqual(page.makeState()["historyRows"], .list([]))
+    }
+
     func testDictationDocumentCompiles() throws {
         let document = try DictatorLoomCatalog.document(id: "dictation")
         XCTAssertFalse(document.nodes.isEmpty)

@@ -163,6 +163,10 @@
 "dictationOnboardingView.whisper.in.the.agent.s.vm" = "Whisper در ماشین مجازی عامل";
 "dictationOnboardingView.your.language" = "زبان شما";
 "dictationOnboardingView.your.turn" = "نوبت شماست";
+"dictationHistory.title" = "گفتارنویسی‌های اخیر";
+"dictationHistory.last" = "فقط آخرین مورد";
+"dictationHistory.count" = "%1$@ مورد آخر";
+"dictationHistory.memory" = "تا زمان خروج از Dictator در حافظه می‌مانند.";
 "dictationHistory.copyLast" = "کپی آخرین گفتارنویسی";
 "dictationPage.a.model.fixes.grammar.punctuation.and.misheard.words" = "مدل پیش از جای‌گذاری، دستور زبان، نشانه‌گذاری و واژه‌های اشتباه شنیده‌شده را اصلاح می‌کند و بیان شما را حفظ می‌کند. ";
 "dictationPage.a.short.tour.permissions.your.language.and.a" = "آشنایی کوتاه: مجوزها، زبان و نخستین آزمایش.";

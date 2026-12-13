@@ -163,6 +163,10 @@
 "dictationOnboardingView.whisper.in.the.agent.s.vm" = "Whisper в ВМ агента";
 "dictationOnboardingView.your.language" = "Ваш язык";
 "dictationOnboardingView.your.turn" = "Попробуйте сами";
+"dictationHistory.title" = "Последние диктовки";
+"dictationHistory.last" = "Только последняя";
+"dictationHistory.count" = "Последние %1$@";
+"dictationHistory.memory" = "Хранятся в памяти до выхода из Dictator.";
 "dictationHistory.copyLast" = "Скопировать последнюю диктовку";
 "dictationPage.a.model.fixes.grammar.punctuation.and.misheard.words" = "Модель исправляет грамматику, пунктуацию и неверно распознанные слова перед вставкой, сохраняя ваш стиль. ";
 "dictationPage.a.short.tour.permissions.your.language.and.a" = "Краткое знакомство: разрешения, язык и первая попытка.";
