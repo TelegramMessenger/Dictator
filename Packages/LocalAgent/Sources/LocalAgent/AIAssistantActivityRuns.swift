@@ -55,10 +55,19 @@ public enum AIAssistantActivityRuns {
     }
 
     public static func taskMember(_ members: [(id: Int32, data: String)]) -> Int32? {
-        if let running = members.last(where: { isRunning($0.data) }), AIAssistantActivityFacts.read(running.data)?.hasTask == true {
-            return running.id
+        var latestTask: Int32?
+        for index in members.indices.reversed() {
+            let member = members[index]
+            guard let facts = AIAssistantActivityFacts.read(member.data) else { continue }
+            if facts.isRunning {
+                if facts.hasTask { return member.id }
+                return latestTask ?? members[..<index].last(where: { AIAssistantActivityFacts.read($0.data)?.hasTask == true })?.id
+            }
+            if latestTask == nil, facts.hasTask {
+                latestTask = member.id
+            }
         }
-        return members.last(where: { AIAssistantActivityFacts.read($0.data)?.hasTask == true })?.id
+        return latestTask
     }
 
     public static func merge(_ datas: [String]) -> String? {
