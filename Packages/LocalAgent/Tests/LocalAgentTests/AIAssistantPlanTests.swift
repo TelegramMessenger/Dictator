@@ -50,6 +50,22 @@ final class AIAssistantPlanTests: LocalAgentTestCase {
         XCTAssertTrue(AIAssistantPlan.editText(plan).contains("Tidy\n1. One\n2. Two"))
     }
 
+    func testPlanCommandKeepsTheTaskTextAndRequiresAWordBoundary() {
+        let task = String(repeating: "Check Café and результаты. ", count: 100) + "Review"
+        let ordinary = AIAssistantPlan.command("  " + task + "\n")
+        XCTAssertFalse(ordinary.matched)
+        XCTAssertEqual(Array(ordinary.task.utf8), Array(task.utf8))
+
+        let command = AIAssistantPlan.command("\t/PlAn\u{2002}" + task + "\n")
+        XCTAssertTrue(command.matched)
+        XCTAssertEqual(Array(command.task.utf8), Array(task.utf8))
+
+        let lookalike = "/PLAN\u{0301} " + task
+        let rejected = AIAssistantPlan.command(lookalike)
+        XCTAssertFalse(rejected.matched)
+        XCTAssertEqual(Array(rejected.task.utf8), Array(lookalike.utf8))
+    }
+
     func testPlanCommand() {
         XCTAssertEqual(AIAssistantPlan.command("/plan clean up my downloads").task, "clean up my downloads")
         XCTAssertTrue(AIAssistantPlan.command("/plan clean up").matched)
