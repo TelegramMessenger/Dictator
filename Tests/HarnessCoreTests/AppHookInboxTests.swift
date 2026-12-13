@@ -72,6 +72,32 @@ final class AppHookInboxTests: XCTestCase {
         wait(for: [full, overflow, drained], timeout: 3, enforceOrder: true)
     }
 
+    func testPendingCountsSurviveAnInboxReloadAndAppend() throws {
+        let hooks = make()
+        hooks.coalesce = 60
+        let first = try hooks.create(event: "message_received", instructions: "Summarize", title: nil, agent: nil, chats: ["11"], reportTo: "1-1").get()
+        let other = try hooks.create(event: "message_received", instructions: "Summarize", title: nil, agent: nil, chats: ["22"], reportTo: "1-1").get()
+        _ = hooks.receive(.messageReceived, chat: "11", kind: "group", title: "Test", messages: [["id": 1], ["invalid": Date()]])
+        _ = hooks.receive(.messageReceived, chat: "22", kind: "group", title: "Other", messages: [["id": 1], ["id": 2]])
+        XCTAssertEqual(hooks.pending(hook: first.id), 1)
+        XCTAssertEqual(hooks.pending(hook: other.id), 2)
+
+        let url = directory.appendingPathComponent("hook-inbox.json")
+        let data = try Data(contentsOf: url)
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let batches = try XCTUnwrap(object["batches"] as? [[String: Any]])
+        XCTAssertTrue(batches.allSatisfy { $0["messages"] is String })
+
+        let reopened = make()
+        reopened.coalesce = 60
+        XCTAssertEqual(reopened.pending(hook: first.id), 1)
+        XCTAssertEqual(reopened.pending(hook: first.id), 1)
+        _ = reopened.receive(.messageReceived, chat: "11", kind: "group", title: "Test", messages: [["id": 2], ["id": 3]])
+        XCTAssertEqual(reopened.pending(hook: first.id), 3)
+        XCTAssertEqual(reopened.pending(hook: other.id), 2)
+        XCTAssertEqual(make().pending(hook: first.id), 3)
+    }
+
     func testFullBatchRetriesAFailedInboxSaveBeforeWaiting() throws {
         let folder = directory.appendingPathComponent("delayed", isDirectory: true)
         let url = folder.appendingPathComponent("inbox.json")
