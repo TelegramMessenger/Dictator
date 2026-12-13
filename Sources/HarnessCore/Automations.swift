@@ -274,7 +274,7 @@ public final class Automations {
             return false
         }
         items[index].paused = paused
-        if !paused, items[index].nextRun < now() {
+        if !paused, items[index].everyMinutes == 0, items[index].nextRun < now() {
             items[index].nextRun = now()
         }
         saveLocked()
