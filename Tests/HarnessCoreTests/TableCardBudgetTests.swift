@@ -72,6 +72,15 @@ final class TableCardBudgetTests: XCTestCase {
         XCTAssertEqual(TableCard.cell("[\u{301}mark](target)"), "\u{301}mark")
     }
 
+    func testCellClipsTheDisplayedTextAtAWholeCharacter() {
+        let start = String(repeating: "界", count: TableCard.maxCell - 2)
+        let mark = "e\u{301}"
+        let label = start + mark
+        XCTAssertEqual(TableCard.cell("[\(label)](target)!"), label + "!")
+        let long = "[\(label)](target)" + String(repeating: "文", count: 2000)
+        XCTAssertEqual(Array(TableCard.cell(long).utf8), Array((label + "…").utf8))
+    }
+
     func testNumericAlignmentUsesAllNonemptyValuesIncludingHiddenRows() {
         let rows = [["1,000", "12%", "", "-2.4", "3e2"], ["2", "", "", "text"], ["", "8.5"]]
         XCTAssertEqual(TableCard(rows: rows).state["numeric"] as? [Bool], [true, true, false, false, true])

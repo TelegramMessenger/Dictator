@@ -72,7 +72,9 @@ public struct TableCard {
         } else {
             plain = text
         }
-        return plain.count > maxCell ? String(plain.prefix(maxCell - 1)) + "…" : plain
+        guard plain.utf8.count > maxCell else { return plain }
+        let visible = plain.prefix(maxCell)
+        return visible.endIndex == plain.endIndex ? plain : String(visible.dropLast()) + "…"
     }
 
     var width: Int {
