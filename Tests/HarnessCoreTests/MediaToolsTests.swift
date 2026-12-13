@@ -194,6 +194,24 @@ final class MediaToolsTests: XCTestCase {
         XCTAssertEqual(attempts, 2)
     }
 
+    func testTranscriptionReportCapsTextWithoutSplittingGraphemes() throws {
+        let start = String(repeating: "a", count: 11_998)
+        let emoji = "👩🏽\u{200D}💻"
+        let tail = "\u{301}" + emoji
+        let exact = OnDeviceAI.transcriptionReport([(1.5, start), (2, tail)], language: "en")
+        XCTAssertEqual(exact["text"] as? String, start + " " + tail)
+
+        let parts: [(Double, String)] = [(1.5, start), (2, tail + " more")] + (3...45).map { (Double($0), "fixture") }
+        let clipped = OnDeviceAI.transcriptionReport(parts, language: "en")
+        XCTAssertEqual(clipped["text"] as? String, start + " " + tail + "…")
+        XCTAssertEqual(clipped["language"] as? String, "en")
+        let segments = try XCTUnwrap(clipped["segments"] as? [[String: Any]])
+        XCTAssertEqual(segments.count, 40)
+        XCTAssertEqual(segments.first?["at"] as? Double, 1.5)
+        XCTAssertEqual(segments[1]["text"] as? String, tail + " more")
+        XCTAssertEqual(segments.last?["at"] as? Double, 40)
+    }
+
     func testReviewCardThumbnailsHonourThePixelCap() throws {
         XCTAssertNil(ReviewCard.thumbnail(MediaToolsTests.pngHeader(width: 7_000, height: 7_000), budget: 200_000), "a 7000×7000 header is refused before decoding")
         let small = MediaToolsTests.textImage(["Hello"])

@@ -209,11 +209,24 @@ public enum OnDeviceAI {
                 await analyzer.cancelAndFinishNow()
             }
             let parts = try await collector.value
-            let text = parts.map(\.1).joined(separator: " ")
-            var result: [String: Any] = ["language": locale.identifier, "text": text.count > 12_000 ? String(text.prefix(12_000)) + "…" : text]
-            result["segments"] = parts.prefix(40).map { ["at": MediaAnalyzer.number($0.0, places: 1), "text": $0.1] }
-            return result
+            return transcriptionReport(parts, language: locale.identifier)
         }
+    }
+
+    static func transcriptionReport(_ parts: [(Double, String)], language: String) -> [String: Any] {
+        let text = parts.map(\.1).joined(separator: " ")
+        let preview: String
+        let limit = 12_000
+        if text.utf8.count > limit,
+           let end = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex),
+           end < text.endIndex {
+            preview = String(text[..<end]) + "…"
+        } else {
+            preview = text
+        }
+        var result: [String: Any] = ["language": language, "text": preview]
+        result["segments"] = parts.prefix(40).map { ["at": MediaAnalyzer.number($0.0, places: 1), "text": $0.1] }
+        return result
     }
 
     static func audioFile(for url: URL) async throws -> URL {
