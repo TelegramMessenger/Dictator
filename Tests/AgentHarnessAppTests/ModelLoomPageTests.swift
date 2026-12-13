@@ -135,6 +135,39 @@ final class ModelLoomPageTests: XCTestCase {
         XCTAssertTrue(accountIDs(in: view).contains("ollama"))
     }
 
+    func testFormPresentationFollowsTheExpandedAccount() throws {
+        let local = try XCTUnwrap(LLMProviders.all.first { $0.isLocal })
+        let custom = LLMProviders.customTemplate
+        var preview = HarnessController.PreviewState()
+        preview.accounts = [local, custom].map { provider in
+            Harness.ModelAccount(provider: provider, connected: false, active: false, model: nil, detail: nil)
+        }
+        let controller = HarnessController.preview(preview)
+        let page = ModelLoomPage(controller: controller, invalidate: {})
+        let view = try DictatorLoomPageView(page: page)
+        func toggle(_ id: String) {
+            page.handle(event: "toggleAccount", args: [.string(id)])
+            view.syncState()
+        }
+
+        XCTAssertEqual(accountField("initialAddress", for: local.id, in: view), .string(local.baseURL))
+        toggle(local.id)
+        let localTitle = L10n.tr("modelPage.get", L10n.argument(local.title.replacingOccurrences(of: " (local)", with: "")))
+        XCTAssertEqual(accountField("keyPageTitle", for: local.id, in: view), .string(localTitle))
+        toggle(custom.id)
+        XCTAssertEqual(accountField("contextModeTitles", for: custom.id, in: view), .list([
+            .string(L10n.tr("modelPage.api.auto")), .string(L10n.tr("modelPage.context.manual"))
+        ]))
+        XCTAssertEqual(accountField("keyPlaceholder", for: custom.id, in: view), .string(L10n.tr("modelPage.apiKey.optional")))
+        toggle(local.id)
+        XCTAssertEqual(accountField("keyPageTitle", for: local.id, in: view), .string(localTitle))
+
+        preview.accounts[1] = Harness.ModelAccount(provider: custom, connected: true, active: false, model: nil, detail: nil)
+        controller.apply(preview)
+        toggle(custom.id)
+        XCTAssertEqual(accountField("keyPlaceholder", for: custom.id, in: view), .string(L10n.tr("modelPage.api.key.empty.keeps.the.saved.one")))
+    }
+
     func testAccountFormsSaveValidationAndActions() throws {
         let customProvider = LLMProviders.customTemplate
         let localProvider = try XCTUnwrap(LLMProviders.all.first { $0.isLocal })

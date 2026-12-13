@@ -147,32 +147,7 @@ final class ModelLoomPage: DictatorLoomPage {
                 : Self.accountSubtitle(account)
             let (accessoryKind, actionTitle) = Self.accessory(account, open: isExpanded, working: isWorking)
 
-            let hasKeyPage = !provider.keyPage.isEmpty && URL(string: provider.keyPage) != nil
-            let keyPageTitle: String
-            if provider.isLocal {
-                keyPageTitle = L10n.tr("modelPage.get", L10n.argument(provider.title.replacingOccurrences(of: " (local)", with: "")))
-            } else if provider.isCustom {
-                keyPageTitle = L10n.tr("modelPage.get", L10n.argument(LLMProviders.omniRouteName))
-            } else {
-                keyPageTitle = L10n.tr("modelPage.get.a.key")
-            }
-
-            let keyPlaceholder: String
-            if provider.isCustom {
-                keyPlaceholder = account.connected
-                    ? L10n.tr("modelPage.api.key.empty.keeps.the.saved.one")
-                    : L10n.tr("modelPage.apiKey.optional")
-            } else {
-                keyPlaceholder = L10n.tr("modelPage.paste.your.api.key", L10n.argument(provider.title))
-            }
-
-            let detectedContext = account.endpoint.flatMap { $0.automaticContext ? $0.contextLength : nil }
-            let autoContextTitle = detectedContext.map { L10n.tr("modelPage.context.detected", L10n.argument($0)) }
-                ?? L10n.tr("modelPage.api.auto")
-            let contextModeTitles: [Value] = [
-                .string(autoContextTitle),
-                .string(L10n.tr("modelPage.context.manual"))
-            ]
+            let form = isExpanded ? Self.accountForm(account) : nil
 
             let initialName = account.connected && provider.isCustom
                 ? provider.title
@@ -192,10 +167,10 @@ final class ModelLoomPage: DictatorLoomPage {
                 "connected": .bool(account.connected),
                 "expanded": .bool(isExpanded),
                 "working": .bool(isWorking),
-                "hasKeyPage": .bool(hasKeyPage),
-                "keyPageTitle": .string(keyPageTitle),
-                "keyPlaceholder": .string(keyPlaceholder),
-                "contextModeTitles": .list(contextModeTitles),
+                "hasKeyPage": .bool(form?.hasKeyPage ?? false),
+                "keyPageTitle": .string(form?.keyPageTitle ?? ""),
+                "keyPlaceholder": .string(form?.keyPlaceholder ?? ""),
+                "contextModeTitles": .list(form?.contextModeTitles ?? []),
                 "initialName": .string(initialName),
                 "initialAddress": .string(provider.baseURL),
                 "initialModel": .string(initialModel),
@@ -580,6 +555,37 @@ final class ModelLoomPage: DictatorLoomPage {
 
     private static func dailyLimitTitle(_ value: Int) -> String {
         value == UsageCounter.unlimited ? L10n.tr("modelPage.unlimited") : value.formatted()
+    }
+
+    private static func accountForm(_ account: Harness.ModelAccount) -> (hasKeyPage: Bool, keyPageTitle: String, keyPlaceholder: String, contextModeTitles: [Value]) {
+        let provider = account.provider
+        let hasKeyPage = !provider.keyPage.isEmpty && URL(string: provider.keyPage) != nil
+        let keyPageTitle: String
+        if provider.isLocal {
+            keyPageTitle = L10n.tr("modelPage.get", L10n.argument(provider.title.replacingOccurrences(of: " (local)", with: "")))
+        } else if provider.isCustom {
+            keyPageTitle = L10n.tr("modelPage.get", L10n.argument(LLMProviders.omniRouteName))
+        } else {
+            keyPageTitle = L10n.tr("modelPage.get.a.key")
+        }
+
+        let keyPlaceholder: String
+        if provider.isCustom {
+            keyPlaceholder = account.connected
+                ? L10n.tr("modelPage.api.key.empty.keeps.the.saved.one")
+                : L10n.tr("modelPage.apiKey.optional")
+        } else {
+            keyPlaceholder = L10n.tr("modelPage.paste.your.api.key", L10n.argument(provider.title))
+        }
+
+        let detectedContext = account.endpoint.flatMap { $0.automaticContext ? $0.contextLength : nil }
+        let autoContextTitle = detectedContext.map { L10n.tr("modelPage.context.detected", L10n.argument($0)) }
+            ?? L10n.tr("modelPage.api.auto")
+        let contextModeTitles: [Value] = [
+            .string(autoContextTitle),
+            .string(L10n.tr("modelPage.context.manual"))
+        ]
+        return (hasKeyPage, keyPageTitle, keyPlaceholder, contextModeTitles)
     }
 
     private static func accessory(_ account: Harness.ModelAccount, open: Bool, working: Bool) -> (kind: String, actionTitle: String) {
