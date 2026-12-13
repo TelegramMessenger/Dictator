@@ -123,7 +123,9 @@ public final class UsageLog {
 
     func time(_ date: Date) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        let hour = parts.hour ?? 0
+        let minute = parts.minute ?? 0
+        return "\(hour < 10 ? "0" : "")\(hour):\(minute < 10 ? "0" : "")\(minute)"
     }
 
     func digest(_ events: [UsageEvent], day: String) -> String? {

@@ -3,6 +3,22 @@ import XCTest
 @testable import HarnessCore
 
 final class UsageLogCalendarTests: XCTestCase {
+    func testUsageDigestPadsHoursAndMinutesIndependently() {
+        let start = Date(timeIntervalSince1970: 0)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let log = UsageLog(url: nil, journal: Journal(url: nil), calendar: calendar, now: { start })
+        let events = [
+            UsageEvent(kind: .chat, name: "Example", date: start.addingTimeInterval(184)),
+            UsageEvent(kind: .chat, name: "Example", date: start.addingTimeInterval(6 * 3_600 + 14 * 60)),
+            UsageEvent(kind: .chat, name: "Example", date: start.addingTimeInterval(20 * 3_600 + 9 * 60))
+        ]
+        XCTAssertEqual(
+            log.digest(events, day: "1970-01-01"),
+            "On Thursday 1970-01-01 the user used Telegram between 00:03 and 20:09.\nChats opened: Example at 00:03, 06:14, 20:09."
+        )
+    }
+
     func testDigestsUseLocalMidnightsAcrossADaylightSavingChange() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
