@@ -42,7 +42,7 @@ public enum DictationVocabularyImport {
 
     public static func candidates(_ found: [DictationImportCandidate], existing terms: [DictationTerm]) -> [DictationImportCandidate] {
         let present = Set(terms.flatMap(keys))
-        let rejected = DictationVocabulary(entries: terms).rejected
+        let rejected = DictationVocabulary.rejectedLines(in: terms)
         var accepted = terms
         var result: [DictationImportCandidate] = []
         for var candidate in unique(found) {
@@ -54,11 +54,11 @@ public enum DictationVocabularyImport {
                 candidate.checked = false
                 candidate.reason = unfit
             } else if candidate.checked {
-                if DictationVocabulary(entries: accepted + [term]).rejected == rejected {
+                if DictationVocabulary.rejectedLines(in: accepted + [term]) == rejected {
                     accepted.append(term)
                 } else {
                     candidate.checked = false
-                    candidate.reason = DictationVocabulary(entries: terms + [term]).rejected == rejected ? full : conflict
+                    candidate.reason = DictationVocabulary.rejectedLines(in: terms + [term]) == rejected ? full : conflict
                 }
             }
             result.append(candidate)
@@ -70,7 +70,7 @@ public enum DictationVocabularyImport {
         guard candidates.indices.contains(index) else { return false }
         var chosen = candidates
         chosen[index].checked = true
-        return DictationVocabulary(entries: adding(chosen, to: terms)).rejected == DictationVocabulary(entries: terms).rejected
+        return DictationVocabulary.rejectedLines(in: adding(chosen, to: terms)) == DictationVocabulary.rejectedLines(in: terms)
     }
 
     public static func visible(_ candidates: [DictationImportCandidate]) -> [DictationImportCandidate] {
@@ -128,7 +128,7 @@ public enum DictationVocabularyImport {
     }
 
     private static func fits(_ term: DictationTerm) -> Bool {
-        term.isPlain && DictationVocabulary(entries: [term]).rejected.isEmpty
+        term.isPlain && DictationVocabulary.rejectedLines(in: [term]).isEmpty
     }
 
     private static func looksLikeSentence(_ term: DictationTerm) -> Bool {

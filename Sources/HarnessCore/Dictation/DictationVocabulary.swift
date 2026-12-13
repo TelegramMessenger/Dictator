@@ -111,7 +111,7 @@ public struct DictationVocabulary: Equatable, Sendable {
         terms.isEmpty && pairs.isEmpty
     }
 
-    public init(entries: [DictationTerm]) {
+    private static func validate(_ entries: [DictationTerm]) -> (terms: [String], kept: [Row], rejected: [String], reasons: [Rejection]) {
         var rejected: [String] = []
         var reasons: [Rejection] = []
         func reject(_ text: String, _ reason: Rejection) {
@@ -247,6 +247,15 @@ public struct DictationVocabulary: Equatable, Sendable {
             return !blocked
         }
 
+        return (terms, kept, rejected, reasons)
+    }
+
+    static func rejectedLines(in entries: [DictationTerm]) -> [String] {
+        validate(entries).rejected
+    }
+
+    public init(entries: [DictationTerm]) {
+        let (terms, kept, rejected, reasons) = Self.validate(entries)
         self.terms = terms
         self.pairs = kept.map(\.pair)
         self.rejected = rejected
