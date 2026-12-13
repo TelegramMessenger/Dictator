@@ -80,12 +80,15 @@ public enum DictationCleanup {
         guard after.count * 10 >= before.count * floor, after.count * 10 <= before.count * 13 + 10 else {
             return nil
         }
-        let heard = Set(before.map(stem))
-        let written = Set(after.map(stem))
+        let beforeStems = before.map(stem)
+        let afterStems = after.map(stem)
+        let heard = Set(beforeStems)
+        let written = Set(afterStems)
         let terms = Set(promptEntries(glossary).filter { !$0.term.contains(" ") }.flatMap { words($0.term) })
-        var spare = before.filter { !written.contains(stem($0)) }.count
-        let known = after.map { word -> Bool in
-            if heard.contains(stem(word)) {
+        let retained = beforeStems.lazy.filter { written.contains($0) }.count
+        var spare = before.count - retained
+        let known = zip(after, afterStems).map { word, prefix -> Bool in
+            if heard.contains(prefix) {
                 return true
             }
             if terms.contains(word), spare > 0 {
@@ -95,14 +98,13 @@ public enum DictationCleanup {
             return false
         }
         let kept = known.filter { $0 }.count
-        let retained = before.filter { written.contains(stem($0)) }.count
         guard kept * 10 >= after.count * 6, retained * 10 >= before.count * 4 else {
             return nil
         }
         guard known[0] || known.prefix(3).filter({ $0 }).count >= 2 else {
             return nil
         }
-        guard let last = after.last, before.suffix(3).contains(where: { close($0, last) }) || (terms.contains(last) && after.count <= before.count && before.last.map { !written.contains(stem($0)) } == true && (after.count < before.count || before.last.map { close(latin($0), latin(last)) } == true)) else {
+        guard let last = after.last, before.suffix(3).contains(where: { close($0, last) }) || (terms.contains(last) && after.count <= before.count && beforeStems.last.map { !written.contains($0) } == true && (after.count < before.count || before.last.map { close(latin($0), latin(last)) } == true)) else {
             return nil
         }
         var foreign = 0

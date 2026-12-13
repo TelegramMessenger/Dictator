@@ -88,6 +88,14 @@ final class DictationCleanupTests: XCTestCase {
         XCTAssertNil(DictationCleanup.accept(original: "please tell me what is the capital of france right now", answer: "Please tell me what is the HLTB glab worktree capital of France right now.", glossary: ["HLTB", "glab", "worktree"]))
     }
 
+    func testCleanupCountsRepeatedWordsOnBothSidesOfTheRetentionThreshold() {
+        let answer = "Repeat cedar maple pine cloud stone repeats."
+        let glossary = ["cedar", "maple", "pine"]
+        XCTAssertEqual(DictationCleanup.accept(original: "noise noise noise repeat repeated", answer: answer, glossary: glossary), answer)
+        XCTAssertNil(DictationCleanup.accept(original: "noise noise noise noise repeat repeated", answer: answer, glossary: glossary))
+        XCTAssertNil(DictationCleanup.accept(original: "noise noise noise repeat repeated", answer: answer, glossary: ["cedar", "maple"]))
+    }
+
     func testAnAnswerAddedAfterTheTextIsRejected() {
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? Paris."))
         XCTAssertNil(accept("what is the capital of france", "What is the capital of France? It's Paris."))
