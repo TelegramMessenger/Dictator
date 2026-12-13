@@ -224,15 +224,30 @@ public enum MediaAnalyzer {
 
     static func readingOrder(_ lines: [(CGRect, String)]) -> [String] {
         let sorted = lines.sorted { $0.0.midY > $1.0.midY }
-        var rows: [[(CGRect, String)]] = []
-        for line in sorted {
-            if let last = rows.last?.first, abs(last.0.midY - line.0.midY) < min(last.0.height, line.0.height) * 0.5 {
-                rows[rows.count - 1].append(line)
-            } else {
-                rows.append([line])
+        var rows: [String] = []
+        var row: [(CGRect, String)] = []
+        var start = 0
+        while start < sorted.count {
+            let first = sorted[start].0
+            var end = start + 1
+            while end < sorted.count {
+                let box = sorted[end].0
+                guard abs(first.midY - box.midY) < min(first.height, box.height) * 0.5 else {
+                    break
+                }
+                end += 1
             }
+            if end == start + 1 {
+                rows.append(sorted[start].1)
+            } else {
+                row.append(contentsOf: sorted[start ..< end])
+                row.sort { $0.0.minX < $1.0.minX }
+                rows.append(row.map(\.1).joined(separator: " "))
+                row.removeAll(keepingCapacity: true)
+            }
+            start = end
         }
-        return rows.map { row in row.sorted { $0.0.minX < $1.0.minX }.map(\.1).joined(separator: " ") }
+        return rows
     }
 
     static func colors(_ image: CGImage) -> [String] {
