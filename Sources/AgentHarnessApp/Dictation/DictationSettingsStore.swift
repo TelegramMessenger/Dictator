@@ -117,6 +117,13 @@ final class DictationSettingsStore: ObservableObject {
     func update(_ change: (inout DictationSettings) -> Void) -> Bool {
         var next = settings
         change(&next)
+        if next.locale != settings.locale {
+            if let locale = next.locale, !locale.isEmpty {
+                next.whisperLanguages = Array(WhisperVMRecognizer.languages(locale: locale, extra: next.whisperLanguages).dropFirst())
+            } else {
+                next.whisperLanguages = []
+            }
+        }
         guard next != settings else { return true }
         settings = next
         let saved = (try? next.save(to: url)) != nil

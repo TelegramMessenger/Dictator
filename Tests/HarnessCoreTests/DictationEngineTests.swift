@@ -59,6 +59,47 @@ final class DictationEngineTests: XCTestCase {
         }
     }
 
+    func testWhisperUsesSelectedLanguagesInsteadOfPreparationLocale() async throws {
+        var settings = DictationSettings()
+        settings.engine = .whisper
+        settings.lastDetectedLanguage = "uk"
+        let inputs: [(String?, [String], [String])] = [
+            (nil, [], []),
+            ("ru-RU", [], ["ru"]),
+            ("uk-UA", [], ["uk"]),
+            ("ru-RU", ["uk-UA", "ru", "en_US", "uk", "EN"], ["ru", "uk", "en"]),
+            (nil, ["ru", "uk"], [])
+        ]
+        for (locale, extras, expected) in inputs {
+            settings.locale = locale
+            settings.whisperLanguages = extras
+            let languages = WhisperVMRecognizer.languages(settings: settings, planned: ["de-DE"])
+            let whisper = WhisperVMRecognizer(languages: languages) { _, received, _, _ in
+                XCTAssertEqual(received, expected)
+                return .success(HarnessTranscript(text: "ok"))
+            }
+            try await whisper.prepare(locale: Locale(identifier: "en-US"))
+            whisper.begin()
+            whisper.append([0.1, 0.2])
+            _ = try await whisper.finish()
+        }
+    }
+
+    func testWhisperUsesTokenizerLanguageCodes() {
+        XCTAssertEqual(WhisperVMRecognizer.languages(locale: "nb-NO", extra: ["no", "fil-PH", "tl", "jv", "jw", "", "123"]), ["no", "tl", "jw"])
+    }
+
+    func testWhisperFallbackKeepsLiveCandidatesSeparateFromManualShortlist() {
+        var settings = DictationSettings()
+        settings.whisperLanguages = ["fr"]
+        XCTAssertEqual(WhisperVMRecognizer.languages(settings: settings, planned: ["uk-UA", "ru-RU", "uk"]), ["uk", "ru"])
+        XCTAssertEqual(WhisperVMRecognizer.languages(settings: settings, planned: []), [])
+        XCTAssertEqual(WhisperVMRecognizer.languages(settings: settings, planned: ["en-US"]), [])
+        XCTAssertEqual(WhisperVMRecognizer.languages(settings: settings, planned: ["en-US", "en-GB"]), [])
+        settings.locale = "ru-RU"
+        XCTAssertEqual(WhisperVMRecognizer.languages(settings: settings, planned: ["uk-UA"]), ["ru"])
+    }
+
     func testWhisperPassesHints() async throws {
         var received: [[String]] = []
         let lock = NSLock()

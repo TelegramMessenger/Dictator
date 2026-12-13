@@ -242,9 +242,7 @@ final class DictationLink: @unchecked Sendable {
             }
         case .whisper:
             guard let harness else { return nil }
-            let settings = settings
-            let planned = locales.compactMap { Locale(identifier: $0).language.languageCode?.identifier }
-            let languages = WhisperVMRecognizer.languages(locale: locale.identifier(.bcp47), extra: planned + settings.whisperLanguages)
+            let languages = WhisperVMRecognizer.languages(settings: settings, planned: locales)
             let hints = vocabulary?.current.hints ?? []
             return WhisperVMRecognizer(languages: languages, hints: hints) { audio, languages, hints, timeout in
                 harness.transcribe(audio, languages: languages, hints: hints, timeout: timeout)
@@ -1305,7 +1303,7 @@ final class DictationController: ObservableObject {
     private func downloadIfNeeded() {
         guard #available(macOS 26.0, *), store.settings.enabled || tryingOut || DictationOnboardingState.shared.shown, !isRecording, let candidate = DictationEngineSurvey.downloadCandidate(options), let id = candidate.locale else { return }
         let key = DictationEngineSurvey.downloadKey(candidate.kind, locale: id)
-        guard !installing.contains(key) else { return }
+        guard settings.engine != .whisper, !installing.contains(key) else { return }
         if let attempt = downloadAttempts[key] {
             let wait = Self.downloadBackoff(attempt.count) - Date().timeIntervalSince(attempt.last)
             if wait > 0 {
@@ -1366,6 +1364,9 @@ final class DictationController: ObservableObject {
     private func settingsChanged(_ settings: DictationSettings) {
         DictationHistory.shared.limit = settings.historyLimit
         let delta = DictationSettingsDelta.between(previous, settings)
+        if settings.engine == .whisper, settings.locale != previous.locale {
+            link.locale = Locale(identifier: settings.locale ?? DictationLocalePicker.fallbackIdentifier)
+        }
         previous = settings
         link.settings = settings
         guard started, !delta.isEmpty else { return }
