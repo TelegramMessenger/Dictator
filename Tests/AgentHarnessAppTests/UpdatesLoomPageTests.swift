@@ -127,6 +127,11 @@ final class UpdatesLoomPageTests: XCTestCase {
 
         XCTAssertEqual(view.loomView.runtime.value(of: "appOpen"), .bool(true))
         XCTAssertEqual(view.loomView.runtime.value(of: "appUpdateReady"), .bool(true))
+        view.loomView.runtime.set("reduceFeaturedMotion", .bool(false))
+        view.loomView.updateNow()
+        XCTAssertNotNil(view.loomView.element(id: "appInstall")?.style.onTap)
+        let sheen = try XCTUnwrap(view.loomView.element(id: "featured-button-sheen")?.renderObject as? CALayer)
+        XCTAssertEqual(sheen.animation(forKey: "loom.kf.x")?.duration, 2.6)
         XCTAssertEqual(view.loomView.runtime.value(of: "appSummary"), .string(controller.appUpdateDetail))
         XCTAssertEqual(
             view.loomView.runtime.value(of: "appDetail"),

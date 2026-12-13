@@ -54,6 +54,8 @@ enum DictatorLoomTheme {
         let isDark = colors.isDark
         let switchOn = SettingsTheme.monochrome ? (isDark ? NSColor(0x9a9a9a) : NSColor(0x000000)) : colors.accent
         let accentText = SettingsTheme.monochrome ? colors.underSelectedColor : NSColor.white
+        let lightAccentText = (accentText.usingColorSpace(.deviceRGB)?.brightnessComponent ?? 1) > 0.55
+        let featuredSheen = lightAccentText ? NSColor.white.withAlphaComponent(0.42) : NSColor.black.withAlphaComponent(0.2)
         let surface = colors.grayBackground
 
         let palette: [String: CGColor] = [
@@ -63,6 +65,7 @@ enum DictatorLoomTheme {
             "accent": colors.accent.cgColor,
             "switchOn": switchOn.cgColor,
             "accentText": accentText.cgColor,
+            "featuredSheen": featuredSheen.cgColor,
             "buttonHover": (surface.blended(withFraction: 0.07, of: colors.text) ?? surface).cgColor,
             "buttonPress": (surface.blended(withFraction: 0.14, of: colors.text) ?? surface).cgColor,
             "primaryHover": (colors.accent.blended(withFraction: 0.12, of: accentText) ?? colors.accent).cgColor,

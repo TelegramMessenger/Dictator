@@ -1,3 +1,8 @@
+import motion
+
+state reduceFeaturedMotion = false from motion.reduced()
+state installAppButtonSize = ["width": 0, "height": 0]
+
 state agentOpen = false
 state agentDetail = ""
 state hasAgentReleaseNotes = false
@@ -52,7 +57,16 @@ SettingsPage {
                 if appOpen {
                     HStack(spacing: 8, alignment: .center) {
                         if appUpdateReady {
-                            PrimaryButton(title: l10n("updatesPage.install.restart")).onTap { emit("installAppUpdate") }.accessibilityLabel(l10n("updatesPage.install.restart")).id("appInstall")
+                            ZStack(alignment: .topLeading) {
+                                PrimaryButton(title: l10n("updatesPage.install.restart"))
+                                    .onTap { emit("installAppUpdate") }
+                                    .accessibilityLabel(l10n("updatesPage.install.restart"))
+                                    .id("appInstall")
+                                    .geometry($installAppButtonSize)
+                                if !reduceFeaturedMotion && installAppButtonSize.width > 0 {
+                                    FeaturedButtonSheen(width: installAppButtonSize.width, height: installAppButtonSize.height)
+                                }
+                            }
                         }
                         SecondaryButton(title: l10n("updatesPage.check.for.updates"), enabled: canCheckAppUpdates).onTap { emit("checkForAppUpdates") }.accessibilityLabel(l10n("updatesPage.check.for.updates")).id("appCheck")
                     }.onTap {}.pressOpacity(1)

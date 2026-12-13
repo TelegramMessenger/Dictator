@@ -320,6 +320,29 @@ final class HomeLoomPageTests: XCTestCase {
         XCTAssertGreaterThan(invalidations, 0)
     }
 
+    func testReadyButtonSheenKeepsItsSweepAndHonorsReduceMotion() throws {
+        let controller = HarnessController.preview(try previewState(named: "just-set-up"))
+        let page = makePage(controller: controller)
+        let view = try DictatorLoomPageView(page: page, frame: NSRect(x: 0, y: 0, width: 760, height: 680))
+        let loom = view.loomView
+        loom.runtime.set("reduceFeaturedMotion", .bool(false))
+        loom.updateNow()
+        let button = try XCTUnwrap(loom.element(id: "ready-open-telegram"))
+        let sheen = try XCTUnwrap(loom.element(id: "featured-button-sheen"))
+        let band = try XCTUnwrap(sheen.renderObject as? CALayer)
+        let animation = try XCTUnwrap(band.animation(forKey: "loom.kf.x") as? CAKeyframeAnimation)
+        let width = loom.absoluteFrame(button).width
+        XCTAssertEqual(band.bounds.width, max(36, min(90, width * 0.4)), accuracy: 0.5)
+        XCTAssertEqual(animation.duration, 2.6, accuracy: 0.001)
+        let sweepEnd = try XCTUnwrap(animation.keyTimes?[1])
+        XCTAssertEqual(sweepEnd.doubleValue * animation.duration, 0.9, accuracy: 0.001)
+
+        loom.runtime.set("reduceFeaturedMotion", .bool(true))
+        loom.updateNow()
+        XCTAssertNil(loom.element(id: "featured-button-sheen"))
+        XCTAssertNotNil(loom.element(id: "ready-open-telegram")?.style.onTap)
+    }
+
     func testReadyTipAndProgressActions() throws {
         let controller = HarnessController.preview(try previewState(named: "just-set-up"))
         var dismissedWithTelegram: [Bool] = []
