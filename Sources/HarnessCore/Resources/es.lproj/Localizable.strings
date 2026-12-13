@@ -1598,6 +1598,7 @@
 "diagnostic.fileTransfer.wrong.size" = "el archivo transferido tiene un tamaño incorrecto";
 "diagnostic.fileTransfer.unreadable" = "no se pudo leer el archivo transferido";
 "diagnostic.ChatTimers.couldn.t.save.the.timer" = "no se pudo guardar el temporizador";
+"diagnostic.Automations.couldn.t.save.the.automation" = "no se pudo guardar la automatización";
 "diagnostic.UserMemory.memory.was.cleared.during.the.review" = "la memoria se borró durante la revisión";
 "diagnostic.fileTransfer.not.passed" = "no se pudo pasar el archivo transferido";
 "diagnostic.fileTransfer.damaged" = "el archivo transferido no llegó íntegro";

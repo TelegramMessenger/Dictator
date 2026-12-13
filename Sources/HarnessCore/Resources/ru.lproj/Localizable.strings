@@ -1598,6 +1598,7 @@
 "diagnostic.fileTransfer.wrong.size" = "у переданного файла неверный размер";
 "diagnostic.fileTransfer.unreadable" = "не удалось прочитать переданный файл";
 "diagnostic.ChatTimers.couldn.t.save.the.timer" = "не удалось сохранить таймер";
+"diagnostic.Automations.couldn.t.save.the.automation" = "не удалось сохранить автоматизацию";
 "diagnostic.UserMemory.memory.was.cleared.during.the.review" = "память очистили во время проверки";
 "diagnostic.fileTransfer.not.passed" = "не удалось передать файл дальше";
 "diagnostic.fileTransfer.damaged" = "переданный файл пришёл повреждённым";

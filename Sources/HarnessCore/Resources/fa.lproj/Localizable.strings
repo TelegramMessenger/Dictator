@@ -1598,6 +1598,7 @@
 "diagnostic.fileTransfer.wrong.size" = "اندازهٔ فایل منتقل‌شده نادرست است";
 "diagnostic.fileTransfer.unreadable" = "فایل منتقل‌شده خوانده نشد";
 "diagnostic.ChatTimers.couldn.t.save.the.timer" = "ذخیرهٔ زمان‌سنج ممکن نشد";
+"diagnostic.Automations.couldn.t.save.the.automation" = "ذخیرهٔ خودکارسازی ممکن نشد";
 "diagnostic.UserMemory.memory.was.cleared.during.the.review" = "حافظه هنگام بازبینی پاک شد";
 "diagnostic.fileTransfer.not.passed" = "فایل منتقل‌شده ارسال نشد";
 "diagnostic.fileTransfer.damaged" = "فایل منتقل‌شده سالم نرسید";
