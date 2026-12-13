@@ -328,12 +328,15 @@ public struct DictationLanguageRace: Equatable, Sendable {
         let previous = candidates[index].text
         candidates[index].committed = committed
         candidates[index].volatile = volatile
-        candidates[index].stability.update(previous: previous, current: candidates[index].text)
+        let current = candidates[index].text
+        candidates[index].stability.update(previous: previous, current: current)
         if let confidence {
             candidates[index].confidence = candidates[index].confidence.map { $0 * 0.6 + confidence * 0.4 } ?? confidence
         }
-        candidates[index].plausibility = DictationLanguageText.plausibility(candidates[index].text, language: candidates[index].language, among: candidates.map(\.language))
-        if speechStart == nil, !candidates[index].text.isEmpty {
+        if !current.utf8.elementsEqual(previous.utf8) {
+            candidates[index].plausibility = DictationLanguageText.plausibility(current, language: candidates[index].language, among: candidates.map(\.language))
+        }
+        if speechStart == nil, !current.isEmpty {
             speechStart = now
         }
         let before = leader
