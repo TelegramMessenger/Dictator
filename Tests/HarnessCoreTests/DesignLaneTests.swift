@@ -501,6 +501,23 @@ final class DesignLaneTests: XCTestCase {
         }
     }
 
+    func testIndentedScreenEditKeepsAdjacentRowsAcrossLineEndings() throws {
+        for (opening, inner) in [("\n", "\n"), ("\r\n", "\n"), ("\r\n", "\r\n")] {
+            let prefix = "VStack {" + opening
+            let suffix = inner + "    Text(footer)" + inner + "}" + inner
+            let base = prefix + "    Text(title)" + inner + "    Text(detail)" + suffix
+            let expected = prefix + "    Text(name)" + inner + "    Text(caption)" + suffix
+            let telegram = FakeDesignTelegram(screens: ["settings.archive": base])
+            let old = "  Text(title)\n  Text(detail)"
+            let new = "  Text(name)" + inner + "  Text(caption)"
+            let model = FakeDesignModel([Self.answer([["old": old, "new": new]])])
+            let reply = lane(telegram, model).change(request: "Change the title and detail", id: "settings.archive")
+            XCTAssertEqual(reply.body["ok"] as? Bool, true)
+            let installed = try XCTUnwrap(telegram.screens["settings.archive"])
+            XCTAssertTrue(installed.utf8.elementsEqual(expected.utf8), installed.debugDescription)
+        }
+    }
+
     func testLineHintsRejectTiesAndAllowALaterCloserMatch() throws {
         let base = "Text(\"A\") + Text(\"A\")\nSpacer()\nText(\"A\")\nSpacer()\nText(\"A\")"
         let source = DesignSource(base)
