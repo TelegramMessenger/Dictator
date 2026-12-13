@@ -58,6 +58,15 @@ func submitKey(id, working) {
     }
 }
 
+component ModelInputRow(spacing = 8) {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: spacing, alignment: .center) {
+            content
+        }.padding(leading: 52, trailing: rowPadH).frame(height: 44).fillWidth()
+        RowDivider(inset: 52)
+    }.fillWidth()
+}
+
 SettingsPage {
     let useTitle = l10n("modelPage.use")
     let removeTitle = l10n("modelPage.remove")
@@ -94,11 +103,11 @@ SettingsPage {
 
                 if item.expanded {
                     if item.isCustom {
-                        RowDivider(inset: 52)
-                        HStack(spacing: 8, alignment: .center) {
-                            TextField(l10n("modelPage.name.optional"), text: $formName).frame(width: 200).accessibilityLabel(l10n("modelPage.name.optional")).id("custom-name-\(item.id)")
-                            TextField(l10n("modelPage.address.like.https.api.example.com.v1"), text: $formAddress).fillWidth().accessibilityLabel(l10n("modelPage.address.like.https.api.example.com.v1")).id("custom-address-\(item.id)")
-                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                        ModelInputRow(spacing: 12) {
+                            TextField(l10n("modelPage.name.optional"), text: $formName).font(.body).frame(width: 200, height: 18).accessibilityLabel(l10n("modelPage.name.optional")).id("custom-name-\(item.id)")
+                            Rect().fill(.separator).frame(width: 0.5).fillHeight()
+                            TextField(l10n("modelPage.address.like.https.api.example.com.v1"), text: $formAddress).font(.body).frame(height: 18).fillWidth().accessibilityLabel(l10n("modelPage.address.like.https.api.example.com.v1")).id("custom-address-\(item.id)")
+                        }.id("custom-location-row-\(item.id)")
 
                         RowDivider(inset: 52)
                         SettingsRow(title: l10n("modelPage.api"), indented: true) {
@@ -110,10 +119,9 @@ SettingsPage {
                             SettingsSwitch(value: formSendsEffort).onChange { emit("setFormSendsEffort", newValue) }.accessibilityLabel(l10n("modelPage.sendEffort")).id("custom-effort-\(item.id)")
                         }
 
-                        RowDivider(inset: 52)
-                        HStack(spacing: 8, alignment: .center) {
-                            TextField(l10n("modelPage.model.empty.picks.the.first"), text: $formModel).fillWidth().accessibilityLabel(l10n("modelPage.model.empty.picks.the.first")).id("custom-model-\(item.id)")
-                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                        ModelInputRow {
+                            TextField(l10n("modelPage.model.empty.picks.the.first"), text: $formModel).font(.body).frame(height: 18).fillWidth().accessibilityLabel(l10n("modelPage.model.empty.picks.the.first")).id("custom-model-\(item.id)")
+                        }
 
                         RowDivider(inset: 52)
                         SettingsRow(title: l10n("modelPage.context"), indented: true) {
@@ -121,38 +129,34 @@ SettingsPage {
                         }
 
                         if !formAutomaticContext {
-                            RowDivider(inset: 52)
-                            HStack(spacing: 8, alignment: .center) {
-                                TextField(l10n("modelPage.context.tokens"), text: $formContext).fillWidth().accessibilityLabel(l10n("modelPage.context.tokens")).id("custom-context-tokens-\(item.id)")
-                            }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                            ModelInputRow {
+                                TextField(l10n("modelPage.context.tokens"), text: $formContext).font(.body).frame(height: 18).fillWidth().accessibilityLabel(l10n("modelPage.context.tokens")).id("custom-context-tokens-\(item.id)")
+                            }
                         }
 
-                        RowDivider(inset: 52)
-                        HStack(spacing: 8, alignment: .center) {
-                            TextField(item.keyPlaceholder, text: $formKey).secure().fillWidth().onTap { submitCustom(item.id, item.working) }.accessibilityLabel(item.keyPlaceholder).id("custom-key-\(item.id)")
+                        ModelInputRow {
+                            TextField(item.keyPlaceholder, text: $formKey).font(.body).secure().frame(height: 18).fillWidth().onTap { submitCustom(item.id, item.working) }.accessibilityLabel(item.keyPlaceholder).id("custom-key-\(item.id)")
                             if item.hasKeyPage {
                                 SecondaryButton(title: item.keyPageTitle).onTap { emit("openKeyPage", item.id) }.accessibilityLabel(item.keyPageTitle).id("custom-link-\(item.id)")
                             }
-                            SecondaryButton(title: l10n("modelPage.check.connect"), enabled: !item.working && trim(formAddress) != "").onTap { submitCustom(item.id, item.working) }.accessibilityLabel(l10n("modelPage.check.connect")).id("custom-connect-\(item.id)")
-                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                            SecondaryButton(title: l10n("modelPage.check.connect"), enabled: !item.working).onTap { submitCustom(item.id, item.working) }.accessibilityLabel(l10n("modelPage.check.connect")).id("custom-connect-\(item.id)")
+                        }
                     } else if item.isLocal {
-                        RowDivider(inset: 52)
-                        HStack(spacing: 8, alignment: .center) {
-                            TextField(l10n("modelPage.address"), text: $formAddress).fillWidth().onTap { submitLocal(item.id, item.working) }.accessibilityLabel(l10n("modelPage.address")).id("local-address-\(item.id)")
+                        ModelInputRow {
+                            TextField(l10n("modelPage.address"), text: $formAddress).font(.body).frame(height: 18).fillWidth().onTap { submitLocal(item.id, item.working) }.accessibilityLabel(l10n("modelPage.address")).id("local-address-\(item.id)")
                             if item.hasKeyPage {
                                 SecondaryButton(title: item.keyPageTitle).onTap { emit("openKeyPage", item.id) }.accessibilityLabel(item.keyPageTitle).id("local-link-\(item.id)")
                             }
-                            SecondaryButton(title: l10n("homePage.connect"), enabled: !item.working && trim(formAddress) != "").onTap { submitLocal(item.id, item.working) }.accessibilityLabel(l10n("homePage.connect")).id("local-connect-\(item.id)")
-                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                            SecondaryButton(title: l10n("homePage.connect"), enabled: !item.working).onTap { submitLocal(item.id, item.working) }.accessibilityLabel(l10n("homePage.connect")).id("local-connect-\(item.id)")
+                        }
                     } else {
-                        RowDivider(inset: 52)
-                        HStack(spacing: 8, alignment: .center) {
-                            TextField(item.keyPlaceholder, text: $formKey).secure().fillWidth().onTap { submitKey(item.id, item.working) }.accessibilityLabel(item.keyPlaceholder).id("key-input-\(item.id)")
+                        ModelInputRow {
+                            TextField(item.keyPlaceholder, text: $formKey).font(.body).secure().frame(height: 18).fillWidth().onTap { submitKey(item.id, item.working) }.accessibilityLabel(item.keyPlaceholder).id("key-input-\(item.id)")
                             if item.hasKeyPage {
                                 SecondaryButton(title: item.keyPageTitle).onTap { emit("openKeyPage", item.id) }.accessibilityLabel(item.keyPageTitle).id("key-link-\(item.id)")
                             }
-                            SecondaryButton(title: l10n("modelPage.check.connect"), enabled: !item.working && formKey != "").onTap { submitKey(item.id, item.working) }.accessibilityLabel(l10n("modelPage.check.connect")).id("key-connect-\(item.id)")
-                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                            SecondaryButton(title: l10n("modelPage.check.connect"), enabled: !item.working).onTap { submitKey(item.id, item.working) }.accessibilityLabel(l10n("modelPage.check.connect")).id("key-connect-\(item.id)")
+                        }.id("key-form-row-\(item.id)")
                     }
                 }
             }.fillWidth()
