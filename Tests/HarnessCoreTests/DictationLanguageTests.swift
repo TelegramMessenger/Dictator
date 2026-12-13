@@ -322,6 +322,23 @@ final class DictationAnchoredRemainderTests: XCTestCase {
         XCTAssertEqual(DictationLanguageText.remainder("send a report to the team", after: "Please send the report to the team"), "")
     }
 
+    func testAnchorUsesTheLastThreeWordsAcrossWhitespaceAndPunctuation() {
+        let consumed = "unused earlier text   ALPHA\r\n BRAVO\u{00a0} charlie.\t  "
+        let transcript = "Alpha Bravo, Charlie starts then Bravo Charlie stops"
+        XCTAssertEqual(
+            DictationLanguageText.anchoredRemainder(transcript, after: consumed),
+            " starts then Bravo Charlie stops"
+        )
+    }
+
+    func testAnchorUsesTheLastOccurrenceOfTheSameWords() {
+        let transcript = "Alpha Bravo, Charlie starts. ALPHA BRAVO CHARLIE stops"
+        XCTAssertEqual(DictationLanguageText.anchoredRemainder(transcript, after: "alpha bravo charlie"), " stops")
+        XCTAssertEqual(DictationLanguageText.anchoredRemainder(transcript, after: "!!! bravo charlie"), " stops")
+        XCTAssertEqual(DictationLanguageText.anchoredRemainder(transcript, after: "!!! charlie"), " stops")
+        XCTAssertNil(DictationLanguageText.anchoredRemainder("we are done", after: "!!! are"))
+    }
+
     func testRussianAnchors() {
         XCTAssertEqual(DictationLanguageText.remainder("Завтра утром я поеду в офис а вечером мы встретимся с друзьями", after: "Завтра утром я поеду в офис а вечером"), " мы встретимся с друзьями")
     }

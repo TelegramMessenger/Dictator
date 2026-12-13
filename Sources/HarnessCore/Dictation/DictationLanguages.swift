@@ -34,17 +34,32 @@ public enum DictationLanguageText {
     }
 
     static func anchoredRemainder(_ transcript: String, after consumed: String) -> String? {
-        let previous = consumed.split(whereSeparator: { $0.isWhitespace })
+        var start = consumed.endIndex
+        var inWord = false
+        var completedWords = 0
+        while start > consumed.startIndex {
+            let index = consumed.index(before: start)
+            let isWhitespace = consumed[index].isWhitespace
+            if isWhitespace && inWord {
+                completedWords += 1
+                if completedWords == 3 {
+                    break
+                }
+            }
+            start = index
+            inWord = !isWhitespace
+        }
+        let previous = consumed[start...].split(whereSeparator: { $0.isWhitespace }).map(comparable)
         let current = transcript.split(whereSeparator: { $0.isWhitespace })
         let keys = current.map(comparable)
         for length in stride(from: min(3, previous.count), through: 1, by: -1) {
-            let anchor = previous.suffix(length).map(comparable)
-            guard anchor.allSatisfy({ !$0.isEmpty }), length >= 2 || anchor[0].count >= 4 else {
+            let anchor = previous.suffix(length)
+            guard anchor.allSatisfy({ !$0.isEmpty }), length >= 2 || (anchor.first?.count ?? 0) >= 4 else {
                 continue
             }
             var index = keys.count - length
             while index >= 0 {
-                if Array(keys[index ..< index + length]) == anchor {
+                if keys[index ..< index + length].elementsEqual(anchor) {
                     let end = index + length
                     guard end < current.count else {
                         return ""
