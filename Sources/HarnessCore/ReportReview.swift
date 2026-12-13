@@ -30,10 +30,10 @@ public enum ReportReview {
             guard !text.isEmpty || (entry.kind == .tool && !output.isEmpty) else {
                 return nil
             }
-            let short = text.count > maxStepText ? String(text.prefix(maxStepText)) + "…" : text
+            let short = clipped(text, at: maxStepText)
             switch entry.kind {
             case .tool:
-                let result = output.isEmpty ? "" : " → " + (output.count > maxStepOutput ? String(output.prefix(maxStepOutput)) + "…" : output)
+                let result = output.isEmpty ? "" : " → " + clipped(output, at: maxStepOutput)
                 return "- tool \(entry.tool ?? ""): \(short)\(result)"
             case .status:
                 return "- status: \(short)"
@@ -49,8 +49,13 @@ public enum ReportReview {
         \(steps.isEmpty ? "(none recorded)" : steps.joined(separator: "\n"))
 
         REPORT:
-        \(report.count > maxReport ? String(report.prefix(maxReport)) + "…" : report)
+        \(clipped(report, at: maxReport))
         """
+    }
+
+    private static func clipped(_ text: String, at limit: Int) -> String {
+        let prefix = text.prefix(limit)
+        return prefix.endIndex == text.endIndex ? text : String(prefix) + "…"
     }
 
     public static func parse(_ text: String) -> Verdict? {
