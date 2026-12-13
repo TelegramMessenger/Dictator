@@ -87,8 +87,12 @@ public final class MacCalendarTools: CalendarToolBackend {
             let ids = store.calendars().map(\.id)
             guard !ids.isEmpty else { return .success("no events today") }
             let events = try store.events(in: day, calendars: ids).sorted { $0.time.range.start < $1.time.range.start }
-            let lines = events.map { DateFormatter.localizedString(from: $0.time.range.start, dateStyle: .none, timeStyle: .short) + "  " + $0.title }
-            return .success(lines.isEmpty ? "no events today" : String(lines.joined(separator: "\n").prefix(8000)))
+            guard !events.isEmpty else { return .success("no events today") }
+            let formatter = DateFormatter()
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            let lines = events.map { formatter.string(from: $0.time.range.start) + "  " + $0.title }
+            return .success(String(lines.joined(separator: "\n").prefix(8000)))
         } catch {
             return .failure(.failed(HarnessFailure(error).message))
         }

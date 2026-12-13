@@ -173,6 +173,21 @@ final class MacCalendarTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(call("calendar_list_calendars")["ok"] as? Bool))
     }
 
+    func testTodayEventsKeepsLocalShortTimesInChronologicalOrder() throws {
+        let start = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 0))
+        XCTAssertEqual(try native.todayEvents(now: start).get(), "no events today")
+        let events = [1, 8, 15].map { hour in
+            let date = start.addingTimeInterval(Double(hour * 3600))
+            let time = CalendarEventTime(range: DateInterval(start: date, duration: 600), allDay: false, zone: nil)
+            return MacCalendarEvent(id: "event-\(hour)", calendarID: "work", title: "Item \(hour)", time: time)
+        }
+        store.records = Array(events.reversed())
+        let expected = events.map {
+            DateFormatter.localizedString(from: $0.time.range.start, dateStyle: .none, timeStyle: .short) + "  " + $0.title
+        }.joined(separator: "\n")
+        XCTAssertEqual(try native.todayEvents(now: start).get(), expected)
+    }
+
     func testTodayEventsKeepsItsMacScriptPermissionAndUsesEventKitOnEveryCalendar() throws {
         let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: Date()))
         let time = CalendarEventTime(range: day, allDay: true, zone: nil)
