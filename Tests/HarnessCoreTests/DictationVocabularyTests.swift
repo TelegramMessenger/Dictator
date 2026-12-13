@@ -253,6 +253,18 @@ extension DictationVocabularyTests {
         XCTAssertEqual(vocabulary.holdBack("choose  Project noise"), "choose  Project noise")
     }
 
+    func testHoldBackUsesTheLongestPartialPhraseAfterALongPrefix() {
+        let vocabulary = DictationVocabulary(entries: [
+            Self.word("one two three four five"), Self.word("three four six")
+        ])
+        let prefix = String(repeating: "first\tsecond  ", count: 40)
+        let partial = prefix + "One\u{2003}two three FOUR\r\n"
+        XCTAssertEqual(vocabulary.holdBack(partial), Self.squeeze(prefix))
+        let complete = prefix + "One two three four five\t"
+        XCTAssertEqual(Array(vocabulary.holdBack(complete).utf8), Array(complete.utf8))
+        XCTAssertEqual(vocabulary.holdBack("   \r\n"), "   \r\n")
+    }
+
     func testLiveTypingMatchesFinal() {
         let vocabulary = DictationVocabulary(entries: Self.fixture)
         var live = DictationLiveTyping(previous: nil)
