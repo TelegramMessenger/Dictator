@@ -587,7 +587,7 @@ extension TaskToolHandler {
             }
         case "list_hooks":
             let caller = account(tool)
-            return .ok(["hooks": appHooks.all.filter { TaskToolHandler.sameAccount($0.reportTo, caller) }.map(appHooks.status)])
+            return .ok(["hooks": appHooks.statuses(appHooks.all.filter { TaskToolHandler.sameAccount($0.reportTo, caller) })])
         case "add_agent_to_chat", "remove_agent_from_chat":
             return chatAgent(tool, arguments, appHooks)
         case "pause_hook", "remove_hook", "update_hook":

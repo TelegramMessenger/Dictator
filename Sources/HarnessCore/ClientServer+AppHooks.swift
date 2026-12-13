@@ -22,10 +22,11 @@ extension ClientServer {
                 return true
             }
             if ClientServer.queryFlag(request.query, "all") {
-                writer.respondJSON(status: 200, ["hooks": appHooks.all.filter { account.owns($0.reportTo) }.map(appHooks.status), "version": appHooks.stamp])
+                writer.respondJSON(status: 200, ["hooks": appHooks.statuses(appHooks.all.filter { account.owns($0.reportTo) }), "version": appHooks.stamp])
                 return true
             }
-            writer.respondJSON(status: 200, ["hooks": hooks.lockdown() ? [] : appHooks.all.filter { !$0.paused && belongs($0) }.map(\.clientJSON), "version": appHooks.stamp])
+            lazy var formatter = ISO8601DateFormatter()
+            writer.respondJSON(status: 200, ["hooks": hooks.lockdown() ? [] : appHooks.all.filter { !$0.paused && belongs($0) }.map { $0.clientJSON(using: formatter) }, "version": appHooks.stamp])
             return true
         case ("POST", "/v1/hooks/chat-agent"):
             guard let appHooks else {
