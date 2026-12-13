@@ -307,6 +307,24 @@ final class StatusPanelTests: XCTestCase {
         XCTAssertEqual(ran, [.start, .open])
     }
 
+    func testCommandNavigationSurvivesPanelDismissal() throws {
+        let controller = HarnessController.preview()
+        let panel = StatusPanel()
+        defer { panel.close(animated: false) }
+        let destinations: [(StatusPanelCommand.Role, Section?)] = [(.setup, .overview), (.open, nil), (.check, .updates)]
+        for (role, destination) in destinations {
+            var events: [String] = []
+            panel.open(under: .zero, source: nil, controller: controller, navigate: { section, focus in
+                XCTAssertEqual(section, destination)
+                XCTAssertNil(focus)
+                events.append("navigate")
+            }, closed: { events.append("close") })
+            let command = try XCTUnwrap(panel.model().groups.joined().first { $0.role == role })
+            panel.run(command)
+            XCTAssertEqual(events, ["close", "navigate"], role.rawValue)
+        }
+    }
+
     func testReleasingAPressOverARowRunsIt() {
         let host = NSWindow(contentRect: NSMakeRect(0, 0, StatusPanelLoomView.width, 400), styleMask: [.borderless], backing: .buffered, defer: true)
         let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 400))

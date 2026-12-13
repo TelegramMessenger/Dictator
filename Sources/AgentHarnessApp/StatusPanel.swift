@@ -259,11 +259,11 @@ final class StatusPanel: NSObject, NSWindowDelegate {
         _ = view.release(at: window.convertPoint(fromScreen: point))
     }
 
-    private func model() -> StatusPanelModel {
-        guard let controller else {
+    func model() -> StatusPanelModel {
+        guard let controller, let navigate else {
             return StatusPanelModel(status: "", detail: "", color: .clear, busy: false, stats: [], groups: [])
         }
-        return StatusPanelModel.make(controller, open: { [weak self] section, focus in self?.go(section, focus) })
+        return StatusPanelModel.make(controller, open: navigate)
     }
 
     private func watch() {
