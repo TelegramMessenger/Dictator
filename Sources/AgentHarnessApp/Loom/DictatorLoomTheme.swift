@@ -134,18 +134,59 @@ enum DictatorLoomTheme {
             localize: { key in
                 L10n.tr(key)
             },
-            nativeControls: [.textField, .progress],
+            nativeControls: [.textField, .progress, .slider],
             makeNativeControl: { element, changed in
                 switch element.kind {
                 case .textField:
                     return DictatorNativeTextField(secure: element.style.secure, changed: changed)
                 case .progress:
                     return DictatorGrainProgressView()
+                case .slider:
+                    return DictatorNativeSlider(changed: changed)
                 default:
                     return nil
                 }
             }
         )
+    }
+}
+
+private final class DictatorNativeSlider: NSSlider, LoomNativeControl {
+    private let changed: (Value) -> Void
+
+    var view: NSView { self }
+    var followsAncestorOpacity: Bool { true }
+    var followsAncestorMotion: Bool { true }
+
+    init(changed: @escaping (Value) -> Void) {
+        self.changed = changed
+        super.init(frame: .zero)
+        wantsLayer = true
+        controlSize = .small
+        isContinuous = true
+        target = self
+        action = #selector(valueChanged)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        let style = element.style
+        minValue = style.minValue
+        maxValue = style.maxValue
+        if doubleValue != style.value { doubleValue = style.value }
+        isEnabled = !style.disabled
+        if let tint = NSColor(cgColor: theme.color(style.tint, default: "accent")) {
+            trackFillColor = SettingsTheme.tint(tint)
+        }
+        appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
+        setAccessibilityLabel(style.accessibilityLabel)
+        setAccessibilityValueDescription(style.accessibilityValue.asString)
+    }
+
+    @objc private func valueChanged() {
+        guard isEnabled else { return }
+        changed(.double(doubleValue))
     }
 }
 

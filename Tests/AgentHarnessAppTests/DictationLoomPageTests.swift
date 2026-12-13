@@ -44,6 +44,47 @@ final class DictationLoomPageTests: XCTestCase {
         return fields[field]
     }
 
+    func testFeedbackVolumeUsesTheSmallNativeSliderAndWritesThroughLoom() throws {
+        let store = makeStore()
+        store.update {
+            $0.sounds = true
+            $0.soundVolume = 0.35
+        }
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let state = DictationPageState()
+        state.moreOptions = true
+        let page = DictationLoomPage(controller: controller, state: state, store: store, invalidate: {})
+        let view = try DictatorLoomPageView(page: page)
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = view
+        defer { window.contentView = nil }
+        view.layoutSubtreeIfNeeded()
+        let loom = view.loomView
+        loom.updateNow()
+        let element = try XCTUnwrap(loom.element(id: "feedback-volume"))
+        let offset = loom.absoluteFrame(element).minY - 200
+        XCTAssertTrue(loom.scroll(id: "page-scroll", toOffset: offset, animated: false))
+        loom.updateNow()
+        let slider = try XCTUnwrap(loom.nativeView(for: element) as? NSSlider)
+        XCTAssertEqual(slider.controlSize, .small)
+        XCTAssertEqual(slider.bounds.size, NSSize(width: 200, height: 22))
+        XCTAssertTrue(slider.isContinuous)
+        XCTAssertEqual(slider.doubleValue, 0.35, accuracy: 0.001)
+        XCTAssertEqual(slider.accessibilityLabel(), L10n.tr("dictationPage.volume"))
+
+        slider.doubleValue = 0.68
+        XCTAssertTrue(slider.sendAction(slider.action, to: slider.target))
+        view.syncState()
+        XCTAssertEqual(store.settings.soundVolume, 0.68, accuracy: 0.001)
+
+        page.handle(event: "setSounds", args: [.bool(false)])
+        view.syncState()
+        XCTAssertFalse(slider.isEnabled)
+        slider.doubleValue = 0.12
+        _ = slider.sendAction(slider.action, to: slider.target)
+        XCTAssertEqual(store.settings.soundVolume, 0.68, accuracy: 0.001)
+    }
+
     func testLocalHistoryActionsAndPersistence() throws {
         let store = makeStore()
         let controller = HarnessController.preview(try previewState(named: "ready"))
