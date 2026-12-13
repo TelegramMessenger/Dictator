@@ -1,4 +1,5 @@
 import AppKit
+import NeuralActivityViews
 import LoomCore
 import LoomUI
 import XCTest
@@ -25,6 +26,30 @@ final class HomeLoomPageTests: XCTestCase {
         XCTAssertEqual(brain.midY, stage.midY, accuracy: 0.5)
         XCTAssertEqual(try frame("home-hero-title").minX - stage.minX, 118, accuracy: 0.5)
         XCTAssertEqual(stage.maxX - (try frame("hero-more")).maxX, 16, accuracy: 0.5)
+    }
+
+    func testBrainKeepsItsOnscreenCenterWhenItsCanvasExpands() throws {
+        guard SettingsMotion.enabled else { throw XCTSkip("Reduce Motion is on") }
+        let page = HomeLoomPage(controller: HarnessController.preview(), state: HomePageState(), openSection: { _, _ in }, invalidate: {})
+        let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 760, 680))
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = view
+        view.loomView.updateNow()
+        let brain = try XCTUnwrap(page.makeMedia(name: "home-hero-brain"))
+        let neuralView = try XCTUnwrap(brain.subviews.compactMap { $0 as? ChatNeuralActivityView }.first)
+        let center = neuralView.convert(CGPoint(x: neuralView.bounds.midX, y: neuralView.bounds.midY), to: view)
+        XCTAssertLessThan(center.y, 100)
+
+        neuralView.interactionChanged?(true)
+        let cloudCenter = try XCTUnwrap(neuralView.cloudCenter)
+        let playingCenter = neuralView.convert(cloudCenter, to: view)
+        XCTAssertEqual(playingCenter.x, center.x, accuracy: 0.5)
+        XCTAssertEqual(playingCenter.y, center.y, accuracy: 0.5)
+        XCTAssertEqual(neuralView.bounds.size, view.bounds.size)
+
+        neuralView.interactionChanged?(false)
+        XCTAssertNil(neuralView.cloudCenter)
+        XCTAssertEqual(neuralView.convert(CGPoint(x: neuralView.bounds.midX, y: neuralView.bounds.midY), to: view), center)
     }
 
     private var savedProfiles: Any?

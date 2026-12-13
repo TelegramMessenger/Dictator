@@ -1589,6 +1589,8 @@ private final class HomeHeroBrainView: NSView {
     private var unclipped: [ClipState] = []
     private var occlusionObserver: NSObjectProtocol?
 
+    override var isFlipped: Bool { true }
+
     init(onBurst: @escaping () -> Void) {
         self.onBurst = onBurst
         super.init(frame: NSRect(x: 0, y: 0, width: 116, height: 116))
