@@ -218,9 +218,10 @@ final class ComputerLoomPage: DictatorLoomPage {
             )
         } ?? "–"
 
-        let cpuPercent = cpuFraction.map { L10n.percent($0) } ?? "–"
-        let memoryPercent = memoryFraction.map { L10n.percent($0) } ?? "–"
-        let diskPercent = diskFraction.map { L10n.percent($0) } ?? "–"
+        lazy var formatPercent = L10n.makePercentFormatter()
+        let cpuPercent = cpuFraction.map { formatPercent($0) } ?? "–"
+        let memoryPercent = memoryFraction.map { formatPercent($0) } ?? "–"
+        let diskPercent = diskFraction.map { formatPercent($0) } ?? "–"
 
         let usageError = controller.vmStatsError ?? ""
         let usageNote: String
@@ -299,7 +300,7 @@ final class ComputerLoomPage: DictatorLoomPage {
             : L10n.tr("computerPage.the.agent.isn.t.running.anything.of.its")
         let visibleProcesses = showProcesses ? agentProcesses : []
         let processes: [Value] = visibleProcesses.map { process in
-            let detail = "\(L10n.percent(process.cpu / 100)) CPU · \(ComputerSettingsPage.bytes(process.memory)) · \(ComputerSettingsPage.duration(process.seconds))"
+            let detail = "\(formatPercent(process.cpu / 100)) CPU · \(ComputerSettingsPage.bytes(process.memory)) · \(ComputerSettingsPage.duration(process.seconds))"
             return .record([
                 "id": .int(process.pid),
                 "pid": .int(process.pid),
