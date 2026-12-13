@@ -245,21 +245,25 @@ public enum GoalFailure: Equatable {
     static let errorReplyMarks = ["retrying won't help", "your api key was rejected", "is out of credits, so i can't answer", "rejected the model key", "is rate limiting requests", "usage limit for dictator is reached", "usage limit for teleharness is reached", "didn't accept this sign-in"]
 
     public static func replyPauseReason(_ text: String) -> String? {
-        let lowered = text.lowercased()
-        guard text == ChatGoals.lockdownPause || errorReplyMarks.contains(where: lowered.contains) else {
-            return nil
-        }
-        return pauseReason(text)
+        return pauseReason(text, requireReplyMark: true)
     }
 
     public static func pauseReason(_ text: String) -> String? {
-        guard text.count < 800 else {
+        return pauseReason(text, requireReplyMark: false)
+    }
+
+    private static func pauseReason(_ text: String, requireReplyMark: Bool) -> String? {
+        let limit = 800
+        guard text.utf8.count < limit || text.dropFirst(limit - 1).isEmpty else {
             return nil
         }
         if text == ChatGoals.lockdownPause {
             return text
         }
         let lowered = text.lowercased()
+        if requireReplyMark && !errorReplyMarks.contains(where: lowered.contains) {
+            return nil
+        }
         let limits = ["usage limit", "rate limit", "rate limiting", "out of credits", "insufficient_quota", "credits exhausted", "http 429", "quota"]
         if limits.contains(where: lowered.contains) {
             return CoreL10n.tr("chatGoals.the.model.provider.s.limit.is.reached.switch")

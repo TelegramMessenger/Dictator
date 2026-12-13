@@ -291,6 +291,19 @@ final class ChatGoalsTests: XCTestCase {
         XCTAssertTrue(fake.read { fake.prompts.isEmpty })
     }
 
+    func testPauseReasonsUseTheCharacterLimitAndRequireAMarkerOnlyForReplies() {
+        let marker = "IS RATE LIMITING REQUESTS"
+        let short = String(repeating: "e\u{301}", count: 799 - marker.count) + marker
+        XCTAssertEqual(short.count, 799)
+        XCTAssertNotNil(GoalFailure.replyPauseReason(short))
+        XCTAssertNotNil(GoalFailure.pauseReason(short))
+        XCTAssertNil(GoalFailure.replyPauseReason("x" + short))
+        XCTAssertNil(GoalFailure.pauseReason("x" + short))
+        XCTAssertNil(GoalFailure.replyPauseReason("quota"))
+        XCTAssertNotNil(GoalFailure.pauseReason("quota"))
+        XCTAssertEqual(GoalFailure.replyPauseReason(ChatGoals.lockdownPause), ChatGoals.lockdownPause)
+    }
+
     func testFailedTurnsRetryPauseOrClear() {
         let fake = Fake()
         let goals = fake.goals()
