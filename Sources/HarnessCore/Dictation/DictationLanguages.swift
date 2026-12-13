@@ -480,7 +480,7 @@ public struct DictationRangeTranscript: Equatable, Sendable {
         if !replacedPartialText.isEmpty {
             let shown = replacedPartialText.joined(separator: " ")
             if value.isEmpty || (!value.utf8.elementsEqual(shown.utf8)
-                && DictationLiveWords.split(value).count * 2 < DictationLiveWords.split(shown).count) {
+                && DictationLiveWords.wordCount(value) * 2 < DictationLiveWords.wordCount(shown)) {
                 value = shown
             }
         }
