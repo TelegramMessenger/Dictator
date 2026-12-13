@@ -299,6 +299,19 @@ final class AIShortcutRunnerTests: LocalAgentTestCase {
 }
 
 final class AIShortcutStoreTests: LocalAgentTestCase {
+    func testIntentsMatchASCIITemplatesAndKeepUnicodeMatches() {
+        XCTAssertEqual(
+            AIShortcutSuggester.intents(in: "FACT-CHEC\u{212A}, summarize and group the links"),
+            ["summary", "links", "factcheck"]
+        )
+        XCTAssertEqual(
+            AIShortcutSuggester.intents(in: "О ЧЕ\u{0308}М эта заметка? Нужен ПЕРЕВОД."),
+            ["summary", "translate"]
+        )
+        XCTAssertEqual(AIShortcutSuggester.intents(in: "Check the output."), [])
+        XCTAssertEqual(AIShortcutSuggester.intents(in: ""), [])
+    }
+
     func testShortcutNormalizationKeepsRemovalSpacingAndTheLengthBoundary() {
         XCTAssertEqual(AIShortcutSuggester.normalize("First-\nLine\tNext"), "firstline next")
         XCTAssertEqual(AIShortcutSuggester.normalize("Check" + String(repeating: ".!", count: 4_000) + " Status"), "check status")

@@ -37,8 +37,17 @@ public enum AIShortcutSuggester {
         return templates.first { $0.id == id }
     }
 
+    private static let asciiIntents = templates.map { template in
+        (id: template.id, keywords: template.keywords.filter { $0.utf8.allSatisfy { $0 < 128 } })
+    }
+
     public static func intents(in text: String) -> [String] {
         let lowered = text.lowercased()
+        if lowered.utf8.allSatisfy({ $0 < 128 }) {
+            return asciiIntents.compactMap { intent in
+                intent.keywords.contains { lowered.range(of: $0, options: .literal) != nil } ? intent.id : nil
+            }
+        }
         return templates.filter { template in template.keywords.contains { lowered.contains($0) } }.map(\.id)
     }
 
