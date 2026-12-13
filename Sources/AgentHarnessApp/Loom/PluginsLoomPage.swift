@@ -1524,9 +1524,12 @@ final class PluginsLoomPage: DictatorLoomPage {
         let addOns = HarnessPlugins.all.filter {
             matches(query, $0.localizedName, $0.localizedSummary, $0.localizedDetail)
         }
-        if addOns.isEmpty {
+        guard !addOns.isEmpty else {
             result["emptyText"] = .string(emptyMessage(query))
+            result["addOns"] = .list([])
+            return
         }
+        let formatDownloadSize = L10n.makeDecimalFormatter()
         let oldImage = (controller.paths?.imageVersion ?? 0) < GuestScripts.imageVersion
         let records: [Value] = addOns.map { plugin in
             let installed = controller.installedPlugins.contains(plugin.id)
@@ -1591,7 +1594,7 @@ final class PluginsLoomPage: DictatorLoomPage {
                 "plugins.download.summary",
                 L10n.argument(plugin.localizedSummary),
                 L10n.argument(plugin.localizedDetail),
-                L10n.argument(plugin.downloadMB)
+                formatDownloadSize(NSNumber(value: plugin.downloadMB))
             )
             return .record([
                 "id": .string(plugin.id),
