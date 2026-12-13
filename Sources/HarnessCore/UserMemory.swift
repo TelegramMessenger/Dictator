@@ -129,8 +129,10 @@ public final class UserMemory {
         let turns = stored.turns.filter { TelegramAccount.id($0.chat) == account }
         guard !turns.isEmpty else { return }
         destination.lock.lock()
-        for turn in turns where !destination.stored.turns.contains(turn) {
+        var byDate = Dictionary(grouping: destination.stored.turns, by: \.date)
+        for turn in turns where byDate[turn.date]?.contains(turn) != true {
             destination.stored.turns.append(turn)
+            byDate[turn.date, default: []].append(turn)
         }
         destination.stored.turns.sort { $0.date < $1.date }
         let saved = destination.saveLocked()

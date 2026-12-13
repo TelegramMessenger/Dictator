@@ -51,6 +51,23 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertEqual(reopened.writes, 0)
     }
 
+    func testMovingConversationHistoryKeepsDistinctTurnsWithTheSameTimestamp() {
+        let source = make()
+        let destination = make()
+        destination.record(chat: "12-7", user: "fixture request", reply: "fixture reply")
+        source.record(chat: "12-7", user: "fixture request", reply: "fixture reply")
+        source.record(chat: "12-7", user: "fixture request", reply: "fixture reply", tainted: true)
+        source.record(chat: "12-7", user: "fixture request", reply: "fixture reply", tainted: true)
+        source.record(chat: "12-8", user: "fixture request", reply: "fixture reply")
+        source.record(chat: "13-7", user: "other account", reply: "other reply")
+
+        source.moveTurns(for: "12", to: destination)
+
+        XCTAssertEqual(source.turns.map(\.chat), ["13-7"])
+        XCTAssertEqual(destination.turns.map(\.chat), ["12-7", "12-7", "12-8"])
+        XCTAssertEqual(destination.turns.map(\.isTainted), [false, true, false])
+    }
+
     func testAQuickLookupDoesNotWaitForSlowDeepMemory() throws {
         let memory = make()
         _ = try memory.remember("The user's flight to Berlin leaves from terminal 2", kind: .fact, source: "chat").get()
