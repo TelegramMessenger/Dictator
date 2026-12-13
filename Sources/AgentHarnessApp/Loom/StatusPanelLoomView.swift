@@ -479,9 +479,11 @@ final class StatusPanelLoomView: NSView {
         let g = Int(round(max(0, min(1, rgb.greenComponent)) * 255))
         let b = Int(round(max(0, min(1, rgb.blueComponent)) * 255))
         let a = Int(round(max(0, min(1, rgb.alphaComponent)) * 255))
-        if a < 255 {
-            return String(format: "#%02x%02x%02x%02x", r, g, b, a)
-        }
-        return String(format: "#%02x%02x%02x", r, g, b)
+        let rgbValue = r << 16 | g << 8 | b
+        let hasAlpha = a < 255
+        let value = hasAlpha ? rgbValue << 8 | a : rgbValue
+        let hex = String(value, radix: 16)
+        let digits = hasAlpha ? 8 : 6
+        return "#" + String(repeating: "0", count: digits - hex.utf8.count) + hex
     }
 }
