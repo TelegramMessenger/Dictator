@@ -2,6 +2,15 @@ import XCTest
 @testable import HarnessCore
 
 final class TelegramFastPathTests: XCTestCase {
+    func testEscapeKeepsPlainTextAndCanonicalMarkerRules() {
+        let plain = "  Cafe\u{301}\tПример  🧪\u{2002}"
+        XCTAssertTrue(TelegramFastPath.escape(plain).utf8.elementsEqual(plain.utf8))
+
+        let varia = "\u{1FEF}\u{1FEF}"
+        let escaped = "`\u{2060}`"
+        XCTAssertTrue(TelegramFastPath.escape(varia).utf8.elementsEqual(escaped.utf8))
+    }
+
     func testClearTelegramReadRequestsAreRecognized() {
         XCTAssertEqual(TelegramFastPath.intent("give me last 100 messages from Work"), .lastMessages(chat: "Work", count: 100))
         XCTAssertEqual(TelegramFastPath.intent("Last 100 messages in Work chat"), .lastMessages(chat: "Work chat", count: 100))
