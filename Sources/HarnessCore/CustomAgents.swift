@@ -108,6 +108,23 @@ public struct CustomAgent: Codable, Equatable {
 
     public func groupPrompt(_ text: String, members: [CustomAgent], named: Bool, chat: String? = nil) -> String {
         let others = members.filter { $0.id != id }.map { "\($0.name) (\(CustomAgent.role($0.instructions)))" }
+        return groupPrompt(text, others: others, named: named, chat: chat)
+    }
+
+    static func groupPrompts(_ text: String, members: [CustomAgent], targets: [CustomAgent], named: Bool, chat: String) -> [(CustomAgent, String)] {
+        guard targets.count > 1 else {
+            return targets.map { ($0, $0.groupPrompt(text, members: members, named: named, chat: chat)) }
+        }
+        let roles = members.map { member in
+            (id: member.id, line: "\(member.name) (\(CustomAgent.role(member.instructions)))")
+        }
+        return targets.map { agent in
+            let others = roles.compactMap { $0.id == agent.id ? nil : $0.line }
+            return (agent, agent.groupPrompt(text, others: others, named: named, chat: chat))
+        }
+    }
+
+    private func groupPrompt(_ text: String, others: [String], named: Bool, chat: String?) -> String {
         return """
         You are "\(name)" in a Telegram group chat with the user and these AI agents: \(others.isEmpty ? "none" : others.joined(separator: "; ")).
         \(named ? CustomAgent.namedLine : CustomAgent.everyoneLine)

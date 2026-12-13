@@ -29,6 +29,28 @@ final class CustomAgentsTests: XCTestCase {
         XCTAssertEqual(CustomAgents(url: url, journal: Journal(url: nil)).all.map(\.id), [2])
     }
 
+    func testGroupPromptsPreserveTargetOrderAndEachAgentsOwnRole() {
+        let date = Date(timeIntervalSince1970: 1)
+        let members = [
+            CustomAgent(id: 1, name: "One", instructions: " \r\nCafe\u{301} reports. Extra detail.", created: date),
+            CustomAgent(id: 2, name: "Two", instructions: " \u{2028}保管する。", created: date),
+            CustomAgent(id: 3, name: "Three", instructions: "Review files. Keep this line.", created: date)
+        ]
+        let prompt = "Check the notes. 🌿"
+        for targets in [[CustomAgent](), [members[1]], [members[2], members[0]], members] {
+            for named in [false, true] {
+                let jobs = CustomAgent.groupPrompts(prompt, members: members, targets: targets, named: named, chat: "42")
+                XCTAssertEqual(jobs.map { $0.0.id }, targets.map(\.id))
+                for (job, target) in zip(jobs, targets) {
+                    let expected = target.groupPrompt(prompt, members: members, named: named, chat: "42")
+                    XCTAssertTrue(job.1.utf8.elementsEqual(expected.utf8))
+                }
+            }
+        }
+        let jobs = CustomAgent.groupPrompts(prompt, members: members, targets: members, named: false, chat: "42")
+        XCTAssertTrue(jobs[1].1.contains("these AI agents: One (Cafe\u{301} reports); Three (Review files)."))
+    }
+
     func testRoleKeepsTheFirstNonblankLineAndClipsWholeCharacters() {
         XCTAssertEqual(CustomAgent.role("\u{2003}\r\n\t\u{2028}...Plan the agenda. Support the group.\nMore instructions"), "Plan the agenda")
         XCTAssertEqual(CustomAgent.role(" ...Plan the agenda."), "")
