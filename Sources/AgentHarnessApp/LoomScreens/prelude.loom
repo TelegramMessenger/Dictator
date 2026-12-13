@@ -123,18 +123,21 @@ component PrimaryButton(title, enabled = true) {
     Button {
         Text(title).font(.subheadline).color(.accentText).padding(h: 14, v: 5)
     }.frame(minHeight: 26).background(.accent).hoverColor(.primaryHover).pressColor(.primaryPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+        .onPress { emit("controlPress", pressed, x, y, true) }
 }
 
 component SecondaryButton(title, enabled = true) {
     Button {
         Text(title).font(.subheadline).color(.accent).padding(h: 14, v: 5)
     }.frame(minHeight: 26).background(.surface).hoverColor(.buttonHover).pressColor(.buttonPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+        .onPress { emit("controlPress", pressed, x, y, false) }
 }
 
 component DestructiveButton(title, enabled = true) {
     Button {
         Text(title).font(.subheadline).color(.red).padding(h: 14, v: 5)
     }.frame(minHeight: 26).background(.surface).hoverColor(.buttonHover).pressColor(.buttonPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+        .onPress { emit("controlPress", pressed, x, y, false) }
 }
 
 component GlassActionButton(title, height = 30, inset = 14, tint = "", ink = .accent, enabled = true) {

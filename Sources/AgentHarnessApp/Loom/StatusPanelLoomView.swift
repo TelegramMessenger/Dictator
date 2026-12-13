@@ -160,6 +160,7 @@ final class StatusPanelLoomView: NSView {
 
     private(set) var model: StatusPanelModel?
     private(set) var selectedIndex: Int = -1
+    private let controlPress = DictatorControlPress()
     private var flatCommands: [StatusPanelCommand] = []
     private var lastShape: (Int, [Int])?
     private var commandIcons: [String: (symbol: String, color: NSColor)] = [:]
@@ -418,6 +419,8 @@ final class StatusPanelLoomView: NSView {
 
     private func handle(event: String, args: [Value]) {
         switch event {
+        case "controlPress":
+            controlPress.handle(args, in: loomView)
         case "selectStat":
             guard let model, case let .int(index)? = args.first, index >= 0, index < model.stats.count else { return }
             visit?(model.stats[index])

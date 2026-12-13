@@ -122,6 +122,8 @@ VStack(spacing: 0, alignment: .leading) {
                 .frame(width: tileWidth, height: 54)
                 .background(.card)
                 .cornerRadius(12)
+                .pressOpacity(1)
+                .onPress { emit("controlPress", pressed, x, y, false) }
                 .onTap { emit("selectStat", stat.index) }
                 .onHover { onItemHover(stat.index, hovering) }
                 .accessibilityLabel(stat.accessibilityLabel)
@@ -178,6 +180,8 @@ VStack(spacing: 0, alignment: .leading) {
                         .fillWidth()
                         .cornerRadius(9)
                         .disabled(!item.enabled)
+                        .pressOpacity(1)
+                        .onPress { emit("controlPress", pressed, x, y, false) }
                         .onTap {
                             if item.enabled {
                                 emit("selectCommand", item.commandIndex)

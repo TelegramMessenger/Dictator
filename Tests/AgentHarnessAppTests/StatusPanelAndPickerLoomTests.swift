@@ -198,6 +198,47 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
         XCTAssertNil(loom.element(id: "status-pulse"))
     }
 
+    func testStatusPanelPressLightsTheTileAtThePointer() throws {
+        let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 400))
+        let height = view.update(sampleModel([[makeCommand(.open)], [makeCommand(.quit)]]))
+        view.setFrameSize(NSSize(width: StatusPanelLoomView.width, height: height))
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        let loom = view.loomView
+        loom.updateNow()
+
+        let tile = try XCTUnwrap(loom.element(id: "status-stat-0"))
+        let layer = try XCTUnwrap(tile.renderObject as? CALayer)
+        let bounds = loom.rect(of: tile)
+        let local = CGPoint(x: 21, y: 17)
+        let location = loom.convert(CGPoint(x: bounds.minX + local.x, y: bounds.minY + local.y), to: nil)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: location, modifierFlags: [],
+                                                   timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                   eventNumber: 1, clickCount: 1, pressure: 1))
+        let press = DictatorControlPress()
+        var eventName: String?
+        loom.onEmit = { name, args in
+            eventName = name
+            press.handle(args, in: loom, event: event)
+        }
+        let action = try XCTUnwrap(tile.style.onPress)
+        loom.runtime.perform(action: action, on: tile, arguments: [.bool(true), .double(local.x), .double(local.y)])
+
+        XCTAssertEqual(eventName, "controlPress")
+        let overlay = try XCTUnwrap(layer.sublayers?.first { $0.name == "dictator-control-press" })
+        let gradient = try XCTUnwrap(overlay.sublayers?.first as? CAGradientLayer)
+        XCTAssertEqual(overlay.cornerRadius, 12)
+        XCTAssertEqual(gradient.position, local)
+        XCTAssertEqual(overlay.animation(forKey: "opacity")?.duration, 0.11)
+        if SettingsMotion.enabled {
+            let spring = try XCTUnwrap(layer.animation(forKey: "dictator-control-press") as? CASpringAnimation)
+            XCTAssertEqual(spring.stiffness, 620)
+            XCTAssertEqual(spring.damping, 34)
+        }
+        loom.runtime.perform(action: action, on: tile, arguments: [.bool(false), .double(local.x), .double(local.y)])
+    }
+
     func testStatusPanelLoomViewKeyboardNavigationSkipsDisabledRowsAndWraps() {
         let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 320))
         var ran: [StatusPanelCommand.Role] = []

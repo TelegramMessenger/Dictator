@@ -94,6 +94,7 @@ final class DictatorLoomPageView: NSView {
     var now: () -> CFTimeInterval = { CACurrentMediaTime() }
     private var titleLift: DictatorTitleLift?
     private let expansion = DictatorExpandMotion()
+    private let controlPress = DictatorControlPress()
 
     override var isFlipped: Bool { true }
 
@@ -122,7 +123,9 @@ final class DictatorLoomPageView: NSView {
         loomView.onEmit = { [weak self] event, args in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if event == "armExpansion" {
+                if event == "controlPress" {
+                    self.controlPress.handle(args, in: self.loomView)
+                } else if event == "armExpansion" {
                     guard DictatorPageMotion.active(self), args.count == 3,
                           let card = args[0].asString, let x = args[1].asDouble, let y = args[2].asDouble else { return }
                     self.expansion.arm(card, at: CGPoint(x: x, y: y), in: self.loomView)
