@@ -484,6 +484,26 @@ final class AIAssistantHistoryTurnsTests: LocalAgentTestCase {
         XCTAssertTrue(history.needsCompaction())
     }
 
+    func testCompactionRejectsAnUnreachableCharacterLimitAndKeepsTheFilterOrder() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let history = AIAssistantHistory(directory: directory, persistent: false)
+        let limit = AIAssistantHistory.compactAfterCharacters
+        let text = String(repeating: "界", count: limit / 3)
+        let first = history.append(outgoing: true, text: text)
+        let hidden = history.append(outgoing: false, text: "ignored")
+        let visible = history.append(outgoing: false, text: "x")
+        var visited: [Int32] = []
+
+        XCTAssertFalse(history.needsCompaction {
+            visited.append($0.id)
+            return $0.id == hidden.id
+        })
+        XCTAssertEqual(visited, [first.id, hidden.id, visible.id])
+
+        history.append(outgoing: true, text: String(repeating: "a", count: limit - text.count - 1))
+        XCTAssertTrue(history.needsCompaction(skip: { $0.id == hidden.id }))
+    }
+
     func testTurnsDescribeWhatTheUserSees() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("turns-\(UUID().uuidString)")
         AIAssistantTestStorage.configure(directory)

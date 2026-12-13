@@ -863,15 +863,20 @@ public final class AIAssistantHistory {
         if recent.count >= Self.compactAfterMessages {
             return true
         }
-        let bytes = recent.reduce(0) { $0 + records[$1].text.utf8.count }
-        guard bytes >= Self.compactAfterCharacters else {
+        var remainingBytes = recent.reduce(0) { $0 + records[$1].text.utf8.count }
+        guard remainingBytes >= Self.compactAfterCharacters else {
             return false
         }
         var characters = 0
         for index in recent {
-            characters += records[index].text.count
+            let text = records[index].text
+            characters += text.count
             if characters >= Self.compactAfterCharacters {
                 return true
+            }
+            remainingBytes -= text.utf8.count
+            if characters + remainingBytes < Self.compactAfterCharacters {
+                return false
             }
         }
         return false
