@@ -68,7 +68,7 @@ public enum LoopCommand: Equatable {
 
     public static func parse(_ rest: String) -> LoopCommand {
         let text = rest.trimmingCharacters(in: .whitespacesAndNewlines)
-        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let words = text.split(whereSeparator: \.isWhitespace)
         guard let first = words.first?.lowercased() else {
             return .list
         }
@@ -92,15 +92,15 @@ public enum LoopCommand: Equatable {
         }
         var prompt = text
         var seconds: Int?
-        if let leading = interval(words[0]) {
+        if let leading = interval(String(words[0])) {
             seconds = leading
-            prompt = String(text.dropFirst(words[0].count))
-        } else if words.count > 1, words[0].lowercased() == "every", let leading = interval(words[1]) ?? interval("1" + words[1]) {
+            prompt = String(text[words[0].endIndex...])
+        } else if words.count > 1, first == "every", let leading = interval(String(words[1])) ?? interval("1" + words[1]) {
             seconds = leading
-            prompt = words.dropFirst(2).joined(separator: " ")
+            prompt = String(text[words[1].endIndex...])
         } else if let trailing = trailingInterval(words) {
             seconds = trailing.seconds
-            prompt = words.dropLast(trailing.count).joined(separator: " ")
+            prompt = String(text[..<trailing.start])
         }
         prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else {
@@ -142,7 +142,7 @@ public enum LoopCommand: Equatable {
         return overflow ? nil : result
     }
 
-    static func trailingInterval(_ words: [String]) -> (seconds: Int, count: Int)? {
+    static func trailingInterval(_ words: [Substring]) -> (seconds: Int, start: String.Index)? {
         let lowered = words.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
         guard lowered.count >= 3, let every = lowered.lastIndex(of: "every"), every > 0 else {
             return nil
@@ -153,12 +153,12 @@ public enum LoopCommand: Equatable {
             guard let value = interval(tail[0]) ?? seconds(1, unit: tail[0]) else {
                 return nil
             }
-            return (value, 2)
+            return (value, words[every].startIndex)
         case 2:
             guard let number = Int(tail[0]), number > 0, let value = seconds(number, unit: tail[1]) else {
                 return nil
             }
-            return (value, 3)
+            return (value, words[every].startIndex)
         default:
             return nil
         }
