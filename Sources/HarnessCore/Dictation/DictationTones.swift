@@ -300,7 +300,7 @@ public struct DictationTones {
     }
 
     static func wav(_ pcm: [Int16], sampleRate: Int) -> Data {
-        var data = Data()
+        var data = Data(capacity: 44 + pcm.count * 2)
         func text(_ value: String) {
             data.append(contentsOf: Array(value.utf8))
         }
@@ -323,9 +323,8 @@ public struct DictationTones {
         u16(16)
         text("data")
         u32(UInt32(pcm.count * 2))
-        for sample in pcm {
-            u16(UInt16(bitPattern: sample))
-        }
+        let samples = pcm.map { $0.littleEndian }
+        samples.withUnsafeBufferPointer { data.append($0) }
         return data
     }
 }

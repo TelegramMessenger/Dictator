@@ -60,6 +60,18 @@ final class DictationTonesTests: XCTestCase {
         XCTAssertGreaterThan(limited[3], -DictationTones.ceiling)
     }
 
+    func testWAVPreservesSignedSampleBytesWithoutPadding() {
+        let wav = DictationTones.wav([.min, -2, 0, 0x1234, .max], sampleRate: 16_000)
+        XCTAssertEqual(Array(wav.suffix(10)), [0x00, 0x80, 0xfe, 0xff, 0, 0, 0x34, 0x12, 0xff, 0x7f])
+        XCTAssertEqual(Array(wav[40..<44]), [10, 0, 0, 0])
+        XCTAssertEqual(Array(wav[24..<28]), [0x80, 0x3e, 0, 0])
+        XCTAssertEqual(wav.count, 54)
+
+        let empty = DictationTones.wav([], sampleRate: 16_000)
+        XCTAssertEqual(empty.count, 44)
+        XCTAssertEqual(Array(empty.suffix(4)), [0, 0, 0, 0])
+    }
+
     func testWAVDataIs16BitMono48kHzAndScalesWithVolume() {
         let wav = Self.tones.wav(.start, volume: 1)
         let count = Self.tones.samples[.start]!.count
