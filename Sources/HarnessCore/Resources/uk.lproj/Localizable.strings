@@ -1597,6 +1597,8 @@
 "diagnostic.fileTransfer.not.plain" = "переданий файл — не звичайний файл";
 "diagnostic.fileTransfer.wrong.size" = "переданий файл має неправильний розмір";
 "diagnostic.fileTransfer.unreadable" = "не вдалося прочитати переданий файл";
+"diagnostic.ChatTimers.couldn.t.save.the.timer" = "не вдалося зберегти таймер";
+"diagnostic.UserMemory.memory.was.cleared.during.the.review" = "пам'ять очистили під час перевірки";
 "diagnostic.fileTransfer.not.passed" = "не вдалося передати файл далі";
 "diagnostic.fileTransfer.damaged" = "переданий файл надійшов пошкодженим";
 "diagnostic.fileTransfer.expected.base64" = "очікувалися дані в base64";

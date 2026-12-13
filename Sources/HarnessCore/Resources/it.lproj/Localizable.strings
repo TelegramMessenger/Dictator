@@ -1597,6 +1597,8 @@
 "diagnostic.fileTransfer.not.plain" = "il file trasferito non è un file normale";
 "diagnostic.fileTransfer.wrong.size" = "il file trasferito ha una dimensione errata";
 "diagnostic.fileTransfer.unreadable" = "impossibile leggere il file trasferito";
+"diagnostic.ChatTimers.couldn.t.save.the.timer" = "impossibile salvare il timer";
+"diagnostic.UserMemory.memory.was.cleared.during.the.review" = "la memoria è stata cancellata durante la revisione";
 "diagnostic.fileTransfer.not.passed" = "impossibile inoltrare il file trasferito";
 "diagnostic.fileTransfer.damaged" = "il file trasferito non è arrivato integro";
 "diagnostic.fileTransfer.expected.base64" = "erano attesi dati base64";
