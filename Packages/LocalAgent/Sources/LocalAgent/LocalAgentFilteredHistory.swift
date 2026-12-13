@@ -27,9 +27,9 @@ struct LocalAgentFilteredHistory {
             }
             result.incomplete = forward ? page.newerNotLoaded : page.olderNotLoaded
             result.earlierElsewhere = page.olderElsewhere
-            let ordered = forward ? page.messages : Array(page.messages.reversed())
             var next = cursor
-            for message in ordered.prefix(size) {
+            for offset in 0 ..< min(size, page.messages.count) {
+                let message = page.messages[forward ? offset : page.messages.count - 1 - offset]
                 result.scanned += 1
                 guard seen.insert(message.id).inserted else { continue }
                 if !message.details.sending {
@@ -49,7 +49,7 @@ struct LocalAgentFilteredHistory {
                 result.next = next
                 break
             }
-            guard ordered.count >= size, next != cursor else { break }
+            guard page.messages.count >= size, next != cursor else { break }
             cursor = next
             if result.scanned == scanLimit { result.next = cursor }
         }
