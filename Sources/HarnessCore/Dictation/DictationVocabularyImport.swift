@@ -70,7 +70,12 @@ public enum DictationVocabularyImport {
         guard candidates.indices.contains(index) else { return false }
         var chosen = candidates
         chosen[index].checked = true
-        return DictationVocabulary.rejectedLines(in: adding(chosen, to: terms)) == DictationVocabulary.rejectedLines(in: terms)
+        return validatedAddition(chosen, to: terms) != nil
+    }
+
+    public static func validatedAddition(_ chosen: [DictationImportCandidate], to terms: [DictationTerm]) -> [DictationTerm]? {
+        let updated = adding(chosen, to: terms)
+        return DictationVocabulary.rejectedLines(in: updated) == DictationVocabulary.rejectedLines(in: terms) ? updated : nil
     }
 
     public static func visible(_ candidates: [DictationImportCandidate]) -> [DictationImportCandidate] {

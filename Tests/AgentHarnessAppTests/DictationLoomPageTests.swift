@@ -553,6 +553,53 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(aside.count, 1)
     }
 
+    func testAddImportRefreshesConflictsWithPendingVocabularyEdits() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        let data = Data(#"{"settings":{"custom_words":["Blue Crane","Lanivor"]}}"#.utf8)
+        let found = try XCTUnwrap(DictationVocabularyImport.handy(data, now: Date()))
+        page.readImport = { done in done(found, nil) }
+        page.handle(event: "startImport", args: [])
+        XCTAssertEqual(page.state.importCandidates?.map(\.checked), [true, true])
+
+        page.handle(event: "setVocabulary", args: [.string("Crane Lake -> Aurora")])
+        page.handle(event: "addImport", args: [])
+        let saved = DictationVocabularyStore(url: vocabularyFile)
+        XCTAssertEqual(saved.entries.map(\.written), ["Aurora"])
+        XCTAssertTrue(saved.current.rejected.isEmpty)
+        let rows = try XCTUnwrap(page.state.importCandidates)
+        XCTAssertEqual(rows.map(\.term.written), ["Lanivor", "Blue Crane"])
+        XCTAssertEqual(rows.map(\.checked), [true, false])
+        XCTAssertEqual(rows.last?.reason, DictationVocabularyImport.conflict)
+
+        page.handle(event: "addImport", args: [])
+        XCTAssertNil(page.state.importCandidates)
+        XCTAssertEqual(DictationVocabularyStore(url: vocabularyFile).entries.map(\.written), ["Aurora", "Lanivor"])
+        XCTAssertEqual(store.vocabulary.current.terms, ["Lanivor"])
+    }
+
+    func testAddImportRechecksCapacityAfterAnExternalEdit() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        let word = DictationTerm(written: "Lanivor", heard: [], source: DictationTerm.imported, added: nil)
+        page.readImport = { done in
+            done([DictationImportCandidate(term: word, origin: "Handy", checked: true)], nil)
+        }
+        page.handle(event: "startImport", args: [])
+        let other = DictationVocabularyStore(url: vocabularyFile)
+        let entries = (0 ..< DictationVocabulary.maximumLines).map {
+            DictationTerm(written: "existing\($0)", heard: [], source: DictationTerm.manual, added: nil)
+        }
+        XCTAssertTrue(other.update { _ in entries })
+        page.handle(event: "addImport", args: [])
+        XCTAssertEqual(DictationVocabularyStore(url: vocabularyFile).entries.count, entries.count)
+        XCTAssertTrue(store.vocabulary.current.rejected.isEmpty)
+        XCTAssertEqual(page.makeState()["showsImport"], .bool(true))
+        XCTAssertEqual(page.makeState()["importCanAdd"], .bool(false))
+    }
+
     func testAddImportRetriesAfterAnExternalEdit() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let store = makeStore()

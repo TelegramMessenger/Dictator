@@ -14,6 +14,12 @@ Existing automations that call `today_events` use the Mac Calendar connection an
 
 Builds with a configured Google OAuth client also show **Google Calendar**. Choose **Connect** there to sign in directly with Google. When both connections are active, the agent uses the Mac calendars by default. Choose **Use Google Calendar** in the Google Calendar row to switch.
 
+## Import a dictation vocabulary
+
+In Dictation settings, choose **Import from Handy**, review the selected words and click **Add Checked**.
+If a vocabulary edit makes the selection conflict or exceed the line limit, the preview stays open and updates the checkboxes.
+Review the remaining selection and click **Add Checked** again. No words from that import are saved until the selection fits.
+
 ## Chat commands
 
 Everything the Agent Harness window does can also be done from the assistant chat in Telegram, without the AI model.
