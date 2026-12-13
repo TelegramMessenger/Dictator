@@ -184,6 +184,11 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
         XCTAssertEqual(try frame("status-stat-0").width, 93, accuracy: 0.01)
         XCTAssertEqual(try frame("status-stat-2").minX, 214, accuracy: 0.01)
         XCTAssertEqual(try frame("status-cmd-label-open").minX - frame("status-cmd-open").minX, 43, accuracy: 0.5)
+        let icon = try XCTUnwrap(loom.element(id: "status-cmd-icon-open"))
+        let iconLayer = try XCTUnwrap(icon.renderObject as? CALayer)
+        let image = try XCTUnwrap(iconLayer.contents.map { $0 as! CGImage })
+        let expected = try XCTUnwrap(DictatorLoomTheme.image(named: icon.style.image))
+        XCTAssertEqual(image.dataProvider?.data as Data?, expected.dataProvider?.data as Data?)
 
         if SettingsMotion.enabled {
             let pulse = try XCTUnwrap(loom.element(id: "status-pulse"))
@@ -237,6 +242,40 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
             XCTAssertEqual(spring.damping, 34)
         }
         loom.runtime.perform(action: action, on: tile, arguments: [.bool(false), .double(local.x), .double(local.y)])
+    }
+
+    func testStatusPanelKeepsTheHoveredRowThroughStatusRefreshes() throws {
+        let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 400))
+        var model = sampleModel([[makeCommand(.open)], [makeCommand(.quit)]])
+        let height = view.update(model)
+        view.setFrameSize(NSSize(width: StatusPanelLoomView.width, height: height))
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        let loom = view.loomView
+        loom.updateNow()
+        let row = try XCTUnwrap(loom.element(id: "status-cmd-open"))
+        let highlight = try XCTUnwrap(loom.element(id: "status-highlight-open-0"))
+        XCTAssertEqual(highlight.style.opacity, 0)
+        let frame = loom.rect(of: row)
+        let point = loom.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
+        let move = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+                                                  timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                  eventNumber: 0, clickCount: 0, pressure: 0))
+        loom.mouseMoved(with: move)
+        loom.updateNow()
+        XCTAssertEqual(loom.runtime.value(of: "hoveredIndex"), .int(3))
+        XCTAssertEqual(highlight.style.opacity, 0.08)
+        model.detail = "Telegram connected"
+        _ = view.update(model, animated: true)
+        XCTAssertEqual(loom.runtime.value(of: "hoveredIndex"), .int(3))
+        XCTAssertTrue(loom.element(id: "status-highlight-open-0") === highlight)
+        XCTAssertEqual(highlight.style.opacity, 0.08)
+        loom.mouseExited(with: move)
+        loom.updateNow()
+        XCTAssertEqual(loom.runtime.value(of: "hoveredIndex"), .int(-1))
+        XCTAssertEqual(highlight.style.opacity, 0)
+        window.contentView = nil
     }
 
     func testStatusPanelLoomViewKeyboardNavigationSkipsDisabledRowsAndWraps() {

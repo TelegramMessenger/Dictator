@@ -163,8 +163,6 @@ final class StatusPanelLoomView: NSView {
     private let controlPress = DictatorControlPress()
     private var flatCommands: [StatusPanelCommand] = []
     private var lastShape: (Int, [Int])?
-    private var commandIcons: [String: (symbol: String, color: NSColor)] = [:]
-    private var rasterizedIcons: [String: CGImage] = [:]
 
     var activate: ((StatusPanelCommand) -> Void)?
     var visit: ((StatusPanelStat) -> Void)?
@@ -221,7 +219,6 @@ final class StatusPanelLoomView: NSView {
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        rasterizedIcons.removeAll()
         updateTheme()
     }
 
@@ -256,11 +253,11 @@ final class StatusPanelLoomView: NSView {
         let nextShape = (model.stats.count, model.groups.map(\.count))
         if let lastShape, lastShape.0 != nextShape.0 || lastShape.1 != nextShape.1 {
             selectedIndex = -1
+            loomView.runtime.set("hoveredIndex", .int(-1))
         }
         lastShape = nextShape
 
         flatCommands = model.groups.flatMap { $0 }
-        commandIcons.removeAll(keepingCapacity: true)
 
         let tileWidth = Self.tileWidth(forCount: model.stats.count)
         let statValues: [Value] = model.stats.enumerated().map { index, stat in
@@ -282,15 +279,12 @@ final class StatusPanelLoomView: NSView {
                 let commandIndex = nextCommandIndex
                 nextFlatIndex += 1
                 nextCommandIndex += 1
-                let hex = Self.hexString(for: command.color)
-                let iconKey = "status-cmd:\(command.symbol):\(hex)"
-                commandIcons[iconKey] = (symbol: command.symbol, color: command.color)
                 return .record([
                     "id": .string("\(command.role.rawValue)-\(commandIndex)"),
                     "role": .string(command.role.rawValue),
                     "flatIndex": .int(flatIndex),
                     "commandIndex": .int(commandIndex),
-                    "icon": .string(iconKey),
+                    "icon": .string("icon:\(command.symbol):\(Self.hexString(for: command.color))"),
                     "title": .string(command.title),
                     "shortcut": .string(command.shortcut ?? ""),
                     "enabled": .bool(command.enabled)
@@ -320,7 +314,6 @@ final class StatusPanelLoomView: NSView {
         loomView.runtime.set("tileWidth", .double(Double(tileWidth)))
         loomView.runtime.set("groups", .list(groupValues))
         loomView.runtime.set("selectedIndex", .int(selectedIndex))
-        loomView.runtime.set("hoveredIndex", .int(-1))
 
         brainView.update(ready: model.ready, busy: model.busy, working: model.working, animated: animated)
         applyBorderColor()
@@ -411,8 +404,7 @@ final class StatusPanelLoomView: NSView {
     }
 
     func updateTheme() {
-        rasterizedIcons.removeAll()
-        loomView.update(theme: makeContext())
+        loomView.update(theme: DictatorLoomTheme.context())
         applyBorderColor()
         brainView.updateTheme()
     }
@@ -455,33 +447,6 @@ final class StatusPanelLoomView: NSView {
         return flatCommands[commandIndex].enabled
     }
 
-    private func makeContext() -> LoomUIContext {
-        var context = DictatorLoomTheme.context()
-        let baseImages = context.theme.images
-        context.theme.images = { [weak self] name in
-            if name.hasPrefix("status-cmd:") {
-                return MainActor.assumeIsolated {
-                    self?.resolveCommandIcon(named: name)
-                }
-            }
-            return baseImages?(name)
-        }
-        return context
-    }
-
-    private func resolveCommandIcon(named key: String) -> CGImage? {
-        if let cached = rasterizedIcons[key] {
-            return cached
-        }
-        guard let spec = commandIcons[key] else { return nil }
-        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        guard let image = Self.symbolIcon(symbol: spec.symbol, color: spec.color, scale: scale) else {
-            return nil
-        }
-        rasterizedIcons[key] = image
-        return image
-    }
-
     private func applyBorderColor() {
         let theme = DictatorLoomTheme.theme()
         let text = NSColor(cgColor: theme.color(nil, default: "text")) ?? .labelColor
@@ -518,9 +483,5 @@ final class StatusPanelLoomView: NSView {
             return String(format: "#%02x%02x%02x%02x", r, g, b, a)
         }
         return String(format: "#%02x%02x%02x", r, g, b)
-    }
-
-    private static func symbolIcon(symbol: String, color: NSColor, scale: CGFloat) -> CGImage? {
-        SettingsTheme.icon(symbol, color, scale: scale)
     }
 }

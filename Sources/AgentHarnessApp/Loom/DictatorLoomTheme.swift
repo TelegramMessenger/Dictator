@@ -6,6 +6,10 @@ import LoomUI
 @MainActor
 enum DictatorLoomTheme {
     static func color(named name: String) -> NSColor {
+        if case let .rgba(value)? = ColorRef(string: name),
+           let color = NSColor(cgColor: LoomTheme.rgb(value >> 8, CGFloat(value & 0xff) / 255)) {
+            return color
+        }
         switch name {
         case "accent": return SettingsColors.accent
         case "violet": return SettingsColors.violet

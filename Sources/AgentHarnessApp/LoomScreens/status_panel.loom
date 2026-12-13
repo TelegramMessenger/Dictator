@@ -14,6 +14,17 @@ state hoveredIndex = -1
 
 func isItemHighlighted(idx) = selectedIndex == idx || (selectedIndex < 0 && hoveredIndex == idx)
 
+component StatusHighlight(itemID, visible, radius) {
+    Rect()
+        .fill(.text)
+        .opacity(visible ? 0.08 : 0)
+        .fillWidth()
+        .fillHeight()
+        .cornerRadius(radius)
+        .animation(duration: motionEnabled ? 0.15 : 0, curve: "easeOut")
+        .id("status-highlight-\(itemID)")
+}
+
 func onItemHover(idx, isHovering) {
     if isHovering {
         hoveredIndex = idx
@@ -90,14 +101,7 @@ VStack(spacing: 0, alignment: .leading) {
             for stat in slice(stats, 0, 6) key stat.id {
                 Button {
                     ZStack(alignment: .center) {
-                        if isItemHighlighted(stat.index) {
-                            Rect()
-                                .fill(.text)
-                                .opacity(0.08)
-                                .fillWidth()
-                                .fillHeight()
-                                .cornerRadius(12)
-                        }
+                        StatusHighlight(itemID: stat.id, visible: isItemHighlighted(stat.index), radius: 12)
                         VStack(spacing: 2, alignment: .center) {
                             Text(stat.value)
                                 .fontSize(stat.valueSize)
@@ -144,17 +148,11 @@ VStack(spacing: 0, alignment: .leading) {
                     for item in slice(group.items, 0, 20) key item.id {
                         Button {
                             ZStack(alignment: .leading) {
-                                if item.enabled && isItemHighlighted(item.flatIndex) {
-                                    Rect()
-                                        .fill(.text)
-                                        .opacity(0.08)
-                                        .fillWidth()
-                                        .fillHeight()
-                                        .cornerRadius(9)
-                                }
+                                StatusHighlight(itemID: item.id, visible: item.enabled && isItemHighlighted(item.flatIndex), radius: 9)
                                 HStack(spacing: 10, alignment: .center) {
                                     Image(item.icon).frame(width: 26, height: 26)
                                         .opacity(item.enabled ? 1 : 0.4)
+                                        .id("status-cmd-icon-\(item.role)")
                                     Text(item.title)
                                         .font(size: 13)
                                         .color(.text)
