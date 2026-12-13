@@ -1096,6 +1096,18 @@ final class EngineEnvironment: LocalAgentEnvironment {
     }
 }
 
+final class StarsCSVTests: LocalAgentTestCase {
+    func testStarsCSVQuotesTextWithoutChangingNumericFields() {
+        let item = LocalAgentStarsTransaction(
+            id: "row \"one\"", date: 0, nanos: -1_234_000_000, source: "sample, export",
+            title: "=sample\nnext", kind: "note", pending: true, messageId: 42
+        )
+        let data = LocalAgentActionDispatcher.starsCSV([item], currency: "Fixture, unit")
+        let row = ",0,-1.234,\"Fixture, unit\",out,\"sample, export\",,,note,\"'=sample\nnext\",pending,42,\"row \"\"one\"\"\"\r\n"
+        XCTAssertTrue(data.suffix(row.utf8.count).elementsEqual(row.utf8))
+    }
+}
+
 final class LocalAgentEngineActionTests: LocalAgentTestCase {
     private var environment: EngineEnvironment!
     private var dispatcher: LocalAgentActionDispatcher!

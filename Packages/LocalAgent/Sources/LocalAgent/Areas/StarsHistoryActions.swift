@@ -340,24 +340,25 @@ extension LocalAgentActionDispatcher {
         formatter.timeZone = .current
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         var lines = ["date,unix_time,amount,currency,direction,counterparty,counterparty_id,username,kind,title,status,message_id,transaction_id"]
+        let escapedCurrency = csvCell(currency)
         for item in items {
             let counterparty = item.counterparty?.title ?? (item.hiddenCounterparty ? "hidden" : item.source ?? "")
             let cells = [
                 formatter.string(from: Date(timeIntervalSince1970: TimeInterval(item.date))),
                 String(item.date),
                 amountText(item.nanos),
-                currency,
+                escapedCurrency,
                 item.nanos < 0 ? "out" : "in",
-                csvText(counterparty),
-                item.counterparty?.id ?? "",
-                csvText(item.counterparty?.username ?? ""),
-                csvText(item.kind ?? ""),
-                csvText(item.title ?? ""),
+                csvCell(csvText(counterparty)),
+                csvCell(item.counterparty?.id ?? ""),
+                csvCell(csvText(item.counterparty?.username ?? "")),
+                csvCell(csvText(item.kind ?? "")),
+                csvCell(csvText(item.title ?? "")),
                 item.status,
                 item.messageId.map { String($0) } ?? "",
-                csvText(item.id)
+                csvCell(csvText(item.id))
             ]
-            lines.append(cells.map(csvCell).joined(separator: ","))
+            lines.append(cells.joined(separator: ","))
         }
         return Data(("\u{FEFF}" + lines.joined(separator: "\r\n") + "\r\n").utf8)
     }
