@@ -146,13 +146,13 @@ public struct DesignSource {
             }
         }
         var hidden = [Bool](repeating: false, count: lines.count)
-        func size() -> Int {
+        func size(in range: Range<Int>) -> Int {
             var total = 0
-            var index = 0
-            while index < lines.count {
+            var index = range.lowerBound
+            while index < range.upperBound {
                 if hidden[index] {
                     var end = index
-                    while end + 1 < lines.count, hidden[end + 1] {
+                    while end + 1 < range.upperBound, hidden[end + 1] {
                         end += 1
                     }
                     total += DesignSource.marker(index ... end).utf8.count + 1
@@ -164,7 +164,7 @@ public struct DesignSource {
             }
             return total
         }
-        var current = size()
+        var current = sizes.reduce(0, +)
         if current > budget {
             let candidates = blocks().filter { block in
                 !(block.open + 1 ..< block.close).contains { forced[$0] }
@@ -184,10 +184,19 @@ public struct DesignSource {
                 guard inner.contains(where: { !hidden[$0] }) else {
                     continue
                 }
+                var start = inner.lowerBound
+                var end = inner.upperBound
+                while start > 0, hidden[start - 1] {
+                    start -= 1
+                }
+                while end < lines.count, hidden[end] {
+                    end += 1
+                }
+                current -= size(in: start ..< end)
                 for index in inner {
                     hidden[index] = true
                 }
-                current = size()
+                current += DesignSource.marker(start ... (end - 1)).utf8.count + 1
             }
         }
         if current > budget {

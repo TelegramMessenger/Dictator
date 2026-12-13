@@ -2,6 +2,10 @@
 
 Chat commands, the command line, agents working together, and Loom widgets.
 
+## Search Settings
+
+Type one or more words in the Settings sidebar. Each word can match the setting name, its section or a keyword. Nonbreaking spaces and tabs separate words just like ordinary spaces.
+
 ## Connect Calendar
 
 Choose **Plugins → Calendar → Connect → Allow** to give Dictator full calendar access. You can connect before starting the VM. The Calendar row shows the number of visible calendars and their accounts, including iCloud, Exchange, CalDAV and Google accounts that sync with Calendar on this Mac.
@@ -13,6 +17,12 @@ Ask “Which calendars can you see?”, “What’s on my work calendar today?�
 Existing automations that call `today_events` use the Mac Calendar connection and keep their Mac script approval rule.
 
 Builds with a configured Google OAuth client also show **Google Calendar**. Choose **Connect** there to sign in directly with Google. When both connections are active, the agent uses the Mac calendars by default. Choose **Use Google Calendar** in the Google Calendar row to switch.
+
+## Import a dictation vocabulary
+
+In Dictation settings, choose **Import from Handy**, review the selected words and click **Add Checked**.
+If a vocabulary edit makes the selection conflict or exceed the line limit, the preview stays open and updates the checkboxes.
+Review the remaining selection and click **Add Checked** again. No words from that import are saved until the selection fits.
 
 ## Chat commands
 
@@ -32,13 +42,17 @@ A change that loosens security (a looser rule, Full Access, auto-approval,
 unblocking a chat, a higher limit, a new MCP server, turning internet on) still has to be approved on the Mac. Secret values are typed on the Mac, never in chat.
 
 Local memory search and deduplication normalize ASCII text directly. Text with non-ASCII characters uses Unicode
-letter and number matching.
+letter and number matching. When you use `/remember` to expand a saved fact, the existing phrase must match
+whole words after normalization. For example, “Review project 10” no longer replaces “Review project 1”.
 
+If you replace a goal while a chat reply is streaming, the old turn cannot spend the new goal’s budget, retry it or cancel it.
 Resetting an assistant conversation clears both its current goal and its last finished goal from the local goal store.
+
+For a repeating prompt, put the interval before or after the text. Both `/loop every 5m <prompt>` and `/loop <prompt> every 5 minutes` keep line breaks, tabs and spacing inside the prompt.
 
 The scheduler checks for work at startup and waits 15 seconds after each check. Restarting it replaces the previous timer so checks stay on a single schedule.
 
-After a break, recurring automations run once and resume on their original schedule. Whole-day intervals follow the local calendar.
+If recurring automations miss runs while paused or while the app is closed, they run once when they resume and keep their original schedule. Whole-day intervals follow the local calendar.
 
 An automation that is waiting to start uses its current settings. Pausing, removing, or moving it to a later time takes effect before the next run starts. A run that has already started can still finish.
 
@@ -145,6 +159,9 @@ When the agent is stopped, they read the last saved count.
 
 ## Agents working together
 
+Renaming a custom agent keeps its current work folder in the VM. If a new agent's name would give it the
+same folder as an existing agent, it gets a separate folder. Existing files are never moved by a rename.
+
 Custom agents are named specialists with their own memory. Any agent can ask another (`ask_agent`), ask several in
 parallel (`ask_agents`), or hand one a whole job in the background (`delegate_to_agent`); the delegating agent gets a
 turn with the result. An asked agent treats a teammate's request as work within its role, so a "director" agent can
@@ -166,6 +183,9 @@ fails or is slow. `/recall <question>` searches from chat.
 Clearing shared memory also discards pending and already cached recall context on the Mac.
 It resets the local vector cache, including on disk. Earlier lookups and background indexing cannot put those vectors
 back after a reset or a change of embedding model.
+If a memory review is still running when you clear memory, its remaining changes are discarded.
+
+If you delete a fact or change its text while `/recall` ranks matches, it skips that fact for this search.
 
 Deep Memory is a default plugin that runs [Hindsight](https://github.com/vectorize-io/hindsight) (MIT), an
 open-source agent memory engine, inside the VM: PostgreSQL with pgvector, multilingual ONNX embeddings
@@ -210,6 +230,9 @@ client):
 - `vm/console.log`: the guest console;
 - `sessions.json`: maps chats to Hermes sessions;
 - `telegram-permissions.json` and `mac-permissions.json`: the policies.
+
+In Computer → Virtual Machine, automatic disk growth keeps your pending CPU and memory edits.
+Apply uses the updated disk size. Revert restores the latest saved settings.
 
 The app starts provisioning in the background when it opens without a VM, so it runs while the user connects
 Telegram and chooses a model. Removing the VM turns that off until the user sets one up again.

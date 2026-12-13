@@ -72,7 +72,7 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
     }
 
-    private struct TokenIndex {
+    fileprivate struct TokenIndex {
         var items: [(owner: Int, words: [String])] = []
         var buckets: [String: [Int]] = [:]
 
@@ -82,6 +82,10 @@ public struct DictationVocabulary: Equatable, Sendable {
             for word in Set(words) {
                 buckets[word, default: []].append(id)
             }
+        }
+
+        func blocks(_ words: [String]) -> Bool {
+            near(words).contains { DictationVocabulary.overlaps(words, $0.words) }
         }
 
         func near(_ words: [String]) -> [(owner: Int, words: [String])] {
@@ -96,13 +100,24 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
     }
 
+    struct HintRules {
+        let availableLines: Int
+        fileprivate let heards: TokenIndex
+        fileprivate let alternatives: TokenIndex
+
+        func blocks(_ hint: String) -> Bool {
+            let words = DictationVocabulary.words(hint)
+            return heards.blocks(words) || alternatives.blocks(words)
+        }
+    }
+
     public let terms: [String]
     public let rejected: [String]
     public let rejectedReasons: [Rejection]
     public let hints: [String]
     let pairs: [Pair]
     private let table: [String: String?]
-    private let phrases: [[String]]
+    private let phrasesByFirstWord: [String: [[String]]]
     private let regex: NSRegularExpression?
 
     private static let sentenceStart = try! NSRegularExpression(pattern: "(?:^|[.!?…]\\h+|\\n\\h*)$")
@@ -111,7 +126,7 @@ public struct DictationVocabulary: Equatable, Sendable {
         terms.isEmpty && pairs.isEmpty
     }
 
-    public init(entries: [DictationTerm]) {
+    private static func validate(_ entries: [DictationTerm]) -> (terms: [String], kept: [Row], rejected: [String], reasons: [Rejection], hintRules: HintRules) {
         var rejected: [String] = []
         var reasons: [Rejection] = []
         func reject(_ text: String, _ reason: Rejection) {
@@ -209,13 +224,9 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
         rows = kept
 
-        var heards = TokenIndex()
-        for (index, row) in rows.enumerated() {
-            heards.add(row.heard, owner: index)
-        }
         terms = terms.filter { term in
             let words = Self.words(term)
-            let blocked = heards.near(words).contains { Self.overlaps(words, $0.words) }
+            let blocked = accepted.blocks(words)
             if blocked { reject(term, .overlap) }
             return !blocked
         }
@@ -242,11 +253,25 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
         terms = terms.filter { term in
             let words = Self.words(term)
-            let blocked = alternatives.near(words).contains { Self.overlaps(words, $0.words) }
+            let blocked = alternatives.blocks(words)
             if blocked { reject(term, .conflict) }
             return !blocked
         }
 
+        let rules = HintRules(availableLines: maximumLines - lines.count, heards: accepted, alternatives: alternatives)
+        return (terms, kept, rejected, reasons, rules)
+    }
+
+    static func hintRules(in entries: [DictationTerm]) -> HintRules {
+        validate(entries).hintRules
+    }
+
+    static func rejectedLines(in entries: [DictationTerm]) -> [String] {
+        validate(entries).rejected
+    }
+
+    public init(entries: [DictationTerm]) {
+        let (terms, kept, rejected, reasons, _) = Self.validate(entries)
         self.terms = terms
         self.pairs = kept.map(\.pair)
         self.rejected = rejected
@@ -264,8 +289,9 @@ public struct DictationVocabulary: Equatable, Sendable {
             table[row.heardKey] = .some(row.pair.written)
         }
         self.table = table
-        phrases = table.keys.map { $0.split(separator: " ").map(String.init) }.filter { $0.count > 1 }
-        regex = Self.wholeWords(Set(table.keys))
+        let phrases = table.keys.map { $0.split(separator: " ").map(String.init) }.filter { $0.count > 1 }
+        phrasesByFirstWord = Dictionary(grouping: phrases) { Self.strip($0[0]) }
+        regex = kept.isEmpty ? nil : Self.wholeWords(Set(table.keys))
     }
 
     static func wholeWords(_ phrases: Set<String>) -> NSRegularExpression? {
@@ -287,20 +313,19 @@ public struct DictationVocabulary: Equatable, Sendable {
         var result = ""
         var last = 0
         for match in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
-            result += source.substring(with: NSRange(location: last, length: match.range.location - last))
             let found = source.substring(with: match.range)
-            if let entry = table[Self.key(found)], var replacement = entry {
-                if let first = found.first, first.isUppercase, replacement == replacement.lowercased(), let letter = replacement.first, letter.isLetter,
-                   Self.sentenceStart.firstMatch(in: text, range: NSRange(location: 0, length: match.range.location)) != nil {
-                    replacement = letter.uppercased() + replacement.dropFirst()
-                }
-                result += replacement
-            } else {
-                result += found
+            guard let entry = table[Self.key(found)], var replacement = entry else {
+                continue
             }
+            if let first = found.first, first.isUppercase, replacement == replacement.lowercased(), let letter = replacement.first, letter.isLetter,
+               Self.sentenceStart.firstMatch(in: text, range: NSRange(location: 0, length: match.range.location)) != nil {
+                replacement = letter.uppercased() + replacement.dropFirst()
+            }
+            result += source.substring(with: NSRange(location: last, length: match.range.location - last))
+            result += replacement
             last = match.range.location + match.range.length
         }
-        return result + source.substring(from: last)
+        return last == 0 ? text : result + source.substring(from: last)
     }
 
     static func key(_ text: String) -> String {
@@ -331,23 +356,31 @@ public struct DictationVocabulary: Equatable, Sendable {
     }
 
     public func holdBack(_ stable: String) -> String {
-        guard !phrases.isEmpty else { return stable }
-        var words = stable.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        for count in stride(from: min(words.count, Self.maximumWords), through: 1, by: -1) {
-            let tail = words.suffix(count).map { $0.lowercased() }
-            if phrases.contains(where: { $0.count > count && Self.holds(tail, $0) }) {
-                words.removeLast(count)
-                return words.joined(separator: " ")
+        guard !phrasesByFirstWord.isEmpty else { return stable }
+        var remaining = stable[...]
+        var reversedWords: [String] = []
+        while reversedWords.count < Self.maximumWords - 1 {
+            while remaining.last?.isWhitespace == true { remaining.removeLast() }
+            guard !remaining.isEmpty else { break }
+            let start = remaining.lastIndex(where: \.isWhitespace).map { remaining.index(after: $0) } ?? remaining.startIndex
+            reversedWords.append(String(remaining[start...]).lowercased())
+            remaining = remaining[..<start]
+        }
+        for count in stride(from: reversedWords.count, through: 1, by: -1) {
+            let tail = Array(reversedWords.prefix(count).reversed())
+            if let candidates = phrasesByFirstWord[Self.strip(tail[0])],
+               candidates.contains(where: { $0.count > count && Self.holdsAfterMatchingFirstWord(tail, $0) }) {
+                return stable.split(whereSeparator: \.isWhitespace).dropLast(count).map(String.init).joined(separator: " ")
             }
         }
         return stable
     }
 
-    private static func holds(_ tail: [String], _ phrase: [String]) -> Bool {
+    private static func holdsAfterMatchingFirstWord(_ tail: [String], _ phrase: [String]) -> Bool {
         tail.indices.allSatisfy { index in
             let heard = tail[index]
             let word = phrase[index]
-            guard strip(heard) == strip(word) else { return false }
+            if index > 0, strip(heard) != strip(word) { return false }
             return index == tail.count - 1 || heard == word || !(heard.last.map { ".,!?;:".contains($0) } ?? false)
         }
     }

@@ -453,11 +453,12 @@ public final class ChatGoals {
         lock.unlock()
     }
 
-    public func userMessage(chat: String, text: String) {
+    @discardableResult
+    public func userMessage(chat: String, text: String, goal id: String? = nil) -> String? {
         lock.lock()
-        guard var goal = goals[chat] else {
+        guard var goal = goals[chat], id == nil || goal.id == id else {
             lock.unlock()
-            return
+            return nil
         }
         ChatGoals.append(&goal, ChatGoal.Turn(role: "user", text: text, tools: []))
         goal.backend = currentBackend
@@ -470,20 +471,21 @@ public final class ChatGoals {
         goals[chat] = goal
         saveLocked()
         lock.unlock()
+        return goal.id
     }
 
-    public func turnFinished(chat: String, reply: String, tools: [String]) {
-        guard record(chat: chat, reply: reply, tools: tools) else {
+    public func turnFinished(chat: String, reply: String, tools: [String], goal id: String? = nil) {
+        guard record(chat: chat, reply: reply, tools: tools, goal: id) else {
             return
         }
-        kick(chat)
+        kick(chat, goal: id)
     }
 
-    public func turnFailed(chat: String, error: Error) {
+    public func turnFailed(chat: String, error: Error, goal id: String? = nil) {
         guard goal(chat: chat)?.status == .active else {
             return
         }
-        handle(chat: chat, failure: GoalFailure.classify(error))
+        handle(chat: chat, failure: GoalFailure.classify(error), goal: id)
     }
 
     public func resumeAll(skipping chats: Set<String> = []) {
@@ -529,9 +531,9 @@ public final class ChatGoals {
     }
 
     @discardableResult
-    private func record(chat: String, reply: String, tools: [String]) -> Bool {
+    private func record(chat: String, reply: String, tools: [String], goal id: String?) -> Bool {
         lock.lock()
-        guard var goal = goals[chat], goal.status == .active else {
+        guard var goal = goals[chat], goal.status == .active, id == nil || goal.id == id else {
             lock.unlock()
             return false
         }
@@ -648,7 +650,7 @@ public final class ChatGoals {
             if !result.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 post(chat, result.reply)
             }
-            if record(chat: chat, reply: result.reply, tools: result.tools) {
+            if record(chat: chat, reply: result.reply, tools: result.tools, goal: id) {
                 lock.lock()
                 again.insert(chat)
                 lock.unlock()
@@ -852,8 +854,7 @@ public final class ChatGoals {
     }
 
     public static func short(_ text: String) -> String {
-        let line = text.split(separator: "\n").first.map(String.init) ?? text
-        return line.count > 80 ? String(line.prefix(79)) + "…" : line
+        return ChatTaskTitle.shortened(text, limit: 80)
     }
 
     public static func duration(_ seconds: TimeInterval) -> String {

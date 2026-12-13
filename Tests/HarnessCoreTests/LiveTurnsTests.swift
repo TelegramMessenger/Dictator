@@ -343,6 +343,31 @@ final class LiveTurnsTests: XCTestCase {
         XCTAssertEqual(turn.state, .running)
     }
 
+    func testPruningKeepsTheCutoffInclusiveAndPreservesTurnOrder() {
+        var clock = Date(timeIntervalSince1970: 0)
+        let turns = LiveTurns(now: { clock })
+        let expired = turns.begin(chat: "first", key: "first", clientTurn: nil, stream: nil)
+        let running = turns.begin(chat: "second", key: "second", clientTurn: nil, stream: nil)
+        let boundary = turns.begin(chat: "first", key: "first", clientTurn: nil, stream: nil)
+        expired.emit(tool("old"))
+        expired.finish(["reply": "done"], state: .done)
+        clock.addTimeInterval(1)
+        boundary.emit(tool("recent"))
+        boundary.finish(["reply": "done"], state: .done)
+
+        clock.addTimeInterval(LiveTurns.kept)
+        XCTAssertEqual(turns.turns(chat: nil).map(\.id), [expired.id, running.id, boundary.id])
+        XCTAssertTrue(expired.storedEvents.isEmpty)
+        XCTAssertEqual(boundary.storedEvents.count, 1)
+
+        clock.addTimeInterval(LiveTurns.remembered - LiveTurns.kept)
+        XCTAssertEqual(turns.turns(chat: nil).map(\.id), [running.id, boundary.id])
+        XCTAssertNil(turns.turn(expired.id))
+        XCTAssertTrue(boundary.storedEvents.isEmpty)
+        clock.addTimeInterval(1)
+        XCTAssertEqual(turns.turns(chat: nil).map(\.id), [running.id])
+    }
+
     func testFinishedTurnsReplayFifteenMinutesAndAreRememberedForADay() {
         var clock = Date(timeIntervalSince1970: 1_800_000_000)
         let turns = LiveTurns(now: { clock })
@@ -470,6 +495,46 @@ final class LiveTurnsTests: XCTestCase {
         XCTAssertTrue(prompts.first?.contains("revised prompt") == true)
         XCTAssertTrue(prompts.last?.contains("final prompt") == true)
         XCTAssertEqual(server.liveTurns.turn(second)?.state, .stopped)
+    }
+
+    func testQueuedReplyCanBeReattachedWhenSavingTheOutboxFails() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let blocked = root.appendingPathComponent("blocked")
+        try Data().write(to: blocked)
+        let journal = Journal(url: nil)
+        let hermes = FakeHermes()
+        hermes.answer = { _, _ in "queued answer" }
+        let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: journal, connect: hermes.connect)
+        XCTAssertTrue(link.waitUntilReady(timeout: 5))
+        let store = BackgroundTasks(url: blocked.appendingPathComponent("tasks.json"), journal: journal, link: { nil }, isAppConnected: { false }, deliver: { _ in false })
+        var hooks = ClientHooks(link: { link })
+        let posted = expectation(description: "Queued reply goes through the legacy post path")
+        posted.isInverted = true
+        hooks.postReply = { _, _ in posted.fulfill() }
+        let server = ClientServer(socketURL: root.appendingPathComponent("test.sock"), hooks: hooks, journal: journal, tasks: store)
+        let predecessor = server.liveTurns.begin(chat: "42", key: "42", clientTurn: nil, stream: nil)
+        let queued = groupsRequest(server, "POST", "/v1/turns/queue", ["chat": "42", "after": predecessor.id, "text": "ask", "stream": true, "client_turn": UUID().uuidString])
+        XCTAssertEqual(queued.status, 200)
+        let id = try XCTUnwrap(queued.json["turn"] as? String)
+        let turn = try XCTUnwrap(server.liveTurns.turn(id))
+        let finished = expectation(description: "Queued turn finishes without Telegram attached")
+        turn.afterFinish { finished.fulfill() }
+        predecessor.finish(["reply": "ready"], state: .done)
+        wait(for: [finished], timeout: 5)
+
+        XCTAssertEqual(turn.state, .done)
+        XCTAssertTrue(store.queuedTurnReceipts(chat: "42").isEmpty)
+        XCTAssertFalse(store.hasPendingDeliveries)
+        let listed = groupsRequest(server, "GET", "/v1/turns?chat=42").json["turns"] as? [[String: Any]]
+        XCTAssertEqual(listed?.first(where: { $0["turn"] as? String == id })?["delivered"] as? String, "none")
+        let attached = groupsRequest(server, "POST", "/v1/turns/attach", ["turn": id])
+        XCTAssertEqual(attached.status, 200)
+        let lines = attached.body.split(separator: "\n").compactMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
+        XCTAssertEqual(lines.compactMap { $0["reply"] as? String }, ["queued answer"])
+        XCTAssertFalse(lines.contains { $0["delivered"] as? String == "message" })
+        wait(for: [posted], timeout: 0.2)
     }
 
     func testRestartKeepsReceiptWithUnattendedReplyUntilTelegramAcknowledges() throws {

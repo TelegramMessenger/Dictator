@@ -1,3 +1,6 @@
+import motion
+
+state reduceDisclosureMotion = false from motion.reduced()
 state enabled = false
 state showsSetup = false
 state showsReopen = false
@@ -144,7 +147,8 @@ SettingsPage {
     if hasHistory {
         SettingsCard {
             SettingsRow(icon: "icon:clock:accent", title: l10n("dictationHistory.title")) {
-                Image("disclosure").frame(width: 14, height: 14).rotation(showingHistory ? 180 : 0).animation(0.2)
+                Image("disclosure").frame(width: 14, height: 14).rotation(showingHistory ? 180 : 0)
+                    .animation(duration: reduceDisclosureMotion ? 0 : 0.2, curve: "easeOut")
             }.onTap { emit("toggleHistory") }.accessibilityLabel(l10n("dictationHistory.title")).accessibilityValue(showingHistory ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed")).id("history-toggle")
             if showingHistory {
                 for item in historyRows key item.id {
@@ -186,7 +190,7 @@ SettingsPage {
         if showsShortcutSide {
             RowDivider(inset: 52)
             SettingsRow(icon: "icon:arrow.left.and.right:gray", title: l10n("shortcutRecorder.side"), subtitle: shortcutSideSubtitle) {
-                Segments(titles: shortcutSideTitles, selected: shortcutSideIndex, compact: true).onChange { emit("setShortcutSide", newValue) }.accessibilityLabel(l10n("shortcutRecorder.side")).id("shortcut-side")
+                SettingsChoice(titles: shortcutSideTitles, selected: shortcutSideIndex).onChange { emit("setShortcutSide", newValue) }.accessibilityLabel(l10n("shortcutRecorder.side")).id("shortcut-side")
             }
         }
 
@@ -377,11 +381,13 @@ SettingsPage {
     }
     SectionNote(text: l10n("dictationPage.vocabulary.privacy")).id("vocabulary-note")
 
-    SectionGap()
+    SectionGap(height: 18)
     SettingsCard {
         SettingsRow(icon: "icon:ellipsis:gray", title: l10n("dictationPage.more.options"), subtitle: l10n("dictationPage.microphone.sounds.and.pasting")) {
-            Image("disclosure").frame(width: 14, height: 14).rotation(moreOptions ? 180 : 0).animation(0.2)
+            Image("disclosure").frame(width: 14, height: 14).rotation(moreOptions ? 180 : 0)
+                .animation(duration: reduceDisclosureMotion ? 0 : 0.2, curve: "easeOut")
         }.onTap { emit("toggleMoreOptions") }.accessibilityLabel(l10n("dictationPage.more.options")).accessibilityValue(moreOptions ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed")).id("more-options")
+            .cornerRadius(9).pressOpacity(1).onPress { emit("controlPress", pressed, x, y, false) }
     }
 
     if moreOptions {
@@ -410,7 +416,7 @@ SettingsPage {
 
             RowDivider(inset: 52)
             SettingsRow(icon: "icon:speaker.fill:gray", title: l10n("dictationPage.volume")) {
-                Slider(soundVolume, min: 0, max: 1).tint(.accent).frame(width: 200, height: 22).opacity(sounds ? 1 : 0.45).disabled(!sounds).onChange { emit("setSoundVolume", newValue) }.accessibilityLabel(l10n("dictationPage.volume")).accessibilityValue("\(round(soundVolume * 100))%").id("feedback-volume")
+                Slider(soundVolume, min: 0, max: 1).tint(.accent).frame(width: 200, height: 22).disabled(!sounds).onChange { emit("setSoundVolume", newValue) }.accessibilityLabel(l10n("dictationPage.volume")).accessibilityValue("\(round(soundVolume * 100))%").id("feedback-volume")
             }
 
             RowDivider(inset: 52)

@@ -49,21 +49,27 @@ internal enum L10n {
         return String(format: format, locale: formatLocale(language: selected), arguments: arguments)
     }
 
-    static func percent(_ value: Double) -> String {
+    static func makePercentFormatter() -> (Double) -> String {
         let formatter = NumberFormatter()
         formatter.locale = formatLocale()
         formatter.numberStyle = .percent
         formatter.maximumFractionDigits = 0
-        return formatter.string(from: NSNumber(value: value)) ?? argument(value * 100)
+        return { value in
+            formatter.string(from: NSNumber(value: value)) ?? argument(value * 100)
+        }
+    }
+
+    static func makeDecimalFormatter(locale: Locale = formatLocale()) -> (NSNumber) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 6
+        return { number in formatter.string(from: number) ?? number.stringValue }
     }
 
     static func argument(_ value: Any) -> String {
         if let number = value as? NSNumber {
-            let formatter = NumberFormatter()
-            formatter.locale = formatLocale()
-            formatter.numberStyle = .decimal
-            formatter.maximumFractionDigits = 6
-            return formatter.string(from: number) ?? number.stringValue
+            return makeDecimalFormatter()(number)
         }
         return String(describing: value)
     }

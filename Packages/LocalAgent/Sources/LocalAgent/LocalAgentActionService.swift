@@ -549,7 +549,7 @@ public final class LocalAgentActionService {
         let operation = dispatcher.authorizedDispatcher(chatKey: chatKey)
         workers(for: action).async { [weak self] in
             guard operation.isAuthorized else {
-                DispatchQueue.main.async { completion(.failure(.accessEnded())) }
+                DispatchQueue.main.async { completion(.failure(.accessEnded(operation.environment.passcodeGate))) }
                 return
             }
             let resolved = operation.operationAccess.flatMap { access in
@@ -968,7 +968,7 @@ public final class LocalAgentActionService {
             workers(for: request.action).async { [weak self] in
                 autoreleasepool {
                 guard operation.isAuthorized else {
-                    _ = client.completeAction(id: request.id, result: .failure(.accessEnded()))
+                    _ = client.completeAction(id: request.id, result: .failure(.accessEnded(operation.environment.passcodeGate)))
                     return
                 }
                 let params: [String: Any]
@@ -993,7 +993,7 @@ public final class LocalAgentActionService {
                     policy = capped
                 }
                 let result = operation.perform(action: request.action, params: params, permissions: policy, audit: LocalAgentActionService.auditor(chatKey: owner, agent: agent, source: "agent"))
-                _ = client.completeAction(id: request.id, result: result, isAuthorized: { operation.isAuthorized })
+                _ = client.completeAction(id: request.id, result: result, passcodeGate: operation.environment.passcodeGate, isAuthorized: { operation.isAuthorized })
                 LocalAgentFileTransfer.relieve(after: (params["data"] as? Data)?.count ?? 0)
                 if case .success = result, let handler = self?.onAgentAction {
                     DispatchQueue.main.async {

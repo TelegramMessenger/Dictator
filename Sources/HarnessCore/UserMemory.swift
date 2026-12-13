@@ -261,17 +261,36 @@ public final class UserMemory {
         return nil
     }
 
+    var reviewGeneration: UInt64 {
+        lock.withLock { recallGeneration }
+    }
+
+    private func lockForChange(generation: UInt64?) -> Bool {
+        lock.lock()
+        guard generation == nil || generation == recallGeneration else {
+            lock.unlock()
+            return false
+        }
+        return true
+    }
+
     @discardableResult
     public func remember(_ rawText: String, kind: MemoryItem.Kind = .fact, source: String) -> Result<MemoryItem, HarnessFailure> {
+        remember(rawText, kind: kind, source: source, generation: nil)
+    }
+
+    private func remember(_ rawText: String, kind: MemoryItem.Kind, source: String, generation: UInt64?) -> Result<MemoryItem, HarnessFailure> {
         if let problem = UserMemory.problem(rawText) {
             return .failure(HarnessFailure(problem))
         }
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = UserMemory.normalized(text)
-        lock.lock()
+        guard lockForChange(generation: generation) else {
+            return .failure(HarnessFailure("memory was cleared during the review"))
+        }
         if let index = stored.items.firstIndex(where: { item in
             let existing = UserMemory.normalized(item.text)
-            return existing == key || (existing.count > 12 && key.contains(existing))
+            return existing == key || (existing.count > 12 && " \(key) ".contains(" \(existing) "))
         }) {
             stored.items[index].text = text
             stored.items[index].kind = kind
@@ -304,10 +323,16 @@ public final class UserMemory {
     }
 
     public func update(id: Int, text: String?, kind: MemoryItem.Kind?) -> Result<MemoryItem, HarnessFailure> {
+        update(id: id, text: text, kind: kind, generation: nil)
+    }
+
+    private func update(id: Int, text: String?, kind: MemoryItem.Kind?, generation: UInt64?) -> Result<MemoryItem, HarnessFailure> {
         if let text, let problem = UserMemory.problem(text) {
             return .failure(HarnessFailure(problem))
         }
-        lock.lock()
+        guard lockForChange(generation: generation) else {
+            return .failure(HarnessFailure("memory was cleared during the review"))
+        }
         guard let index = stored.items.firstIndex(where: { $0.id == id }) else {
             lock.unlock()
             return .failure(HarnessFailure("no memory #\(id); call recall or list_memory"))
@@ -329,7 +354,11 @@ public final class UserMemory {
 
     @discardableResult
     public func forget(id: Int) -> Bool {
-        lock.lock()
+        forget(id: id, generation: nil)
+    }
+
+    private func forget(id: Int, generation: UInt64?) -> Bool {
+        guard lockForChange(generation: generation) else { return false }
         let before = stored.items.count
         stored.items.removeAll { $0.id == id }
         let removed = stored.items.count != before
@@ -369,8 +398,13 @@ public final class UserMemory {
     static let stopwords: Set<String> = ["the", "and", "for", "you", "your", "are", "was", "what", "which", "who", "whom", "when", "where", "why", "how", "did", "does", "can", "could", "should", "would", "will", "have", "has", "had", "not", "but", "with", "about", "this", "that", "these", "those", "there", "from", "into", "set", "get", "got", "any", "all", "some", "my", "me", "mine", "our", "its", "his", "her", "him", "they", "them", "their", "please", "tell", "know", "remember"]
 
     static func keywords(_ text: String) -> [String] {
-        let words = normalizedASCII(text)?.split(separator: " ") ?? normalizedUnicodeWords(text)
-        return words.map(String.init).filter { $0.count > 2 && !stopwords.contains($0) }
+        keywordTokens(text).words
+    }
+
+    private static func keywordTokens(_ text: String) -> (words: [String], ascii: Bool) {
+        let ascii = normalizedASCII(text)
+        let words = ascii?.split(separator: " ") ?? normalizedUnicodeWords(text)
+        return (words.map(String.init).filter { $0.count > 2 && !stopwords.contains($0) }, ascii != nil)
     }
 
     static func turnText(_ turn: ConversationTurn) -> String {
@@ -382,13 +416,33 @@ public final class UserMemory {
     }
 
     private func rank(_ query: String, _ texts: [String], dates: [Date], index: MemoryIndex.Snapshot?) -> [(offset: Int, keyword: Int, semantic: Double?)] {
-        let words = Set(UserMemory.keywords(query)).subtracting(TextLanguage.functionWords(in: query)).map { word in
+        let queryTokens = UserMemory.keywordTokens(query)
+        let words = Set(queryTokens.words).subtracting(TextLanguage.functionWords(in: query)).map { word in
             let length = word.count
             return (text: word, allowsPrefix: length > 3, weight: length > 5 ? 3 : 2)
         }
+        let byInitial: [UInt8: [Int]] = queryTokens.ascii && words.count >= 8
+            ? Dictionary(grouping: words.indices) { words[$0].text.utf8.first ?? 0 }
+            : [:]
         let keywords = texts.map { text -> Int in
             guard !words.isEmpty else { return 0 }
-            let tokens = UserMemory.keywords(text)
+            let document = UserMemory.keywordTokens(text)
+            let tokens = document.words
+            if !byInitial.isEmpty, document.ascii {
+                var matched = [Bool](repeating: false, count: words.count)
+                var total = 0
+                for token in tokens {
+                    guard let initial = token.utf8.first, let candidates = byInitial[initial] else { continue }
+                    for index in candidates where !matched[index] {
+                        let word = words[index]
+                        if token == word.text || (word.allowsPrefix && token.hasPrefix(word.text)) {
+                            matched[index] = true
+                            total += word.weight
+                        }
+                    }
+                }
+                return total
+            }
             return words.reduce(0) { total, word in
                 let matches = tokens.contains { $0 == word.text || (word.allowsPrefix && $0.hasPrefix(word.text)) }
                 return total + (matches ? word.weight : 0)
@@ -427,23 +481,21 @@ public final class UserMemory {
         } else {
             scored = rank(query, items.map(\.text), dates: items.map(\.updated), index: snapshot).prefix(limit).map { (items[$0.offset], $0.semantic) }
         }
-        let hits = scored.map(\.item)
-        guard !hits.isEmpty else {
-            return []
-        }
+        guard !scored.isEmpty else { return [] }
         lock.lock()
-        guard generation == recallGeneration else {
-            lock.unlock()
-            return []
+        defer { lock.unlock() }
+        guard generation == recallGeneration else { return [] }
+        var results: [(item: MemoryItem, relevance: Double?)] = []
+        for hit in scored {
+            guard let index = stored.items.firstIndex(where: { $0.id == hit.item.id }),
+                  stored.items[index].text.utf8.elementsEqual(hit.item.text.utf8) else { continue }
+            results.append((stored.items[index], hit.relevance))
+            stored.items[index].uses += 1
         }
-        for hit in hits {
-            if let index = stored.items.firstIndex(where: { $0.id == hit.id }) {
-                stored.items[index].uses += 1
-            }
+        if !results.isEmpty {
+            scheduleSaveLocked()
         }
-        scheduleSaveLocked()
-        lock.unlock()
-        return scored
+        return results
     }
 
     public func searchConversations(_ query: String, limit: Int = 3, excluding chat: String? = nil) -> [ConversationTurn] {
@@ -786,7 +838,11 @@ public final class UserMemory {
 
     @discardableResult
     public func applyReflection(_ reply: String) -> Int {
-        lock.lock()
+        applyReflection(reply, generation: reviewGeneration)
+    }
+
+    func applyReflection(_ reply: String, generation: UInt64) -> Int {
+        guard lockForChange(generation: generation) else { return 0 }
         stored.lastReflection = now()
         saveLocked()
         lock.unlock()
@@ -802,15 +858,15 @@ public final class UserMemory {
             let text = operation["text"] as? String
             switch operation["op"] as? String {
             case "add":
-                if let text, !UserMemory.isFailureObservation(text), case .success = remember(text, kind: kind ?? .fact, source: "daily review") {
+                if let text, !UserMemory.isFailureObservation(text), case .success = remember(text, kind: kind ?? .fact, source: "daily review", generation: generation) {
                     applied += 1
                 }
             case "update":
-                if let id, text.map(UserMemory.isFailureObservation) != true, case .success = update(id: id, text: text, kind: kind) {
+                if let id, text.map(UserMemory.isFailureObservation) != true, case .success = update(id: id, text: text, kind: kind, generation: generation) {
                     applied += 1
                 }
             case "remove":
-                if let id, forget(id: id) {
+                if let id, forget(id: id, generation: generation) {
                     applied += 1
                 }
             default:

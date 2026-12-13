@@ -43,6 +43,19 @@ final class TelegramRouterTests: XCTestCase {
         XCTAssertEqual(TelegramChatNames.mentions(of: titles, in: "покажи як"), [])
     }
 
+    func testCapitalizedChatStemsKeepTheirCharacterAndScriptRules() {
+        let names = ["Caféglass-Velvet", "Кварцель"].map {
+            TelegramChatNames.Name(title: $0, person: false)
+        }
+        func titles(in text: String) -> [String] {
+            TelegramChatNames.spans(of: names, in: TelegramChatNames.tokens(text)).map(\.title)
+        }
+
+        XCTAssertEqual(titles(in: "Show Cafe\u{301}glasses-Velvet and Кварцелем"), ["Caféglass-Velvet", "Кварцель"])
+        XCTAssertTrue(titles(in: "Кварцелем дальше").isEmpty)
+        XCTAssertTrue(titles(in: "Проверь Кварцeлем").isEmpty)
+    }
+
     func testOnlyWordsWithMultiplePartsExposeApostropheMatches() {
         let words = TelegramChatNames.tokens("Café ’Team’ Work'ten Work’ten Web''Club")
         XCTAssertEqual(words.map(\.folded), ["cafe", "team", "workten", "workten", "webclub"])

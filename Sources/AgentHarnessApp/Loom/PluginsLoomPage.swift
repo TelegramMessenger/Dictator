@@ -955,13 +955,33 @@ final class PluginsLoomPage: DictatorLoomPage {
             : server.isRemote
                 ? L10n.tr("pluginsPage.online.app")
                 : L10n.tr("pluginsPage.on.this.mac")
+        let expanded = state.expandedApps.contains(server.id)
+        var toolRecords: [Value] = []
         if let tools {
-            let allowed = tools.filter { server.rule(for: $0.name) == "allow" }.count
-            let asks = tools.filter { server.rule(for: $0.name) == "confirm" }.count
+            var allowed = 0
+            var asks = 0
+            if expanded {
+                toolRecords.reserveCapacity(tools.count)
+            }
+            for tool in tools {
+                let rule = server.rule(for: tool.name)
+                switch rule {
+                case "allow": allowed += 1
+                case "confirm": asks += 1
+                default: break
+                }
+                if expanded {
+                    toolRecords.append(.record([
+                        "id": .string(tool.name),
+                        "name": .string(tool.name),
+                        "description": .string(tool.description.isEmpty ? "" : String(tool.description.prefix(140))),
+                        "ruleIndex": .int(MacMCPServers.rules.firstIndex(of: rule) ?? 2)
+                    ]))
+                }
+            }
             status = L10n.tr("pluginsPage.tools.allowed.ask.first", L10n.argument(tools.count), L10n.argument(allowed), L10n.argument(asks))
         }
         let subtitle = [pill, status].compactMap { $0 }.joined(separator: " · ") + (error.map { "\n\($0)" } ?? "")
-        let expanded = state.expandedApps.contains(server.id)
         let trusted = controller.accessibility
         let accessibilitySubtitle = trusted
             ? L10n.tr("pluginsPage.on.the.agent.can.look.at.and.use")
@@ -969,16 +989,6 @@ final class PluginsLoomPage: DictatorLoomPage {
         let hint = !server.localizedSetupHint.isEmpty && (!server.isRemote || server.isInLocalApp)
             ? server.localizedSetupHint.split(whereSeparator: \.isNewline).joined(separator: " ")
             : ""
-
-        let toolRecords: [Value] = (tools ?? []).map { tool in
-            let rule = server.rule(for: tool.name)
-            return .record([
-                "id": .string(tool.name),
-                "name": .string(tool.name),
-                "description": .string(tool.description.isEmpty ? "" : String(tool.description.prefix(140))),
-                "ruleIndex": .int(MacMCPServers.rules.firstIndex(of: rule) ?? 2)
-            ])
-        }
 
         let noToolsText: String
         let noToolsButtonTitle: String
@@ -1514,9 +1524,12 @@ final class PluginsLoomPage: DictatorLoomPage {
         let addOns = HarnessPlugins.all.filter {
             matches(query, $0.localizedName, $0.localizedSummary, $0.localizedDetail)
         }
-        if addOns.isEmpty {
+        guard !addOns.isEmpty else {
             result["emptyText"] = .string(emptyMessage(query))
+            result["addOns"] = .list([])
+            return
         }
+        let formatDownloadSize = L10n.makeDecimalFormatter()
         let oldImage = (controller.paths?.imageVersion ?? 0) < GuestScripts.imageVersion
         let records: [Value] = addOns.map { plugin in
             let installed = controller.installedPlugins.contains(plugin.id)
@@ -1581,7 +1594,7 @@ final class PluginsLoomPage: DictatorLoomPage {
                 "plugins.download.summary",
                 L10n.argument(plugin.localizedSummary),
                 L10n.argument(plugin.localizedDetail),
-                L10n.argument(plugin.downloadMB)
+                formatDownloadSize(NSNumber(value: plugin.downloadMB))
             )
             return .record([
                 "id": .string(plugin.id),

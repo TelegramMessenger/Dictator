@@ -42,7 +42,9 @@ public enum DictationVocabularyImport {
 
     public static func candidates(_ found: [DictationImportCandidate], existing terms: [DictationTerm]) -> [DictationImportCandidate] {
         let present = Set(terms.flatMap(keys))
-        let rejected = DictationVocabulary(entries: terms).rejected
+        let hints = found.allSatisfy { $0.term.heard.isEmpty } ? DictationVocabulary.hintRules(in: terms) : nil
+        lazy var rejected = DictationVocabulary.rejectedLines(in: terms)
+        var available = hints?.availableLines ?? 0
         var accepted = terms
         var result: [DictationImportCandidate] = []
         for var candidate in unique(found) {
@@ -53,12 +55,22 @@ public enum DictationVocabularyImport {
             } else if !fits(term) {
                 candidate.checked = false
                 candidate.reason = unfit
+            } else if candidate.checked, let hints {
+                if hints.availableLines <= 0 || hints.blocks(term.written) {
+                    candidate.checked = false
+                    candidate.reason = conflict
+                } else if available == 0 {
+                    candidate.checked = false
+                    candidate.reason = full
+                } else {
+                    available -= 1
+                }
             } else if candidate.checked {
-                if DictationVocabulary(entries: accepted + [term]).rejected == rejected {
+                if DictationVocabulary.rejectedLines(in: accepted + [term]) == rejected {
                     accepted.append(term)
                 } else {
                     candidate.checked = false
-                    candidate.reason = DictationVocabulary(entries: terms + [term]).rejected == rejected ? full : conflict
+                    candidate.reason = DictationVocabulary.rejectedLines(in: terms + [term]) == rejected ? full : conflict
                 }
             }
             result.append(candidate)
@@ -70,7 +82,12 @@ public enum DictationVocabularyImport {
         guard candidates.indices.contains(index) else { return false }
         var chosen = candidates
         chosen[index].checked = true
-        return DictationVocabulary(entries: adding(chosen, to: terms)).rejected == DictationVocabulary(entries: terms).rejected
+        return validatedAddition(chosen, to: terms) != nil
+    }
+
+    public static func validatedAddition(_ chosen: [DictationImportCandidate], to terms: [DictationTerm]) -> [DictationTerm]? {
+        let updated = adding(chosen, to: terms)
+        return DictationVocabulary.rejectedLines(in: updated) == DictationVocabulary.rejectedLines(in: terms) ? updated : nil
     }
 
     public static func visible(_ candidates: [DictationImportCandidate]) -> [DictationImportCandidate] {
@@ -128,7 +145,7 @@ public enum DictationVocabularyImport {
     }
 
     private static func fits(_ term: DictationTerm) -> Bool {
-        term.isPlain && DictationVocabulary(entries: [term]).rejected.isEmpty
+        term.isPlain && DictationVocabulary.rejectedLines(in: [term]).isEmpty
     }
 
     private static func looksLikeSentence(_ term: DictationTerm) -> Bool {

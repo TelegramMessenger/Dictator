@@ -76,6 +76,20 @@ final class AIShortcutScriptTests: LocalAgentTestCase {
         XCTAssertFalse(LocalAgentActionService.actionSignatures.isEmpty)
     }
 
+    func testShortcutValidationPreservesErrorOrderAndNullParameterNames() {
+        let tool = LocalAgentTool(name: "sample", group: "", title: "Test", subtitle: "", rule: .allow, parameters: ["item"], required: ["item"])
+        XCTAssertNil(AIShortcutScript.check("run: sample {\"item\":null}", tools: [tool]))
+        let unknown = AIShortcutScript.check("run: sample {\"zeta\":0,\"alpha\":0}", tools: [tool])
+        XCTAssertEqual(unknown?.line, 1)
+        XCTAssertEqual(unknown?.message, LocalAgent.L.aiShortcut.unknownParameter("sample", "alpha", tool.signature))
+        let syntax = AIShortcutScript.check("run: sample {\"zeta\":0}\nrun: sample []", tools: [tool])
+        XCTAssertEqual(syntax?.line, 2)
+        XCTAssertEqual(syntax?.message, LocalAgent.L.aiShortcut.invalidParameters("sample"))
+        let missing = AIShortcutScript.check("say: Ready\nrun: sample {}", tools: [tool])
+        XCTAssertEqual(missing?.line, 2)
+        XCTAssertEqual(missing?.message, LocalAgent.L.aiShortcut.missingParameter("sample", "item", tool.signature))
+    }
+
     func testInterpolatesTextAndTypedJSON() throws {
         let values = ["chat_id": "12345", "topic": "say \"hi\"", "result": "x"]
         XCTAssertEqual(AIShortcutScript.interpolate("About {{topic}} in {{ chat_id }} {{unknown}}!", values), "About say \"hi\" in 12345 !")
@@ -285,6 +299,17 @@ final class AIShortcutRunnerTests: LocalAgentTestCase {
 }
 
 final class AIShortcutStoreTests: LocalAgentTestCase {
+    func testShortcutNormalizationKeepsRemovalSpacingAndTheLengthBoundary() {
+        XCTAssertEqual(AIShortcutSuggester.normalize("First-\nLine\tNext"), "firstline next")
+        XCTAssertEqual(AIShortcutSuggester.normalize("Check" + String(repeating: ".!", count: 4_000) + " Status"), "check status")
+        XCTAssertEqual(AIShortcutSuggester.normalize("Résu-Mé  Test"), "résumé test")
+        let exactly = String(repeating: "A", count: 100) + " " + String(repeating: "b", count: 99)
+        XCTAssertEqual(AIShortcutSuggester.normalize(exactly), exactly.lowercased())
+        XCTAssertNil(AIShortcutSuggester.normalize(exactly + "b"))
+        XCTAssertNil(AIShortcutSuggester.normalize("ok yo"))
+        XCTAssertEqual(AIShortcutSuggester.normalize("ok yups"), "ok yups")
+    }
+
     func testLearnsPatternsWithoutTokens() {
         let store = AIShortcutStore(file: nil)
         let anna = AIShortcutStore.scope(peer: 42, conversation: 3)
@@ -321,6 +346,23 @@ final class AIShortcutStoreTests: LocalAgentTestCase {
         store.learn("ok", in: scope)
         store.learn("ok", in: scope)
         XCTAssertEqual(store.suggestions(in: scope, hasChat: true).count, 1, "tiny messages aren't patterns")
+    }
+
+    func testSuggestionsRefillAfterExcludingAdoptedAndHiddenRepeats() throws {
+        let store = AIShortcutStore(file: nil)
+        let scope = "chat:1"
+        let prompts = (1 ... 6).map { "Inspect fixture number \($0)" }
+        for (index, prompt) in prompts.enumerated() {
+            for _ in 0 ..< prompts.count + 1 - index {
+                store.learn(prompt, in: scope)
+            }
+        }
+        let originals = store.suggestions(in: scope, hasChat: true)
+        XCTAssertEqual(originals.map(\.script), prompts.prefix(3).map { "ask: " + $0 })
+        let adopted = store.save(try XCTUnwrap(originals.first))
+        store.pin(adopted.id)
+        store.hide(try XCTUnwrap(originals.dropFirst().first).id, in: scope)
+        XCTAssertEqual(store.suggestions(in: scope, hasChat: true).map(\.script), prompts[2 ... 4].map { "ask: " + $0 })
     }
 
     func testRepeatedQuestionsAnsweredByReadsReplayWithoutTheAgent() throws {
@@ -576,6 +618,18 @@ final class AIShortcutEditingTests: LocalAgentTestCase {
 }
 
 final class AIShortcutLibraryTests: LocalAgentTestCase {
+    func testStartersExcludeCanonicallyEquivalentSavedScriptsInOrder() throws {
+        let store = AIShortcutStore(file: nil)
+        let summary = try XCTUnwrap(AIShortcutSuggester.template("summary"))
+        let alternate = summary.script.replacingOccurrences(of: "Keep it short", with: "\u{212a}eep it short")
+        XCTAssertEqual(alternate, summary.script)
+        XCTAssertNotEqual(alternate.utf8.count, summary.script.utf8.count)
+        store.save(AIShortcut(title: "Example", script: alternate))
+        store.save(AIShortcut(title: "Other", script: "say: A local fixture"))
+        let expected = AIShortcutSuggester.templates.filter { $0.id != summary.id }.map { $0.shortcut.id }
+        XCTAssertEqual(store.starters.map(\.id), expected)
+    }
+
     func testLibraryRowsAndStarters() {
         let store = AIShortcutStore(file: nil)
         XCTAssertEqual(store.starters.count, AIShortcutSuggester.templates.count)

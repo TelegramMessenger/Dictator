@@ -3,6 +3,22 @@ import XCTest
 @testable import HarnessCore
 
 final class UsageLogCalendarTests: XCTestCase {
+    func testUsageDigestPadsHoursAndMinutesIndependently() {
+        let start = Date(timeIntervalSince1970: 0)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let log = UsageLog(url: nil, journal: Journal(url: nil), calendar: calendar, now: { start })
+        let events = [
+            UsageEvent(kind: .chat, name: "Example", date: start.addingTimeInterval(184)),
+            UsageEvent(kind: .chat, name: "Example", date: start.addingTimeInterval(6 * 3_600 + 14 * 60)),
+            UsageEvent(kind: .chat, name: "Example", date: start.addingTimeInterval(20 * 3_600 + 9 * 60))
+        ]
+        XCTAssertEqual(
+            log.digest(events, day: "1970-01-01"),
+            "On Thursday 1970-01-01 the user used Telegram between 00:03 and 20:09.\nChats opened: Example at 00:03, 06:14, 20:09."
+        )
+    }
+
     func testDigestsUseLocalMidnightsAcrossADaylightSavingChange() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
@@ -73,6 +89,65 @@ final class UsageLogCalendarTests: XCTestCase {
             XCTAssertEqual(log.digests(after: "2026-10-29").map(\.day), [])
             XCTAssertEqual(log.digests(after: "2569-10-28").map(\.day), ["2026-10-29"], "\(identifier): a day an earlier version wrote in the Buddhist calendar doesn't hold back every later day")
         }
+    }
+
+    func testRepeatFilteringKeepsBatchOrderAndExactWindowBoundaries() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let log = UsageLog(url: nil, journal: Journal(url: nil), now: { now })
+        log.setEnabled(true)
+        func opened(_ name: String, _ seconds: TimeInterval, kind: UsageEvent.Kind = .chat) -> UsageEvent {
+            return UsageEvent(kind: kind, name: name, date: now.addingTimeInterval(seconds))
+        }
+
+        XCTAssertEqual(log.record([opened("Alpha", -100), opened("Alpha", -500)]), 2)
+        XCTAssertEqual(log.record([opened("Alpha", -501), opened("Alpha", -502), opened("Alpha", -101)]), 2)
+        XCTAssertEqual(log.record([opened("Alpha", -101), opened("Beta", -400)]), 1)
+        XCTAssertEqual(log.record([opened("Alpha", -220)]), 1)
+        XCTAssertEqual(log.record([opened("Alpha", -219)]), 0)
+        XCTAssertEqual(log.record([opened("Alpha", -100, kind: .feature)]), 1)
+        XCTAssertEqual(log.count, 7)
+    }
+
+    func testRecordingKeepsCapacityCutoffAndEqualTimeOrder() throws {
+        struct Snapshot: Codable {
+            let enabled: Bool
+            let events: [UsageEvent]
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("usage.json")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cutoff = now.addingTimeInterval(-Double(UsageLog.keepDays) * 86_400)
+        func event(_ name: String, _ date: Date) -> UsageEvent {
+            return UsageEvent(kind: .chat, name: name, date: date)
+        }
+        let expired = event("Expired", cutoff.addingTimeInterval(1))
+        let boundary = event("Boundary", cutoff.addingTimeInterval(2))
+        let established = (2 ..< UsageLog.maximumEvents).map { index in
+            event("Sample", cutoff.addingTimeInterval(Double(index * 125)))
+        }
+        try encoder.encode(Snapshot(enabled: true, events: [expired, boundary] + established)).write(to: url)
+        let log = UsageLog(url: url, journal: Journal(url: nil), now: { now })
+        now.addTimeInterval(2)
+        let latest = event("Latest", now.addingTimeInterval(-60))
+        XCTAssertEqual(log.record([latest]), 1)
+        let chronological = try decoder.decode(Snapshot.self, from: Data(contentsOf: url)).events
+        XCTAssertEqual(chronological.count, UsageLog.maximumEvents)
+        XCTAssertEqual(chronological.first, boundary)
+        XCTAssertEqual(chronological.last, latest)
+
+        let late = event("Late", now.addingTimeInterval(-120))
+        let sameTime = event("Same time", latest.date)
+        XCTAssertEqual(log.record([sameTime, late]), 2)
+        let reordered = try decoder.decode(Snapshot.self, from: Data(contentsOf: url)).events
+        XCTAssertEqual(reordered.count, UsageLog.maximumEvents)
+        XCTAssertEqual(Array(reordered.suffix(3)), [late, latest, sameTime])
+        XCTAssertEqual(reordered.first, established[1])
     }
 
     func testUnsortedLogExpiresEntriesOnOpenAndWhileIdle() throws {

@@ -15,6 +15,13 @@ final class MediaLinesTests: XCTestCase {
         XCTAssertEqual(parsed.text, "Here:\nDone")
     }
 
+    func testMultilineReplyWithoutAMarkerKeepsItsOriginalBytes() {
+        let reply = "\r\nMarkdown with Cafe\u{301}\n\n  Maybe print ME\u{301}DIA: \t\n"
+        let parsed = AgentLink.mediaLines(reply)
+        XCTAssertEqual(Array(parsed.text.utf8), Array(reply.utf8))
+        XCTAssertTrue(parsed.paths.isEmpty)
+    }
+
     func testTextWithoutMediaPathsIsUntouched() {
         let reply = "Use MEDIA: lines? No.\nMEDIA: is a Hermes tag"
         let parsed = AgentLink.mediaLines(reply)

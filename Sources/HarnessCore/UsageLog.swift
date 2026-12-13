@@ -93,6 +93,7 @@ public final class UsageLog {
             return 0
         }
         let current = now()
+        let previousCount = stored.events.count
         var added = 0
         for event in events.sorted(by: { $0.date < $1.date }) {
             let name = event.name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
@@ -100,7 +101,14 @@ public final class UsageLog {
                 continue
             }
             let clean = UsageEvent(kind: event.kind, name: String(name.prefix(UsageLog.maximumNameLength)), type: event.type.map { String($0.prefix(16)) }, date: event.date)
-            if let last = stored.events.last(where: { $0.kind == clean.kind && $0.name == clean.name }), abs(clean.date.timeIntervalSince(last.date)) < UsageLog.repeatWindow {
+            func matches(_ prior: UsageEvent) -> Bool {
+                return prior.kind == clean.kind && prior.name == clean.name
+            }
+            let last = stored.events[previousCount...].last(where: matches)
+                ?? stored.events[..<previousCount].reversed().lazy
+                    .prefix(while: { clean.date.timeIntervalSince($0.date) < UsageLog.repeatWindow })
+                    .first(where: matches)
+            if let last, abs(clean.date.timeIntervalSince(last.date)) < UsageLog.repeatWindow {
                 continue
             }
             stored.events.append(clean)
@@ -111,7 +119,16 @@ public final class UsageLog {
             return 0
         }
         let cutoff = current.addingTimeInterval(-Double(UsageLog.keepDays) * 86400)
-        stored.events = stored.events.filter { $0.date >= cutoff }.sorted { $0.date < $1.date }.suffix(UsageLog.maximumEvents)
+        if previousCount > 0, stored.events[previousCount - 1].date > stored.events[previousCount].date {
+            stored.events.sort { $0.date < $1.date }
+        }
+        var start = max(0, stored.events.count - UsageLog.maximumEvents)
+        while start < stored.events.count, stored.events[start].date < cutoff {
+            start += 1
+        }
+        if start > 0 {
+            stored.events.removeFirst(start)
+        }
         saveLocked()
         return added
     }
@@ -123,7 +140,9 @@ public final class UsageLog {
 
     func time(_ date: Date) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        let hour = parts.hour ?? 0
+        let minute = parts.minute ?? 0
+        return "\(hour < 10 ? "0" : "")\(hour):\(minute < 10 ? "0" : "")\(minute)"
     }
 
     func digest(_ events: [UsageEvent], day: String) -> String? {

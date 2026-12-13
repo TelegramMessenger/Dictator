@@ -186,10 +186,7 @@ final class ComputerLoomPage: DictatorLoomPage {
     func makeState() -> [String: Value] {
         syncActivityLogObservation()
 
-        if state.base != controller.resources {
-            state.base = controller.resources
-            state.resources = controller.resources
-        }
+        syncResourcesBaseIfNeeded()
 
         let actions = moreMenuActions()
         let hasMoreActions = actions.contains(where: \.enabled)
@@ -218,9 +215,10 @@ final class ComputerLoomPage: DictatorLoomPage {
             )
         } ?? "–"
 
-        let cpuPercent = cpuFraction.map { L10n.percent($0) } ?? "–"
-        let memoryPercent = memoryFraction.map { L10n.percent($0) } ?? "–"
-        let diskPercent = diskFraction.map { L10n.percent($0) } ?? "–"
+        lazy var formatPercent = L10n.makePercentFormatter()
+        let cpuPercent = cpuFraction.map { formatPercent($0) } ?? "–"
+        let memoryPercent = memoryFraction.map { formatPercent($0) } ?? "–"
+        let diskPercent = diskFraction.map { formatPercent($0) } ?? "–"
 
         let usageError = controller.vmStatsError ?? ""
         let usageNote: String
@@ -299,7 +297,7 @@ final class ComputerLoomPage: DictatorLoomPage {
             : L10n.tr("computerPage.the.agent.isn.t.running.anything.of.its")
         let visibleProcesses = showProcesses ? agentProcesses : []
         let processes: [Value] = visibleProcesses.map { process in
-            let detail = "\(L10n.percent(process.cpu / 100)) CPU · \(ComputerSettingsPage.bytes(process.memory)) · \(ComputerSettingsPage.duration(process.seconds))"
+            let detail = "\(formatPercent(process.cpu / 100)) CPU · \(ComputerSettingsPage.bytes(process.memory)) · \(ComputerSettingsPage.duration(process.seconds))"
             return .record([
                 "id": .int(process.pid),
                 "pid": .int(process.pid),
@@ -619,11 +617,6 @@ final class ComputerLoomPage: DictatorLoomPage {
             state.filter = text
             invalidate()
 
-        case "clearLogFilter":
-            state.filter = ""
-            state.problemsOnly = false
-            invalidate()
-
         case "setProblemsOnly":
             guard let enabled = Self.boolArg(args.first) else { return }
             state.problemsOnly = enabled
@@ -704,10 +697,18 @@ final class ComputerLoomPage: DictatorLoomPage {
     }
 
     private func syncResourcesBaseIfNeeded() {
-        if state.base != controller.resources {
-            state.base = controller.resources
-            state.resources = controller.resources
+        let current = controller.resources
+        guard state.base != current else { return }
+        if state.base?.cpus != current.cpus {
+            state.resources.cpus = current.cpus
         }
+        if state.base?.memoryMB != current.memoryMB {
+            state.resources.memoryMB = current.memoryMB
+        }
+        if state.base?.diskGB != current.diskGB {
+            state.resources.diskGB = current.diskGB
+        }
+        state.base = current
     }
 
     private func stepResource(kind: String, direction: Int) -> Bool {

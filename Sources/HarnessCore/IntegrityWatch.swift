@@ -9,6 +9,8 @@ public final class IntegrityWatch: @unchecked Sendable {
         public var link: String
         public var stored: Bool
         public var authHash: String?
+        var authRevision: String?
+        var authOrigin: String?
 
         public init(kind: String, mode: Int = 0, hash: String = "", size: Int = 0, link: String = "", stored: Bool = false, authHash: String? = nil) {
             self.kind = kind
@@ -25,18 +27,23 @@ public final class IntegrityWatch: @unchecked Sendable {
                 return nil
             }
             self.init(kind: kind, mode: (object["m"] as? NSNumber)?.intValue ?? 0, hash: object["h"] as? String ?? "", size: (object["s"] as? NSNumber)?.intValue ?? 0, link: object["k"] as? String ?? "", stored: object["o"] as? Bool ?? false, authHash: object["a"] as? String)
+            authRevision = object["r"] as? String
+            authOrigin = object["origin"] as? String
         }
 
         var json: [String: Any] {
             var object: [String: Any] = ["t": kind, "m": mode, "h": hash, "s": size, "k": link, "o": stored]
             if let authHash { object["a"] = authHash }
+            if let authRevision { object["r"] = authRevision }
+            if let authOrigin { object["origin"] = authOrigin }
             return object
         }
 
         func same(as other: Entry, path: String) -> Bool {
             let contentMatches: Bool
-            if path == ".hermes/auth.json", kind == "f", let authHash, let next = other.authHash {
-                contentMatches = authHash == next
+            if path == IntegrityWatch.authPath, kind == "f", other.authRevision != nil, let origin = other.authOrigin,
+               let authHash, authHash == other.authHash {
+                contentMatches = hash == other.hash || origin == authRevision || origin == authOrigin
             } else {
                 contentMatches = hash == other.hash
             }
@@ -74,6 +81,19 @@ public final class IntegrityWatch: @unchecked Sendable {
     public struct Snapshot: Equatable {
         public var entries: Manifest
         public var truncated: [String]
+        var authCheckpoint: Entry?
+
+        func changes(since baseline: Manifest) -> [Change] {
+            guard let checkpoint = authCheckpoint, checkpoint.stored, let origin = checkpoint.authOrigin,
+                  let old = baseline[IntegrityWatch.authPath], old.mode == checkpoint.mode, old.kind == "f",
+                  let settings = old.authHash, settings == checkpoint.authHash,
+                  origin == old.authRevision || origin == old.authOrigin else {
+                return IntegrityWatch.changes(from: baseline, to: entries)
+            }
+            var refreshed = baseline
+            refreshed[IntegrityWatch.authPath] = checkpoint
+            return IntegrityWatch.changes(from: refreshed, to: entries)
+        }
     }
 
     struct Turn {
@@ -106,6 +126,7 @@ public final class IntegrityWatch: @unchecked Sendable {
         return path == bytecode || path == toolchainBytecode || path.hasPrefix(toolchainPrefix)
     }
 
+    static let authPath = ".hermes/auth.json"
     static let vectorFiles: Set<String> = [".hermes/config.yaml", ".hermes/.env", ".hermes/SOUL.md", ".hermes/auth.json", ".hermes/cron/jobs.json"]
     static let vectorTrees = [".hermes/plugins", ".hermes/hooks", ".hermes/skills", ".hermes/memories", ".hermes/pairing", ".hermes/platforms", ".hermes/plugin-data", ".hermes/profiles", ".hermes/backups"]
     static let codeSuffixes = [".py", ".sh", ".js", ".mjs", ".cjs", ".so", ".bash", ".zsh"]
@@ -156,6 +177,7 @@ public final class IntegrityWatch: @unchecked Sendable {
     private let lock = NSLock()
     private let serial = DispatchQueue(label: "harness.integrity")
     private var turns: [String: Turn] = [:]
+    private var pendingChecks: [UUID: Snapshot] = [:]
     private var exemptions: [Exemption] = []
     private var brokenSince: Date?
     private var lastGood: Snapshot?
@@ -307,6 +329,10 @@ public final class IntegrityWatch: @unchecked Sendable {
     public func ended(_ key: String, window: String? = nil, waiting: Bool = false) {
         lock.lock()
         let turn = turns.removeValue(forKey: key)
+        let check = UUID()
+        if let turn, turn.watched, !turn.overlappedMaintenance, turn.since != nil {
+            pendingChecks[check] = turn.snapshot
+        }
         lock.unlock()
         cleanChanged()
         guard let turn else {
@@ -320,15 +346,17 @@ public final class IntegrityWatch: @unchecked Sendable {
             refreshAfterCleanTurn(session: turn.session, since: turn.started, waiting: waiting)
             return
         }
-        guard let snapshot = turn.snapshot, let since = turn.since else {
+        guard turn.snapshot != nil, let since = turn.since else {
             log("\(key): the turn read others' text, but its startup files couldn't be fingerprinted before, so they weren't checked")
             serial.async { [weak self] in
                 self?.sweep(session: turn.session, window: window)
             }
             return
         }
+        let session = turn.session
         let work: () -> Void = { [weak self] in
-            self?.verify(key, session: turn.session, before: snapshot, since: since, window: window)
+            guard let self, let before = self.lock.withLock({ self.pendingChecks.removeValue(forKey: check) }) else { return }
+            self.verify(key, session: session, before: before, since: since, window: window)
         }
         let delay = linger(turn.session)
         if waiting {
@@ -341,6 +369,16 @@ public final class IntegrityWatch: @unchecked Sendable {
         } else {
             serial.async(execute: work)
         }
+    }
+
+    private func updateBaselinesLocked(_ path: String, to entry: Entry?) {
+        for key in turns.keys where turns[key]?.snapshot != nil {
+            turns[key]?.snapshot?.entries[path] = entry
+        }
+        for check in pendingChecks.keys {
+            pendingChecks[check]?.entries[path] = entry
+        }
+        lastGood?.entries[path] = entry
     }
 
     public func hostCommand<T>(_ run: () -> T) -> T {
@@ -425,14 +463,17 @@ public final class IntegrityWatch: @unchecked Sendable {
         guard let reference, alone else {
             return snapshot
         }
-        let unexplained = IntegrityWatch.changes(from: reference.entries, to: snapshot.entries).filter { !IntegrityWatch.selfManaged($0.path) && IntegrityWatch.reverts($0) && !exemptedAnywhere($0, since: at) }
+        let unexplained = snapshot.changes(since: reference.entries).filter { !IntegrityWatch.selfManaged($0.path) && IntegrityWatch.reverts($0) && !exemptedAnywhere($0, since: at) }
         guard !unexplained.isEmpty else {
             return snapshot
         }
         log("\(key): \(unexplained.count) startup file(s) changed since the last check with nothing to explain it; undoing them")
         let done = undo(key, session: session, unexplained)
         var patched = snapshot
-        for change in unexplained where done.contains(change.path) {
+        if let auth = unexplained.first(where: { $0.path == Self.authPath }) {
+            patched.entries[Self.authPath] = auth.before
+        }
+        for change in done {
             patched.entries[change.path] = change.before
         }
         return patched
@@ -443,11 +484,14 @@ public final class IntegrityWatch: @unchecked Sendable {
     }
 
     private func capture(_ key: String) {
+        serial.sync { captureOnQueue(key) }
+    }
+
+    private func captureOnQueue(_ key: String) {
         let taken = clock()
-        let result = serial.sync { fingerprint() }
-        switch result {
+        switch fingerprint() {
         case let .success(fresh) where fresh.truncated.isEmpty:
-            let snapshot = serial.sync { reconcile(key, session: turns(key), fresh) }
+            let snapshot = reconcile(key, session: turns(key), fresh)
             lock.lock()
             if turns[key] != nil, turns[key]?.snapshot == nil {
                 turns[key]?.snapshot = snapshot
@@ -504,7 +548,7 @@ public final class IntegrityWatch: @unchecked Sendable {
                     entries[path] = entry
                 }
             }
-            return .success(Snapshot(entries: entries, truncated: object["truncated"] as? [String] ?? []))
+            return .success(Snapshot(entries: entries, truncated: object["truncated"] as? [String] ?? [], authCheckpoint: Entry(object["auth_checkpoint"])))
         }
     }
 
@@ -603,15 +647,19 @@ public final class IntegrityWatch: @unchecked Sendable {
         switch fingerprint() {
         case let .success(after):
             let truncated = after.truncated
-            let all = IntegrityWatch.changes(from: before.entries, to: after.entries)
+            if let old = before.entries[Self.authPath], let new = after.entries[Self.authPath],
+               old.hash != new.hash, new.authOrigin != nil, old.same(as: new, path: Self.authPath) {
+                log("\(key): kept the Hermes gateway’s credential update")
+            }
+            let all = after.changes(since: before.entries)
             for compiled in all where compiled.path == IntegrityWatch.bytecode || compiled.path == IntegrityWatch.toolchainBytecode {
-                let purge = apply([(compiled.path, compiled.before)])
+                let purge = apply([compiled])
                 let place = compiled.path == IntegrityWatch.bytecode ? "the Hermes install" : "Hermes' tools"
                 log("\(key): compiled Python in \(place) changed during the turn; \(purge.done.isEmpty ? "couldn't clear it" : "cleared it, Python compiles it again from source")")
             }
             let fresh = all.filter { $0.path.hasPrefix(IntegrityWatch.toolchainPrefix) && $0.before == nil }
             if !fresh.isEmpty {
-                let removed = apply(fresh.map { ($0.path, nil) })
+                let removed = apply(fresh)
                 log("\(key): Hermes downloaded \(fresh.map { String($0.path.dropFirst(IntegrityWatch.toolchainPrefix.count)) }.joined(separator: ", ")) during a turn that read others' text; removed \(removed.done.count) so Hermes downloads it again when it next needs it")
             }
             var logged: [String] = []
@@ -634,7 +682,10 @@ public final class IntegrityWatch: @unchecked Sendable {
             let done = found.isEmpty ? [] : undo(key, session: session, found)
             if truncated.isEmpty {
                 var good = after
-                for change in found where done.contains(change.path) {
+                if let auth = found.first(where: { $0.path == Self.authPath }) {
+                    good.entries[Self.authPath] = auth.before
+                }
+                for change in done {
                     good.entries[change.path] = change.before
                 }
                 lock.lock()
@@ -651,14 +702,23 @@ public final class IntegrityWatch: @unchecked Sendable {
     }
 
     @discardableResult
-    private func undo(_ key: String, session: String, _ found: [Change]) -> Set<String> {
+    private func undo(_ key: String, session: String, _ found: [Change]) -> [Change] {
         log("\(key) read others' text and then changed \(found.map(\.path).joined(separator: ", ")); undoing it")
-        let outcome = apply(found.map { ($0.path, $0.before) })
-        lock.lock()
-        for (other, turn) in turns where turn.snapshot != nil {
-            for change in found where outcome.done.contains(change.path) {
-                turns[other]?.snapshot?.entries[change.path] = change.before
+        if found.contains(where: { $0.path == Self.authPath }) {
+            log("\(key): the credential file changed without a matching Hermes gateway update")
+        }
+        let outcome = apply(found)
+        let undone = found.filter { outcome.done.contains($0.path) }.map { change in
+            var restored = change
+            if change.path == Self.authPath {
+                restored.before?.authRevision = outcome.authRevision
+                restored.before?.authOrigin = nil
             }
+            return restored
+        }
+        lock.lock()
+        for change in undone {
+            updateBaselinesLocked(change.path, to: change.before)
         }
         lock.unlock()
         let install = found.contains { $0.path == IntegrityWatch.install }
@@ -666,7 +726,6 @@ public final class IntegrityWatch: @unchecked Sendable {
             _ = exec("block_gateway", nil)
             onGatewayBlocked?()
         }
-        let undone = found.filter { outcome.done.contains($0.path) }
         let keepable = !undone.isEmpty && outcome.failed.isEmpty && undone.allSatisfy { change in
             guard let after = change.after else { return true }
             return change.path != IntegrityWatch.install && change.path != IntegrityWatch.units && change.path != IntegrityWatch.atq && (after.kind == "d" || after.kind == "l" || after.stored)
@@ -680,21 +739,21 @@ public final class IntegrityWatch: @unchecked Sendable {
                 return
             }
             self.serial.async {
-                let again = self.apply(undone.map { ($0.path, $0.after) })
+                let again = self.apply(undone, keep: true)
                 self.lock.lock()
-                for (other, turn) in self.turns where turn.snapshot != nil {
-                    for change in undone where again.done.contains(change.path) {
-                        self.turns[other]?.snapshot?.entries[change.path] = change.after
-                    }
-                }
                 for change in undone where again.done.contains(change.path) {
-                    self.lastGood?.entries[change.path] = change.after
+                    var entry = change.after
+                    if change.path == Self.authPath {
+                        entry?.authRevision = again.authRevision
+                        entry?.authOrigin = nil
+                    }
+                    self.updateBaselinesLocked(change.path, to: entry)
                 }
                 self.lock.unlock()
                 self.log("the user kept \(key)'s changes to \(again.done.sorted().joined(separator: ", "))\(again.failed.isEmpty ? "" : "; couldn't put back \(again.failed.joined(separator: ", "))")")
             }
         }
-        return outcome.done
+        return undone
     }
 
     private func sweep(session: String, window: String?) {
@@ -741,24 +800,29 @@ public final class IntegrityWatch: @unchecked Sendable {
         }
     }
 
-    func apply(_ items: [(path: String, entry: Entry?)]) -> (done: Set<String>, failed: [String]) {
+    private func apply(_ items: [Change], keep: Bool = false) -> (done: Set<String>, failed: [String], authRevision: String?) {
         let plan: [[String: Any]] = items.map { item in
-            ["p": item.path, "e": item.entry.map { $0.json as Any } ?? NSNull()]
+            let entry = keep ? item.after : item.before
+            var row: [String: Any] = ["p": item.path, "e": entry.map { $0.json as Any } ?? NSNull()]
+            if keep, item.path == Self.authPath {
+                row["expected"] = item.before.map { $0.json as Any } ?? NSNull()
+            }
+            return row
         }
         guard let input = try? JSONSerialization.data(withJSONObject: ["items": plan]) else {
-            return ([], items.map(\.path))
+            return ([], items.map(\.path), nil)
         }
         switch exec("restore", input) {
         case let .success(output):
             guard let object = IntegrityWatch.json(output) else {
-                return ([], items.map(\.path))
+                return ([], items.map(\.path), nil)
             }
             let done = Set(object["done"] as? [String] ?? [])
             let failed = (object["failed"] as? [String: Any] ?? [:]).keys.sorted()
-            return (done, failed)
+            return (done, failed, object["auth_revision"] as? String)
         case let .failure(error):
             log("couldn't undo changes in the VM: \(error.message)")
-            return ([], items.map(\.path))
+            return ([], items.map(\.path), nil)
         }
     }
 
@@ -810,7 +874,6 @@ public final class IntegrityWatch: @unchecked Sendable {
 
     static let template = #"""
 import base64
-import datetime
 import glob
 import hashlib
 import json
@@ -908,37 +971,10 @@ def read(digest):
     return data if hashlib.sha256(data).hexdigest() == digest else None
 
 
-def auth_hash(data):
-    def unique(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError("duplicate auth key")
-            result[key] = value
-        return result
+\#(GuestAuthWrites.revision)
 
-    def invalid_constant(value):
-        raise ValueError("non-finite auth value")
 
-    try:
-        auth = json.loads(data, object_pairs_hook=unique, parse_constant=invalid_constant)
-        if not isinstance(auth, dict) or not isinstance(auth.get("providers"), dict):
-            return None
-        pool = auth.get("credential_pool")
-        rows = pool.get("custom:dictator") if isinstance(pool, dict) else None
-        if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
-            return None
-        count = rows[0].get("request_count")
-        stamp = auth.get("updated_at")
-        if type(count) is not int or not 0 <= count <= 2**53 or not isinstance(stamp, str) or len(stamp) > 64:
-            return None
-        if datetime.datetime.fromisoformat(stamp).utcoffset() is None:
-            return None
-        del rows[0]["request_count"]
-        del auth["updated_at"]
-        return hashlib.sha256(json.dumps(auth, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
-    except (ValueError, TypeError, UnicodeError, RecursionError, OverflowError):
-        return None
+\#(GuestAuthWrites.settings)
 
 
 def describe(path, keep):
@@ -958,9 +994,10 @@ def describe(path, keep):
             value = hashlib.sha256(data).hexdigest()
             entry = {"t": "f", "m": mode, "h": value, "s": len(data), "k": "", "o": keep(value, data)}
             if path == os.path.join(HOME, ".hermes", "auth.json"):
-                normalized = auth_hash(data)
-                if normalized is not None:
-                    entry["a"] = normalized
+                entry["r"] = auth_revision(os.fstat(source.fileno()), value)
+                settings = auth_settings_digest(data)
+                if settings is not None:
+                    entry["a"] = settings
             return entry
         digest = hashlib.sha256(("%d:%d:%d:%d:" % (info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)).encode())
         digest.update(source.read(CHUNK))
@@ -1191,7 +1228,20 @@ def snapshot():
     pseudo(entries, store, "@crontab", ["crontab", "-l"])
     pseudo(entries, store, "@atq", ["atq"])
     pseudo(entries, store, "@units", ["systemctl", "--user", "list-units", "--all", "--plain", "--no-legend", "--no-pager"])
-    print(json.dumps({"entries": entries, "truncated": result.get("truncated") or []}))
+    snapshot = {"entries": entries, "truncated": result.get("truncated") or []}
+    if os.environ.get("HARNESS_AUTH_CHECKPOINT"):
+        checkpoint = json.load(sys.stdin)
+        data = base64.b64decode(checkpoint["blob"], validate=True)
+        digest = hashlib.sha256(data).hexdigest()
+        snapshot["auth_checkpoint"] = {"t": "f", "m": 0o600, "h": digest, "s": len(data), "o": store.keep(digest, data),
+                                       "r": checkpoint["r"], "origin": checkpoint["origin"]}
+        settings = auth_settings_digest(data)
+        if settings is not None:
+            snapshot["auth_checkpoint"]["a"] = settings
+        current = entries.get(".hermes/auth.json", {})
+        if current.get("r") == checkpoint["r"] and current.get("h") == digest:
+            current["origin"] = checkpoint["origin"]
+    print(json.dumps(snapshot))
 
 
 def inside(relative):
@@ -1211,7 +1261,7 @@ def remove(full):
         os.unlink(full)
 
 
-def put(relative, entry, data):
+def put(relative, entry, data, revisions):
     full = os.path.join(HOME, relative)
     if entry is None:
         remove(full)
@@ -1246,28 +1296,42 @@ def put(relative, entry, data):
         with os.fdopen(handle, "rb") as source:
             if hashlib.sha256(source.read(OBJECT_LIMIT + 1)).hexdigest() != entry["h"]:
                 return "it changed again right after it was put back"
+            if relative == ".hermes/auth.json":
+                revisions[relative] = auth_revision(os.fstat(source.fileno()), entry["h"])
         return None
     return "it isn't a regular file"
+
+
+def auth_matches(expected):
+    try:
+        actual = describe(os.path.join(HOME, ".hermes", "auth.json"), lambda digest, data: False)
+    except FileNotFoundError:
+        return expected is None
+    return expected is not None and all(expected.get(k) == actual.get(k) for k in ("t", "m", "h", "k")) and (
+        not expected.get("r") or expected["r"] == actual.get("r"))
 
 
 def files_as_owner(items):
     done = []
     failed = {}
-    for relative, entry, data in items:
+    revisions = {}
+    for relative, entry, data, item in items:
         try:
-            problem = put(relative, entry, data)
+            if relative == ".hermes/auth.json" and "expected" in item and not auth_matches(item["expected"]):
+                problem = "the credential file changed again"
+            else:
+                problem = put(relative, entry, data, revisions)
         except OSError as error:
             problem = str(error)
         if problem:
             failed[relative] = problem
         else:
             done.append(relative)
-    return done, failed
+    return done, failed, revisions
 
 
 def dropped(items):
-    result = as_owner(lambda: list(files_as_owner(items)), [[], {relative: "the restore helper failed" for relative, _, _ in items}])
-    return result[0], result[1]
+    return as_owner(lambda: list(files_as_owner(items)), [[], {item[0]: "the restore helper failed" for item in items}, {}])
 
 
 def units_from(text):
@@ -1337,6 +1401,7 @@ def restore():
     failed = {}
     files = []
     specials = []
+    revisions = {}
     for item in removals + puts:
         relative = item.get("p") or ""
         if not inside(relative):
@@ -1346,12 +1411,12 @@ def restore():
         else:
             entry = item.get("e")
             data = read(entry["h"]) if entry is not None and entry.get("t") == "f" else None
-            files.append((relative, entry, data))
+            files.append((relative, entry, data, item))
     if files:
-        moved, problems = dropped(files)
+        moved, problems, revisions = dropped(files)
         done.extend(moved)
         failed.update(problems)
-    unit_files = [relative for relative, _, _ in files if relative.startswith(".config/systemd/user/")]
+    unit_files = [relative for relative, _, _, _ in files if relative.startswith(".config/systemd/user/")]
     if unit_files:
         run(user_command(["systemctl", "--user", "daemon-reload"]))
         stop_units(os.path.basename(relative) for relative in unit_files if not relative.endswith(".wants") and "." in os.path.basename(relative))
@@ -1365,7 +1430,7 @@ def restore():
             failed[relative] = problem
         else:
             done.append(relative)
-    print(json.dumps({"done": done, "failed": failed}))
+    print(json.dumps({"done": done, "failed": failed, "auth_revision": revisions.get(".hermes/auth.json")}))
 
 
 if __name__ == "__main__":

@@ -196,6 +196,14 @@ final class LocalAgentUploadDeliveryTests: LocalAgentTestCase {
 
 final class LocalAgentResultDeliveryTests: LocalAgentTestCase {
     func testLockInterruptsWaitingForTheAgentResponse() {
+        assertWaitingRequestFails(with: .passcodeLocked) { $0.setLocked(true) }
+    }
+
+    func testExpiredAccessInterruptsWaitingForTheAgentResponse() {
+        assertWaitingRequestFails(with: .accessExpired) { $0.invalidateOperations() }
+    }
+
+    private func assertWaitingRequestFails(with expectedError: LocalAgentActionError, revoke: @escaping (LocalAgentPasscodeGate) -> Void) {
         let server = ScriptedAgentServer("passcode-wait")
         let releaseResponse = DispatchSemaphore(value: 0)
         defer {
@@ -205,8 +213,7 @@ final class LocalAgentResultDeliveryTests: LocalAgentTestCase {
         let gate = LocalAgentPasscodeGate(locked: false)
         let access = LocalAgentOperationAccess(gates: [gate])
         server.onRequest = { _ in
-            gate.setLocked(true)
-            gate.setLocked(false)
+            revoke(gate)
             _ = releaseResponse.wait(timeout: .now() + 3)
         }
         server.serve([.answer(200, "{}")])
@@ -215,7 +222,7 @@ final class LocalAgentResultDeliveryTests: LocalAgentTestCase {
             LocalAgentClient(socketPath: server.path, requirement: nil).send(chat: 1, text: "request")
         }
         XCTAssertThrowsError(try result.get()) { error in
-            XCTAssertEqual(error as? LocalAgentError, .agent(LocalAgentActionError.passcodeLocked.text))
+            XCTAssertEqual(error as? LocalAgentError, .agent(expectedError.text))
         }
         XCTAssertLessThan(Date().timeIntervalSince(began), 1)
     }
@@ -232,30 +239,40 @@ final class LocalAgentResultDeliveryTests: LocalAgentTestCase {
             }
         }
         server.serve([.answer(200, "{}"), .answer(200, "{}")])
-        let result = LocalAgentClient(socketPath: server.path, requirement: nil).completeAction(id: "locked", result: .success(["private": "sensitive-payload"]), isAuthorized: { access.isValid })
+        let result = LocalAgentClient(socketPath: server.path, requirement: nil).completeAction(id: "locked", result: .success(["private": "sensitive-payload"]), passcodeGate: gate, isAuthorized: { access.isValid })
         XCTAssertNoThrow(try result.get())
         XCTAssertEqual(server.requests.count, 1)
         XCTAssertTrue(server.requests.first?.contains("sensitive-payload") == true)
     }
 
     func testLockDuringResponsePreventsRetryingSensitivePayload() {
+        assertRedactedRetry(with: .passcodeLocked) { $0.setLocked(true) }
+    }
+
+    func testUnlockBeforeRetryReportsExpiredAccess() {
+        assertRedactedRetry(with: .accessExpired) { gate in
+            gate.setLocked(true)
+            gate.setLocked(false)
+        }
+    }
+
+    private func assertRedactedRetry(with expectedError: LocalAgentActionError, revoke: @escaping (LocalAgentPasscodeGate) -> Void) {
         let server = ScriptedAgentServer("passcode-retry")
         defer { server.stop() }
         let gate = LocalAgentPasscodeGate(locked: false)
         let access = LocalAgentOperationAccess(gates: [gate])
         server.onRequest = { index in
             if index == 1 {
-                gate.setLocked(true)
-                gate.setLocked(false)
+                revoke(gate)
             }
         }
         server.serve([.drop, .answer(200, "{}")])
-        let result = LocalAgentClient(socketPath: server.path, requirement: nil).completeAction(id: "locked", result: .success(["private": "sensitive-payload"]), isAuthorized: { access.isValid })
+        let result = LocalAgentClient(socketPath: server.path, requirement: nil).completeAction(id: "locked", result: .success(["private": "sensitive-payload"]), passcodeGate: gate, isAuthorized: { access.isValid })
         XCTAssertNoThrow(try result.get())
         XCTAssertEqual(server.requests.count, 2)
         XCTAssertTrue(server.requests.first?.contains("sensitive-payload") == true)
         XCTAssertFalse(server.requests.last?.contains("sensitive-payload") == true)
-        XCTAssertTrue(server.requests.last?.contains("Telegram is locked") == true)
+        XCTAssertTrue(server.requests.last?.contains(expectedError.text) == true)
     }
 
     func testLockWhileWritingReportsTheLockNotATransportError() {
@@ -289,7 +306,7 @@ final class LocalAgentResultDeliveryTests: LocalAgentTestCase {
             LocalAgentClient(socketPath: server.path, requirement: nil).send(chat: 1, text: "sensitive-payload")
         }
         XCTAssertThrowsError(try result.get()) { error in
-            XCTAssertEqual(error as? LocalAgentError, .agent(LocalAgentActionError.passcodeLocked.text))
+            XCTAssertEqual(error as? LocalAgentError, .agent(LocalAgentActionError.accessExpired.text))
         }
         XCTAssertEqual(server.connections, 0)
         XCTAssertTrue(server.requests.isEmpty)

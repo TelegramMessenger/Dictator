@@ -14,7 +14,11 @@ public struct AgentGroup: Codable, Equatable {
     }
 
     public var json: [String: Any] {
-        return ["id": id, "name": name, "members": members, "discuss": discuss ?? false, "summary": summary ?? false, "avatar": (avatar.flatMap { $0.isValid ? $0 : nil } ?? .default(for: id, group: true)).json, "created": ISO8601DateFormatter().string(from: created)]
+        json(using: ISO8601DateFormatter())
+    }
+
+    func json(using formatter: ISO8601DateFormatter) -> [String: Any] {
+        return ["id": id, "name": name, "members": members, "discuss": discuss ?? false, "summary": summary ?? false, "avatar": (avatar.flatMap { $0.isValid ? $0 : nil } ?? .default(for: id, group: true)).json, "created": formatter.string(from: created)]
     }
 }
 

@@ -247,10 +247,10 @@ public struct DictationTones {
     public static func maxMomentaryLoudness(_ x: [Double]) -> Double {
         let window = Int(0.4 * Double(sampleRate))
         let pad = [Double](repeating: 0, count: window)
-        let weighted = ToneBiquad.filter(pad + x + pad, [.kWeightingShelf, .kWeightingHighPass])
-        var cumulative = [Double](repeating: 0, count: weighted.count + 1)
+        let weighted = ToneBiquad.filter(x + pad, [.kWeightingShelf, .kWeightingHighPass])
+        var cumulative = [Double](repeating: 0, count: window + weighted.count + 1)
         for i in 0..<weighted.count {
-            cumulative[i + 1] = cumulative[i] + weighted[i] * weighted[i]
+            cumulative[window + i + 1] = cumulative[window + i] + weighted[i] * weighted[i]
         }
         var loudest = 0.0
         for i in stride(from: 0, to: cumulative.count - window, by: sampleRate / 100) {
@@ -300,15 +300,18 @@ public struct DictationTones {
     }
 
     static func wav(_ pcm: [Int16], sampleRate: Int) -> Data {
-        var data = Data()
+        var data: [UInt8] = []
+        data.reserveCapacity(44 + pcm.count * 2)
         func text(_ value: String) {
-            data.append(contentsOf: Array(value.utf8))
+            data.append(contentsOf: value.utf8)
         }
         func u32(_ value: UInt32) {
-            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+            u16(UInt16(truncatingIfNeeded: value))
+            u16(UInt16(value >> 16))
         }
         func u16(_ value: UInt16) {
-            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+            data.append(UInt8(truncatingIfNeeded: value))
+            data.append(UInt8(value >> 8))
         }
         text("RIFF")
         u32(UInt32(36 + pcm.count * 2))
@@ -326,6 +329,6 @@ public struct DictationTones {
         for sample in pcm {
             u16(UInt16(bitPattern: sample))
         }
-        return data
+        return Data(data)
     }
 }

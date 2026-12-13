@@ -9,8 +9,11 @@ public struct CommandInput {
 
     public init?(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.first(where: { !$0.isWhitespace }) == "/" else {
+            return nil
+        }
         let words = trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let first = words.first, first.hasPrefix("/") else {
+        guard let first = words.first else {
             return nil
         }
         name = first.dropFirst().split(separator: "@").first.map { $0.lowercased() } ?? ""

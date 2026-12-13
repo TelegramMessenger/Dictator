@@ -36,6 +36,10 @@
 "cLISignIn.signed.in.but.the.token.couldn.t.be" = "Sesión iniciada, pero no se pudo guardar el token.";
 "cLISignIn.the.logout.in.the.vm.failed" = "no se pudo cerrar la sesión en la MV: %1$@";
 "cLISignIn.the.tools.aren.t.in.the.vm.after" = "No están las herramientas de %1$@ tras instalarlas en la MV.";
+"chatGPTAccount.incompleteSignInResponse" = "ChatGPT devolvió una respuesta de inicio de sesión incompleta. Vuelve a iniciar sesión.";
+"chatGPTAccount.authenticationRequired" = "No se completó la autenticación de la solicitud de inicio de sesión en ChatGPT (error de macOS %1$@).";
+"chatGPTAccount.connectionError" = "No se pudo iniciar sesión en ChatGPT. %1$@ %2$@ (error de macOS %3$@).";
+"chatGPTAccount.authorizationRefused" = "ChatGPT rechazó la solicitud de inicio de sesión.";
 "chatGPTAccount.chatgpt.answered.for.a.different.app.registration.try" = "ChatGPT respondió para otra app. Reintenta.";
 "chatGPTAccount.chatgpt.couldn.t.renew.the.sign.in.right" = "ChatGPT no pudo renovar (HTTP %1$@). Reintenta en un minuto.";
 "chatGPTAccount.chatgpt.didn.t.finish.the.sign.in.try" = "ChatGPT no terminó el acceso (%1$@). Reintenta.";
@@ -1593,6 +1597,9 @@
 "diagnostic.fileTransfer.not.plain" = "el archivo transferido no es un archivo normal";
 "diagnostic.fileTransfer.wrong.size" = "el archivo transferido tiene un tamaño incorrecto";
 "diagnostic.fileTransfer.unreadable" = "no se pudo leer el archivo transferido";
+"diagnostic.ChatTimers.couldn.t.save.the.timer" = "no se pudo guardar el temporizador";
+"diagnostic.Automations.couldn.t.save.the.automation" = "no se pudo guardar la automatización";
+"diagnostic.UserMemory.memory.was.cleared.during.the.review" = "la memoria se borró durante la revisión";
 "diagnostic.fileTransfer.not.passed" = "no se pudo pasar el archivo transferido";
 "diagnostic.fileTransfer.damaged" = "el archivo transferido no llegó íntegro";
 "diagnostic.fileTransfer.expected.base64" = "se esperaban datos en base64";

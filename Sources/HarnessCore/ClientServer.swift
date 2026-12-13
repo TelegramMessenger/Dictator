@@ -846,12 +846,13 @@ public final class ClientServer {
             goalAgent = agent.id
             agents?.noteConversation(chat, for: agent.id)
         }
+        let goalId: String?
         if let settingGoal, let goals, !temporary {
             let goal = goals.set(chat: chat, key: agentChat ?? chat, agent: goalAgent, condition: settingGoal.condition, turns: settingGoal.turns, seconds: settingGoal.seconds)
-            goals.userMessage(chat: chat, text: settingGoal.condition)
+            goalId = goals.userMessage(chat: chat, text: settingGoal.condition, goal: goal.id)
             text = ChatGoals.directive(goal) + settingGoal.context
-        } else if !temporary, goals?.goal(chat: chat) != nil {
-            goals?.userMessage(chat: chat, text: text)
+        } else {
+            goalId = temporary ? nil : goals?.userMessage(chat: chat, text: text)
         }
         guard let link = hooks.link() else {
             var body: [String: Any] = ["error": "The agent isn't running. Start it in Dictator."]
@@ -933,8 +934,8 @@ public final class ClientServer {
                 }
                 let text = LLMProviders.explain(reply.text, provider: LLMProviders.provider(id: hooks.modelInfo()["provider"] as? String ?? ""))
                 let delivery = turn.finish(["reply": CoreL10n.diagnostic(text)], state: .done)
-                if !temporary {
-                    goals?.turnFinished(chat: chat, reply: text, tools: toolsUsed.names)
+                if let goalId {
+                    goals?.turnFinished(chat: chat, reply: text, tools: toolsUsed.names, goal: goalId)
                 }
                 if delivery == .attach {
                     journal.log("client", "chat \(chat): the reply went to Telegram after it reattached")
@@ -952,7 +953,9 @@ public final class ClientServer {
                     return
                 }
                 turn.finish(["stopped": true], state: .stopped)
-                goals?.turnFailed(chat: chat, error: AgentLinkError.cancelled)
+                if let goalId {
+                    goals?.turnFailed(chat: chat, error: AgentLinkError.cancelled, goal: goalId)
+                }
             } catch {
                 if let gate, PendingRequests.isInterruption(error) {
                     gate.waitForDecision(timeout: TelegramRouter.deadline)
@@ -963,8 +966,8 @@ public final class ClientServer {
                     return
                 }
                 journal.log("client", "chat \(chat): \(error)")
-                if !(pendingId != nil && PendingRequests.isInterruption(error)) {
-                    goals?.turnFailed(chat: chat, error: error)
+                if let goalId, !(pendingId != nil && PendingRequests.isInterruption(error)) {
+                    goals?.turnFailed(chat: chat, error: error, goal: goalId)
                 }
                 if let pendingId, PendingRequests.isInterruption(error) {
                     journal.log("client", "chat \(chat): kept the message; it is answered when the agent is back")

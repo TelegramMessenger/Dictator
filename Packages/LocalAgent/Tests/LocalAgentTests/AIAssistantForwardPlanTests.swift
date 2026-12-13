@@ -48,6 +48,20 @@ final class AIAssistantForwardPlanTests: LocalAgentTestCase {
         XCTAssertEqual(steps.map(\.replyTo), [nil, 0, 0])
     }
 
+    func testLongTextDropsOnlyChunksMadeOfNewlines() {
+        let newlines = String(repeating: "\r\n\u{0085}\u{2028}\u{2029}", count: AIAssistantForwardPlan.maxText)
+        XCTAssertTrue(AIAssistantForwardPlan.chunks(newlines, []).isEmpty)
+
+        let space = AIAssistantForwardPlan.chunks(newlines + " ", [])
+        XCTAssertEqual(space.count, 1)
+        XCTAssertTrue(space.first?.0.hasSuffix(" ") == true)
+
+        let text = String(repeating: "Résumé 👩\u{200D}💻\n", count: 500) + "Done"
+        let chunks = AIAssistantForwardPlan.chunks(text, [])
+        XCTAssertGreaterThan(chunks.count, 1)
+        XCTAssertEqual(Array(chunks.map(\.0).joined().utf8), Array(text.utf8))
+    }
+
     func testLongTextSplitsOnLinesAndKeepsEntitiesInPlace() {
         let line = String(repeating: "b", count: 2999) + "\n"
         let text = line + line + "tail"

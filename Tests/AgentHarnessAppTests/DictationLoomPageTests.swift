@@ -44,6 +44,47 @@ final class DictationLoomPageTests: XCTestCase {
         return fields[field]
     }
 
+    func testFeedbackVolumeUsesTheSmallNativeSliderAndWritesThroughLoom() throws {
+        let store = makeStore()
+        store.update {
+            $0.sounds = true
+            $0.soundVolume = 0.35
+        }
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let state = DictationPageState()
+        state.moreOptions = true
+        let page = DictationLoomPage(controller: controller, state: state, store: store, invalidate: {})
+        let view = try DictatorLoomPageView(page: page)
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = view
+        defer { window.contentView = nil }
+        view.layoutSubtreeIfNeeded()
+        let loom = view.loomView
+        loom.updateNow()
+        let element = try XCTUnwrap(loom.element(id: "feedback-volume"))
+        let offset = loom.absoluteFrame(element).minY - 200
+        XCTAssertTrue(loom.scroll(id: "page-scroll", toOffset: offset, animated: false))
+        loom.updateNow()
+        let slider = try XCTUnwrap(loom.nativeView(for: element) as? NSSlider)
+        XCTAssertEqual(slider.controlSize, .small)
+        XCTAssertEqual(slider.bounds.size, NSSize(width: 200, height: 22))
+        XCTAssertTrue(slider.isContinuous)
+        XCTAssertEqual(slider.doubleValue, 0.35, accuracy: 0.001)
+        XCTAssertEqual(slider.accessibilityLabel(), L10n.tr("dictationPage.volume"))
+
+        slider.doubleValue = 0.68
+        XCTAssertTrue(slider.sendAction(slider.action, to: slider.target))
+        view.syncState()
+        XCTAssertEqual(store.settings.soundVolume, 0.68, accuracy: 0.001)
+
+        page.handle(event: "setSounds", args: [.bool(false)])
+        view.syncState()
+        XCTAssertFalse(slider.isEnabled)
+        slider.doubleValue = 0.12
+        _ = slider.sendAction(slider.action, to: slider.target)
+        XCTAssertEqual(store.settings.soundVolume, 0.68, accuracy: 0.001)
+    }
+
     func testLocalHistoryActionsAndPersistence() throws {
         let store = makeStore()
         let controller = HarnessController.preview(try previewState(named: "ready"))
@@ -181,6 +222,31 @@ final class DictationLoomPageTests: XCTestCase {
             return XCTFail("Expected vocabularySubtitle")
         }
         XCTAssertTrue(subtitle.contains("-> F"), subtitle)
+    }
+
+    func testVocabularySubtitleShowsDraftRejectionsFirstAndCountsRemainingStoredRows() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let lines = [
+            "first saved fixture spans six words",
+            "second saved fixture spans six words",
+            "third saved fixture spans six words",
+        ]
+        XCTAssertTrue(store.vocabulary.update { _ in
+            lines.map { DictationTerm(written: $0, heard: [], source: DictationTerm.manual, added: nil) }
+        })
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        let draft = "draft -> first -> second"
+        page.state.vocabularyRejected = [(draft, .arrows)]
+
+        guard case let .string(subtitle)? = page.makeState()["vocabularySubtitle"] else {
+            return XCTFail("Expected vocabularySubtitle")
+        }
+        let arrows = L10n.tr("dictationPage.vocabulary.reason.arrows")
+        let words = L10n.tr("dictationPage.vocabulary.reason.words")
+        let shown = "\(draft) – \(arrows); \(lines[0]) – \(words); \(lines[1]) – \(words) +1"
+        let format = L10n.tr("dictationPage.vocabulary.format")
+        XCTAssertEqual(subtitle, format + "\n" + L10n.tr("dictationPage.vocabulary.rejected", shown))
     }
 
     func testVocabularyCardHasTitleAndExplanationAboveTheField() throws {
@@ -493,6 +559,53 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(aside.count, 1)
     }
 
+    func testAddImportRefreshesConflictsWithPendingVocabularyEdits() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        let data = Data(#"{"settings":{"custom_words":["Blue Crane","Lanivor"]}}"#.utf8)
+        let found = try XCTUnwrap(DictationVocabularyImport.handy(data, now: Date()))
+        page.readImport = { done in done(found, nil) }
+        page.handle(event: "startImport", args: [])
+        XCTAssertEqual(page.state.importCandidates?.map(\.checked), [true, true])
+
+        page.handle(event: "setVocabulary", args: [.string("Crane Lake -> Aurora")])
+        page.handle(event: "addImport", args: [])
+        let saved = DictationVocabularyStore(url: vocabularyFile)
+        XCTAssertEqual(saved.entries.map(\.written), ["Aurora"])
+        XCTAssertTrue(saved.current.rejected.isEmpty)
+        let rows = try XCTUnwrap(page.state.importCandidates)
+        XCTAssertEqual(rows.map(\.term.written), ["Lanivor", "Blue Crane"])
+        XCTAssertEqual(rows.map(\.checked), [true, false])
+        XCTAssertEqual(rows.last?.reason, DictationVocabularyImport.conflict)
+
+        page.handle(event: "addImport", args: [])
+        XCTAssertNil(page.state.importCandidates)
+        XCTAssertEqual(DictationVocabularyStore(url: vocabularyFile).entries.map(\.written), ["Aurora", "Lanivor"])
+        XCTAssertEqual(store.vocabulary.current.terms, ["Lanivor"])
+    }
+
+    func testAddImportRechecksCapacityAfterAnExternalEdit() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        let word = DictationTerm(written: "Lanivor", heard: [], source: DictationTerm.imported, added: nil)
+        page.readImport = { done in
+            done([DictationImportCandidate(term: word, origin: "Handy", checked: true)], nil)
+        }
+        page.handle(event: "startImport", args: [])
+        let other = DictationVocabularyStore(url: vocabularyFile)
+        let entries = (0 ..< DictationVocabulary.maximumLines).map {
+            DictationTerm(written: "existing\($0)", heard: [], source: DictationTerm.manual, added: nil)
+        }
+        XCTAssertTrue(other.update { _ in entries })
+        page.handle(event: "addImport", args: [])
+        XCTAssertEqual(DictationVocabularyStore(url: vocabularyFile).entries.count, entries.count)
+        XCTAssertTrue(store.vocabulary.current.rejected.isEmpty)
+        XCTAssertEqual(page.makeState()["showsImport"], .bool(true))
+        XCTAssertEqual(page.makeState()["importCanAdd"], .bool(false))
+    }
+
     func testAddImportRetriesAfterAnExternalEdit() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let store = makeStore()
@@ -682,6 +795,37 @@ final class DictationLoomPageTests: XCTestCase {
         page.handle(event: "clearQuickAsk", args: [])
         XCTAssertNil(DictationSettings.load(from: store.url).quickAskShortcut)
         XCTAssertEqual(page.makeState()["showsClearQuickAsk"], .bool(false))
+    }
+
+    func testTapModeRequiresDistinctStartAndCancelShortcuts() throws {
+        let store = makeStore()
+        let binding = ShortcutBinding(modifiers: ShortcutModifiers(shift: .either), keyCode: 49, keyLabel: "Space")
+        store.update {
+            $0.mode = .hold
+            $0.cancel = binding
+            $0.shortcut = binding
+        }
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        var menu: [DictatorLoomMenuItem] = []
+        page.presentMenu = { menu = $0 }
+        let tap = try XCTUnwrap(DictationShortcutMode.allCases.firstIndex(of: .tap))
+        page.handle(event: "openShortcutModeMenu", args: [])
+        XCTAssertFalse(menu[tap].enabled)
+        XCTAssertTrue(menu[tap].title.contains(binding.display))
+        page.handle(event: "selectShortcutMode", args: [.int(tap)])
+        let saved = DictationSettings.load(from: store.url)
+        XCTAssertEqual(saved.mode, .hold)
+        XCTAssertEqual(saved.shortcut, binding)
+        XCTAssertEqual(saved.cancel, binding)
+
+        store.update { $0.shortcut = .option }
+        page.handle(event: "openShortcutModeMenu", args: [])
+        XCTAssertTrue(menu[tap].enabled)
+        menu[tap].action()
+        let restored = DictationSettings.load(from: store.url)
+        XCTAssertEqual(restored.mode, .tap)
+        XCTAssertEqual(restored.cancel, binding)
     }
 
     func testShortcutRecorderSideModeAndCancelFlows() throws {
@@ -972,6 +1116,41 @@ final class DictationLoomPageTests: XCTestCase {
         page.handle(event: "retryInstall", args: [.string("whisper")])
         XCTAssertEqual(retryTinyCalls, 1)
         XCTAssertEqual(installWhisperCalls, 2)
+    }
+
+    func testReturnKeepsSavedLanguageUntilChoicesLoad() throws {
+        let saved = makeStore()
+        XCTAssertTrue(saved.update {
+            $0.engine = .whisper
+            $0.locale = "ru-RU"
+            $0.whisperLanguages = ["uk", "en"]
+        })
+        let store = DictationSettingsStore(url: saved.url, vocabularyURL: vocabularyFile)
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        var picker: PickerLoomPanel?
+        var choices: [String] = []
+        page.presentLanguagePicker = { title, options, selected, copy, choose in
+            choices = options.map(\.id)
+            picker = PickerLoomPanel(title: title, options: options, selectedID: selected, copy: copy, choose: choose)
+        }
+
+        XCTAssertTrue(store.status.languages.isEmpty)
+        XCTAssertEqual(page.makeState()["languageTitle"], .string(Locale.current.localizedString(forIdentifier: "ru-RU") ?? "ru-RU"))
+        page.handle(event: "pickLanguage", args: [])
+        XCTAssertTrue(try XCTUnwrap(picker).returnKeyAction())
+        XCTAssertEqual(store.settings.locale, "ru-RU")
+        let reloaded = DictationSettings.load(from: saved.url)
+        XCTAssertEqual(reloaded.locale, "ru-RU")
+        XCTAssertEqual(reloaded.whisperLanguages, ["uk", "en"])
+
+        store.providers.languages = { [DictationChoice(id: "ru-RU", title: "Russian")] }
+        page.handle(event: "pickLanguage", args: [])
+        XCTAssertEqual(choices, ["", "ru-RU"])
+        XCTAssertEqual(page.makeState()["languageTitle"], .string("Russian"))
+        try XCTUnwrap(picker).select(id: "")
+        XCTAssertNil(store.settings.locale)
+        XCTAssertTrue(DictationSettings.load(from: saved.url).whisperLanguages.isEmpty)
     }
 
     func testWhisperLanguageShortlistAndAutomaticReset() throws {

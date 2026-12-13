@@ -1,3 +1,8 @@
+import motion
+
+state reduceMotion = false from motion.reduced()
+state installAppButtonSize = ["width": 0, "height": 0]
+
 state agentOpen = false
 state agentDetail = ""
 state hasAgentReleaseNotes = false
@@ -15,59 +20,98 @@ state canCheckAppUpdates = false
 state appAutoInstall = true
 
 SettingsPage {
+    let releaseNotesTitle = l10n("updatesPage.release.notes")
+    let updateAgentTitle = l10n("updatesPage.update")
+    let installAppTitle = l10n("updatesPage.install.restart")
+    let checkAppTitle = l10n("updatesPage.check.for.updates")
+    let expanded = l10n("settingsRows.expanded")
+    let collapsed = l10n("settingsRows.collapsed")
+    let appSubtitle = appOpen ? appDetail : appSummary
+
     PageHeader(icon: "icon:arrow.down.circle:accent", title: l10n("section.updates"), subtitle: l10n("updatesPage.new.versions.of.the.agent.and.of.dictator"))
 
     SettingsCard {
         SettingsRow(icon: "icon:sparkles:violet", title: l10n("section.agent"), subtitle: agentDetail) {
-            HStack(spacing: 8, alignment: .center) {
+            HStack(spacing: 10, alignment: .center) {
                 if agentOpen && (hasAgentReleaseNotes || agentUpdateAvailable) {
                     HStack(spacing: 8, alignment: .center) {
                         if hasAgentReleaseNotes {
-                            SecondaryButton(title: l10n("updatesPage.release.notes")).onTap { emit("openReleaseNotes") }.accessibilityLabel(l10n("updatesPage.release.notes")).id("agentReleaseNotes")
+                            SecondaryButton(title: releaseNotesTitle).onTap { emit("openReleaseNotes") }.accessibilityLabel(releaseNotesTitle).id("agentReleaseNotes")
                         }
                         if agentUpdateAvailable {
-                            SecondaryButton(title: l10n("updatesPage.update"), enabled: canUpdateAgent).onTap { emit("updateAgent") }.accessibilityLabel(l10n("updatesPage.update")).id("agentUpdate")
+                            SecondaryButton(title: updateAgentTitle, enabled: canUpdateAgent).onTap { emit("updateAgent") }.accessibilityLabel(updateAgentTitle).id("agentUpdate")
                         }
                     }.onTap {}.pressOpacity(1)
                 }
-                Image("disclosure").frame(width: 14, height: 14).rotation(agentOpen ? 180 : 0).animation(0.2)
+                Image("disclosure").frame(width: 14, height: 14).rotation(agentOpen ? 180 : 0)
+                    .animation(duration: reduceMotion ? 0 : 0.2, curve: "easeOut")
             }
-        }.onTap { emit("toggleAgentCard") }.accessibilityLabel(l10n("section.agent")).accessibilityValue(agentOpen ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed"))
+        }.onTap { emit("toggleAgentCard") }
+            .accessibility(l10n("section.agent"), value: agentOpen ? expanded : collapsed, help: agentDetail)
+            .accessibilityAction([agentOpen && hasAgentReleaseNotes ? releaseNotesTitle : "", agentOpen && agentUpdateAvailable && canUpdateAgent ? updateAgentTitle : ""]) {
+                if action == 0 {
+                    emit("openReleaseNotes")
+                } else {
+                    emit("updateAgent")
+                }
+            }
             .onPress { if !pressed { emit("armExpansion", "updates-agent-card", x, y) } }.yieldsToControls()
             .pressOpacity(1).id("agentHeader")
 
         if agentOpen {
-            RowDivider(inset: 52)
-            SettingsRow(title: l10n("updatesPage.update.the.agent.automatically.when.idle"), subtitle: l10n("updatesPage.updates.make.a.restore.point.of.the.vm"), indented: true) {
-                SettingsSwitch(value: autoUpdateAgent).onChange { emit("setAutoUpdateAgent", newValue) }.accessibilityLabel(l10n("updatesPage.update.the.agent.automatically.when.idle")).id("agentAuto")
-            }
+            ZStack(alignment: .topLeading) {
+                SettingsRow(title: l10n("updatesPage.update.the.agent.automatically.when.idle"), subtitle: l10n("updatesPage.updates.make.a.restore.point.of.the.vm"), indented: true) {
+                    SettingsSwitch(value: autoUpdateAgent).onChange { emit("setAutoUpdateAgent", newValue) }.accessibilityLabel(l10n("updatesPage.update.the.agent.automatically.when.idle")).id("agentAuto")
+                }
+                RowDivider(inset: 52)
+            }.fillWidth()
         }
     }.clip().id("updates-agent-card")
 
     SectionGap(height: 12)
 
     SettingsCard {
-        SettingsRow(icon: "icon:arrow.down.app.fill:accent", title: appVersionTitle, subtitle: appOpen ? appDetail : appSummary) {
-            HStack(spacing: 8, alignment: .center) {
+        SettingsRow(icon: "icon:arrow.down.app.fill:accent", title: appVersionTitle, subtitle: appSubtitle) {
+            HStack(spacing: 10, alignment: .center) {
                 if appOpen {
                     HStack(spacing: 8, alignment: .center) {
                         if appUpdateReady {
-                            PrimaryButton(title: l10n("updatesPage.install.restart")).onTap { emit("installAppUpdate") }.accessibilityLabel(l10n("updatesPage.install.restart")).id("appInstall")
+                            ZStack(alignment: .topLeading) {
+                                PrimaryButton(title: installAppTitle)
+                                    .onTap { emit("installAppUpdate") }
+                                    .accessibilityLabel(installAppTitle)
+                                    .id("appInstall")
+                                    .geometry($installAppButtonSize)
+                                if !reduceMotion && installAppButtonSize.width > 0 {
+                                    FeaturedButtonSheen(width: installAppButtonSize.width, height: installAppButtonSize.height)
+                                }
+                            }
                         }
-                        SecondaryButton(title: l10n("updatesPage.check.for.updates"), enabled: canCheckAppUpdates).onTap { emit("checkForAppUpdates") }.accessibilityLabel(l10n("updatesPage.check.for.updates")).id("appCheck")
+                        SecondaryButton(title: checkAppTitle, enabled: canCheckAppUpdates).onTap { emit("checkForAppUpdates") }.accessibilityLabel(checkAppTitle).id("appCheck")
                     }.onTap {}.pressOpacity(1)
                 }
-                Image("disclosure").frame(width: 14, height: 14).rotation(appOpen ? 180 : 0).animation(0.2)
+                Image("disclosure").frame(width: 14, height: 14).rotation(appOpen ? 180 : 0)
+                    .animation(duration: reduceMotion ? 0 : 0.2, curve: "easeOut")
             }
-        }.onTap { emit("toggleAppCard") }.accessibilityLabel(appVersionTitle).accessibilityValue(appOpen ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed"))
+        }.onTap { emit("toggleAppCard") }
+            .accessibility(appVersionTitle, value: appOpen ? expanded : collapsed, help: appSubtitle)
+            .accessibilityAction([appOpen && appUpdateReady ? installAppTitle : "", appOpen && canCheckAppUpdates ? checkAppTitle : ""]) {
+                if action == 0 {
+                    emit("installAppUpdate")
+                } else {
+                    emit("checkForAppUpdates")
+                }
+            }
             .onPress { if !pressed { emit("armExpansion", "updates-app-card", x, y) } }.yieldsToControls()
             .pressOpacity(1).id("appHeader")
 
         if appOpen {
-            RowDivider(inset: 52)
-            SettingsRow(title: l10n("section.install.dictator.updates.automatically"), subtitle: l10n("updatesPage.updates.come.through.telegram.and.are.installed.only"), indented: true) {
-                SettingsSwitch(value: appAutoInstall).onChange { emit("setAppAutoInstall", newValue) }.disabled(!canUpdateApp).accessibilityLabel(l10n("section.install.dictator.updates.automatically")).id("appAuto")
-            }
+            ZStack(alignment: .topLeading) {
+                SettingsRow(title: l10n("section.install.dictator.updates.automatically"), subtitle: l10n("updatesPage.updates.come.through.telegram.and.are.installed.only"), indented: true) {
+                    SettingsSwitch(value: appAutoInstall).onChange { emit("setAppAutoInstall", newValue) }.disabled(!canUpdateApp).accessibilityLabel(l10n("section.install.dictator.updates.automatically")).id("appAuto")
+                }
+                RowDivider(inset: 52)
+            }.fillWidth()
         }
     }.clip().id("updates-app-card")
 }

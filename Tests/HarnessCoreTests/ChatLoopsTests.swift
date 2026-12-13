@@ -27,6 +27,46 @@ final class ChatLoopsTests: XCTestCase {
         }
     }
 
+    func testTitlesPreserveTheirFirstLineAndGraphemeLimit() throws {
+        let cluster = "e\u{301}"
+        let cases = [
+            ("", ""),
+            ("\n\n", "\n\n"),
+            (String(repeating: "\n", count: 61), String(repeating: "\n", count: 59) + "…"),
+            ("\n\nFirst line\n" + String(repeating: "extra\n", count: 4_000), "First line"),
+            ("First\r\nsecond\nthird", "First\r\nsecond"),
+            (String(repeating: cluster, count: 60) + "\nnext", String(repeating: cluster, count: 60)),
+            (String(repeating: cluster, count: 61) + "\nnext", String(repeating: cluster, count: 59) + "…"),
+        ]
+        for (prompt, expected) in cases {
+            let bench = Bench()
+            let loop = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: prompt, interval: 300).get()
+            XCTAssertEqual(Array(loop.title.utf8), Array(expected.utf8))
+        }
+    }
+
+    func testLoopTemplatesKeepTheirLayoutAcrossRestart() throws {
+        let prompt = "Report changes in this format\n\n  Project\tStatus\n  Build  result"
+        let commands = ["5m \(prompt)", "every 5m \(prompt)", "\(prompt) every 5m", "\(prompt) every 5 minutes"]
+        for command in commands {
+            let directory = FileManager.default.temporaryDirectory
+            let url = directory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let bench = Bench(url: url)
+            let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil))
+            server.loops = bench.loops
+            XCTAssertNotNil(server.command("/loop \(command)", chat: "42"))
+            let reloaded = Bench(url: url)
+            let loop = try XCTUnwrap(reloaded.loops.all.first)
+            XCTAssertEqual(loop.interval, 300)
+            XCTAssertEqual(loop.title, "Report changes in this format")
+            XCTAssertEqual(loop.prompt, prompt)
+            reloaded.loops.tick()
+            XCTAssertEqual(reloaded.prompts.count, 1)
+            XCTAssertTrue(reloaded.prompts.first?.hasSuffix("\n\n" + prompt) == true)
+        }
+    }
+
     func testParsingFollowsTheLoopSyntax() {
         XCTAssertEqual(LoopCommand.parse("5m check the deploy"), .start(prompt: "check the deploy", interval: 300, note: nil))
         XCTAssertEqual(LoopCommand.parse("check the deploy every 2 hours"), .start(prompt: "check the deploy", interval: 7200, note: nil))
@@ -290,6 +330,33 @@ final class ChatLoopsTests: XCTestCase {
         XCTAssertNoThrow(try bench.loops.start(chat: "43", agent: nil, session: "43", prompt: "other chat", interval: 300).get())
         XCTAssertEqual(bench.loops.stopAll(chat: "42").count, ChatLoops.maximumPerChat)
         XCTAssertEqual(bench.loops.loops(chat: "43").count, 1)
+    }
+
+    func testStoppingAQueuedLoopSkipsTheRunAndReleasesItsSession() throws {
+        var pending: [() -> Void] = []
+        var runs: [Int] = []
+        var posts: [String] = []
+        let loops = ChatLoops(url: nil, journal: Journal(url: nil), dispatch: { pending.append($0) }, run: { loop, _ in
+            runs.append(loop.id)
+            return .success("news")
+        }, deliver: { _, text in posts.append(text) })
+
+        let first = try loops.start(chat: "42", agent: nil, session: "42", prompt: "Check", interval: 300).get()
+        loops.tick()
+        XCTAssertTrue(loops.isRunning(first.id))
+        XCTAssertNotNil(loops.stop(chat: "42", id: first.id))
+        let queued = try XCTUnwrap(pending.popLast())
+        queued()
+        XCTAssertTrue(runs.isEmpty)
+        XCTAssertTrue(posts.isEmpty)
+        XCTAssertFalse(loops.isRunning(first.id))
+
+        let second = try loops.start(chat: "42", agent: nil, session: "42", prompt: "Check again", interval: 300).get()
+        loops.tick()
+        let next = try XCTUnwrap(pending.popLast())
+        next()
+        XCTAssertEqual(runs, [second.id])
+        XCTAssertEqual(posts.count, 1)
     }
 
     func testStoppingTheRunningTurnOrRemovingTheAgentEndsTheLoop() throws {

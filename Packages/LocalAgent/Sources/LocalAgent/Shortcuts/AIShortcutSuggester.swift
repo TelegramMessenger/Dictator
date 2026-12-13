@@ -43,6 +43,9 @@ public enum AIShortcutSuggester {
     }
 
     public static func normalize(_ text: String) -> String? {
+        if text.utf8.allSatisfy({ $0 < 128 }) {
+            return normalizeASCII(text.utf8)
+        }
         let lowered = text.lowercased().components(separatedBy: CharacterSet.alphanumerics.union(.whitespaces).inverted).joined()
         let words = lowered.split(whereSeparator: \.isWhitespace)
         let joined = words.joined(separator: " ")
@@ -50,6 +53,40 @@ public enum AIShortcutSuggester {
             return nil
         }
         return joined
+    }
+
+    private static func normalizeASCII(_ bytes: String.UTF8View) -> String? {
+        var normalized: [UInt8] = []
+        normalized.reserveCapacity(min(bytes.count, 200))
+        var spacePending = false
+        var hasMultipleWords = false
+        for byte in bytes {
+            let letter: UInt8
+            switch byte {
+            case 65 ... 90:
+                letter = byte + 32
+            case 97 ... 122, 48 ... 57:
+                letter = byte
+            case 9, 32:
+                spacePending = !normalized.isEmpty
+                continue
+            default:
+                continue
+            }
+            if spacePending {
+                normalized.append(32)
+                hasMultipleWords = true
+                spacePending = false
+            }
+            normalized.append(letter)
+            if normalized.count > 200 {
+                return nil
+            }
+        }
+        guard hasMultipleWords, normalized.count >= 6 else {
+            return nil
+        }
+        return String(decoding: normalized, as: UTF8.self)
     }
 
     public static func repeatId(_ normalized: String) -> String {

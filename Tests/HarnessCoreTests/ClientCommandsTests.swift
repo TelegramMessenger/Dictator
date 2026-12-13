@@ -74,6 +74,20 @@ final class ClientCommandsTests: XCTestCase {
         XCTAssertTrue(exchange("POST /v1/command HTTP/1.1\r\nContent-Length: \(passed.utf8.count)\r\n\r\n\(passed)", serve: server.serve).body.contains("\"handled\":false"))
     }
 
+    func testCommandInputRecognizesOnlyLeadingSlashCommands() throws {
+        XCTAssertNil(CommandInput(""))
+        XCTAssertNil(CommandInput("  \n\t  "))
+        XCTAssertNil(CommandInput("ordinary text /later"))
+        XCTAssertNil(CommandInput(String(repeating: "long plain text ", count: 2_000) + "/later"))
+        XCTAssertNil(CommandInput("/\u{301}name"))
+
+        let command = try XCTUnwrap(CommandInput("\u{202F}\t/EXAMPLE@x\u{2003}#17  extra\n words\u{2002}"))
+        XCTAssertEqual(command.name, "example")
+        XCTAssertEqual(command.arguments, ["#17", "extra", "words"])
+        XCTAssertEqual(command.rest, "#17  extra\n words")
+        XCTAssertEqual(command.id, 17)
+    }
+
     func testCommandListForSlashSuggestions() throws {
         let list = Dictionary(ClientServer.commandList.map { ($0.command, $0.description) }, uniquingKeysWith: { first, _ in first })
         XCTAssertEqual(list["status"], "Is the agent ready, which model and provider")

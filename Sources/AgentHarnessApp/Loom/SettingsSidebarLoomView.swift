@@ -83,6 +83,7 @@ final class SettingsSidebarLoomView: NSView {
         var colorKind: String
         var symbol: String?
         var busy: Bool
+        var ready: Bool
         var label: String
         var canOpen: Bool
         var hint: String?
@@ -93,6 +94,7 @@ final class SettingsSidebarLoomView: NSView {
             colorKind: String = "gray",
             symbol: String? = nil,
             busy: Bool = false,
+            ready: Bool = false,
             label: String = "",
             canOpen: Bool = false,
             hint: String? = nil
@@ -102,6 +104,7 @@ final class SettingsSidebarLoomView: NSView {
             self.colorKind = colorKind
             self.symbol = symbol
             self.busy = busy
+            self.ready = ready
             self.label = label
             self.canOpen = canOpen
             self.hint = hint
@@ -190,6 +193,8 @@ final class SettingsSidebarLoomView: NSView {
     }
 
     func update(_ state: State) {
+        let groupsUnchanged = state.selected == self.state.selected && state.groups == self.state.groups
+        let cachedGroups = groupsUnchanged ? lastSlots["groups"] : nil
         self.state = state
         let trimmed = state.query.trimmingCharacters(in: .whitespacesAndNewlines)
         let isSearching = !trimmed.isEmpty
@@ -197,7 +202,7 @@ final class SettingsSidebarLoomView: NSView {
             ? L10n.tr("settingsWindow.no.settings.match", L10n.argument(trimmed))
             : ""
 
-        let groupValues: [Value] = state.groups.map { group in
+        let groupValues = cachedGroups ?? .list(state.groups.map { group in
             let itemValues: [Value] = group.items.map { item in
                 let isSelected = item.section == state.selected
                 let plainIcon = Self.iconName(for: item.section, selected: false)
@@ -219,7 +224,7 @@ final class SettingsSidebarLoomView: NSView {
                 "title": .string(group.title),
                 "items": .list(itemValues)
             ])
-        }
+        })
 
         let searchValues: [Value] = state.searchResults.map { result in
             .record([
@@ -235,14 +240,13 @@ final class SettingsSidebarLoomView: NSView {
         var nextSlots: [String: Value] = [
             "query": .string(state.query),
             "emptySearchText": .string(emptySearchText),
-            "groups": .list(groupValues),
+            "groups": groupValues,
             "searchResults": .list(searchValues),
             "monochrome": .bool(SettingsTheme.monochrome),
             "statusTitle": .string(state.status.title),
             "statusSubtitle": .string(state.status.subtitle),
             "statusColorKind": .string(state.status.colorKind),
             "statusSymbol": .string(state.status.symbol ?? ""),
-            "statusBusy": .bool(state.status.busy),
             "statusLabel": .string(state.status.label),
             "statusCanOpen": .bool(state.status.canOpen),
             "statusHint": .string(state.status.hint ?? "")
@@ -270,6 +274,10 @@ final class SettingsSidebarLoomView: NSView {
                 loomView.runtime.set(key, value)
                 changed = true
             }
+        }
+        let statusActivity: Value = .record(["busy": .bool(state.status.busy), "ready": .bool(state.status.ready)])
+        if loomView.runtime.value(of: "statusActivity") != statusActivity {
+            changed = loomView.runtime.handle("updateStatusActivity", [statusActivity]) || changed
         }
         lastSlots = nextSlots
         if changed {
@@ -410,6 +418,7 @@ final class SettingsSidebarLoomView: NSView {
             colorKind: statusColorKind(for: controller),
             symbol: symbol,
             busy: busy,
+            ready: controller.phase == .ready && !controller.stopping,
             label: label,
             canOpen: controller.paired,
             hint: hint
@@ -467,11 +476,6 @@ final class SettingsSidebarLoomView: NSView {
             if name.hasPrefix("sidebar-section:") || name.hasPrefix("sidebar-selected:") {
                 return MainActor.assumeIsolated {
                     self?.resolveSidebarIcon(named: name)
-                }
-            }
-            if name == "icon.searchField" || name == "icon.searchClear" {
-                return MainActor.assumeIsolated {
-                    SettingsTheme.sidebarSearchIcon(clear: name == "icon.searchClear")
                 }
             }
             return baseImages?(name)

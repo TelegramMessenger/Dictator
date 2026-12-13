@@ -488,23 +488,30 @@ public struct LLMKeyValidator {
     }()
 
     static func urlSessionFetch(_ request: URLRequest) -> (status: Int, body: Data)? {
+        try? httpResponse(request)
+    }
+
+    static func httpResponse(_ request: URLRequest, session: URLSession = apiSession, delegate: URLSessionTaskDelegate? = nil) throws -> (status: Int, body: Data) {
         let done = DispatchSemaphore(value: 0)
-        let lock = NSLock()
-        var result: (Int, Data)?
-        let task = apiSession.dataTask(with: request) { data, response, _ in
-            if let response = response as? HTTPURLResponse {
-                lock.lock()
-                result = (response.statusCode, data ?? Data())
-                lock.unlock()
+        var result: Result<(Int, Data), Error> = .failure(URLError(.badServerResponse))
+        let task = session.dataTask(with: request) { data, response, error in
+            if let http = response as? HTTPURLResponse, error == nil || http.statusCode >= 300 {
+                result = .success((http.statusCode, data ?? Data()))
+            } else if let error {
+                result = .failure(error)
             }
             done.signal()
         }
+        task.delegate = delegate
         task.resume()
-        if done.wait(timeout: .now() + fetchWait(request)) == .timedOut {
+        guard done.wait(timeout: .now() + fetchWait(request)) == .success else {
+            let http = task.response as? HTTPURLResponse
             task.cancel()
+            if let http, http.statusCode >= 300 {
+                return (http.statusCode, Data())
+            }
+            throw URLError(.timedOut)
         }
-        lock.lock()
-        defer { lock.unlock() }
-        return result
+        return try result.get()
     }
 }

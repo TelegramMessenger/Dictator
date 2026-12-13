@@ -18,12 +18,9 @@ final class SecretsLoomPageTests: XCTestCase {
         XCTAssertFalse(document.nodes.isEmpty)
         XCTAssertNotNil(document.slot(named: "requests"))
         XCTAssertNotNil(document.slot(named: "stored"))
-        XCTAssertNotNil(document.slot(named: "requestDraft"))
+        XCTAssertNil(document.slot(named: "requestDraft"))
         XCTAssertNotNil(document.slot(named: "newName"))
         XCTAssertNotNil(document.slot(named: "newValue"))
-        if let draftSlot = document.slot(named: "requestDraft") {
-            XCTAssertTrue(document.secretSlots.contains(draftSlot))
-        }
         if let valueSlot = document.slot(named: "newValue") {
             XCTAssertTrue(document.secretSlots.contains(valueSlot))
         }
@@ -108,24 +105,61 @@ final class SecretsLoomPageTests: XCTestCase {
         )
 
         controller.message = nil
-        page.handle(event: "saveRequest", args: [.string("STRIPE_KEY"), .string("")])
-        XCTAssertEqual(invalidations, 1)
-        XCTAssertNil(controller.message)
-
-        page.handle(event: "saveRequest", args: [.string("STRIPE_KEY"), .string("sk_live_123")])
-        XCTAssertEqual(invalidations, 2)
-        XCTAssertEqual(
-            controller.message,
-            L10n.tr("harnessController.Secrets.saved.the.agent.can.use.it.now", L10n.argument("STRIPE_KEY"))
-        )
-
         page.handle(event: "declineRequest", args: [.string("STRIPE_KEY")])
-        XCTAssertEqual(invalidations, 3)
+        XCTAssertEqual(invalidations, 2)
 
         page.handle(event: "removeSecret", args: [.string("GITHUB_TOKEN")])
         XCTAssertEqual(removedNames, ["GITHUB_TOKEN"])
 
         page.handle(event: "unknownEvent", args: [])
-        XCTAssertEqual(invalidations, 3)
+        XCTAssertEqual(invalidations, 2)
+    }
+
+    func testPendingRequestsKeepIndependentNativeDraftsUntilSubmitted() throws {
+        let controller = HarnessController.preview()
+        controller.secretRequests = [
+            SecretRequest(name: "PREVIEW_INVOICE_KEY", reason: "Sample invoices", requestedAt: Date()),
+            SecretRequest(name: "PREVIEW_REPORT_KEY", reason: "Sample reports", requestedAt: Date())
+        ]
+        var invalidations = 0
+        let page = SecretsLoomPage(controller: controller, invalidate: { invalidations += 1 })
+        let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 600))
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = view
+        defer { window.contentView = nil }
+        let loom = view.loomView
+        loom.updateNow()
+
+        let invoiceID = "req-input-PREVIEW_INVOICE_KEY"
+        let reportID = "req-input-PREVIEW_REPORT_KEY"
+        for id in [invoiceID, reportID] {
+            let element = try XCTUnwrap(loom.element(id: id))
+            XCTAssertTrue(loom.nativeView(for: element) is NSSecureTextField)
+            XCTAssertEqual(element.style.secretField, id)
+            XCTAssertEqual(loom.absoluteFrame(element).height, 18, accuracy: 0.5)
+        }
+        let invoiceField = loom.secretField(invoiceID)
+        let reportField = loom.secretField(reportID)
+        invoiceField.submit()
+        XCTAssertEqual(invalidations, 0)
+        invoiceField.set("sample-invoice")
+        reportField.set("sample-report")
+
+        controller.secretNames = ["PREVIEW_EXISTING_KEY"]
+        view.syncState()
+        XCTAssertEqual(invoiceField.text, "sample-invoice")
+        XCTAssertEqual(reportField.text, "sample-report")
+        invoiceField.submit()
+        XCTAssertEqual(invalidations, 1)
+        XCTAssertEqual(controller.message, L10n.tr("harnessController.Secrets.saved.the.agent.can.use.it.now", L10n.argument("PREVIEW_INVOICE_KEY")))
+        XCTAssertEqual(invoiceField.text, "")
+        XCTAssertEqual(reportField.text, "sample-report")
+
+        let saveReport = try XCTUnwrap(loom.element(id: "req-save-PREVIEW_REPORT_KEY"))
+        let saveAction = try XCTUnwrap(saveReport.style.onTap)
+        loom.runtime.perform(action: saveAction, on: saveReport, arguments: [])
+        XCTAssertEqual(invalidations, 2)
+        XCTAssertEqual(controller.message, L10n.tr("harnessController.Secrets.saved.the.agent.can.use.it.now", L10n.argument("PREVIEW_REPORT_KEY")))
+        XCTAssertEqual(reportField.text, "")
     }
 }

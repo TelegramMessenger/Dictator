@@ -52,22 +52,154 @@ private final class DictatorModalContainerView: NSView {
         SettingsTheme.apply()
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = backgroundProvider().cgColor
-            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            layer?.borderColor = NSColor.labelColor.withAlphaComponent(isDark ? 0.14 : 0.1).cgColor
+            layer?.borderColor = SettingsTheme.palette.grayText.withAlphaComponent(0.1).cgColor
         }
+    }
+}
+
+private final class DictatorModalOverlayView: NSView {
+    private let dimmer = CALayer()
+    private let card: NSView
+    private let contentSize: (NSSize) -> NSSize
+    let container: DictatorModalContainerView
+    private var clickedOutside = false
+    private var closing = false
+    var onDismiss: (() -> Void)?
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    init(frame: NSRect, contentSize: @escaping (NSSize) -> NSSize) {
+        self.contentSize = contentSize
+        let size = contentSize(frame.size)
+        let cardFrame = NSRect(origin: .zero, size: NSSize(width: size.width + 2, height: size.height + 2))
+        card = NSView(frame: cardFrame)
+        container = DictatorModalContainerView(frame: cardFrame)
+        super.init(frame: frame)
+        wantsLayer = true
+        autoresizingMask = [.width, .height]
+        dimmer.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
+        dimmer.opacity = 0
+        layer?.addSublayer(dimmer)
+
+        card.wantsLayer = true
+        card.layer?.shadowColor = NSColor.black.cgColor
+        card.layer?.shadowOpacity = 0.3
+        card.layer?.shadowRadius = 20
+        card.layer?.shadowOffset = .zero
+        container.layer?.cornerRadius = 20
+        card.addSubview(container)
+        addSubview(card)
+
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityModal(true)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dimmer.frame = bounds
+        let size = contentSize(bounds.size)
+        card.frame = NSRect(
+            x: (bounds.midX - (size.width + 2) / 2).rounded(),
+            y: (bounds.midY - (size.height + 2) / 2).rounded(),
+            width: size.width + 2,
+            height: size.height + 2
+        )
+        container.frame = card.bounds
+        CATransaction.commit()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        closing ? nil : super.hitTest(point)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        clickedOutside = !card.frame.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let outside = !card.frame.contains(convert(event.locationInWindow, from: nil))
+        if clickedOutside && outside { onDismiss?() }
+        clickedOutside = false
+    }
+
+    override func scrollWheel(with event: NSEvent) {}
+
+    func enter() {
+        guard SettingsMotion.enabled, let layer = card.layer else { return }
+        func spring(_ keyPath: String, from: CGFloat, to: CGFloat, duration: Double) {
+            let animation = CASpringAnimation(keyPath: keyPath)
+            animation.fromValue = from
+            animation.toValue = to
+            animation.mass = 3
+            animation.stiffness = 1000
+            animation.damping = 500
+            animation.duration = 0.5
+            animation.speed = Float(0.5 / duration)
+            animation.timingFunction = CAMediaTimingFunction(name: .linear)
+            layer.add(animation, forKey: keyPath)
+        }
+        spring("transform.translation.y", from: 100, to: 0, duration: 0.2)
+        spring("opacity", from: 0.1, to: 1, duration: 0.25)
+    }
+
+    func setDimmed(_ dimmed: Bool) {
+        let opacity: Float = dimmed ? 1 : 0
+        guard dimmer.opacity != opacity else { return }
+        animateOpacity(on: dimmer, to: opacity, duration: 0.15)
+    }
+
+    func exit(animated: Bool) {
+        closing = true
+        setAccessibilityHidden(true)
+        guard animated, SettingsMotion.enabled, let layer else {
+            removeFromSuperview()
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in self?.removeFromSuperview() }
+        animateOpacity(on: layer, to: 0, duration: 0.25)
+        CATransaction.commit()
+    }
+
+    private func animateOpacity(on layer: CALayer, to opacity: Float, duration: Double) {
+        let from = layer.presentation()?.opacity ?? layer.opacity
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = opacity
+        if from != opacity && SettingsMotion.enabled {
+            let animation = CABasicAnimation(keyPath: "opacity")
+            animation.fromValue = from
+            animation.toValue = opacity
+            animation.duration = duration
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(animation, forKey: "opacity")
+        }
+        CATransaction.commit()
     }
 }
 
 @MainActor
 class DictatorModalController: NSObject, NSWindowDelegate {
     let frame: NSRect
-    private(set) weak var panel: NSPanel?
+    private(set) var panel: NSPanel?
     private weak var parentWindow: NSWindow?
+    private weak var previousResponder: NSResponder?
+    private var overlay: DictatorModalOverlayView?
 
     private var backingView: NSView?
     private(set) var isViewLoaded = false
-    private var presentedAsSheet = false
     nonisolated(unsafe) private var keyMonitor: Any?
+
+    var isPresented: Bool { panel != nil || overlay != nil }
+    private var eventWindow: NSWindow? { overlay?.window ?? panel }
 
     var view: NSView {
         if let backingView {
@@ -93,6 +225,8 @@ class DictatorModalController: NSObject, NSWindowDelegate {
     }
 
     func updateTheme() {}
+
+    func presentationSize(fitting availableSize: NSSize?) -> NSSize { frame.size }
 
     init(frame: NSRect) {
         self.frame = frame
@@ -151,27 +285,55 @@ class DictatorModalController: NSObject, NSWindowDelegate {
         }
     }
 
-    @discardableResult
-    fileprivate func present(in parent: NSWindow?) -> NSPanel {
-        close()
-
+    fileprivate func showPresentation(in parent: NSWindow?) {
         let contentView = view
-        let size = frame.size
-        let origin = Self.centeredOrigin(for: size, in: parent)
+        let size = presentationSize(fitting: parent?.contentView?.bounds.size)
+        contentView.removeFromSuperview()
+        parentWindow = parent
+
+        if let parent, let host = parent.contentView, parent.isVisible, parent.attachedSheet == nil {
+            let overlay = DictatorModalOverlayView(frame: host.bounds) { [weak self] availableSize in
+                self?.presentationSize(fitting: availableSize) ?? size
+            }
+            configure(overlay.container, content: contentView, inset: 1)
+            overlay.setAccessibilityLabel(contentView.accessibilityLabel())
+            overlay.onDismiss = { [weak self] in self?.close() }
+            self.overlay = overlay
+            if let editor = parent.firstResponder as? NSTextView, editor.isFieldEditor,
+               let field = editor.delegate as? NSView {
+                previousResponder = field
+            } else {
+                previousResponder = parent.firstResponder
+            }
+            host.addSubview(overlay)
+            overlay.needsLayout = true
+            overlay.layoutSubtreeIfNeeded()
+            parent.makeFirstResponder(overlay)
+            overlay.enter()
+            installKeyMonitor()
+            NSAccessibility.post(element: overlay, notification: .layoutChanged)
+            return
+        }
 
         let container = DictatorModalContainerView(frame: NSRect(origin: .zero, size: size))
+        configure(container, content: contentView, inset: 0)
+        presentPanel(container, in: parent)
+    }
+
+    private func configure(_ container: DictatorModalContainerView, content: NSView, inset: CGFloat) {
         container.backgroundProvider = { [weak self] in
             self?.containerBackground ?? .windowBackgroundColor
         }
         container.applyColors()
+        content.frame = container.bounds.insetBy(dx: inset, dy: inset)
+        content.autoresizingMask = [.width, .height]
+        container.addSubview(content)
+    }
 
-        contentView.removeFromSuperview()
-        contentView.frame = container.bounds
-        contentView.autoresizingMask = [.width, .height]
-        container.addSubview(contentView)
-
+    private func presentPanel(_ container: DictatorModalContainerView, in parent: NSWindow?) {
+        let size = container.frame.size
         let window = DictatorModalPanel(
-            contentRect: NSRect(origin: origin, size: size),
+            contentRect: NSRect(origin: Self.centeredOrigin(for: size, in: parent), size: size),
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
@@ -182,7 +344,7 @@ class DictatorModalController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentView = container
-        if let label = contentView.accessibilityLabel(), !label.isEmpty {
+        if let label = view.accessibilityLabel(), !label.isEmpty {
             window.setAccessibilityLabel(label)
         }
         window.onKeyEvent = { [weak self] event in
@@ -193,48 +355,54 @@ class DictatorModalController: NSObject, NSWindowDelegate {
         }
 
         panel = window
-        parentWindow = parent
 
         installKeyMonitor()
-
-        if let parent, parent.isVisible, parent.attachedSheet == nil {
-            presentedAsSheet = true
-            parent.beginSheet(window) { _ in }
-        } else {
-            presentedAsSheet = false
-            window.makeKeyAndOrderFront(nil)
-        }
-
-        return window
+        window.makeKeyAndOrderFront(nil)
     }
 
     func close() {
         removeKeyMonitor()
 
-        guard let window = panel else {
-            DictatorModals.unregister(self)
-            return
-        }
+        guard isPresented else { return }
+        let parent = parentWindow
+        let wasTopmost = DictatorModals.topmost(in: parent) === self
+        let overlay = self.overlay
+        let window = panel
+        let previousResponder = self.previousResponder
+        self.overlay = nil
         panel = nil
-        window.delegate = nil
+        parentWindow = nil
+        self.previousResponder = nil
+        DictatorModals.unregister(self)
+
+        window?.delegate = nil
         if let modalPanel = window as? DictatorModalPanel {
             modalPanel.onKeyEvent = nil
             modalPanel.onCancel = nil
         }
-
-        let parent = parentWindow
-        let wasSheet = presentedAsSheet
-        parentWindow = nil
-        presentedAsSheet = false
-
-        DictatorModals.unregister(self)
-
-        if wasSheet, let parent {
-            parent.endSheet(window)
+        window?.orderOut(nil)
+        overlay?.exit(animated: parent?.isVisible == true)
+        if let parent, overlay != nil, wasTopmost {
+            if let next = DictatorModals.topmost(in: parent)?.overlay {
+                parent.makeFirstResponder(next)
+            } else if let previousResponder = previousResponder as? NSView, previousResponder.window === parent, !(previousResponder is DictatorModalOverlayView) {
+                parent.makeFirstResponder(previousResponder)
+            } else {
+                parent.makeFirstResponder(nil)
+            }
         }
-        window.orderOut(nil)
 
         viewDidDisappear(false)
+    }
+
+    fileprivate func setTopmost(_ topmost: Bool) {
+        overlay?.setDimmed(topmost)
+    }
+
+    fileprivate func updatePresentationTheme() {
+        let container = overlay?.container ?? panel?.contentView as? DictatorModalContainerView
+        container?.applyColors()
+        updateTheme()
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -246,7 +414,8 @@ class DictatorModalController: NSObject, NSWindowDelegate {
         removeKeyMonitor()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let consumed = MainActor.assumeIsolated { () -> Bool in
-                guard let self, let panel = self.panel, event.window === panel else {
+                guard let self, let window = self.eventWindow, event.window === window,
+                      self.overlay == nil || DictatorModals.topmost(in: window) === self else {
                     return false
                 }
                 return self.handleKeyEvent(event)
@@ -283,7 +452,6 @@ class DictatorModalController: NSObject, NSWindowDelegate {
 enum DictatorModals {
     private struct Entry {
         let controller: DictatorModalController
-        let panel: NSPanel
         weak var parent: NSWindow?
     }
 
@@ -300,11 +468,12 @@ enum DictatorModals {
                 duplicate.close()
             }
         }
-        if controller.panel != nil {
+        if controller.isPresented {
             controller.close()
         }
-        let panel = controller.present(in: parent)
-        entries.append(Entry(controller: controller, panel: panel, parent: parent))
+        controller.showPresentation(in: parent)
+        entries.append(Entry(controller: controller, parent: parent))
+        updateStack(in: parent)
     }
 
     static func closeAll(in parent: NSWindow?) {
@@ -318,14 +487,10 @@ enum DictatorModals {
         for controller in targets.reversed() {
             controller.close()
         }
-        PickerLoomPanel.closeAll(in: parent)
     }
 
     static func hasModals(in parent: NSWindow?) -> Bool {
         prune()
-        if PickerLoomPanel.hasOpenPanel(in: parent) {
-            return true
-        }
         guard let parent else {
             return !entries.isEmpty
         }
@@ -336,17 +501,28 @@ enum DictatorModals {
         prune()
         SettingsTheme.apply()
         for entry in entries {
-            (entry.panel.contentView as? DictatorModalContainerView)?.applyColors()
-            entry.controller.updateTheme()
+            entry.controller.updatePresentationTheme()
         }
-        PickerLoomPanel.updateThemeAll()
     }
 
     fileprivate static func unregister(_ controller: DictatorModalController) {
+        let parent = entries.first { $0.controller === controller }?.parent
         entries.removeAll { $0.controller === controller }
+        updateStack(in: parent)
+    }
+
+    fileprivate static func topmost(in parent: NSWindow?) -> DictatorModalController? {
+        entries.last { $0.parent === parent }?.controller
+    }
+
+    private static func updateStack(in parent: NSWindow?) {
+        let top = topmost(in: parent)
+        for entry in entries where entry.parent === parent {
+            entry.controller.setTopmost(entry.controller === top)
+        }
     }
 
     private static func prune() {
-        entries.removeAll { $0.controller.panel == nil }
+        entries.removeAll { !$0.controller.isPresented }
     }
 }

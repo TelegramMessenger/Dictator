@@ -919,7 +919,7 @@ public final class DictationSessionDriver: @unchecked Sendable {
             if update.decided {
                 heard[id] = update
                 let text = DictationShownText.text(of: update)
-                if !update.volatile.isEmpty || DictationLiveWords.split(text).count > DictationLiveWords.split(shown[id] ?? "").count {
+                if !update.volatile.isEmpty || DictationLiveWords.wordCount(text) > DictationLiveWords.wordCount(shown[id] ?? "") {
                     shown[id] = text
                 }
             }
@@ -1006,13 +1006,14 @@ public enum DictationShownText {
     }
 
     public static func rescue(final: String, shown: String) -> (text: String, note: String)? {
-        let finalWords = DictationLiveWords.split(final).count
-        let shownWords = DictationLiveWords.split(shown).count
+        guard !final.utf8.elementsEqual(shown.utf8) else { return nil }
+        let finalWords = DictationLiveWords.wordCount(final)
+        let shownWords = DictationLiveWords.wordCount(shown)
         guard shownWords > finalWords else {
             return nil
         }
-        if finalWords > 0, let tail = DictationLanguageText.anchoredRemainder(shown, after: final), !tail.trimmingCharacters(in: .whitespaces).isEmpty, shownWords - DictationLiveWords.split(tail).count == finalWords {
-            let kept = DictationLiveWords.split(tail).count
+        if finalWords > 0, let tail = DictationLanguageText.anchoredRemainder(shown, after: final), !tail.trimmingCharacters(in: .whitespaces).isEmpty, shownWords - DictationLiveWords.wordCount(tail) == finalWords {
+            let kept = shownWords - finalWords
             return (final.trimmingCharacters(in: .whitespacesAndNewlines) + tail, "final dropped the last \(kept) of the words it had shown; kept them")
         }
         guard finalWords + 1 < shownWords else {

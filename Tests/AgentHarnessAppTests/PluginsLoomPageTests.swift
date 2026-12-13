@@ -54,6 +54,53 @@ final class PluginsLoomPageTests: XCTestCase {
         return page
     }
 
+    func testTypingInSearchRemovesOldRowsBeforeShowingFilteredRows() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        controller.integrations = [
+            HarnessIntegration(id: "weather", name: "Weather", summary: "Local forecasts", secrets: [], setup: "", guide: "", custom: false),
+            HarnessIntegration(id: "gmail", name: "Gmail", summary: "Read Gmail", secrets: [], setup: "", guide: "", custom: false)
+        ]
+        let state = PluginsPageState()
+        state.tab = .services
+        weak var pageView: DictatorLoomPageView?
+        let page = makePage(controller: controller, state: state, invalidate: { pageView?.syncState() })
+        let view = try DictatorLoomPageView(page: page, frame: NSRect(x: 0, y: 0, width: 760, height: 680))
+        pageView = view
+        var time: CFTimeInterval = 100
+        view.now = { time }
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = view
+        defer { window.contentView = nil }
+        let loom = view.loomView
+        loom.updateNow()
+        func titleLayer(_ id: String, text: String) throws -> CALayer {
+            let row = try XCTUnwrap(loom.element(id: id))
+            var title: CALayer?
+            row.forEachDescendant { element in
+                if element.kind == .text, element.style.text == text { title = element.renderObject as? CALayer }
+            }
+            return try XCTUnwrap(title)
+        }
+        let weather = try titleLayer("service-weather", text: "Weather")
+        let gmail = try titleLayer("service-gmail", text: "Gmail")
+        let field = try XCTUnwrap(loom.element(id: "plugins-search"))
+        let search = try XCTUnwrap(loom.nativeView(for: field) as? LoomSearchView)
+        time += DictatorLoomPageView.settleDelay + 0.05
+
+        search.setString("gmail")
+        XCTAssertEqual(state.query, "gmail")
+        XCTAssertNil(loom.element(id: "service-weather"))
+        XCTAssertNil(weather.superlayer)
+        XCTAssertTrue(try titleLayer("service-gmail", text: "Gmail") === gmail)
+        XCTAssertNil(gmail.animation(forKey: "position"))
+        XCTAssertTrue(loom.nativeView(for: field) === search)
+
+        search.cancelSearch()
+        XCTAssertEqual(state.query, "")
+        XCTAssertNotNil(loom.element(id: "service-weather"))
+        XCTAssertTrue(loom.nativeView(for: field) === search)
+    }
+
     func testPluginsDocumentCompiles() throws {
         let document = try DictatorLoomCatalog.document(id: "plugins")
         XCTAssertFalse(document.nodes.isEmpty)
@@ -230,6 +277,35 @@ final class PluginsLoomPageTests: XCTestCase {
         XCTAssertEqual(search.state, .none)
     }
 
+    func testHomeDetectionRespectsAnEmptyForYouSelection() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("Xcode.app"), withIntermediateDirectories: true)
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let state = PluginsPageState()
+        state.tab = .forYou
+        let page = makePage(controller: controller, state: state)
+        let home = HomePageState()
+        let key = AddonPreferences.profilesKey
+
+        page.handle(event: "toggleProfile", args: [.string("design")])
+        home.detect(controller, defaults: testDefaults, applications: [folder])
+        XCTAssertEqual(testDefaults.string(forKey: key), "design")
+        page.handle(event: "toggleProfile", args: [.string("design")])
+        XCTAssertEqual(testDefaults.string(forKey: key), "")
+        home.detect(controller, defaults: testDefaults, applications: [folder])
+        XCTAssertEqual(testDefaults.string(forKey: key), "")
+        guard case let .list(chips)? = page.makeState()["forYouChips"] else {
+            return XCTFail("Missing profile choices")
+        }
+        XCTAssertFalse(chips.contains { recordField("selected", in: $0) == .bool(true) })
+
+        testDefaults.removeObject(forKey: key)
+        testDefaults.removeObject(forKey: "addonProfilesSeeded")
+        home.detect(controller, defaults: testDefaults, applications: [folder])
+        XCTAssertEqual(testDefaults.string(forKey: key), "apple")
+    }
+
     func testForYouProfileToggleAndSetupNavigation() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let state = PluginsPageState()
@@ -341,18 +417,29 @@ final class PluginsLoomPageTests: XCTestCase {
         let view = try DictatorLoomPageView(page: page)
         view.layoutSubtreeIfNeeded()
 
+        func currentServerRecord() throws -> Value {
+            guard case let .list(connected)? = view.loomView.runtime.value(of: "connectedApps") else {
+                return try XCTUnwrap(nil as Value?, "Expected connected server list")
+            }
+            return try XCTUnwrap(connected.first)
+        }
+
+        let collapsed = try currentServerRecord()
+        XCTAssertEqual(recordField("expanded", in: collapsed), .bool(false))
+        XCTAssertEqual(recordField("hasTools", in: collapsed), .bool(true))
+        XCTAssertEqual(recordField("tools", in: collapsed), .list([]))
+        XCTAssertEqual(recordField("subtitle", in: collapsed), .string(L10n.tr("pluginsPage.tools.allowed.ask.first", L10n.argument(2), L10n.argument(1), L10n.argument(1))))
+
         page.handle(event: "toggleAppExpanded", args: [.string(server.id)])
         view.syncState()
 
         XCTAssertTrue(state.expandedApps.contains(server.id))
-        guard case let .list(connected)? = view.loomView.runtime.value(of: "connectedApps"),
-              let serverRecord = connected.first else {
-            return XCTFail("Expected connected server record")
-        }
+        let serverRecord = try currentServerRecord()
+        XCTAssertEqual(recordField("subtitle", in: serverRecord), recordField("subtitle", in: collapsed))
         XCTAssertEqual(recordField("expanded", in: serverRecord), .bool(true))
         XCTAssertEqual(recordField("hasTools", in: serverRecord), .bool(true))
         if case let .list(tools)? = recordField("tools", in: serverRecord) {
-            XCTAssertEqual(tools.count, 2)
+            XCTAssertEqual(tools.map { recordField("ruleIndex", in: $0) }, [.int(0), .int(1)])
         } else {
             XCTFail("Expected tools list")
         }
@@ -410,6 +497,22 @@ final class PluginsLoomPageTests: XCTestCase {
 
         let view = try DictatorLoomPageView(page: page)
         view.layoutSubtreeIfNeeded()
+
+        view.loomView.updateNow()
+        let signIn = try XCTUnwrap(view.loomView.element(id: "gmail-signin"))
+        XCTAssertEqual(view.loomView.absoluteFrame(signIn).height, 30, accuracy: 0.5)
+        XCTAssertEqual(signIn.style.cornerRadius, 15)
+        let mark = try XCTUnwrap(view.loomView.theme.images?("google-mark"))
+        let image = NSBitmapImageRep(cgImage: mark)
+        let colors = (0..<image.pixelsHigh).flatMap { y in
+            (0..<image.pixelsWide).compactMap { x in image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) }
+        }
+        for expected in [NSColor(0xEA4335), NSColor(0x4285F4), NSColor(0xFBBC05), NSColor(0x34A853)] {
+            XCTAssertTrue(colors.contains { color in
+                color.alphaComponent > 0.9 && abs(color.redComponent - expected.redComponent) < 0.03
+                    && abs(color.greenComponent - expected.greenComponent) < 0.03 && abs(color.blueComponent - expected.blueComponent) < 0.03
+            }, "Missing Google brand color \(expected)")
+        }
 
         page.handle(event: "openServicesFilterMenu", args: [])
         XCTAssertEqual(presentedMenus.last?.count, 3)
@@ -511,6 +614,30 @@ final class PluginsLoomPageTests: XCTestCase {
 
         page.handle(event: "retryAddOnInstall", args: [.string(targetPlugin.id)])
         XCTAssertEqual(retriedAddOns, [targetPlugin.id])
+    }
+
+    func testVMAddOnSubtitlesKeepLocalizedDownloadSizes() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let state = PluginsPageState()
+        state.tab = .addOns
+        let page = makePage(controller: controller, state: state)
+        page.readInstallProgress = { _ in nil }
+
+        guard case let .list(rows)? = page.makeState()["addOns"] else {
+            return XCTFail("Missing VM add-ons")
+        }
+        XCTAssertEqual(rows.count, HarnessPlugins.all.count)
+        let formatter = NumberFormatter()
+        formatter.locale = L10n.formatLocale()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 6
+        for (row, plugin) in zip(rows, HarnessPlugins.all) {
+            let number = NSNumber(value: plugin.downloadMB)
+            let size = formatter.string(from: number) ?? number.stringValue
+            let expected = L10n.tr("plugins.download.summary", plugin.localizedSummary, plugin.localizedDetail, size)
+            XCTAssertEqual(recordField("id", in: row), .string(plugin.id))
+            XCTAssertEqual(recordField("subtitle", in: row), .string(expected))
+        }
     }
 
     func testQueuedVMAddOnCannotBeStartedFromTheOtherTab() throws {

@@ -135,6 +135,31 @@ final class ChatTimersTests: XCTestCase {
         XCTAssertTrue(ChatTimers(url: url, journal: journal()) { _ in true }.all.isEmpty)
     }
 
+    func testSetTimerReportsAWriteFailureAndAllowsARetry() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("timers.json")
+        let timers = ChatTimers(url: url, journal: journal()) { _ in
+            XCTFail("The timer is not due")
+            return false
+        }
+        timers.start()
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: nil, timers: timers, account: { _ in "42-12" })
+        let body = Data(#"{"seconds":3600,"message":"Synthetic reminder"}"#.utf8)
+
+        let failed = handler.call("set_timer", body: body)
+        XCTAssertNotNil(failed.body["error"])
+        XCTAssertTrue(timers.all.isEmpty)
+
+        try FileManager.default.removeItem(at: root)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let retried = handler.call("set_timer", body: body)
+        XCTAssertNotNil(retried.body["result"])
+        let reloaded = ChatTimers(url: url, journal: journal()) { _ in true }
+        XCTAssertEqual(reloaded.all.map(\.message), ["Synthetic reminder"])
+    }
+
     func testAnOverdueTimerRingsRightAfterARestart() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("timers-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

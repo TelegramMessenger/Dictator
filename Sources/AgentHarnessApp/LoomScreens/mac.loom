@@ -21,15 +21,19 @@ SettingsPage {
 
     SectionCaption(text: l10n("permissionPages.apps"))
     SettingsCard {
-        SettingsRow(icon: trusted ? "icon:macwindow.on.rectangle:mint" : "icon:macwindow.on.rectangle:amber", title: l10n("permissionPages.see.and.use.apps"), subtitle: accessibilitySubtitle) {
-            if trusted {
-                Image("mark:checkmark.circle.fill:mint").frame(width: 18, height: 18)
-            } else {
-                SecondaryButton(title: turnOnTitle).onTap { emit("openAccessibility") }.accessibilityLabel(turnOnTitle).id("open-accessibility")
+        ZStack(alignment: .bottomLeading) {
+            SettingsRow(icon: trusted ? "icon:macwindow.on.rectangle:mint" : "icon:macwindow.on.rectangle:amber", title: l10n("permissionPages.see.and.use.apps"), subtitle: accessibilitySubtitle) {
+                if trusted {
+                    Image("mark:checkmark.circle.fill:mint").frame(width: 18, height: 18)
+                } else {
+                    SecondaryButton(title: turnOnTitle).onTap { emit("openAccessibility") }.accessibilityLabel(turnOnTitle).id("open-accessibility")
+                }
             }
-        }
+            if hasCursorServer {
+                RowDivider(inset: 52)
+            }
+        }.fillWidth()
         if hasCursorServer {
-            RowDivider(inset: 52)
             SettingsRow(icon: "icon:cursorarrow.motionlines:accent", title: l10n("permissionPages.show.the.agent.s.cursor"), subtitle: l10n("permissionPages.a.small.blue.cursor.shows.where.the.agent")) {
                 SettingsSwitch(value: cursorEnabled).onChange { emit("setCursorEnabled", newValue) }.accessibilityLabel(l10n("permissionPages.show.the.agent.s.cursor")).id("cursor-enabled")
             }
@@ -38,13 +42,14 @@ SettingsPage {
 
     SectionCaption(text: l10n("permissionPages.scripts"))
     SettingsCard {
-        for item, i in slice(scripts, 0, 100) key item.id {
-            VStack(spacing: 0, alignment: .leading) {
-                if i > 0 {
-                    RowDivider()
-                }
+        let visibleScripts = slice(scripts, 0, 100)
+        for item, i in visibleScripts key item.id {
+            ZStack(alignment: .bottomLeading) {
                 SettingsRow(title: item.title, subtitle: item.subtitle) {
-                    Segments(titles: ruleTitles, selected: item.selected, compact: true).onChange { emit("setScriptRule", item.id, newValue) }.accessibilityLabel(item.title).id("script-\(item.id)")
+                    SettingsChoice(titles: ruleTitles, selected: item.selected).onChange { emit("setScriptRule", item.id, newValue) }.accessibilityLabel(item.title).id("script-\(item.id)")
+                }
+                if i + 1 < count(visibleScripts) {
+                    RowDivider()
                 }
             }.fillWidth()
         }
@@ -53,13 +58,14 @@ SettingsPage {
     if count(remembered) > 0 {
         SectionCaption(text: l10n("permissionPages.remembered.answers"))
         SettingsCard {
-            for item, i in slice(remembered, 0, 100) key item.id {
-                VStack(spacing: 0, alignment: .leading) {
-                    if i > 0 {
-                        RowDivider(inset: 52)
-                    }
+            let visibleAnswers = slice(remembered, 0, 100)
+            for item, i in visibleAnswers key item.id {
+                ZStack(alignment: .bottomLeading) {
                     SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
                         SecondaryButton(title: forgetTitle).onTap { emit("forgetRemembered", item.id) }.accessibilityLabel("\(forgetTitle) \(item.title)").id("forget-\(item.id)")
+                    }
+                    if i + 1 < count(visibleAnswers) {
+                        RowDivider(inset: 52)
                     }
                 }.fillWidth()
             }

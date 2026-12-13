@@ -353,11 +353,21 @@ final class DictationLoomPage: DictatorLoomPage {
     private func addImport() {
         flushVocabulary()
         let chosen = state.importCandidates ?? []
-        var saved = store.vocabulary.update { DictationVocabularyImport.adding(chosen, to: $0) }
-        if !saved {
-            saved = store.vocabulary.update { DictationVocabularyImport.adding(chosen, to: $0) }
+        var needsReview = false
+        func add(to entries: [DictationTerm]) -> [DictationTerm] {
+            guard let updated = DictationVocabularyImport.validatedAddition(chosen, to: entries) else {
+                needsReview = true
+                return entries
+            }
+            return updated
         }
-        if saved {
+        var saved = store.vocabulary.update(add)
+        if !saved {
+            saved = store.vocabulary.update(add)
+        }
+        if needsReview {
+            state.importCandidates = DictationVocabularyImport.candidates(chosen, existing: store.vocabulary.entries)
+        } else if saved {
             closeImport()
             let kept = state.vocabularyRejected.map(\.line)
             let text = ([DictationVocabulary.render(store.vocabulary.entries)] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
@@ -382,15 +392,17 @@ final class DictationLoomPage: DictatorLoomPage {
     }
 
     private static func vocabularySubtitle(draftRejected: [(line: String, reason: DictationVocabulary.Rejection)], vocabulary: DictationVocabulary) -> String {
-        var lines = [L10n.tr("dictationPage.vocabulary.format")]
-        let rejected = (draftRejected + zip(vocabulary.rejected, vocabulary.rejectedReasons).map { (line: $0, reason: $1) })
-            .map { "\($0.line) – \(rejectionReason($0.reason))" }
-        if !rejected.isEmpty {
-            let shown = rejected.prefix(3).joined(separator: "; ")
-            let more = rejected.count > 3 ? " +\(rejected.count - 3)" : ""
-            lines.append(L10n.tr("dictationPage.vocabulary.rejected", shown + more))
-        }
-        return lines.joined(separator: "\n")
+        let format = L10n.tr("dictationPage.vocabulary.format")
+        let count = draftRejected.count + min(vocabulary.rejected.count, vocabulary.rejectedReasons.count)
+        guard count > 0 else { return format }
+
+        let limit = 3
+        let draft = draftRejected.prefix(limit)
+        let stored = zip(vocabulary.rejected, vocabulary.rejectedReasons).prefix(limit - draft.count)
+            .map { (line: $0, reason: $1) }
+        let shown = (Array(draft) + stored).map { "\($0.line) – \(rejectionReason($0.reason))" }.joined(separator: "; ")
+        let more = count > limit ? " +\(count - limit)" : ""
+        return format + "\n" + L10n.tr("dictationPage.vocabulary.rejected", shown + more)
     }
 
     func handle(event: String, args: [Value]) {
@@ -433,7 +445,9 @@ final class DictationLoomPage: DictatorLoomPage {
             let modes = DictationShortcutMode.allCases
             let current = store.settings.mode
             presentMenu(modes.map { mode in
-                DictatorLoomMenuItem(mode.title, selected: mode == current) { [weak self] in
+                let conflict = shortcutConflict(for: mode)
+                let title = conflict.map { "\(mode.title) (\(store.settings.shortcut.display) — \($0))" } ?? mode.title
+                return DictatorLoomMenuItem(title, selected: mode == current, enabled: conflict == nil) { [weak self] in
                     self?.selectShortcutMode(mode)
                 }
             })
@@ -474,7 +488,7 @@ final class DictationLoomPage: DictatorLoomPage {
 
         case "pickLanguage", "addWhisperLanguage":
             let adding = event == "addWhisperLanguage"
-            let options: [PickerLoomPanel.Option]
+            var options: [PickerLoomPanel.Option]
             if adding {
                 guard store.settings.engine == .whisper, store.settings.locale?.isEmpty == false else { return }
                 options = whisperOptions()
@@ -484,6 +498,9 @@ final class DictationLoomPage: DictatorLoomPage {
                     + store.status.languages.map { PickerLoomPanel.Option(id: $0.id, title: $0.title) }
             }
             let selected = adding ? "" : store.settings.locale ?? ""
+            if !selected.isEmpty, !options.contains(where: { $0.id == selected }) {
+                options.insert(PickerLoomPanel.Option(id: selected, title: Self.selectedLanguageTitle(store)), at: 1)
+            }
             let title = adding ? L10n.tr("dictationPage.whisper.languages") : L10n.tr("dictationOnboardingView.language")
             let copy = PickerLoomPanel.Copy(
                 searchPlaceholder: L10n.tr("dictationPage.search.languages"),
@@ -762,7 +779,13 @@ final class DictationLoomPage: DictatorLoomPage {
 
     // MARK: - Selection helpers
 
+    private func shortcutConflict(for mode: DictationShortcutMode) -> String? {
+        guard mode.toggle else { return nil }
+        return ShortcutValidation.error(for: store.settings.shortcut, role: .dictation, others: [store.settings.cancel])
+    }
+
     private func selectShortcutMode(_ mode: DictationShortcutMode) {
+        guard shortcutConflict(for: mode) == nil else { return }
         store.update { $0.mode = mode }
         invalidate()
     }
@@ -1252,7 +1275,8 @@ final class DictationLoomPage: DictatorLoomPage {
         if selected.isEmpty {
             return automatic
         }
-        return store.status.languages.first { $0.id == selected }?.title ?? automatic
+        return store.status.languages.first { $0.id == selected }?.title
+            ?? Locale.current.localizedString(forIdentifier: selected) ?? selected
     }
 
     private static func selectedMicrophoneTitle(_ store: DictationSettingsStore) -> String {

@@ -1,3 +1,4 @@
+import Network
 import XCTest
 @testable import HarnessCore
 
@@ -91,6 +92,45 @@ final class MCPRemoteTests: XCTestCase {
         let stream = MCPHTTPResponse(status: 200, headers: ["Content-Type": "text/event-stream"], body: Data("event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\r\n\r\nevent: message\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"ok\":true}}\r\n\r\n".utf8))
         XCTAssertEqual(MCPHTTPClient.reply(to: 7, in: stream)?["result"] as? [String: Bool], ["ok": true])
         XCTAssertNil(MCPHTTPClient.reply(to: 8, in: stream))
+    }
+
+    func testHTTPReturnsTheMatchingSSEReplyWhileTheStreamIsStillOpen() throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: parameters)
+        let ready = expectation(description: "MCP listener ready")
+        let queue = DispatchQueue(label: "MCP stream test")
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.fulfill() }
+        }
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 4) { connection.cancel() }
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { _, _, _, _ in
+                let chunks = [
+                    "data: {\"jsonrpc\":\"2.0\",\"id\":8,\"result\":{}}\n\n",
+                    "data: {\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\n\n",
+                    "data: {\"jsonrpc\":\"2.0\",\"id\":7,\r\ndata: \"result\":{\"ready\":true}}\r\n",
+                    "\r\n"
+                ].map { "\(String($0.utf8.count, radix: 16))\r\n\($0)\r\n" }.joined()
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nMcp-Session-Id: test-session\r\n\r\n"
+                connection.send(content: Data((head + chunks).utf8), completion: .contentProcessed { _ in })
+            }
+        }
+        listener.start(queue: queue)
+        defer { listener.cancel() }
+        wait(for: [ready], timeout: 3)
+        let port = try XCTUnwrap(listener.port)
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port.rawValue)/mcp"))
+        var request = URLRequest(url: url, timeoutInterval: 1)
+        request.httpMethod = "POST"
+        request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
+        request.httpBody = Data(#"{"jsonrpc":"2.0","id":7,"method":"initialize"}"#.utf8)
+
+        let response = try MCPHTTP.send(request)
+        XCTAssertEqual(response.header("Mcp-Session-Id"), "test-session")
+        let result = MCPHTTPClient.reply(to: 7, in: response)?["result"] as? [String: Bool]
+        XCTAssertEqual(result, ["ready": true])
     }
 
     func testDiscoveryRegistersAndBuildsAPKCELink() throws {

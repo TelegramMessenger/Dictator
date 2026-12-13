@@ -944,7 +944,7 @@ public final class AIAssistantHistory {
         uncopied = loaded.damaged && !loaded.keptAside
         if let stored = loaded.value {
             var pages = AIAssistantWidgetPages(directory: directory)
-            self.records = AIAssistantHistory.numbered(stored.elements.map { pages.expanded($0) })
+            self.records = AIAssistantHistory.numbered(pages.expanded(stored.elements))
         }
         highestId = records.last?.id ?? 0
     }
@@ -957,7 +957,7 @@ public final class AIAssistantHistory {
         let loaded = AIAssistantDamagedFile.load(AIAssistantLossyArray<AIAssistantRecord>.self, from: file, dropped: { $0.dropped })
         guard !loaded.unavailable else { return false }
         var pages = AIAssistantWidgetPages(directory: directory)
-        records = AIAssistantHistory.numbered((loaded.value?.elements ?? []).map { pages.expanded($0) })
+        records = AIAssistantHistory.numbered(pages.expanded(loaded.value?.elements ?? []))
         highestId = records.last?.id ?? 0
         uncopied = loaded.damaged && !loaded.keptAside
         storageUnavailable = false
@@ -1139,7 +1139,7 @@ public final class AIAssistantHistory {
 
     public static func mediaDigest(_ data: Data) -> String {
         if #available(macOS 10.15, *) {
-            return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            return mediaDigestHex(SHA256.hash(data: data))
         }
         var context = CC_SHA256_CTX()
         CC_SHA256_Init(&context)
@@ -1150,7 +1150,19 @@ public final class AIAssistantHistory {
         }
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         CC_SHA256_Final(&digest, &context)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return mediaDigestHex(digest)
+    }
+
+    private static let mediaDigestDigits = Array("0123456789abcdef".utf8)
+
+    private static func mediaDigestHex<Bytes: Sequence>(_ digest: Bytes) -> String where Bytes.Element == UInt8 {
+        var encoded: [UInt8] = []
+        encoded.reserveCapacity(Int(CC_SHA256_DIGEST_LENGTH) * 2)
+        for byte in digest {
+            encoded.append(mediaDigestDigits[Int(byte >> 4)])
+            encoded.append(mediaDigestDigits[Int(byte & 0x0f)])
+        }
+        return String(decoding: encoded, as: UTF8.self)
     }
 
     private static func mediaName() -> String {
@@ -1422,13 +1434,23 @@ struct AIAssistantWidgetPages {
         return AIAssistantWidgetPages.prefix + name
     }
 
-    mutating func expanded(_ record: AIAssistantRecord) -> AIAssistantRecord {
-        guard let html = record.widget?.html, html.hasPrefix(AIAssistantWidgetPages.prefix) else {
-            return record
+    mutating func expanded(_ records: [AIAssistantRecord]) -> [AIAssistantRecord] {
+        var result = records
+        for index in records.indices {
+            if let page = pageHTML(records[index].widget?.html) {
+                result[index].widget?.html = page
+            }
+        }
+        return result
+    }
+
+    private mutating func pageHTML(_ html: String?) -> String? {
+        guard let html, html.hasPrefix(AIAssistantWidgetPages.prefix) else {
+            return nil
         }
         let name = String(html.dropFirst(AIAssistantWidgetPages.prefix.count))
         guard AIAssistantWidgetPages.isName(name) else {
-            return record
+            return nil
         }
         let page: String
         if let cached = cache[name] {
@@ -1437,11 +1459,9 @@ struct AIAssistantWidgetPages {
             cache[name] = stored
             page = stored
         } else {
-            return record
+            return nil
         }
-        var record = record
-        record.widget?.html = page
-        return record
+        return page
     }
 
     static func names(in data: Data) -> Set<String> {
@@ -1711,6 +1731,9 @@ public enum AIAssistantServiceNote {
     private static let pattern = try! NSRegularExpression(pattern: "\\n*[ \\t]*_(✓[^_\\n]{1,120})_\\s*\\z")
 
     public static func split(_ text: String) -> (body: String, note: String?) {
+        guard text.unicodeScalars.reversed().first(where: { !$0.properties.isWhitespace }) == "_" else {
+            return (text, nil)
+        }
         let range = NSRange(text.startIndex..., in: text)
         guard let match = pattern.firstMatch(in: text, range: range), let noteRange = Range(match.range(at: 1), in: text), let whole = Range(match.range, in: text) else {
             return (text, nil)

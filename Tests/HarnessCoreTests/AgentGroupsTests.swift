@@ -295,6 +295,33 @@ final class GroupToolsTests: XCTestCase {
         return handler.call(tool, body: try! JSONSerialization.data(withJSONObject: body)).body
     }
 
+    func testAgentAndGroupListsKeepCreationTimestamps() throws {
+        var date = Date(timeIntervalSince1970: 0)
+        let journal = Journal(url: nil)
+        let agents = CustomAgents(url: nil, journal: journal, now: { date })
+        let groups = AgentGroups(url: nil, journal: journal, agents: agents, now: { date })
+        let first = try agents.create(name: "First agent", instructions: "Review.").get()
+        _ = try groups.create(name: "First group", members: [first.id]).get()
+        date.addTimeInterval(86_400)
+        let second = try agents.create(name: "Second agent", instructions: "Summarize.").get()
+        _ = try groups.create(name: "Second group", members: [second.id, first.id]).get()
+
+        let server = ClientServer(socketURL: FileManager.default.temporaryDirectory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: journal, agents: agents, groups: groups)
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: agents, groups: groups, account: { _ in "42" })
+        let expected = ["1970-01-01T00:00:00Z", "1970-01-02T00:00:00Z"]
+        let agentList = try XCTUnwrap(groupsRequest(server, "GET", "/v1/agents").json["agents"] as? [[String: Any]])
+        let groupList = try XCTUnwrap(groupsRequest(server, "GET", "/v1/groups").json["groups"] as? [[String: Any]])
+        let toolAgents = try XCTUnwrap((call(handler, "list_agents", [:])["result"] as? [String: Any])?["agents"] as? [[String: Any]])
+        let toolGroups = try XCTUnwrap((call(handler, "list_groups", [:])["result"] as? [String: Any])?["groups"] as? [[String: Any]])
+        for list in [agentList, groupList, toolAgents, toolGroups] {
+            XCTAssertEqual(list.compactMap { $0["created"] as? String }, expected)
+        }
+        let profile = groupsRequest(server, "POST", "/v1/agents/profile", ["id": first.id])
+        let profileGroups = try XCTUnwrap(profile.json["groups"] as? [[String: Any]])
+        XCTAssertEqual(profileGroups.compactMap { $0["created"] as? String }, expected)
+        XCTAssertEqual((profile.json["agent"] as? [String: Any])?["created"] as? String, expected[0])
+    }
+
     func testRoutinesMadeInAnAgentsSessionBelongToItAndToolsEditThem() throws {
         let agents = CustomAgents(url: nil, journal: Journal(url: nil))
         let kai = try agents.create(name: "Kai", instructions: "Trips.").get()

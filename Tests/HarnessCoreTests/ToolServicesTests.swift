@@ -313,6 +313,20 @@ final class ToolServicesTests: XCTestCase {
         XCTAssertTrue((post(proxy, "/harness/plugins/install_plugin", ["id": "blender"])["error"] as? String)?.contains("add_mac_server") == true)
     }
 
+    func testPluginSearchHandlesPunctuationAndRejectsSharedTopScores() {
+        let candidates = [
+            (id: "first", name: "Quartz", summary: ""),
+            (id: "second", name: "Quartz", summary: "Preview"),
+            (id: "third", name: "Quartz", summary: "")
+        ]
+        XCTAssertEqual(PluginToolHandler.words("my QUARTZ_2\r\nwith PREVIEW"), ["quartz", "2", "preview"])
+        XCTAssertEqual(PluginToolHandler.words("my Café—ÉTÉ"), ["café", "été"])
+        XCTAssertNil(PluginToolHandler.resolve("quartz", candidates: candidates))
+        XCTAssertEqual(PluginToolHandler.resolve("quartz/preview", candidates: candidates), "second")
+        XCTAssertEqual(PluginToolHandler.resolve("quartz/preview", candidates: candidates.reversed()), "second")
+        XCTAssertNil(PluginToolHandler.resolve("unknown", candidates: candidates))
+    }
+
     func testConnectFindsThePluginFromLooseWordsAndOpensTheKeyPage() throws {
         let root = try temporaryRoot()
         let integrations = Integrations(url: root.appendingPathComponent("integrations.json"), journal: Journal(url: nil))

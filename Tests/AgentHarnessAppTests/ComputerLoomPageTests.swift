@@ -214,6 +214,45 @@ final class ComputerLoomPageTests: XCTestCase {
         XCTAssertEqual(controller.computerTab, .activity)
     }
 
+    func testDiskGrowthKeepsPendingCPUAndMemoryEdits() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let current = controller.resources
+        var previous = current
+        previous.diskGB = current.diskGB - min(current.diskGB, GuestHealth.growStepGB)
+        var expected = current
+        expected.cpus = 1
+        expected.memoryMB = 2048
+
+        let untouched = ComputerPageState()
+        untouched.base = previous
+        untouched.resources = previous
+        let cleanPage = ComputerLoomPage(controller: controller, state: untouched, invalidate: {})
+        XCTAssertEqual(cleanPage.makeState()["resourcesDirty"], .bool(false))
+        XCTAssertEqual(untouched.resources, current)
+
+        for refreshFirst in [true, false] {
+            let state = ComputerPageState()
+            state.base = previous
+            state.resources = previous
+            state.resources.cpus = expected.cpus
+            state.resources.memoryMB = expected.memoryMB
+            let page = ComputerLoomPage(controller: controller, state: state, invalidate: {})
+            var applied: [HarnessResources] = []
+            page.applyResources = { applied.append($0) }
+
+            if refreshFirst {
+                XCTAssertEqual(page.makeState()["resourcesDirty"], .bool(true))
+                XCTAssertEqual(state.resources, expected)
+            }
+            page.handle(event: "applyResources", args: [])
+            XCTAssertEqual(applied, [expected])
+            XCTAssertEqual(state.base, current)
+            page.handle(event: "revertResources", args: [])
+            XCTAssertEqual(state.resources, current)
+            XCTAssertEqual(page.makeState()["resourcesDirty"], .bool(false))
+        }
+    }
+
     func testResourceEditingSteppingRevertAndApply() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         SettingsSections.override = true
@@ -226,9 +265,12 @@ final class ComputerLoomPageTests: XCTestCase {
 
         let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 640))
         view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
 
         XCTAssertEqual(view.loomView.runtime.value(of: "resourcesDirty"), .bool(false))
         XCTAssertEqual(pageState.base, controller.resources)
+        let value = try XCTUnwrap(view.loomView.element(id: "computer-disk-value"))
+        XCTAssertEqual(value.style.contentTransition, "pushNumeric")
 
         // Step disk up by 8 GB.
         let baseDisk = controller.resources.diskGB
@@ -318,6 +360,16 @@ final class ComputerLoomPageTests: XCTestCase {
         view.layoutSubtreeIfNeeded()
         view.loomView.updateNow()
 
+        for name in ["console", "software"] {
+            let row = try XCTUnwrap(view.loomView.element(id: "computer-\(name)-input-row"))
+            let field = try XCTUnwrap(view.loomView.element(id: "computer-\(name)-input"))
+            let rowFrame = view.loomView.rect(of: row)
+            let fieldFrame = view.loomView.rect(of: field)
+            XCTAssertEqual(rowFrame.height, 44)
+            XCTAssertEqual(fieldFrame.height, 18)
+            XCTAssertEqual(fieldFrame.midY, rowFrame.midY, accuracy: 0.5)
+        }
+
         // Usage stats & memory detail + uptime note.
         XCTAssertEqual(view.loomView.runtime.value(of: "hasUsageStats"), .bool(true))
         XCTAssertEqual(
@@ -329,11 +381,25 @@ final class ComputerLoomPageTests: XCTestCase {
             .string(L10n.tr("computerPage.up.updates.every.5.seconds", L10n.argument(ComputerSettingsPage.duration(stats.uptime))))
         )
 
+        let percent = NumberFormatter()
+        percent.locale = L10n.formatLocale()
+        percent.numberStyle = .percent
+        percent.maximumFractionDigits = 0
+        for (slot, fraction) in [("cpuPercent", 0.375), ("memoryPercent", 0.5), ("diskPercent", 0.5)] {
+            let expected = try XCTUnwrap(percent.string(from: NSNumber(value: fraction)))
+            XCTAssertEqual(view.loomView.runtime.value(of: slot), .string(expected))
+        }
+
         // Processes exclude service process (pid 202) and populate servicesNote.
         guard case let .list(procs)? = view.loomView.runtime.value(of: "processes") else {
             return XCTFail("Expected processes list")
         }
         XCTAssertEqual(procs.count, 2)
+        for (record, fraction) in zip(procs, [0.125, 0.042]) {
+            guard case let .record(row) = record else { return XCTFail("Expected process record") }
+            let expected = try XCTUnwrap(percent.string(from: NSNumber(value: fraction))) + " CPU"
+            XCTAssertTrue(row["detail"]?.asString?.hasPrefix(expected) == true)
+        }
         if case let .string(note)? = view.loomView.runtime.value(of: "servicesNote") {
             XCTAssertFalse(note.isEmpty)
         } else {
@@ -473,12 +539,25 @@ final class ComputerLoomPageTests: XCTestCase {
         page.shareDiagnostics = { sharedURLs.append($0) }
 
         let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 640))
-        view.layoutSubtreeIfNeeded()
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = view
+        defer { window.contentView = nil }
+        let loom = view.loomView
+        loom.updateNow()
+        let filter = try XCTUnwrap(loom.element(id: "computer-activity-filter"))
+        let row = try XCTUnwrap(loom.element(id: "computer-activity-search-row"))
+        let copy = try XCTUnwrap(loom.element(id: "computer-activity-copy"))
+        let search = try XCTUnwrap(loom.nativeView(for: filter) as? LoomSearchView)
+        XCTAssertEqual(loom.absoluteFrame(row).height, 42, accuracy: 0.5)
+        XCTAssertEqual(loom.absoluteFrame(copy).minX - loom.absoluteFrame(filter).maxX, 10, accuracy: 0.5)
+        XCTAssertEqual(search.bounds.height, 30, accuracy: 0.5)
 
         XCTAssertEqual(view.loomView.runtime.value(of: "activityLogText"), .string(sampleLog))
 
         // Filter by text.
-        page.handle(event: "setLogFilter", args: [.string("heartbeat")])
+        search.change(state: .focus, animated: false)
+        search.setString("heartbeat")
+        XCTAssertEqual(pageState.filter, "heartbeat")
         view.syncState()
         XCTAssertEqual(
             view.loomView.runtime.value(of: "activityLogText"),
@@ -494,7 +573,9 @@ final class ComputerLoomPageTests: XCTestCase {
         )
 
         // Clear text filter but keep problemsOnly -> only error + warning lines.
-        page.handle(event: "setLogFilter", args: [.string("")])
+        search.cancelSearch()
+        XCTAssertEqual(pageState.filter, "")
+        XCTAssertTrue(pageState.problemsOnly)
         view.syncState()
         let expectedProblems = [
             "12:00:05 error failed to reach upstream",
@@ -507,10 +588,7 @@ final class ComputerLoomPageTests: XCTestCase {
         XCTAssertEqual(copied, [expectedProblems])
         XCTAssertEqual(controller.message, L10n.tr("computerPage.copied.the.log"))
 
-        // Clear log filter resets both filter and problemsOnly.
-        page.handle(event: "clearLogFilter", args: [])
-        XCTAssertEqual(pageState.filter, "")
-        XCTAssertFalse(pageState.problemsOnly)
+        page.handle(event: "setProblemsOnly", args: [.bool(false)])
         view.syncState()
         XCTAssertEqual(view.loomView.runtime.value(of: "activityLogText"), .string(sampleLog))
 

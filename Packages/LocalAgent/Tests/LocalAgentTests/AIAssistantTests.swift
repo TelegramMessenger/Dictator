@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 import Postbox
 import TelegramCore
@@ -450,8 +451,14 @@ final class AIAssistantConnectionTests: LocalAgentTestCase {
     }
 
     func testPairingRequestRecoversAfterLateHandlerBlockedPresentationDisconnectAndActivation() {
+        let server = ScriptedAgentServer("pairing-prompt")
+        defer { server.stop() }
+        let pending = #"{"paired":false,"pairingRequested":true,"lockdown":false}"#
+        server.serve([.answer(200, pending), .answer(200, pending)])
         let defaults = UserDefaults(suiteName: "ai-assistant-tests-\(UUID().uuidString)")!
-        let service = AIAssistantService(defaults: defaults)
+        let service = AIAssistantService(defaults: defaults, makeClient: {
+            LocalAgentClient(socketPath: server.path, requirement: nil)
+        })
         let waiting = AIAssistantConnection.connected(LocalAgentStatus(paired: false, pairingRequested: true))
         service.apply(waiting)
         drainMain()
@@ -459,10 +466,14 @@ final class AIAssistantConnectionTests: LocalAgentTestCase {
         var allowPresentation = false
         var attempts = 0
         var presented = 0
+        let firstPresentation = expectation(description: "Pending pairing presented on refresh")
         service.presentPairingRequest = {
             attempts += 1
             guard allowPresentation else { return false }
             presented += 1
+            if presented == 1 {
+                firstPresentation.fulfill()
+            }
             return true
         }
         service.refreshPairingPrompt(force: true)
@@ -470,8 +481,7 @@ final class AIAssistantConnectionTests: LocalAgentTestCase {
         XCTAssertEqual(presented, 0)
 
         allowPresentation = true
-        service.apply(waiting)
-        drainMain()
+        wait(for: [firstPresentation], timeout: 5)
         XCTAssertEqual(attempts, 2, "a blocked presentation does not latch pairingPresented")
         XCTAssertEqual(presented, 1)
 
@@ -638,6 +648,20 @@ final class AIAssistantServiceNoteTests: LocalAgentTestCase {
         XCTAssertEqual(checked.note, "✓ Checked by a reviewer agent")
     }
 
+    func testOnlyATerminalNoteMayBeFollowedByWhitespace() {
+        let reply = "Report\n\n_✓ Checked_"
+        for suffix in ["", "\r\n", "\u{00a0}", "\u{2028}\t", "\u{3000}"] {
+            let split = AIAssistantServiceNote.split(reply + suffix)
+            XCTAssertEqual(split.body, "Report")
+            XCTAssertEqual(split.note, "✓ Checked")
+        }
+        for suffix in ["!", "...\n", "\u{301}", "\u{200B}"] {
+            let split = AIAssistantServiceNote.split(reply + suffix)
+            XCTAssertEqual(split.body, reply + suffix)
+            XCTAssertNil(split.note)
+        }
+    }
+
     func testOtherTextIsLeftAlone() {
         for text in ["_✓ Checked by a reviewer agent_", "Use _italic_ here", "Line\n\n_not a note_", "✓ done"] {
             let split = AIAssistantServiceNote.split(text)
@@ -650,6 +674,21 @@ final class AIAssistantServiceNoteTests: LocalAgentTestCase {
 final class AIAssistantWidgetPagesTests: LocalAgentTestCase {
     private func directory() -> URL {
         return AIAssistantTestStorage.configure(URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("widget-pages-\(UUID().uuidString)", isDirectory: true))
+    }
+
+    func testMediaAndWidgetNamesKeepTheExistingDigestEncoding() {
+        guard #available(macOS 10.15, *) else { return }
+
+        let html = String(repeating: "<p>Cafe\u{301} and 🧪</p>", count: 100)
+        let bytes = Data(html.utf8)
+        let inputs = [Data(), Data([0, 1, 16, 254, 255]), bytes, bytes.dropFirst()]
+        for input in inputs {
+            let expected = SHA256.hash(data: input).map { String(format: "%02x", $0) }.joined()
+            XCTAssertEqual(AIAssistantHistory.mediaDigest(input), expected)
+        }
+
+        let expected = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(AIAssistantWidgetPages.name(html), expected)
     }
 
     func testMixedHistoryKeepsInlinePagesWhenThePageFolderIsUnavailable() throws {

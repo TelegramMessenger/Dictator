@@ -230,6 +230,24 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertEqual(UserMemory.keywords("abc\u{0D4E}\ndef ghi"), ["abc\u{0D4E} def", "ghi"])
     }
 
+    func testRememberKeepsDistinctProjectsAndExtendsWholePhrases() throws {
+        let directory = FileManager.default.temporaryDirectory
+        let url = directory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let memory = make(url)
+        let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil), memory: memory)
+        let facts = ["Review project 1", "Preview project 1", "Review project 10", "Review project 100"]
+        for fact in facts {
+            XCTAssertNotNil(server.command("/remember \(fact)"))
+        }
+        memory.flush()
+        XCTAssertEqual(make(url).all.map(\.text), facts)
+        let original = try XCTUnwrap(memory.all.first)
+        let expanded = try memory.remember("Weekly: review project 1, on Monday", source: "chat").get()
+        XCTAssertEqual(expanded.id, original.id)
+        XCTAssertEqual(memory.all.map(\.text), [expanded.text] + facts.dropFirst())
+    }
+
     func testNormalizationPreservesASCIIAndUnicodeMatching() {
         XCTAssertEqual(UserMemory.normalized("  PART-42\r\n\tNext... "), "part 42 next")
         XCTAssertEqual(UserMemory.normalized("\u{00}\t---"), "")
@@ -271,6 +289,41 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertTrue(reloaded.forget(id: 1))
         XCTAssertFalse(reloaded.forget(id: 1))
         XCTAssertNil(make(nil).card())
+    }
+
+    func testClearingMemoryDiscardsAnOutstandingReview() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let harness = try Harness(paths: HarnessPaths(root: root), secrets: SecretStore(service: UUID().uuidString))
+        let memory = try XCTUnwrap(harness.memory)
+        let hermes = FakeHermes()
+        let link = AgentLink(apiKey: "", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        XCTAssertTrue(link.waitUntilReady(timeout: 5))
+        harness.stateLock.withLock { harness.currentLink = link }
+        defer { harness.stateLock.withLock { harness.currentLink = nil } }
+        memory.record(chat: "fixture", user: "Use green labels", reply: "OK")
+        hermes.answer = { prompt, _ in
+            XCTAssertTrue(prompt.contains("Use green labels"))
+            memory.clear()
+            return #"[{"op":"add","text":"Use green labels"}]"#
+        }
+        XCTAssertEqual(try harness.reviewMemory().get(), 0)
+        XCTAssertTrue(memory.all.isEmpty)
+        XCTAssertNil(memory.lastReflection)
+
+        hermes.answer = { _, _ in #"[{"op":"add","text":"Use blue labels"}]"# }
+        XCTAssertEqual(try harness.reviewMemory().get(), 1)
+        XCTAssertEqual(memory.all.map(\.text), ["Use blue labels"])
+    }
+
+    func testClearDuringReviewStopsRemainingChanges() {
+        let memory = make()
+        memory.onChange = { [weak memory] in
+            memory?.onChange = nil
+            memory?.clear()
+        }
+        _ = memory.applyReflection(#"[{"op":"add","text":"First choice"},{"op":"add","text":"Second choice"}]"#)
+        XCTAssertTrue(memory.all.isEmpty)
     }
 
     func testDailyReviewAppliesOperations() throws {

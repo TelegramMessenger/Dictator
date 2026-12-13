@@ -2,6 +2,33 @@ import XCTest
 @testable import HarnessCore
 
 final class ToolLearningTests: XCTestCase {
+    func testHintsKeepRecipeCreditAndLessonsForAllItsTools() throws {
+        let recipes = TurnRecipes(url: nil)
+        let learning = ToolLearning(url: nil, recipes: recipes, catalog: [:])
+        let now = Date(timeIntervalSinceReferenceDate: 100)
+        let request = "Compare fixture sample records"
+        let calls = ["alpha", "beta", "gamma", "zeta"].map {
+            bridged($0, "mcp__fixture__inspect_\($0)", #"{"mode":"standard"}"#, ok)
+        }
+        recipes.note(body: body(user: request, calls: calls))
+        recipes.learn(chat: "fixture", request: request, now: now)
+        let recipe = try XCTUnwrap(recipes.all.first)
+        XCTAssertEqual(recipe.tools.count, 4)
+        XCTAssertTrue(learning.lessons.isEmpty)
+        XCTAssertEqual(learning.hint(for: request, chat: "fixture", now: now), TurnRecipes.block(recipe))
+        turn(learning, chat: "fixture", user: request, calls: calls, now: now)
+        XCTAssertEqual(recipes.all.first?.uses, 1)
+
+        let failed = bridged("failed", "mcp__fixture__inspect_zeta", #"{"mode":"alternate"}"#, #"{"error":"Fixture expects a different format"}"#)
+        let corrected = bridged("corrected", "mcp__fixture__inspect_zeta", #"{"mode":"standard"}"#, ok)
+        turn(learning, chat: "fixture", user: request, calls: [failed, corrected], now: now)
+        let lesson = try XCTUnwrap(learning.lessons.first)
+        XCTAssertEqual(lesson.tool, "fixture_inspect_zeta")
+
+        let expected = TurnRecipes.block(recipe) + "\n\n" + ToolLearning.block([lesson])
+        XCTAssertEqual(learning.hint(for: request, chat: "fixture", now: now), expected)
+    }
+
     private typealias Call = (id: String, name: String, arguments: String, output: String)
 
     private func body(user: String, calls: [Call], tools: [[String: Any]] = []) -> Data {

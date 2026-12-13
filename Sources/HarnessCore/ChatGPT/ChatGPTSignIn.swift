@@ -153,14 +153,21 @@ public final class ChatGPTSignIn {
         pending = authorization.url
         lock.unlock()
         openURL(authorization.url)
-        guard let query = loopback.waitForCallback(timeout: timeout, cancelled: { [weak self] in
+        var result: Result<ChatGPTCredentials, HarnessFailure>?
+        _ = loopback.waitForCallback(timeout: timeout, cancelled: { [weak self] in
             guard let self else { return true }
             self.lock.lock()
             defer { self.lock.unlock() }
             return self.cancelRequested
-        }) else {
+        }, complete: { query in
+            let exchange = self.account.completeSignIn(authorization, callback: query)
+            result = exchange
+            guard case let .success(credentials) = exchange else { return false }
+            return credentials.canUsePlan
+        })
+        guard let result else {
             return .failure(HarnessFailure(CoreL10n.message("chatGPTSignIn.the.chatgpt.sign.in.wasn.t.finished.in")))
         }
-        return account.completeSignIn(authorization, callback: query)
+        return result
     }
 }

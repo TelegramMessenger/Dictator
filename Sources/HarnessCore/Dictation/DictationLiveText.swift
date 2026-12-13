@@ -31,6 +31,20 @@ public struct DictationLiveWords: Equatable, Sendable {
         text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
     }
 
+    static func wordCount(_ text: String) -> Int {
+        var count = 0
+        var inWord = false
+        for character in text {
+            if character.isWhitespace {
+                inWord = false
+            } else if !inWord {
+                count += 1
+                inWord = true
+            }
+        }
+        return count
+    }
+
     @discardableResult
     public mutating func update(committed: String, volatile: String) -> Set<Int> {
         let sameCommitted = committed.utf8.elementsEqual(committedText.utf8)

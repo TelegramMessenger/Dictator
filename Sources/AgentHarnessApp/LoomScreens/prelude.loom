@@ -97,6 +97,38 @@ component SettingsSwitch(value) {
     Toggle(value: value).tint(.switchOn)
 }
 
+component SettingsChoice(titles, selected) {
+    Segments(titles: titles, selected: selected, compact: true).cornerRadius(13)
+        .onPress { emit("controlPress", pressed, x, y, false) }
+}
+
+component SettingsStepButton(symbol, enabled) {
+    Button {
+        ZStack(alignment: .center) {
+            Text(symbol).font(size: 14, weight: .medium).color(.text)
+        }.frame(width: 30, height: 26)
+    }.frame(width: 30, height: 26).background(.clear).hoverColor("text@0.08").pressColor("text@0.16")
+        .pressOpacity(1).pressScale(0.95).opacity(enabled ? 1 : 0.35).disabled(!enabled)
+}
+
+component SettingsStepValue(valueText, id) {
+    ZStack(alignment: .center) {
+        Text(valueText).font(size: 13, weight: .medium).color(.text).textAlign(.center).lineLimit(1)
+            .contentTransition("pushNumeric").id(id)
+    }.frame(width: 40, height: 26).clip()
+}
+
+component SettingsInputRow(spacing = 8, leading = 52, divider = true) {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: spacing, alignment: .center) {
+            content
+        }.padding(leading: leading, trailing: rowPadH).frame(height: 44).fillWidth()
+        if divider {
+            RowDivider(inset: leading)
+        }
+    }.fillWidth()
+}
+
 component RowDivider(inset = 14) {
     Divider().padding(leading: inset)
 }
@@ -105,10 +137,10 @@ component RowIcon(image) {
     Image(image).frame(width: 26, height: 26)
 }
 
-component RowText(title, subtitle = "") {
+component RowText(title, subtitle = "", prominentTitle = false, titleLines = 2) {
     VStack(spacing: 2, alignment: .leading) {
         if title != "" {
-            Text(title).font(.body).color(.text).lineLimit(2).fillWidth()
+            Text(title).font(size: prominentTitle ? 14 : 13, weight: prominentTitle ? .medium : .regular).color(.text).lineLimit(titleLines).fillWidth()
         }
         if subtitle != "" {
             Text(subtitle).font(.callout).color(.secondary).fillWidth()
@@ -116,14 +148,14 @@ component RowText(title, subtitle = "") {
     }.padding(v: 10)
 }
 
-component SettingsRow(icon = "", title = "", subtitle = "", indented = false) {
+component SettingsRow(icon = "", title = "", subtitle = "", indented = false, prominentTitle = false, titleLines = 2) {
     HStack(spacing: 12, alignment: .center) {
         if icon != "" {
             RowIcon(image: icon)
         } else if indented {
             Spacer().frame(width: 26, height: 1)
         }
-        RowText(title: title, subtitle: subtitle).grow(1)
+        RowText(title: title, subtitle: subtitle, prominentTitle: prominentTitle, titleLines: titleLines).grow(1)
         content
     }.padding(h: rowPadH).frame(minHeight: 44).fillWidth()
 }
@@ -133,6 +165,17 @@ component PrimaryButton(title, enabled = true) {
         Text(title).font(.subheadline).color(.accentText).padding(h: 14, v: 5)
     }.frame(minHeight: 26).background(.accent).hoverColor(.primaryHover).pressColor(.primaryPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
         .onPress { emit("controlPress", pressed, x, y, true) }
+}
+
+component FeaturedButtonSheen(width, height) {
+    let band = max(36, min(90, width * 0.4))
+    let end = width + band / 2
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: band, height: height)
+            .gradient(colors: [.clear, .featuredSheen, .clear], angle: 0)
+            .keyframes(x: [-1.5 * band, end, end], times: [0, 0.9 / 2.6, 1], duration: 2.6, repeat: true, curve: "easeInOut")
+            .id("featured-button-sheen")
+    }.frame(width: width, height: height).cornerRadius(height / 2).clip().hitThrough().accessibility(role: "none")
 }
 
 component SecondaryButton(title, enabled = true) {
@@ -152,7 +195,7 @@ component DestructiveButton(title, enabled = true) {
 component GlassActionButton(title, height = 30, inset = 14, tint = "", ink = .accent, enabled = true) {
     Button {
         Text(title).font(size: height == 40 ? 13 : 12.5, weight: .medium).color(ink).padding(h: inset)
-    }.frame(height: height).glass(radius: height / 2, tint: tint, interactive: true)
+    }.frame(height: height).glass(radius: height / 2, tint: tint != "" ? tint : nil, interactive: true)
         .pressOpacity(1).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
@@ -167,9 +210,10 @@ component DictatorMenuButton(title, enabled = true) {
 
 component GoogleSignInButton(title, enabled = true) {
     Button {
-        HStack(spacing: 8, alignment: .center) {
-            Image("google-mark").frame(width: 15, height: 15)
-            Text(title).font(.subheadline).color(.text).lineLimit(1)
-        }.padding(h: 14, v: 5)
-    }.frame(minHeight: 28).background(.card).border(.separator, 1).cornerRadius(14).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+        HStack(spacing: 10, alignment: .center) {
+            Image("google-mark").frame(width: 16, height: 16)
+            Text(title).font(size: 13, weight: .medium).color(.googleButtonText).lineLimit(1)
+        }.padding(h: 12)
+    }.frame(height: 30).background(.googleButtonFill).border(.googleButtonBorder, 1)
+        .cornerRadius(15).opacity(enabled ? 1 : 0.45).disabled(!enabled)
 }

@@ -122,8 +122,11 @@ public final class TurnRecipes {
 
     public func match(_ raw: String, chat: String, now: Date = Date()) -> TurnRecipe? {
         let text = TurnRecipes.stripped(raw)
+        guard text.prefix(TurnRecipes.maximumRequest * 2).endIndex == text.endIndex else {
+            return nil
+        }
         let words = TurnRecipes.words(text)
-        guard words.count >= 2, text.count <= TurnRecipes.maximumRequest * 2 else {
+        guard words.count >= 2 else {
             return nil
         }
         let scope = TurnRecipes.scope(chat)

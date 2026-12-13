@@ -39,6 +39,30 @@ final class AutomationsTests: XCTestCase {
         })
     }
 
+    func testSessionLookupMatchesOnlyTheAutomationAndItsAgent() throws {
+        let automations = make()
+        let agents = CustomAgents(url: nil, journal: Journal(url: nil), now: { self.clock })
+        let first = try agents.create(name: "First fixture", instructions: "Check").get()
+        let second = try agents.create(name: "Second fixture", instructions: "Check").get()
+        automations.agents = agents
+        for id in 1...10 {
+            _ = try automations.schedule(title: "Check", prompt: "Check", at: nil, inMinutes: 5, everyMinutes: nil, reportTo: "42-\(id)", agent: id == 10 ? second.id : first.id).get()
+        }
+
+        XCTAssertEqual(automations.chat(forSession: "automation-1"), "42-1")
+        XCTAssertEqual(automations.chat(forSession: "automation-10-2"), "42-10")
+        XCTAssertEqual(automations.chat(forSession: "\(first.sessionKey)-automation-1-3"), "42-1")
+        XCTAssertEqual(automations.chat(forSession: "\(second.sessionKey)-automation-10"), "42-10")
+        XCTAssertNil(automations.chat(forSession: "automation-100"))
+        XCTAssertNil(automations.chat(forSession: "automation-1x"))
+        XCTAssertNil(automations.chat(forSession: "\(first.sessionKey)-automation-10"))
+        XCTAssertNil(automations.chat(forSession: first.sessionKey))
+        XCTAssertNil(automations.chat(forSession: "42-1"))
+        XCTAssertTrue(agents.remove(id: second.id))
+        XCTAssertNil(automations.chat(forSession: "\(second.sessionKey)-automation-10"))
+        XCTAssertEqual(automations.chat(forSession: "automation-10"), "42-10")
+    }
+
     func testOverdueMinuteWatchRunsOnceAndKeepsItsOriginalCadence() throws {
         let automations = make()
         let watch = try automations.watch(chat: "fixture", instructions: "Summarize", everyMinutes: 1, reportTo: "1-1").get()
@@ -48,6 +72,28 @@ final class AutomationsTests: XCTestCase {
         XCTAssertEqual(automations.all.first?.nextRun, clock.addingTimeInterval(43))
         automations.tick()
         XCTAssertEqual(readAccounts.count, 1)
+    }
+
+    func testResumedOverdueScheduleRunsOnceAndKeepsItsOriginalCadence() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("automations-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let automations = make(url: url)
+        let job = try automations.schedule(title: "Digest", prompt: "Summarize", at: nil, inMinutes: nil, everyMinutes: 60, reportTo: "42").get()
+        XCTAssertTrue(automations.setPaused(id: job.id, true))
+        clock = job.nextRun.addingTimeInterval(137 * 60)
+        automations.tick()
+        XCTAssertTrue(prompts.isEmpty)
+        XCTAssertTrue(automations.setPaused(id: job.id, false))
+
+        let resumed = make(url: url)
+        resumed.tick()
+        resumed.tick()
+        XCTAssertEqual(prompts.count, 1)
+        let next = job.nextRun.addingTimeInterval(3 * 3600)
+        XCTAssertEqual(make(url: url).all.first?.nextRun, next)
+        clock = next
+        resumed.tick()
+        XCTAssertEqual(prompts.count, 2)
     }
 
     func testDailyJobsKeepTheirLocalTimeAcrossClockChanges() throws {
@@ -305,6 +351,27 @@ final class AutomationsTests: XCTestCase {
         XCTAssertTrue(reloaded.remove(id: watch.id))
         XCTAssertFalse(reloaded.remove(id: watch.id))
         XCTAssertTrue(make(url: url).all.isEmpty)
+    }
+
+    func testAnAutomationThatCannotBeSavedIsNotCreatedOrRun() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("automations.json")
+        let automations = make(url: url)
+        var changes = 0
+        automations.onChange = { changes += 1 }
+
+        XCTAssertThrowsError(try automations.schedule(title: "Ping", prompt: "Say done", at: clock, inMinutes: nil, everyMinutes: nil, reportTo: "42").get())
+        XCTAssertTrue(automations.all.isEmpty)
+        XCTAssertEqual(changes, 0)
+        automations.tick()
+        XCTAssertTrue(prompts.isEmpty)
+
+        try FileManager.default.removeItem(at: root)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let saved = try automations.schedule(title: "Ping", prompt: "Say done", at: clock, inMinutes: nil, everyMinutes: nil, reportTo: "42").get()
+        XCTAssertEqual(make(url: url).all.map(\.id), [saved.id])
     }
 
     func testUndeliveredReportsWaitForTelegram() throws {

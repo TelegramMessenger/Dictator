@@ -94,11 +94,17 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   pauses while the window is fully covered and resumes on the next timer tick after it becomes visible.
   Only one request runs at a time, and results from a previous VM run are discarded.
 - A plugin install completes only after Dictator saves its registration. If registration fails, Dictator reports that failure and ends the current startup attempt.
+- Home preselects profiles from installed apps only when no selection has been saved. Keep an empty
+  selection so reopening Home respects a user who deselected every profile in For You.
 - VM Add-ons shows plugins queued from For You as busy. The queue checks the installed set again before starting work so a successful install elsewhere is not repeated.
 - Settings refreshes time-sensitive labels once per second while its window is visible. The ticker pauses when the window is fully covered and refreshes the page when it becomes visible again.
+- Dictation settings keep the saved language selected even when the language list has not loaded.
+  Otherwise pressing Return in the picker can select Automatic and clear the Whisper language shortlist.
 - The Dictation settings page and its onboarding sheet each hold one permission watcher while open.
   Leaving the page or closing Settings releases the page's watcher even if several refreshes were queued.
   Polling stops when the last watcher leaves.
+- Switching to Tap checks the dictation shortcut against the saved Cancel shortcut. Other modes let
+  users change the main shortcut while Cancel is hidden. A conflict would discard the recording on the second tap.
 - When the macOS user session becomes inactive, Dictator suspends the dictation shortcut and microphone readiness. Dictation uses its usual availability checks when the session becomes active again.
 - Dictation releases its audio players after five idle minutes. When tones overlap, the countdown starts when the last sound ends.
 - Apple dictation cancels its pending timer when recognition succeeds or fails. If the deadline expires first,
@@ -107,11 +113,16 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
 - The Desktop view forwards keyboard input to the guest only while Take Over is enabled. The preview thumbnail stays passive.
 - Chat loops wait on a one-shot timer without holding a thread between checks. Starting a loop or finishing
   a run requests an immediate check on the same serial queue, so the current check cannot overwrite it.
+  A queued worker checks that its loop still exists before calling the agent. If the user stopped the loop
+  while it waited, the worker releases the session without starting a turn.
 - Background tasks: ask the agent to do something in the background and keep chatting. It runs in its own session
   and the report appears in the AI Assistant chat when it's done. When a task reaches the restart limit,
   Dictator saves its failed state before notifying Telegram, and the task list stays readable while the
   notification waits. Live tool progress still reaches the chat without rewriting an unchanged task file.
   A later update can save pending text from any task or retry a failed write.
+  Task details and retries keep the full original request, including any headings in it. New tasks save
+  the length of the generated retry introduction so repeated retries remove only that introduction.
+  Older records use the original retry header and separator when both are present.
 - Secrets (Settings → Secrets): the agent asks for keys by name, you paste them in Agent Harness, and they reach the VM
   as environment variables, never through the chat. The proxy strips them from model requests.
 - Terminal commands in the VM run without Hermes approval prompts (Settings → Model → Run commands without asking).

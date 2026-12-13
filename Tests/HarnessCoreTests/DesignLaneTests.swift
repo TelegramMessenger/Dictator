@@ -430,6 +430,55 @@ final class DesignLaneTests: XCTestCase {
         ])
     }
 
+    func testRenderRecountsMarkersWhenNestedFoldsMerge() {
+        let source = DesignSource("""
+        Root {
+            Before {
+                one
+                two
+                three
+            }
+            After {
+                four
+                five
+                six
+            }
+        }
+        Peer {
+            Alpha
+            Beta
+            Gamma
+        }
+        """)
+        let nested = source.render(budget: 125)
+        XCTAssertEqual(nested.hidden, [3 ... 5, 8 ... 10])
+        let combined = source.render(budget: 74)
+        XCTAssertEqual(combined.hidden, [2 ... 11])
+        XCTAssertEqual(combined.text.utf8.count, 73)
+        XCTAssertEqual(source.render(budget: 65).hidden, [2 ... 11, 14 ... 16])
+        let preserved = source.render(budget: 125, keep: [7 ... 8])
+        XCTAssertEqual(preserved.hidden, [3 ... 5, 14 ... 16])
+        XCTAssertTrue(preserved.text.contains("8|\t\tfour"))
+    }
+
+    func testWireContextStillExpandsThroughRepeatedAdjacentRows() throws {
+        let repeated = Array(repeating: "    Text(value)", count: 40)
+        let lines = ["VStack {"] + repeated + ["    Text(anchor)"] + repeated + ["}"]
+        let base = lines.joined(separator: "\n")
+        let target = 44
+        let edit = DesignEdit(old: "    Text(value)", new: "    Text(changed)", line: target)
+        let patch = try DesignPatch.apply([edit], to: base, source: DesignSource(base)).get()
+        var expected = lines
+        expected[target - 1] = "    Text(changed)"
+        XCTAssertEqual(patch.text, expected.joined(separator: "\n"))
+        XCTAssertEqual(patch.touched, [target ... target])
+        let oldWire = try XCTUnwrap(patch.wire.first?["old"])
+        XCTAssertTrue(oldWire.contains("Text(anchor)"))
+        XCTAssertEqual(DesignPatch.occurrences(oldWire, in: base).count, 1)
+        XCTAssertEqual(DesignPatch.occurrences("aba", in: "abababa", upTo: 2).count, 2)
+        XCTAssertEqual(DesignPatch.occurrences("aba", in: "abababa").count, 3)
+    }
+
     func testPatchesKeepIndentationAndMakeUniqueWireEdits() throws {
         let base = "VStack {\n    Text(\"A\")\n        .padding(4)\n    Text(\"B\")\n        .padding(4)\n}"
         let source = DesignSource(base)
@@ -449,6 +498,23 @@ final class DesignLaneTests: XCTestCase {
         XCTAssertEqual(try FakeDesignTelegram.telegramApply(loose.wire, to: base).get(), loose.text)
         if case .success = DesignPatch.apply([DesignEdit(old: "Text(\"C\")", new: "Text(\"D\")")], to: base, source: source) {
             XCTFail("an old text that isn't there is refused")
+        }
+    }
+
+    func testIndentedScreenEditKeepsAdjacentRowsAcrossLineEndings() throws {
+        for (opening, inner) in [("\n", "\n"), ("\r\n", "\n"), ("\r\n", "\r\n")] {
+            let prefix = "VStack {" + opening
+            let suffix = inner + "    Text(footer)" + inner + "}" + inner
+            let base = prefix + "    Text(title)" + inner + "    Text(detail)" + suffix
+            let expected = prefix + "    Text(name)" + inner + "    Text(caption)" + suffix
+            let telegram = FakeDesignTelegram(screens: ["settings.archive": base])
+            let old = "  Text(title)\n  Text(detail)"
+            let new = "  Text(name)" + inner + "  Text(caption)"
+            let model = FakeDesignModel([Self.answer([["old": old, "new": new]])])
+            let reply = lane(telegram, model).change(request: "Change the title and detail", id: "settings.archive")
+            XCTAssertEqual(reply.body["ok"] as? Bool, true)
+            let installed = try XCTUnwrap(telegram.screens["settings.archive"])
+            XCTAssertTrue(installed.utf8.elementsEqual(expected.utf8), installed.debugDescription)
         }
     }
 

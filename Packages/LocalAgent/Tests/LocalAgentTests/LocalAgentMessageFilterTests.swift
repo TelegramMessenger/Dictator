@@ -37,6 +37,23 @@ final class LocalAgentMessageFilterTests: LocalAgentTestCase {
         XCTAssertEqual(messages?.first?["seconds"] as? Int, 3)
     }
 
+    func testFilteredPagesStartAtTheRequestedEdgeAndKeepTheCursor() throws {
+        let messages = (1 ... 105).map { id in
+            LocalAgentMessage(id: Int32(id), date: Int32(id), from: "Sender", outgoing: id.isMultiple(of: 2), text: "Sample")
+        }
+        var filter = LocalAgentSearchFilter()
+        filter.outgoing = true
+        for forward in [true, false] {
+            let result = try LocalAgentFilteredHistory.read(filter: filter, limit: 2, forward: forward, anchor: nil) { size, _ in
+                XCTAssertEqual(size, 100)
+                return .success(LocalAgentHistoryPage(messages: messages))
+            }.get()
+            XCTAssertEqual(result.messages.map(\.id), forward ? [2, 4] : [104, 102])
+            XCTAssertEqual(result.scanned, 4)
+            XCTAssertEqual(result.next, forward ? 4 : 102)
+        }
+    }
+
     func testContentTypesUseTelegramMediaAndEntities() {
         let id = MediaId(namespace: 0, id: 1)
         func file(_ mime: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {

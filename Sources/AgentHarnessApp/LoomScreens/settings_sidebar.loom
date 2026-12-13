@@ -1,3 +1,5 @@
+import motion
+
 state query = ""
 state emptySearchText = ""
 state groups = []
@@ -11,11 +13,21 @@ state statusTitle = ""
 state statusSubtitle = ""
 state statusColorKind = "gray"
 state statusSymbol = ""
-state statusBusy = false
+state statusActivity = ["busy": false, "ready": false]
 state statusLabel = ""
 state statusCanOpen = false
 state statusHint = ""
-state statusHovered = false
+state statusPressed = false
+state statusRipple = nil
+state reduceStatusMotion = false from motion.reduced()
+
+on updateStatusActivity(next) {
+    if statusActivity.busy && !next.busy && next.ready && !reduceStatusMotion {
+        statusRipple.cancel()
+        statusRipple = after(0.84) { statusRipple = nil }
+    }
+    statusActivity = next
+}
 
 func onRowHover(rowID, isHovering) {
     if isHovering {
@@ -27,23 +39,36 @@ func onRowHover(rowID, isHovering) {
 
 func selectionSpring(slides) = slides ? ["stiffness": 330, "damping": 30, "mass": 1] : 0
 
-component SidebarStatusDot(kind) {
+func sidebarStatusTint(kind) = kind == "mint" || kind == "green" ? "meterMint"
+    : kind == "amber" || kind == "orange" || kind == "yellow" ? "meterAmber"
+    : kind == "rose" ? "pink"
+    : kind == "red" ? "red"
+    : kind == "accent" || kind == "blue" ? "accent"
+    : "sidebarStatusGray"
+
+component SidebarStatusRipple(ink, delay, restart) {
     ZStack(alignment: .center) {
-        if kind == "mint" || kind == "green" {
-            Circle().fill(.meterMint).frame(width: 8, height: 8)
-        } else if kind == "amber" || kind == "orange" || kind == "yellow" {
-            Circle().fill(.meterAmber).frame(width: 8, height: 8)
-        } else if kind == "rose" {
-            Circle().fill(.meterRose).frame(width: 8, height: 8)
-        } else if kind == "red" {
-            Circle().fill(.red).frame(width: 8, height: 8)
-        } else if kind == "accent" || kind == "blue" {
-            Circle().fill(.accent).frame(width: 8, height: 8)
-        } else {
-            Circle().fill(.gray).frame(width: 8, height: 8)
+        Circle().frame(width: 8, height: 8).border(ink, 0.5).opacity(0)
+            .keyframes(opacity: [0, 0.75, 0], times: [0, 0.09313148, 1], duration: 0.7, delay: delay, restart: restart,
+                curves: [cubicBezier(0, 0, 0.37199941, 0.39821674), cubicBezier(0.19938728, 0.32832023, 0.65005841, 1)])
+    }.frame(width: 8, height: 8)
+        .keyframes(scale: [12 / 13, 3], duration: 0.7, delay: delay, restart: restart, curve: "easeOut")
+}
+
+component SidebarStatusDot(kind, busy, ripple) {
+    let ink = sidebarStatusTint(kind)
+    ZStack(alignment: .center) {
+        if busy {
+            Circle().fill(ink).frame(width: 8, height: 8).opacity(0)
+                .keyframes(scale: [1, 2.6], opacity: [0.55, 0], duration: 1.2, repeat: true, curve: "easeOut")
+                .id("sidebar-status-pulse")
         }
-    }
-    .frame(width: 8, height: 8)
+        Circle().fill(ink).frame(width: 8, height: 8).colorAnimation(duration: 0.2)
+        if ripple != nil {
+            SidebarStatusRipple(ink: ink, delay: 0, restart: ripple).id("sidebar-status-ripple-first")
+            SidebarStatusRipple(ink: ink, delay: 0.14, restart: ripple).id("sidebar-status-ripple-second")
+        }
+    }.frame(width: 8, height: 8)
 }
 
 component SidebarBadgePill(value, selected) {
@@ -237,76 +262,85 @@ VStack(spacing: 0, alignment: .leading) {
     .id("sidebar-scroll")
 
     VStack(spacing: 0, alignment: .leading) {
-        HStack(spacing: 6, alignment: .center) {
+        let hasAccessory = statusSymbol != "" || statusActivity.busy
+        ZStack(alignment: .center) {
             Button {
-                HStack(spacing: 8, alignment: .center) {
-                    ZStack(alignment: .center) {
-                        if statusBusy {
-                            SettingsSpinner().id("sidebar-status-spinner")
-                        } else {
-                            SidebarStatusDot(kind: statusColorKind).id("sidebar-status-dot")
+                VStack(spacing: 1, alignment: .leading) {
+                    HStack(spacing: 8, alignment: .center) {
+                        SidebarStatusDot(kind: statusColorKind, busy: statusActivity.busy, ripple: statusRipple)
+                            .accessibility(role: "none").id("sidebar-status-dot")
+                        for label in [statusTitle] key label {
+                            Text(label)
+                                .font(size: 12.5, weight: .medium)
+                                .color(.text)
+                                .lineLimit(1)
+                                .transition("fade/0.2/linear|")
+                                .grow(1)
+                                .fillWidth()
+                                .id("sidebar-status-title")
                         }
-                    }
-                    .frame(width: 14, height: 14)
-
-                    VStack(spacing: 1, alignment: .leading) {
-                        Text(statusTitle)
-                            .font(size: 12.5, weight: .semibold)
-                            .color(.text)
-                            .lineLimit(1)
-                            .contentTransition("fade")
-                            .id("sidebar-status-title")
-                        Text(statusSubtitle)
-                            .font(size: 11)
+                    }.fillWidth()
+                    for label in [statusSubtitle] key label {
+                        Text(label)
+                            .font(size: 11.5)
                             .color(.secondary)
                             .lineLimit(1)
-                            .contentTransition("fade")
+                            .transition("fade/0.2/linear|")
+                            .padding(leading: 16)
+                            .fillWidth()
                             .id("sidebar-status-subtitle")
                     }
-                    .grow(1)
+                }.padding(leading: 10, trailing: hasAccessory ? 52 : 18)
                     .fillWidth()
-                }
-                .padding(top: 0, bottom: 0, leading: 10, trailing: 0)
-                .fillWidth()
-                .fillHeight()
+                    .fillHeight()
             }
-            .grow(1)
             .fillWidth()
             .fillHeight()
             .disabled(!statusCanOpen)
+            .pressOpacity(1)
             .onTap {
                 if statusCanOpen {
                     emit("openStatus")
                 }
             }
-            .onHover { statusHovered = hovering }
+            .onPress { statusPressed = pressed }
             .tooltip(statusHint)
             .accessibilityLabel("\(statusTitle), \(statusSubtitle)")
             .id("sidebar-status-open")
 
-            if statusSymbol != "" {
-                Button {
-                    ZStack(alignment: .center) {
-                        Image(statusSymbol)
-                            .color(.accent)
-                            .frame(width: 11, height: 11)
+            if hasAccessory {
+                HStack(spacing: 0, alignment: .center) {
+                    Spacer()
+                    if statusSymbol != "" {
+                        Button {
+                            ZStack(alignment: .center) {
+                                Image(statusSymbol)
+                                    .color(.accent)
+                                    .font(size: 11, weight: .bold)
+                                    .frame(width: 11, height: 11)
+                                    .id("sidebar-status-action-icon")
+                            }.frame(width: 28, height: 28)
+                        }
+                        .frame(width: 28, height: 28)
+                        .glass(radius: 14, interactive: true)
+                        .pressOpacity(1)
+                        .onTap { emit("statusAction") }
+                        .tooltip(statusLabel)
+                        .accessibilityLabel(statusLabel != "" ? statusLabel : statusSymbol)
+                        .id("sidebar-status-action")
+                    } else {
+                        ZStack(alignment: .center) {
+                            SettingsSpinner().id("sidebar-status-spinner")
+                        }.frame(width: 28, height: 28).hitThrough()
                     }
-                    .frame(width: 28, height: 28)
-                }
-                .frame(width: 28, height: 28)
-                .background("text@0.08")
-                .cornerRadius(14)
-                .onTap { emit("statusAction") }
-                .tooltip(statusLabel)
-                .accessibilityLabel(statusLabel != "" ? statusLabel : statusSymbol)
-                .id("sidebar-status-action")
+                }.padding(trailing: 10).fillWidth()
             }
         }
-        .padding(top: 0, bottom: 0, leading: 0, trailing: 10)
         .frame(height: 52)
         .fillWidth()
-        .background(statusCanOpen && statusHovered ? "text@0.10" : "text@0.06")
-        .cornerRadius(12)
+        .background(statusCanOpen && statusPressed ? "text@0.12" : "text@0.06")
+        .colorAnimation(duration: statusPressed ? 0 : 0.2)
+        .cornerRadius(14)
         .id("sidebar-status-card")
     }
     .padding(top: 8, bottom: 10, leading: 10, trailing: 10)

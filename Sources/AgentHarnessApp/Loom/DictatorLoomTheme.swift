@@ -6,6 +6,10 @@ import LoomUI
 @MainActor
 enum DictatorLoomTheme {
     static func color(named name: String) -> NSColor {
+        if case let .rgba(value)? = ColorRef(string: name),
+           let color = NSColor(cgColor: LoomTheme.rgb(value >> 8, CGFloat(value & 0xff) / 255)) {
+            return color
+        }
         switch name {
         case "accent": return SettingsColors.accent
         case "violet": return SettingsColors.violet
@@ -26,7 +30,10 @@ enum DictatorLoomTheme {
             return SettingsTheme.disclosure
         }
         if name == "google-mark" {
-            return SettingsTheme.brand("google", "globe", SettingsColors.accent)
+            return SettingsTheme.googleSignInMark
+        }
+        if name == "icon.searchField" || name == "icon.searchClear" {
+            return SettingsTheme.searchIcon(clear: name == "icon.searchClear")
         }
         if name.hasPrefix("icon:") {
             let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
@@ -54,6 +61,8 @@ enum DictatorLoomTheme {
         let isDark = colors.isDark
         let switchOn = SettingsTheme.monochrome ? (isDark ? NSColor(0x9a9a9a) : NSColor(0x000000)) : colors.accent
         let accentText = SettingsTheme.monochrome ? colors.underSelectedColor : NSColor.white
+        let lightAccentText = (accentText.usingColorSpace(.deviceRGB)?.brightnessComponent ?? 1) > 0.55
+        let featuredSheen = lightAccentText ? NSColor.white.withAlphaComponent(0.42) : NSColor.black.withAlphaComponent(0.2)
         let surface = colors.grayBackground
 
         let palette: [String: CGColor] = [
@@ -63,13 +72,18 @@ enum DictatorLoomTheme {
             "accent": colors.accent.cgColor,
             "switchOn": switchOn.cgColor,
             "accentText": accentText.cgColor,
+            "featuredSheen": featuredSheen.cgColor,
             "buttonHover": (surface.blended(withFraction: 0.07, of: colors.text) ?? surface).cgColor,
             "buttonPress": (surface.blended(withFraction: 0.14, of: colors.text) ?? surface).cgColor,
             "primaryHover": (colors.accent.blended(withFraction: 0.12, of: accentText) ?? colors.accent).cgColor,
             "primaryPress": (colors.accent.blended(withFraction: 0.22, of: accentText) ?? colors.accent).cgColor,
+            "googleButtonFill": (isDark ? NSColor(red: 0.075, green: 0.075, blue: 0.078, alpha: 1) : .white).cgColor,
+            "googleButtonBorder": (isDark ? NSColor(red: 0.557, green: 0.569, blue: 0.561, alpha: 1) : NSColor(red: 0.455, green: 0.467, blue: 0.459, alpha: 1)).cgColor,
+            "googleButtonText": (isDark ? NSColor(white: 0.89, alpha: 1) : NSColor(white: 0.12, alpha: 1)).cgColor,
             "background": colors.background.cgColor,
             "groupedBackground": colors.listBackground.cgColor,
             "surface": surface.cgColor,
+            "compactSegmentSelection": (isDark ? colors.text.withAlphaComponent(0.16) : colors.background).cgColor,
             "card": colors.background.cgColor,
             "heroBorder": colors.text.withAlphaComponent(isDark ? 0.08 : 0.06).cgColor,
             "heroStatusFill": colors.text.withAlphaComponent(isDark ? 0.09 : 0.06).cgColor,
@@ -85,6 +99,7 @@ enum DictatorLoomTheme {
             "purple": SettingsColors.violet.cgColor,
             "pink": SettingsColors.rose.cgColor,
             "gray": colors.grayIcon.cgColor,
+            "sidebarStatusGray": NSColor(white: 0.62, alpha: 1).cgColor,
             "teal": Section.computer.nsColor.cgColor,
             "indigo": SettingsColors.violet.cgColor,
             "meterMint": SettingsTheme.tint(SettingsColors.mint).cgColor,
@@ -114,27 +129,77 @@ enum DictatorLoomTheme {
             }
         })
         result.imageScale = SettingsTheme.backingScale
+        result.compactSegmentStyle = LoomCompactSegmentStyle(
+            height: 26, fontSize: 12, minimumSlotWidth: 62, titleInset: 11, selectionInset: 2, springDuration: 0.35,
+            track: .token("surface"), selection: .token("compactSegmentSelection"), inactiveText: .token("secondary"),
+            rightToLeft: SettingsTheme.isRTL
+        )
         return result
     }
 
     static func context() -> LoomUIContext {
-        LoomUIContext(
+        var context = LoomUIContext(
             theme: theme(),
             localize: { key in
                 L10n.tr(key)
             },
-            nativeControls: [.textField, .progress],
+            nativeControls: [.textField, .progress, .slider],
             makeNativeControl: { element, changed in
                 switch element.kind {
                 case .textField:
                     return DictatorNativeTextField(secure: element.style.secure, changed: changed)
                 case .progress:
                     return DictatorGrainProgressView()
+                case .slider:
+                    return DictatorNativeSlider(changed: changed)
                 default:
                     return nil
                 }
             }
         )
+        context.makeGlass = { spec in
+            MainActor.assumeIsolated { DictatorGlass(spec: spec) }
+        }
+        return context
+    }
+}
+
+private final class DictatorNativeSlider: NSSlider, LoomNativeControl {
+    private let changed: (Value) -> Void
+
+    var view: NSView { self }
+    var followsAncestorOpacity: Bool { true }
+    var followsAncestorMotion: Bool { true }
+
+    init(changed: @escaping (Value) -> Void) {
+        self.changed = changed
+        super.init(frame: .zero)
+        wantsLayer = true
+        controlSize = .small
+        isContinuous = true
+        target = self
+        action = #selector(valueChanged)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        let style = element.style
+        minValue = style.minValue
+        maxValue = style.maxValue
+        if doubleValue != style.value { doubleValue = style.value }
+        isEnabled = !style.disabled
+        if let tint = NSColor(cgColor: theme.color(style.tint, default: "accent")) {
+            trackFillColor = SettingsTheme.tint(tint)
+        }
+        appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
+        setAccessibilityLabel(style.accessibilityLabel)
+        setAccessibilityValueDescription(style.accessibilityValue.asString)
+    }
+
+    @objc private func valueChanged() {
+        guard isEnabled else { return }
+        changed(.double(doubleValue))
     }
 }
 
@@ -247,6 +312,7 @@ final class DictatorLogScrollView: NSView {
 
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         scroll.autoresizingMask = [.width, .height]
@@ -255,7 +321,7 @@ final class DictatorLogScrollView: NSView {
         textView.isSelectable = true
         textView.isRichText = false
         textView.drawsBackground = false
-        textView.textContainerInset = NSSize(width: 12, height: 10)
+        textView.textContainerInset = NSSize(width: 8, height: 10)
         textView.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
@@ -295,7 +361,7 @@ final class DictatorLogScrollView: NSView {
     }
 }
 
-final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldDelegate {
+final class DictatorNativeTextField: NSObject, LoomSecretInput, NSTextFieldDelegate {
     private let field: NSTextField
     private let changed: (Value) -> Void
     private var limit: Int = 0
@@ -305,6 +371,7 @@ final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldD
 
     var view: NSView { field }
     var responder: NSResponder? { field }
+    var secretText: String { field.stringValue }
 
     init(secure: Bool, changed: @escaping (Value) -> Void) {
         self.field = secure ? NSSecureTextField() : NSTextField()
@@ -353,6 +420,7 @@ final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldD
         }
         field.isEnabled = !element.style.disabled
         field.setAccessibilityLabel(element.style.accessibilityLabel.isEmpty ? element.style.placeholder : element.style.accessibilityLabel)
+        guard element.style.secretField.isEmpty else { return }
         let incoming = element.style.text
         if incoming == lastEmittedText {
             lastEmittedText = nil
@@ -360,11 +428,19 @@ final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldD
         }
         lastEmittedText = nil
         if field.stringValue != incoming {
-            if let editor = field.currentEditor() as? NSTextView {
-                editor.string = incoming
-            }
-            field.stringValue = incoming
+            setSecretText(incoming)
         }
+    }
+
+    func setSecretText(_ text: String) {
+        if let editor = field.currentEditor() as? NSTextView {
+            editor.string = text
+        }
+        field.stringValue = text
+    }
+
+    func submitSecretText() {
+        onSubmit?(secretText)
     }
 
     func shake() {

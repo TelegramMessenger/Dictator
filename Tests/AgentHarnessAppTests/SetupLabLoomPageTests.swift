@@ -101,6 +101,29 @@ final class SetupLabLoomPageTests: XCTestCase {
         page.celebrateReady()
     }
 
+    func testPlaybackButtonsStayOnOneLineAtTheMinimumWindowWidth() throws {
+        let rehearsal = makeRehearsal()
+        let page = SetupLabLoomPage(rehearsal: rehearsal, invalidate: {})
+        let side = SettingsSidebarLoomView.width
+        let view = try DictatorLoomPageView(page: page, frame: NSRect(x: 0, y: 0, width: 880 - side, height: 600))
+        let loom = view.loomView
+        rehearsal.jump(to: .agent)
+        view.syncState()
+        loom.updateNow()
+        let speed = try XCTUnwrap(loom.element(id: "lab-speed"))
+        XCTAssertEqual(loom.absoluteFrame(speed).size, CGSize(width: 186, height: 26))
+        let font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+        for id in ["lab-restart", "lab-play-toggle"] {
+            let button = try XCTUnwrap(loom.element(id: id))
+            let label = try XCTUnwrap(button.layoutChildren.first)
+            let titleWidth = (label.style.text as NSString).size(withAttributes: [.font: font]).width
+            let frame = loom.absoluteFrame(button)
+            XCTAssertEqual(frame.height, 26, accuracy: 0.5)
+            XCTAssertGreaterThanOrEqual(frame.width + 0.5, titleWidth + 28)
+            XCTAssertTrue(view.bounds.contains(frame))
+        }
+    }
+
     func testTransportControlsAndHandsToggle() throws {
         let rehearsal = makeRehearsal()
         var invalidations = 0

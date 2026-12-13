@@ -547,6 +547,23 @@ final class LocalAgentDispatcherTests: LocalAgentTestCase {
         XCTAssertEqual(contextIds(most, "after").first ?? nil, [6, 7, 8, 9, 10], "context is at most five messages each way")
     }
 
+    func testSearchKeepsDatesInResultsChatsAndContext() throws {
+        environment.chats[0].lastOutgoing = true
+        environment.chats[0].lastDate = 0
+        let result = try XCTUnwrap(dispatcher.perform(action: "search_messages", params: ["query": "fixture", "context": 1]).get() as? [String: Any])
+        let first = try XCTUnwrap((result["results"] as? [[String: Any]])?.first)
+        let chat = try XCTUnwrap(first["chat"] as? [String: Any])
+        let last = try XCTUnwrap(chat["last_message"] as? [String: Any])
+        let context = try XCTUnwrap(first["context"] as? [String: Any])
+        let before = try XCTUnwrap((context["before"] as? [[String: Any]])?.first)
+        let after = try XCTUnwrap((context["after"] as? [[String: Any]])?.first)
+        XCTAssertEqual(first["date"] as? String, "2023-11-14T22:13:20Z")
+        XCTAssertEqual(last["date"] as? String, "1970-01-01T00:00:00Z")
+        XCTAssertEqual(last["from_me"] as? Bool, true)
+        XCTAssertEqual(before["date"] as? String, "2023-11-14T22:13:20Z")
+        XCTAssertEqual(after["date"] as? String, "2023-11-14T22:13:20Z")
+    }
+
     func testSearchContextIsNotReadWhenReadingAroundAMessageAsksFirst() throws {
         permissions.actions["message_context"] = .confirm
         let asking = try XCTUnwrap(dispatcher.perform(action: "search_messages", params: ["query": "invoice", "context": 2]).get() as? [String: Any])

@@ -7,6 +7,7 @@ import XCTest
 
 final class DictatorAssetsTests: LocalAgentTestCase {
     private var root: URL!
+    private var mediaBox: MediaBox?
     private let key = Curve25519.Signing.PrivateKey()
 
     override func setUpWithError() throws {
@@ -16,8 +17,19 @@ final class DictatorAssetsTests: LocalAgentTestCase {
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
+        if let mediaBox {
+            let idle = expectation(description: "Both MediaBox databases finished their transactions")
+            idle.expectedFulfillmentCount = 2
+            for storage in [mediaBox.storageBox, mediaBox.cacheStorageBox] {
+                storage.setCanBeginTransactions(false) { idle.fulfill() }
+            }
+            guard XCTWaiter.wait(for: [idle], timeout: 5) == .completed else {
+                return XCTFail("MediaBox storage is still using the test directory")
+            }
+            self.mediaBox = nil
+        }
+        try FileManager.default.removeItem(at: root)
     }
 
     private var publicKey: Data {
@@ -148,6 +160,7 @@ final class DictatorAssetsTests: LocalAgentTestCase {
         let media = root.appendingPathComponent("media", isDirectory: true)
         try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
         let mediaBox = MediaBox(basePath: media.path, isMainProcess: true)
+        self.mediaBox = mediaBox
         var keyBytes = Data(count: 32)
         for index in 0 ..< 32 {
             keyBytes[index] = UInt8(index * 7 % 251)

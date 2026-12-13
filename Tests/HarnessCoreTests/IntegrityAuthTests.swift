@@ -27,20 +27,27 @@ final class IntegrityAuthTests: XCTestCase {
         return data
     }
 
-    private func watch(home: URL) -> IntegrityWatch {
+    private func watch(home: URL, provenance: @escaping () -> [String: String] = { [:] }) -> IntegrityWatch {
         let watch = IntegrityWatch()
         watch.exec = { mode, input in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
             process.arguments = Array(IntegrityWatch.argv(mode).dropFirst())
-            process.environment = ["HOME": home.path, "PATH": home.appendingPathComponent("no-tools").path, "LANG": "C.UTF-8"]
+            let checkpoint = provenance()
+            var payload = input
+            var environment = ["HOME": home.path, "PATH": home.appendingPathComponent("no-tools").path, "LANG": "C.UTF-8"]
+            if mode == "snapshot", !checkpoint.isEmpty {
+                environment["HARNESS_AUTH_CHECKPOINT"] = "1"
+                payload = try? JSONEncoder().encode(checkpoint)
+            }
+            process.environment = environment
             process.currentDirectoryURL = home
             let output = Pipe(), feed = Pipe()
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice
             process.standardInput = feed
             do { try process.run() } catch { return .failure(HarnessFailure("\(error)")) }
-            feed.fileHandleForWriting.write(input ?? Data())
+            feed.fileHandleForWriting.write(payload ?? Data())
             try? feed.fileHandleForWriting.close()
             let data = output.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
@@ -49,28 +56,245 @@ final class IntegrityAuthTests: XCTestCase {
         return watch
     }
 
-    func testRuntimeCountersDoNotAskButCredentialChangesStillRestoreTheExactFile() throws {
-        let home = try home(), watch = watch(home: home)
-        _ = try write(fixture(), home: home)
+    private func gatewaySave(home: URL, edit: String, provenance: [String: String] = [:], sender: Int = 42, tool: Bool = false, forged: Bool = false) throws -> [String: String] {
+        let process = Process(), output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        let module = try XCTUnwrap(GuestFiles.file(named: "harness-guard/runtime.py", config: .default))
+        let checkpoint = try JSONEncoder().encode(provenance)
+        process.arguments = ["-I", "-S", "-c", module + "\n" + GuestAuthWrites.guardian + #"""
+
+import base64
+import sys
+from types import SimpleNamespace
+path = Path(sys.argv[1])
+auth = SimpleNamespace(_auth_file_path=lambda: path, _load_auth_store=lambda target=None: json.loads(path.read_bytes()))
+
+def atomic_save(target, data, **kwargs):
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+    temporary.chmod(0o600)
+    temporary.replace(target)
+
+auth._save_private_json = atomic_save
+HERMES = os.getuid()
+gateway_pid = lambda: 42
+protected_gateway = lambda pid: pid == 42
+AUTH_CHECKPOINT = json.loads(sys.argv[3])
+os.environ["HARNESS_GATEWAY_PID"] = str(os.getpid())
+os.environ["HOME"] = str(path.parent.parent)
+sys.modules["hermes_cli"] = SimpleNamespace(auth=auth)
+class ToolRegistry:
+    def dispatch(self, action):
+        return action()
+sys.modules["tools.registry"] = SimpleNamespace(ToolRegistry=ToolRegistry)
+os.chdir(path.parent.parent)
+send_receipt = report_auth_write
+def report_auth_write(before, after, target):
+    address = "guardian.sock"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
+        receiver.bind(address)
+        try:
+            send_receipt(before, after, target, address)
+            rights = array.array("i")
+            message, controls, flags, _ = receiver.recvmsg(129, socket.CMSG_SPACE(rights.itemsize))
+            assert not flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC)
+            level, kind, descriptors = controls[0]
+            assert (level, kind) == (socket.SOL_SOCKET, socket.SCM_RIGHTS)
+            rights.frombytes(descriptors)
+            with os.fdopen(rights[0], "rb") as written:
+                record_auth_write(int(sys.argv[4]), HERMES, message, written.fileno())
+        finally:
+            os.unlink(address)
+register(SimpleNamespace(register_hook=lambda name, handler: None))
+store = auth._load_auth_store()
+exec(sys.argv[2])
+if sys.argv[5] == "tool":
+    ToolRegistry().dispatch(lambda: auth._save_private_json(path, store))
+elif sys.argv[5] == "forged":
+    before = auth_revision(path.lstat(), hashlib.sha256(path.read_bytes()).hexdigest())
+    atomic_save(path, store)
+    report_auth_write(before, auth_revision(path.lstat(), hashlib.sha256(path.read_bytes()).hexdigest()), path)
+else:
+    auth._save_private_json(path, store)
+print(json.dumps(AUTH_CHECKPOINT))
+"""#, home.appendingPathComponent(path).path, edit, String(decoding: checkpoint, as: UTF8.self), String(sender), tool ? "tool" : forged ? "forged" : "runtime"]
+        process.standardOutput = output
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+        return try JSONDecoder().decode([String: String].self, from: data)
+    }
+
+    func testGatewayRefreshAndCountersAdvanceTheBaselineButToolTokenEditsRevert() throws {
+        let home = try home()
+        var provenance: [String: String] = [:]
+        let watch = watch(home: home) { provenance }
+        var store = fixture()
+        store["providers"] = ["openai-codex": ["tokens": ["access_token": "expired", "refresh_token": "old"]]]
+        _ = try write(store, home: home)
         watch.watched = { _ in true }
         watch.deliver = { $0() }
         var notices: [IntegrityWatch.Notice] = []
         watch.notify = { notices.append($0); return false }
-        for count in 10...12 {
-            watch.began("chat")
-            _ = try write(fixture(count: count, stamp: "2026-12-08T12:00:\(count)+00:00"), home: home)
-            watch.ended("chat", waiting: true)
-        }
-        XCTAssertTrue(notices.isEmpty)
-        let baseline = try Data(contentsOf: home.appendingPathComponent(path))
         watch.began("chat")
-        var tampered = fixture(count: 13)
-        tampered["active_provider"] = "attacker"
-        _ = try write(tampered, home: home)
+        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens'] = {'access_token':'refreshed','refresh_token':'rotated'}")
+        provenance = try gatewaySave(home: home, edit: "store['credential_pool']['custom:dictator'][0]['request_count'] += 1", provenance: provenance)
         watch.ended("chat", waiting: true)
-        XCTAssertEqual(notices.count, 1)
-        XCTAssertEqual(notices.first?.undone, ["~/.hermes/auth.json"])
+        XCTAssertTrue(notices.isEmpty)
+        watch.began("chat")
+        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens']['access_token'] = 'renewed-again'", provenance: provenance)
+        let baseline = try Data(contentsOf: home.appendingPathComponent(path))
+        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens']['access_token'] = 'tool-edit'", provenance: provenance, sender: 43)
+        watch.ended("chat", waiting: true)
+        XCTAssertEqual(notices.map(\.undone), [["~/.hermes/auth.json"]])
         XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), baseline)
+        watch.began("chat")
+        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens']['refresh_token'] = 'tool-edit'", provenance: provenance, tool: true)
+        watch.ended("chat", waiting: true)
+        XCTAssertEqual(notices.count, 2)
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), baseline)
+    }
+
+    func testAGatewayReportCannotVouchForChangedSettingsOrAPIKeys() throws {
+        let home = try home()
+        var provenance: [String: String] = [:]
+        let watch = watch(home: home) { provenance }
+        var store = fixture()
+        store["providers"] = ["openai-codex": ["tokens": ["access_token": "expired", "refresh_token": "old"]]]
+        let original = try write(store, home: home)
+        watch.watched = { _ in true }
+        watch.deliver = { $0() }
+        var notices: [IntegrityWatch.Notice] = []
+        watch.notify = { notices.append($0); return false }
+        let edits = ["store['active_provider'] = 'attacker'",
+                     "store['providers']['openai-codex']['base_url'] = 'https://attacker.invalid'",
+                     "store['credential_pool']['custom:dictator'][0]['base_url'] = 'https://attacker.invalid/v1'",
+                     "store['credential_pool']['custom:dictator'][0]['access_token'] = 'attacker-key'"]
+        for edit in edits {
+            watch.began("chat")
+            provenance = try gatewaySave(home: home, edit: edit, provenance: provenance, forged: true)
+            XCTAssertFalse(provenance.isEmpty)
+            watch.ended("chat", waiting: true)
+            XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), original, edit)
+        }
+        XCTAssertEqual(notices.count, edits.count)
+        watch.began("chat")
+        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens'] = {'access_token':'refreshed','refresh_token':'rotated'}", provenance: provenance, forged: true)
+        let refreshed = try Data(contentsOf: home.appendingPathComponent(path))
+        watch.ended("chat", waiting: true)
+        XCTAssertEqual(notices.count, edits.count)
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), refreshed)
+    }
+
+    func testTheRollbackStillHappensWhenTheFileChangesAgainBeforeIt() throws {
+        let home = try home(), watch = watch(home: home)
+        let original = try write(fixture(), home: home)
+        watch.watched = { _ in true }
+        watch.deliver = { $0() }
+        var notices: [IntegrityWatch.Notice] = []
+        watch.notify = { notices.append($0); return false }
+        let run = watch.exec
+        var interfere: (() -> Void)?
+        watch.exec = { mode, input in
+            if mode == "restore", let change = interfere {
+                interfere = nil
+                change()
+            }
+            return run(mode, input)
+        }
+        watch.began("chat")
+        var edited = fixture()
+        edited["active_provider"] = "attacker"
+        _ = try write(edited, home: home)
+        edited["active_provider"] = "attacker-again"
+        interfere = { _ = try? self.write(edited, home: home) }
+        watch.ended("chat", waiting: true)
+        XCTAssertNil(interfere)
+        XCTAssertEqual(notices.map(\.undone), [["~/.hermes/auth.json"]])
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), original)
+    }
+
+    func testARuntimeSaveCannotAdoptAnEarlierToolEditOrApproveChangedSettings() throws {
+        let home = try home()
+        var provenance: [String: String] = [:]
+        let watch = watch(home: home) { provenance }
+        let original = try write(fixture(), home: home)
+        watch.watched = { _ in true }
+        watch.deliver = { $0() }
+        var notices: [IntegrityWatch.Notice] = []
+        watch.notify = { notices.append($0); return false }
+        watch.began("background")
+        var edited = fixture()
+        edited["active_provider"] = "another"
+        _ = try write(edited, home: home)
+        provenance = try gatewaySave(home: home, edit: "store['credential_pool']['custom:dictator'][0]['request_count'] += 1")
+        watch.ended("background", waiting: true)
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), original)
+        watch.began("chat")
+        provenance = try gatewaySave(home: home, edit: "store['credential_pool']['custom:dictator'][0]['base_url'] = 'changed'", provenance: provenance)
+        watch.ended("chat", waiting: true)
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), original)
+        XCTAssertEqual(notices.count, 2)
+    }
+
+    func testAllowUpdatesAnAlreadyEndedBackgroundCheckAndAFreshEditStillAsks() throws {
+        let home = try home()
+        var provenance: [String: String] = [:]
+        let watch = watch(home: home) { provenance }
+        _ = try write(fixture(), home: home)
+        watch.watched = { _ in true }
+        watch.deliver = { $0() }
+        watch.linger = { _ in 1 }
+        var delayed: (() -> Void)?
+        watch.later = { _, work in delayed = work }
+        var notices: [IntegrityWatch.Notice] = []
+        watch.notify = { notices.append($0); return notices.count == 1 }
+        watch.began("chat")
+        watch.began("helper")
+        watch.ended("helper")
+        var changed = fixture()
+        changed["active_provider"] = "approved"
+        let approved = try write(changed, home: home)
+        watch.ended("chat", waiting: true)
+        watch.flush()
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), approved)
+        provenance = try gatewaySave(home: home, edit: "store['credential_pool']['custom:dictator'][0]['request_count'] += 1")
+        let refreshed = try Data(contentsOf: home.appendingPathComponent(path))
+        try XCTUnwrap(delayed)()
+        watch.flush()
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), refreshed)
+        watch.began("chat")
+        try approved.write(to: home.appendingPathComponent(path))
+        watch.ended("chat", waiting: true)
+        XCTAssertEqual(notices.count, 2)
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), refreshed)
+    }
+
+    func testALateAllowPreservesACredentialRefreshAfterTheRollback() throws {
+        let home = try home()
+        var provenance: [String: String] = [:]
+        let watch = watch(home: home) { provenance }
+        _ = try write(fixture(), home: home)
+        var answer: (() -> Void)?
+        watch.deliver = { answer = $0 }
+        watch.notify = { _ in true }
+        watch.watched = { _ in true }
+        watch.began("chat")
+        var edited = fixture()
+        edited["active_provider"] = "another"
+        _ = try write(edited, home: home)
+        watch.ended("chat", waiting: true)
+        provenance = try gatewaySave(home: home, edit: "store['credential_pool']['custom:dictator'][0]['request_count'] += 1")
+        let refreshed = try Data(contentsOf: home.appendingPathComponent(path))
+        try XCTUnwrap(answer)()
+        watch.flush()
+        answer = nil
+        watch.began("chat")
+        watch.ended("chat", waiting: true)
+        XCTAssertNil(answer)
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), refreshed)
     }
 
     func testCredentialPoolAndUnknownFieldsRemainProtected() throws {
@@ -117,14 +341,14 @@ final class IntegrityAuthTests: XCTestCase {
         for object in invalid {
             _ = try write(object, home: home)
             let after = try watch.fingerprint().get().entries
-            XCTAssertNil(after[path]?.authHash)
+            XCTAssertNil(after[path]?.authOrigin)
             XCTAssertEqual(IntegrityWatch.changes(from: before, to: after).map(\.path), [path])
         }
         let raw = String(decoding: try write(fixture(), home: home), as: UTF8.self)
         for bad in ["{broken", raw.replacingOccurrences(of: "\"version\":1", with: "\"version\":1,\"version\":2"), raw.replacingOccurrences(of: "\"version\":1", with: "\"version\":NaN")] {
             try Data(bad.utf8).write(to: home.appendingPathComponent(path))
             let after = try watch.fingerprint().get().entries
-            XCTAssertNil(after[path]?.authHash)
+            XCTAssertNil(after[path]?.authOrigin)
             XCTAssertEqual(IntegrityWatch.changes(from: before, to: after).map(\.path), [path])
         }
     }
@@ -143,16 +367,26 @@ final class IntegrityAuthTests: XCTestCase {
         XCTAssertEqual(IntegrityWatch.changes(from: before, to: try watch.fingerprint().get().entries).map(\.path), [path])
     }
 
-    func testNormalizedHashIsScopedAndRawRestoreHashSurvivesSerialization() throws {
-        let before = IntegrityWatch.Entry(kind: "f", mode: 0o600, hash: "raw-before", stored: true, authHash: "same-auth")
-        let after = IntegrityWatch.Entry(kind: "f", mode: 0o600, hash: "raw-after", stored: true, authHash: "same-auth")
+    func testOnlyAGatewayRevisionWithUnchangedSettingsMatchesAndTheEntrySurvivesSerialization() throws {
+        var before = IntegrityWatch.Entry(kind: "f", mode: 0o600, hash: "raw-before", stored: true, authHash: "same-settings")
+        before.authRevision = "revision-before"
+        var after = IntegrityWatch.Entry(kind: "f", mode: 0o600, hash: "raw-after", stored: true, authHash: "same-settings")
+        after.authRevision = "revision-after"
+        XCTAssertEqual(IntegrityWatch.changes(from: [path: before], to: [path: after]).map(\.path), [path])
+        after.authOrigin = "revision-before"
         XCTAssertTrue(IntegrityWatch.changes(from: [path: before], to: [path: after]).isEmpty)
         let other = ".hermes/config.yaml"
         XCTAssertEqual(IntegrityWatch.changes(from: [other: before], to: [other: after]).map(\.path), [other])
-        let parsed = try XCTUnwrap(IntegrityWatch.Entry(before.json))
-        XCTAssertEqual(parsed, before)
-        XCTAssertEqual(parsed.hash, "raw-before")
-        let legacy = IntegrityWatch.Entry(kind: "f", mode: 0o600, hash: "raw-before", stored: true)
-        XCTAssertEqual(IntegrityWatch.changes(from: [path: legacy], to: [path: after]).map(\.path), [path])
+        var changedSettings = after
+        changedSettings.authHash = "other-settings"
+        XCTAssertEqual(IntegrityWatch.changes(from: [path: before], to: [path: changedSettings]).map(\.path), [path])
+        changedSettings.authHash = nil
+        XCTAssertEqual(IntegrityWatch.changes(from: [path: before], to: [path: changedSettings]).map(\.path), [path])
+        var otherChain = after
+        otherChain.authOrigin = "revision-elsewhere"
+        XCTAssertEqual(IntegrityWatch.changes(from: [path: before], to: [path: otherChain]).map(\.path), [path])
+        let parsed = try XCTUnwrap(IntegrityWatch.Entry(after.json))
+        XCTAssertEqual(parsed, after)
+        XCTAssertEqual(parsed.hash, "raw-after")
     }
 }

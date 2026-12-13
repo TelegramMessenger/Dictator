@@ -26,8 +26,7 @@ public struct ChatLoop: Codable, Equatable {
     public let expires: Date
 
     public var title: String {
-        let line = prompt.split(separator: "\n").first.map(String.init) ?? prompt
-        return line.count > 60 ? String(line.prefix(59)) + "…" : line
+        ChatTaskTitle.shortened(prompt, limit: 60)
     }
 
     public var paceText: String {
@@ -47,6 +46,14 @@ public struct ChatLoop: Codable, Equatable {
     }
 }
 
+enum ChatTaskTitle {
+    static func shortened(_ text: String, limit: Int) -> String {
+        let start = text.drop(while: { $0 == "\n" })
+        let prefix = start.isEmpty ? text.prefix(limit + 1) : start.prefix(limit + 1).prefix(while: { $0 != "\n" })
+        return prefix.count > limit ? String(prefix.prefix(limit - 1)) + "…" : String(prefix)
+    }
+}
+
 public enum LoopCommand: Equatable {
     case start(prompt: String, interval: Int?, note: String?)
     case list
@@ -61,7 +68,7 @@ public enum LoopCommand: Equatable {
 
     public static func parse(_ rest: String) -> LoopCommand {
         let text = rest.trimmingCharacters(in: .whitespacesAndNewlines)
-        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let words = text.split(whereSeparator: \.isWhitespace)
         guard let first = words.first?.lowercased() else {
             return .list
         }
@@ -85,15 +92,15 @@ public enum LoopCommand: Equatable {
         }
         var prompt = text
         var seconds: Int?
-        if let leading = interval(words[0]) {
+        if let leading = interval(String(words[0])) {
             seconds = leading
-            prompt = String(text.dropFirst(words[0].count))
-        } else if words.count > 1, words[0].lowercased() == "every", let leading = interval(words[1]) ?? interval("1" + words[1]) {
+            prompt = String(text[words[0].endIndex...])
+        } else if words.count > 1, first == "every", let leading = interval(String(words[1])) ?? interval("1" + words[1]) {
             seconds = leading
-            prompt = words.dropFirst(2).joined(separator: " ")
+            prompt = String(text[words[1].endIndex...])
         } else if let trailing = trailingInterval(words) {
             seconds = trailing.seconds
-            prompt = words.dropLast(trailing.count).joined(separator: " ")
+            prompt = String(text[..<trailing.start])
         }
         prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else {
@@ -135,7 +142,7 @@ public enum LoopCommand: Equatable {
         return overflow ? nil : result
     }
 
-    static func trailingInterval(_ words: [String]) -> (seconds: Int, count: Int)? {
+    static func trailingInterval(_ words: [Substring]) -> (seconds: Int, start: String.Index)? {
         let lowered = words.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
         guard lowered.count >= 3, let every = lowered.lastIndex(of: "every"), every > 0 else {
             return nil
@@ -146,12 +153,12 @@ public enum LoopCommand: Equatable {
             guard let value = interval(tail[0]) ?? seconds(1, unit: tail[0]) else {
                 return nil
             }
-            return (value, 2)
+            return (value, words[every].startIndex)
         case 2:
             guard let number = Int(tail[0]), number > 0, let value = seconds(number, unit: tail[1]) else {
                 return nil
             }
-            return (value, 3)
+            return (value, words[every].startIndex)
         default:
             return nil
         }
@@ -442,13 +449,14 @@ public final class ChatLoops {
 
     private func perform(_ loop: ChatLoop, at date: Date) {
         let final = date >= loop.expires
-        let result = run(loop, ChatLoops.prompt(loop, final: final))
+        let active = lock.withLock { items.contains { $0.id == loop.id } }
+        let result = active ? run(loop, ChatLoops.prompt(loop, final: final)) : nil
         var posts: [String] = []
         defer { nudge() }
         lock.lock()
         let decision = decisions.removeValue(forKey: loop.id)
         running.removeValue(forKey: loop.id)
-        guard let index = items.firstIndex(where: { $0.id == loop.id }) else {
+        guard let result, let index = items.firstIndex(where: { $0.id == loop.id }) else {
             lock.unlock()
             onChange?()
             return

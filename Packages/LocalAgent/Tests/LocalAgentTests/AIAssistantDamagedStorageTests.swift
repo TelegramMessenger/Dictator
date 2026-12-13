@@ -217,6 +217,38 @@ final class AIAssistantDamagedStorageTests: LocalAgentTestCase {
         XCTAssertEqual(AIAssistantWidgetPages.names(in: Data("xxpage:\(name)".utf8).dropFirst(2)), [name], "a slice does not start at zero")
     }
 
+    func testOpeningHistoryKeepsInlineWidgetsAndExpandsStoredPages() throws {
+        let pages = directory.appendingPathComponent("widget-pages")
+        try FileManager.default.createDirectory(at: pages, withIntermediateDirectories: true)
+        let html = String(repeating: "<p>Widget fixture</p>", count: 100)
+        let name = AIAssistantWidgetPages.name(html)
+        try Data(html.utf8).writeAssistantFixture(to: pages.appendingPathComponent(name + ".html"))
+        let file = directory.appendingPathComponent("history.json")
+        let plain = AIAssistantRecord(id: 1, outgoing: true, text: "Fixture", date: 1)
+
+        func widget(_ id: Int32, html: String) -> AIAssistantRecord {
+            AIAssistantRecord(id: id, outgoing: false, text: "", date: id,
+                              widget: AIAssistantRecord.Widget(html: html, width: 0, height: 0, data: nil))
+        }
+
+        let inline = widget(2, html: "<b>Inline fixture</b>")
+        let reference = widget(3, html: "page:" + name)
+        let missing = widget(4, html: "page:" + String(repeating: "0", count: 64))
+        let malformed = widget(5, html: "page:malformed")
+        let expected = [plain, inline, widget(3, html: html), missing, malformed]
+
+        for input in [[plain, inline], [plain, inline, reference, missing, malformed]] {
+            let shown = Array(expected.prefix(input.count))
+            try JSONEncoder().encode(input).writeAssistantFixture(to: file)
+            XCTAssertEqual(AIAssistantHistory(directory: directory).records, shown)
+            let probe = AIAssistantHistory.probe(directory: directory) { records in
+                XCTAssertEqual(records, shown)
+                return records.count == expected.count
+            }
+            XCTAssertEqual(probe?.attention, input.count == expected.count)
+        }
+    }
+
     func testCopiesAreListedOldestFirstAlsoWithinOneSecond() throws {
         let file = directory.appendingPathComponent("history.json")
         for name in ["history.damaged-100-10.json", "history.damaged-100.json", "history.damaged-99.json", "history.damaged-100-2.json", "history.damaged-.json", "history.damaged-abc.json", "history.damaged-100-2-3.json", "history.damaged-100.txt"] {

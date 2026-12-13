@@ -98,7 +98,7 @@ public struct AIAssistantPlan: Equatable {
     public static func command(_ text: String) -> (task: String, matched: Bool) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let prefix = "/" + commandName
-        guard trimmed.lowercased().hasPrefix(prefix) else {
+        guard trimmed.prefix(prefix.count).lowercased().hasPrefix(prefix) else {
             return (trimmed, false)
         }
         let rest = trimmed.dropFirst(prefix.count)

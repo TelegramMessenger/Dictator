@@ -567,7 +567,11 @@ public enum TelegramFastPath {
 
     static let markers = ["**", "__", "~~", "||", "``", "](", "$$", "\\(", "\\["]
 
+    private static let markerStarters = CharacterSet(charactersIn: String(markers.compactMap(\.first)))
+
     static func escape(_ text: String) -> String {
+        guard text.rangeOfCharacter(from: markerStarters) != nil
+            || text.decomposedStringWithCanonicalMapping.rangeOfCharacter(from: markerStarters) != nil else { return text }
         return text.split(separator: " ", omittingEmptySubsequences: false).map { word -> String in
             let token = String(word)
             guard markers.contains(where: { token.contains($0) }) else {

@@ -205,11 +205,18 @@ public final class ToolLearning {
             return nil
         }
         let recipe = recipes?.match(text, chat: chat, now: now)
-        var tools = recipe.map { Array($0.tools).sorted() } ?? []
-        for tool in predict(text) where !tools.contains(tool) && tools.count < ToolLearning.predictedTools {
-            tools.append(tool)
+        let chosen: [ToolLesson]
+        if lock.withLock({ !state.lessons.isEmpty }) {
+            var tools = recipe.map { Array($0.tools).sorted() } ?? []
+            if tools.count < ToolLearning.predictedTools {
+                for tool in predict(text) where !tools.contains(tool) && tools.count < ToolLearning.predictedTools {
+                    tools.append(tool)
+                }
+            }
+            chosen = select(for: tools, now: now)
+        } else {
+            chosen = []
         }
-        let chosen = select(for: tools, now: now)
         lock.lock()
         if chosen.isEmpty && recipe == nil {
             injected[chat] = nil

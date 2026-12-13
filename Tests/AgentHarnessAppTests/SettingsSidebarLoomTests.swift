@@ -36,6 +36,32 @@ final class SettingsSidebarLoomTests: XCTestCase {
 
     // MARK: - Compilation
 
+    func testStatusOnlyUpdateRetainsSectionRowsAndRepairsTheRuntimeSlot() throws {
+        let view = SettingsSidebarLoomView()
+        var state = SettingsSidebarLoomView.State(
+            selected: .overview,
+            groups: SettingsSidebarLoomView.makeGroups(selected: .overview, badges: [.plugins: 2])
+        )
+        view.update(state)
+        let groups = try XCTUnwrap(view.loomView.runtime.value(of: "groups"))
+
+        view.loomView.runtime.set("groups", .list([]))
+        state.status.title = "Checking"
+        view.update(state)
+        XCTAssertEqual(view.loomView.runtime.value(of: "groups"), groups)
+        XCTAssertEqual(view.loomView.runtime.value(of: "statusTitle"), .string("Checking"))
+
+        state.groups = SettingsSidebarLoomView.makeGroups(selected: .overview, badges: [.plugins: 3])
+        view.update(state)
+        let updated = try XCTUnwrap(view.loomView.runtime.value(of: "groups"))
+        XCTAssertNotEqual(updated, groups)
+
+        state.selected = .plugins
+        view.update(state)
+        XCTAssertNotEqual(view.loomView.runtime.value(of: "groups"), updated)
+        XCTAssertNotNil(findElement(id: "sidebar-section-plugins", in: view))
+    }
+
     func testSettingsSidebarDocumentCompiles() throws {
         let document = try DictatorLoomCatalog.document(id: "settings_sidebar")
         XCTAssertFalse(document.nodes.isEmpty)
@@ -52,11 +78,11 @@ final class SettingsSidebarLoomTests: XCTestCase {
             "statusSubtitle",
             "statusColorKind",
             "statusSymbol",
-            "statusBusy",
+            "statusActivity",
             "statusLabel",
             "statusCanOpen",
             "statusHint",
-            "statusHovered"
+            "statusPressed"
         ]
         XCTAssertTrue(
             expectedSlots.isSubset(of: slots),
@@ -243,6 +269,11 @@ final class SettingsSidebarLoomTests: XCTestCase {
 
     func testSettingsSidebarStatusCardUpdatesAndActionEmission() throws {
         let view = SettingsSidebarLoomView(frame: NSMakeRect(0, 0, SettingsSidebarLoomView.width, 640))
+        var finishRipple: (() -> Void)?
+        view.loomView.runtime.actionTimerClock = { _, _, fire in
+            finishRipple = fire
+            return { finishRipple = nil }
+        }
         var actionCount = 0
         var openCount = 0
         view.onStatusAction = { actionCount += 1 }
@@ -288,6 +319,8 @@ final class SettingsSidebarLoomTests: XCTestCase {
         XCTAssertNil(findElement(id: "sidebar-status-spinner", in: view))
 
         let actionButton = try XCTUnwrap(view.loomView.findTappable("sidebar-status-action"))
+        let actionIcon = try XCTUnwrap(findElement(id: "sidebar-status-action-icon", in: view))
+        XCTAssertEqual(view.loomView.absoluteFrame(actionIcon).size, CGSize(width: 11, height: 11))
         view.loomView.tap(actionButton)
         XCTAssertEqual(actionCount, 1)
 
@@ -295,9 +328,13 @@ final class SettingsSidebarLoomTests: XCTestCase {
         view.loomView.tap(openButton)
         XCTAssertEqual(openCount, 1)
 
-        // Busy state swaps dot for Spinner.
+        let statusCard = try XCTUnwrap(findElement(id: "sidebar-status-card", in: view))
+        let statusFrame = view.loomView.absoluteFrame(statusCard)
+        XCTAssertEqual(statusFrame, NSRect(x: 10, y: 578, width: 200, height: 52))
+
         var busyStatus = readyStatus
         busyStatus.busy = true
+        busyStatus.ready = false
         busyStatus.symbol = nil
         view.update(SettingsSidebarLoomView.State(
             selected: .overview,
@@ -307,9 +344,34 @@ final class SettingsSidebarLoomTests: XCTestCase {
         view.layoutSubtreeIfNeeded()
         view.loomView.updateNow()
 
-        XCTAssertNotNil(findElement(id: "sidebar-status-spinner", in: view))
-        XCTAssertNil(findElement(id: "sidebar-status-dot", in: view))
+        let spinner = try XCTUnwrap(findElement(id: "sidebar-status-spinner", in: view))
+        let dot = try XCTUnwrap(findElement(id: "sidebar-status-dot", in: view))
+        let title = try XCTUnwrap(findElement(id: "sidebar-status-title", in: view))
+        let pulse = try XCTUnwrap(findElement(id: "sidebar-status-pulse", in: view))
+        XCTAssertEqual(view.loomView.absoluteFrame(spinner).midX, statusFrame.maxX - 24, accuracy: 0.5)
+        XCTAssertEqual(view.loomView.absoluteFrame(spinner).midY, statusFrame.midY, accuracy: 0.5)
+        XCTAssertEqual(view.loomView.absoluteFrame(dot).minX, statusFrame.minX + 10, accuracy: 0.5)
+        XCTAssertEqual(view.loomView.absoluteFrame(dot).midY, view.loomView.absoluteFrame(title).midY, accuracy: 0.5)
+        XCTAssertEqual(view.loomView.absoluteFrame(title).minX, statusFrame.minX + 26, accuracy: 0.5)
+        XCTAssertEqual(pulse.style.keyframes?.values["scale"], [1, 2.6])
         XCTAssertNil(view.loomView.findTappable("sidebar-status-action"))
+
+        view.setFrameSize(NSSize(width: SettingsSidebarLoomView.width, height: 600))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+        XCTAssertEqual(view.loomView.absoluteFrame(statusCard), NSRect(x: 10, y: 538, width: 200, height: 52))
+
+        view.loomView.runtime.set("reduceStatusMotion", .bool(false))
+        view.update(SettingsSidebarLoomView.State(selected: .overview, status: readyStatus))
+        XCTAssertNil(findElement(id: "sidebar-status-pulse", in: view))
+        let ripple = try XCTUnwrap(findElement(id: "sidebar-status-ripple-first", in: view))
+        let readyDot = try XCTUnwrap(findElement(id: "sidebar-status-dot", in: view))
+        XCTAssertEqual(view.loomView.absoluteFrame(ripple), view.loomView.absoluteFrame(readyDot))
+        XCTAssertNotNil(findElement(id: "sidebar-status-ripple-second", in: view))
+        try XCTUnwrap(finishRipple)()
+        view.loomView.updateNow()
+        XCTAssertNil(findElement(id: "sidebar-status-ripple-first", in: view))
+        XCTAssertNil(findElement(id: "sidebar-status-ripple-second", in: view))
 
         // Setup-failed preview variant renders cleanly.
         let failedController = HarnessController.preview(try previewState(named: "setup-failed"))

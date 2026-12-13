@@ -91,11 +91,16 @@ public final class Automations {
     }
 
     public func chat(forSession key: String) -> String? {
-        let all = self.all
+        let standalone = key.hasPrefix("automation-")
+        guard standalone || key.hasPrefix("custom-agent-") else { return nil }
         return all.first { automation in
             let base = "automation-\(automation.id)"
-            let keys = [base] + (automation.agent.flatMap { id in agents?.find(NSNumber(value: id)) }.map { ["\($0.sessionKey)-\(base)"] } ?? [])
-            return keys.contains { key == $0 || key.hasPrefix($0 + "-") }
+            if standalone {
+                return key == base || key.hasPrefix(base + "-")
+            }
+            guard let id = automation.agent, let agent = agents?.find(NSNumber(value: id)) else { return false }
+            let agentKey = "\(agent.sessionKey)-\(base)"
+            return key == agentKey || key.hasPrefix(agentKey + "-")
         }?.reportTo
     }
 
@@ -150,7 +155,11 @@ public final class Automations {
         }
         let automation = Automation(id: ids.take(after: items.map(\.id)), kind: kind, title: title, chat: chat, instructions: instructions, reportTo: reportTo, everyMinutes: everyMinutes, nextRun: first, paused: false, lastSeen: nil, lastRun: nil, lastResult: nil, runs: 0, created: now(), agent: agent)
         items.append(automation)
-        saveLocked()
+        guard saveLocked() else {
+            items.removeLast()
+            lock.unlock()
+            return .failure(HarnessFailure("couldn't save the automation"))
+        }
         lock.unlock()
         journal.log("automations", "#\(automation.id) \(kind.rawValue) added: \(title)")
         onChange?()
@@ -269,7 +278,7 @@ public final class Automations {
             return false
         }
         items[index].paused = paused
-        if !paused, items[index].nextRun < now() {
+        if !paused, items[index].everyMinutes == 0, items[index].nextRun < now() {
             items[index].nextRun = now()
         }
         saveLocked()
@@ -524,11 +533,17 @@ public final class Automations {
         """
     }
 
-    private func saveLocked() {
-        guard let url else { return }
+    @discardableResult
+    private func saveLocked() -> Bool {
+        guard let url else { return true }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try? encoder.encode(items).write(to: url, options: .atomic)
+        do {
+            try encoder.encode(items).write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 }

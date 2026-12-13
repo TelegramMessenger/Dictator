@@ -42,6 +42,23 @@ final class MemoryIndexTests: XCTestCase {
         XCTAssertEqual(Array(scores.suffix(2)), [0, 1])
     }
 
+    func testColdSearchCountsDistinctTextsAndKeepsScoresInInputOrder() throws {
+        var batches: [[String]] = []
+        let embedder = Embedder(model: "fixture") { texts in
+            batches.append(texts)
+            return .success(texts.map { _ in [1] })
+        }
+        let index = MemoryIndex(url: nil, journal: Journal(url: nil), embedder: embedder)
+        let rows = (0 ..< MemoryIndex.maxPerSearch).map { "row \($0)" }
+        let texts = ["query", rows[0]] + rows + [rows[1], "query"]
+        let scores = try XCTUnwrap(index.similarities("query", to: texts))
+        XCTAssertEqual(batches.flatMap { $0 }, ["query"] + rows.dropLast())
+        XCTAssertTrue(batches.allSatisfy { $0.count <= MemoryIndex.batchSize })
+        XCTAssertEqual(scores.count, texts.count)
+        XCTAssertTrue(scores.dropLast(3).allSatisfy { $0 == 1 })
+        XCTAssertEqual(Array(scores.suffix(3)), [0, 1, 1])
+    }
+
     func testRankingCountsEachKeywordOnceAndOnlyExtendsLongerWords() {
         let memory = UserMemory(url: nil, journal: Journal(url: nil))
         let texts = ["3330", "333 333", "44440", "555550", "6666660", "333, 4444, 55555, 666666", "4444 44440"]
@@ -49,6 +66,22 @@ final class MemoryIndexTests: XCTestCase {
         let hits = memory.rank("333, 333, 4444, 55555, 666666", texts, dates: dates)
         XCTAssertEqual(hits.map(\.offset), [5, 4, 6, 3, 2, 1])
         XCTAssertEqual(hits.map(\.keyword), [9, 3, 2, 2, 2, 2])
+    }
+
+    func testLongKeywordQueriesKeepUniqueWeightsAndUnicodeFallback() {
+        let memory = UserMemory(url: nil, journal: Journal(url: nil))
+        let query = "oak pine pines maple spruce birch cedar willow ash elm fir pine"
+        let texts = [
+            "oaks",
+            "pineset pineset pine",
+            "pineé, spruceé",
+            "oak oak maples spruces ash",
+            "oak oak"
+        ]
+        let dates = texts.indices.map { Date(timeIntervalSince1970: Double($0)) }
+        let hits = memory.rank(query, texts, dates: dates)
+        XCTAssertEqual(hits.map(\.offset), [3, 2, 1, 4])
+        XCTAssertEqual(hits.map(\.keyword), [9, 5, 4, 2])
     }
 
     func testEqualKeywordsMatchAcrossUnicodeSpellings() {
@@ -185,6 +218,33 @@ final class MemoryIndexTests: XCTestCase {
         }))
         XCTAssertEqual(reopened.count, 2)
         XCTAssertNotNil(reopened.similarities("food", to: ["sushi"]))
+    }
+
+    func testSearchSkipsFactsForgottenOrRewrittenDuringRanking() throws {
+        let journal = Journal(url: nil)
+        let memory = UserMemory(url: nil, journal: journal)
+        let removed = try memory.remember("A corgi", source: "fixture").get()
+        let edited = try memory.remember("A puppy", source: "fixture").get()
+        let renamed = try memory.remember("Dog caf\u{E9}", source: "fixture").get()
+        let kept = try memory.remember("A dog", source: "fixture").get()
+        let embedder = MemoryIndexTests.fakeEmbedder(calls: { [weak memory] texts in
+            guard texts.contains("pet"), let memory else { return }
+            XCTAssertTrue(memory.forget(id: removed.id))
+            _ = memory.update(id: edited.id, text: "Sushi", kind: nil)
+            _ = memory.update(id: renamed.id, text: "Dog cafe\u{301}", kind: nil)
+            _ = memory.update(id: kept.id, text: nil, kind: .preference)
+        })
+        memory.index = MemoryIndex(url: nil, journal: journal, embedder: embedder)
+
+        let results = memory.searchScored("pet")
+        XCTAssertEqual(results.map(\.item.id), [kept.id])
+        XCTAssertEqual(results.first?.item.kind, .preference)
+        XCTAssertNotNil(results.first?.relevance)
+        XCTAssertEqual(memory.all.first { $0.id == renamed.id }?.uses, 0)
+        let replacement = try XCTUnwrap(memory.all.first { $0.id == edited.id })
+        XCTAssertEqual(replacement.text, "Sushi")
+        XCTAssertEqual(replacement.uses, 0)
+        XCTAssertEqual(memory.all.first { $0.id == kept.id }?.uses, 1)
     }
 
     func testClearDuringSearchDropsKeywordMatchesToo() throws {

@@ -1,3 +1,8 @@
+import motion
+
+state reduceFeaturedMotion = false from motion.reduced()
+state readyOpenButtonSize = ["width": 0, "height": 0]
+
 state heroStatus = ""
 state heroBusy = false
 state heroStatusColor = "gray"
@@ -206,7 +211,7 @@ SettingsPage(embedded: embedded) {
                             StatusDot(kind: heroStatusColor).transition(.fade).animation(0.22).id("hero-status-dot")
                         }
                     }.frame(width: 12, height: 12)
-                    Text(heroStatus).font(size: 12, weight: .medium).color("text@0.82").lineLimit(1).contentTransition("fade").id("hero-status-text")
+                    Text(heroStatus).font(size: 12, weight: .medium).color("text@0.82").lineLimit(1).contentTransition("stream").id("hero-status-text")
                 }.padding(leading: 8, trailing: 11).frame(height: 24).background(.heroStatusFill).cornerRadius(12)
                     .margin(leading: -2).animation(["stiffness": 300, "damping": 26, "mass": 1])
             }
@@ -419,10 +424,16 @@ SettingsPage(embedded: embedded) {
                         .onTap { emit("dismissReadyTip", false) }
                         .accessibilityLabel(l10n("homePage.got.it"))
                         .id("ready-got-it")
-                    PrimaryButton(title: l10n("homePage.open.telegram"))
-                        .onTap { emit("dismissReadyTip", true) }
-                        .accessibilityLabel(l10n("homePage.open.telegram"))
-                        .id("ready-open-telegram")
+                    ZStack(alignment: .topLeading) {
+                        PrimaryButton(title: l10n("homePage.open.telegram"))
+                            .onTap { emit("dismissReadyTip", true) }
+                            .accessibilityLabel(l10n("homePage.open.telegram"))
+                            .id("ready-open-telegram")
+                            .geometry($readyOpenButtonSize)
+                        if !reduceFeaturedMotion && readyOpenButtonSize.width > 0 {
+                            FeaturedButtonSheen(width: readyOpenButtonSize.width, height: readyOpenButtonSize.height)
+                        }
+                    }
                 }
             }.id("home-ready-actions")
         }.id("home-ready")

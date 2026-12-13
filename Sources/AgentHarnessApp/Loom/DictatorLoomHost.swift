@@ -61,12 +61,14 @@ protocol DictatorLoomPage: AnyObject {
     var screenID: String { get }
     func makeState() -> [String: Value]
     func handle(event: String, args: [Value])
+    func bind(to view: LoomView)
     func reveal(_ focus: String)
     func makeMedia(name: String) -> NSView?
     func updateTheme()
 }
 
 extension DictatorLoomPage {
+    func bind(to view: LoomView) {}
     func reveal(_ focus: String) {}
     func makeMedia(name: String) -> NSView? { nil }
     func updateTheme() {}
@@ -141,6 +143,7 @@ final class DictatorLoomPageView: NSView {
             }
         }
         addSubview(loomView)
+        page.bind(to: loomView)
     }
 
     required init?(coder: NSCoder) {
@@ -179,6 +182,9 @@ final class DictatorLoomPageView: NSView {
         let turn = DictatorPageMotion.active(self) ? DictatorPageMotion.Turn(screen: page.screenID, before: lastState, after: next) : nil
         let anchor = turn.flatMap { loomView.element(id: $0.anchor) }.map { loomView.absoluteFrame($0) }
         let ghost = anchor.flatMap { DictatorPageMotion.captureTurn($0, in: self) }
+        let filtersPlugins = page.screenID == "plugins" && lastState["tabIndex"] == next["tabIndex"]
+            && (lastState["query"] != next["query"] || lastState["servicesFilterTitle"] != next["servicesFilterTitle"])
+        let previousResults = filtersPlugins && DictatorPageMotion.active(self) ? DictatorPageMotion.filterSnapshot(in: loomView) : nil
         var changed = false
         for (key, value) in next {
             if lastState[key] != value || loomView.runtime.value(of: key) != value {
@@ -190,11 +196,16 @@ final class DictatorLoomPageView: NSView {
         guard changed else { return }
         syncMotion()
         let dust = SettingsDust.isArmed() ? DictatorLoomDust.capture(loomView) : nil
-        if anchor != nil {
+        if anchor != nil || filtersPlugins {
             loomView.structuralAnimation = 0
         }
-        loomView.updateNow(quietAppears: anchor != nil)
+        DictatorPageMotion.updateCheckmarks(in: loomView, animated: animatesStructure && anchor == nil && !filtersPlugins && DictatorPageMotion.active(self)) {
+            loomView.updateNow(quietAppears: anchor != nil || filtersPlugins)
+        }
         syncMotion()
+        if let previousResults {
+            DictatorPageMotion.fadeNewFilterResults(in: loomView, previous: previousResults)
+        }
         if let dust {
             let gone = dust.release(in: loomView)
             if !gone.isEmpty {

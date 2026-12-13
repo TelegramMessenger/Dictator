@@ -26,6 +26,7 @@ public final class LiveTurn {
         case stream
         case attach
         case message
+        case replay
         case none
     }
 
@@ -51,7 +52,7 @@ public final class LiveTurn {
     private var final: [String: Any]?
     private var successors: [() -> Void] = []
     private var queuedInput: [String: Any]?
-    fileprivate var postUnattended: ((QueuedTurnReceipt, String?) -> Void)?
+    fileprivate var postUnattended: ((QueuedTurnReceipt, String?) -> Bool)?
     private var queuedRevision: String?
     private var finishedAt: Date?
     private var deliveryValue: Delivery?
@@ -110,7 +111,7 @@ public final class LiveTurn {
             object["ended"] = Int(finishedAt.timeIntervalSince1970)
         }
         if let deliveryValue {
-            object["delivered"] = deliveryValue.rawValue
+            object["delivered"] = (deliveryValue == .replay ? Delivery.none : deliveryValue).rawValue
         }
         return object
     }
@@ -250,9 +251,12 @@ public final class LiveTurn {
         stream = nil
         if delivery == .none, state != .stopped, let postUnattended, let clientTurn {
             let receipt = QueuedTurnReceipt(id: id, chat: chat, token: clientTurn, state: state.rawValue, revision: queuedRevision)
-            postUnattended(receipt, (line["reply"] ?? line["error"]) as? String)
-            final = nil
-            delivery = .message
+            if postUnattended(receipt, (line["reply"] ?? line["error"]) as? String) {
+                final = nil
+                delivery = .message
+            } else {
+                delivery = .replay
+            }
         }
         postUnattended = nil
         deliveryValue = delivery
@@ -371,7 +375,7 @@ public final class LiveTurns {
         return turn
     }
 
-    func enqueue(chat: String, after: String, clientTurn: String, input: [String: Any], postUnattended: ((QueuedTurnReceipt, String?) -> Void)? = nil, run: @escaping (LiveTurn, [String: Any]) -> Void) -> LiveTurn? {
+    func enqueue(chat: String, after: String, clientTurn: String, input: [String: Any], postUnattended: ((QueuedTurnReceipt, String?) -> Bool)? = nil, run: @escaping (LiveTurn, [String: Any]) -> Void) -> LiveTurn? {
         lock.lock()
         pruneLocked()
         if let existing = turns.values.first(where: { $0.chat == chat && $0.clientTurn == clientTurn }) {
@@ -428,23 +432,14 @@ public final class LiveTurns {
     private func pruneLocked() {
         let compacted = now().addingTimeInterval(-LiveTurns.kept)
         let cutoff = now().addingTimeInterval(-LiveTurns.remembered)
-        for id in order {
-            if let turn = turns[id], let ended = turn.finished, ended < compacted {
+        order.removeAll { id in
+            guard let turn = turns[id], let ended = turn.finished else { return false }
+            if ended < compacted {
                 turn.compact()
             }
-        }
-        let expired = order.filter { id in
-            guard let ended = turns[id]?.finished else {
-                return false
-            }
-            return ended < cutoff
-        }
-        guard !expired.isEmpty else {
-            return
-        }
-        for id in expired {
+            guard ended < cutoff else { return false }
             turns[id] = nil
+            return true
         }
-        order.removeAll { turns[$0] == nil }
     }
 }

@@ -7,6 +7,7 @@ from . import history_markers
 
 EXPAND = "mcp__harness__expand_history"
 TURN_BUDGET = 96 * 1024
+TURN_FOLD_STEP = TURN_BUDGET // 2
 DISCOVERY_BUDGET = 8 * 1024
 CATALOG = "\n\nDeferred tool catalog (call schemas via "
 REASONING_ECHO = ("reasoning_content", "reasoning")
@@ -223,8 +224,12 @@ def turn_folds(messages, current, tail, recent):
         folds.add(start)
         lookup_bytes -= size
         total -= size
+    if total <= TURN_BUDGET:
+        return folds
+    excess = total - TURN_BUDGET
+    target = total - ((excess + TURN_FOLD_STEP - 1) // TURN_FOLD_STEP) * TURN_FOLD_STEP
     for start, size in spans:
-        if total <= TURN_BUDGET:
+        if total <= target:
             return folds
         if start not in folds and start < recent and size > 1024:
             folds.add(start)

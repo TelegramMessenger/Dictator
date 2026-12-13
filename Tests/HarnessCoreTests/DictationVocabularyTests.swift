@@ -187,6 +187,36 @@ extension DictationVocabularyTests {
         text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
+    func testApplyPreservesTextAroundHintsAndReplacements() {
+        let vocabulary = DictationVocabulary(entries: [
+            Self.word("paint sample"), Self.pair("temp sample", "reading")
+        ])
+        XCTAssertEqual(vocabulary.rejected, [])
+        let unchanged = "Cafe\u{301} and PAINT SAMPLE.\tPaint Sample."
+        XCTAssertEqual(Array(vocabulary.apply(unchanged).utf8), Array(unchanged.utf8))
+        let mixed = "Cafe\u{301} and PAINT SAMPLE.\tTemp sample next. Paint Sample."
+        let corrected = "Cafe\u{301} and PAINT SAMPLE.\tReading next. Paint Sample."
+        XCTAssertEqual(Array(vocabulary.apply(mixed).utf8), Array(corrected.utf8))
+    }
+
+    func testApplyingOnlyHintsKeepsTheOriginalSpellingAndSpacing() {
+        let vocabulary = DictationVocabulary(entries: [Self.word("café"), Self.word("paint sample")])
+        let text = " CAFe\u{301}, PAINT\tSAMPLE "
+        XCTAssertEqual(Array(vocabulary.apply(text).utf8), Array(text.utf8))
+        XCTAssertEqual(vocabulary.holdBack("choose  paint"), "choose")
+    }
+
+    func testRejectedReplacementsLeaveHintsAvailableWithoutChangingTheText() {
+        let rejected = String(repeating: "x", count: DictationVocabulary.maximumLength + 1)
+        let vocabulary = DictationVocabulary(entries: [Self.word("Café"), Self.word("paint sample"), Self.pair(rejected, "ignored")])
+        XCTAssertEqual(vocabulary.hints, ["Café", "paint sample"])
+        XCTAssertEqual(vocabulary.rejected, [rejected])
+        XCTAssertEqual(vocabulary.rejectedReasons, [.length])
+        XCTAssertEqual(vocabulary.holdBack("choose  paint"), "choose")
+        let heard = "CAFE\u{301} and PAINT\tSAMPLE"
+        XCTAssertEqual(Array(vocabulary.apply(heard).utf8), Array(heard.utf8))
+    }
+
     func testHoldBack() {
         let vocabulary = DictationVocabulary(entries: Self.fixture)
         XCTAssertEqual(vocabulary.holdBack("Блунвор открыл. Порт"), "Блунвор открыл.")
@@ -210,6 +240,29 @@ extension DictationVocabularyTests {
         let vocabulary = DictationVocabulary(entries: [Self.pair("ну, да", "ага"), Self.pair("порт 3", "worktree")])
         XCTAssertEqual(vocabulary.holdBack("он сказал ну,"), "он сказал")
         XCTAssertEqual(vocabulary.holdBack("открыл. Порт"), "открыл.")
+    }
+
+    func testHoldBackChecksPunctuationWithinIndexedPhrases() {
+        let vocabulary = DictationVocabulary(entries: [
+            Self.word("project branch green"), Self.word("project, branch blue")
+        ])
+        XCTAssertEqual(vocabulary.holdBack("choose  Project."), "choose")
+        XCTAssertEqual(vocabulary.holdBack("choose  Project, branch"), "choose")
+        XCTAssertEqual(vocabulary.holdBack("choose  Project. branch"), "choose  Project. branch")
+        XCTAssertEqual(vocabulary.holdBack("choose  Project branch"), "choose")
+        XCTAssertEqual(vocabulary.holdBack("choose  Project noise"), "choose  Project noise")
+    }
+
+    func testHoldBackUsesTheLongestPartialPhraseAfterALongPrefix() {
+        let vocabulary = DictationVocabulary(entries: [
+            Self.word("one two three four five"), Self.word("three four six")
+        ])
+        let prefix = String(repeating: "first\tsecond  ", count: 40)
+        let partial = prefix + "One\u{2003}two three FOUR\r\n"
+        XCTAssertEqual(vocabulary.holdBack(partial), Self.squeeze(prefix))
+        let complete = prefix + "One two three four five\t"
+        XCTAssertEqual(Array(vocabulary.holdBack(complete).utf8), Array(complete.utf8))
+        XCTAssertEqual(vocabulary.holdBack("   \r\n"), "   \r\n")
     }
 
     func testLiveTypingMatchesFinal() {

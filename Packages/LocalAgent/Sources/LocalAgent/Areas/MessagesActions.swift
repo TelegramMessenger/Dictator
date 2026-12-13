@@ -246,9 +246,10 @@ extension LocalAgentActionDispatcher {
                             }
                         }
                         let dialogs = scope == nil ? self.environment.dialogIDs(for: found.map(\.chat)) : nil
+                        lazy var dateFormatter = ISO8601DateFormatter()
                         result["results"] = found.enumerated().map { index, item -> [String: Any] in
-                            var object = item.message.json
-                            object["chat"] = item.chat.json
+                            var object = item.message.json(dateFormatter: dateFormatter)
+                            object["chat"] = item.chat.json(dateFormatter: dateFormatter)
                             if scope == nil {
                                 object["dialog_membership"] = dialogs.map { $0.contains(item.chat.id) ? "in_dialogs" : "outside_dialogs" } ?? "unknown"
                             }
@@ -256,7 +257,7 @@ extension LocalAgentActionDispatcher {
                                 object["link"] = link
                             }
                             if let around = surroundings[index] {
-                                object["context"] = around.json
+                                object["context"] = around.json(dateFormatter: dateFormatter)
                             }
                             return object
                         }

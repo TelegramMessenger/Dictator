@@ -97,8 +97,9 @@ public final class AIShortcutStore {
     }
 
     public var starters: [AIShortcut] {
-        let saved = Set(stored.shortcuts.map(\.script))
-        return AIShortcutSuggester.templates.map(\.shortcut).filter { !saved.contains($0.script) }
+        return AIShortcutSuggester.templates
+            .filter { template in !stored.shortcuts.contains { $0.script == template.script } }
+            .map(\.shortcut)
     }
 
     public func shortcut(_ id: String) -> AIShortcut? {
@@ -252,12 +253,17 @@ public final class AIShortcutStore {
     }
 
     public func suggestions(in scope: String, hasChat: Bool) -> [AIShortcut] {
+        enum Candidate {
+            case template(AIShortcut)
+            case repeated(Repeat)
+        }
+
         let hidden = Set(stored.hidden[scope] ?? [])
         let pinnedIds = Set(self.pinnedIds)
         let adopted = pinned.map(\.script)
         let local = stored.usage[scope] ?? [:]
         let global = stored.usage[AIShortcutStore.globalScope] ?? [:]
-        var scored: [(shortcut: AIShortcut, score: Int)] = []
+        var scored: [(id: String, score: Int, candidate: Candidate)] = []
         for template in AIShortcutSuggester.templates where hasChat || !template.needsChat {
             let shortcut = template.shortcut
             guard !hidden.contains(shortcut.id), !pinnedIds.contains(shortcut.id), !adopted.contains(shortcut.script) else {
@@ -266,23 +272,38 @@ public final class AIShortcutStore {
             let count = local[template.id] ?? 0
             let total = global[template.id] ?? 0
             if count >= AIShortcutSuggester.scopeThreshold {
-                scored.append((shortcut, count * 10))
+                scored.append((shortcut.id, count * 10, .template(shortcut)))
             } else if total >= AIShortcutSuggester.globalThreshold {
-                scored.append((shortcut, total))
+                scored.append((shortcut.id, total, .template(shortcut)))
             }
         }
         for (normalized, value) in stored.repeats[scope] ?? [:] where value.count >= AIShortcutSuggester.repeatThreshold {
             let id = AIShortcutSuggester.repeatId(normalized)
-            guard !hidden.contains(id), !pinnedIds.contains(id), AIShortcutSuggester.intents(in: value.prompt).isEmpty || value.steps?.isEmpty == false else {
+            guard !hidden.contains(id), !pinnedIds.contains(id) else {
                 continue
             }
-            let script = AIShortcutSuggester.replayScript(prompt: value.prompt, steps: value.steps ?? []) ?? "ask: " + value.prompt.replacingOccurrences(of: "\n", with: " ")
-            guard !adopted.contains(script) else {
-                continue
-            }
-            scored.append((AIShortcut(id: id, title: AIShortcutSuggester.repeatTitle(value.prompt), icon: "🔁", script: script, created: 0), value.count * 10))
+            scored.append((id, value.count * 10, .repeated(value)))
         }
-        return scored.sorted { $0.score != $1.score ? $0.score > $1.score : $0.shortcut.id < $1.shortcut.id }.prefix(AIShortcutSuggester.maxSuggestions).map(\.shortcut)
+        var result: [AIShortcut] = []
+        for entry in scored.sorted(by: { $0.score != $1.score ? $0.score > $1.score : $0.id < $1.id }) {
+            switch entry.candidate {
+            case let .template(shortcut):
+                result.append(shortcut)
+            case let .repeated(value):
+                guard value.steps?.isEmpty == false || AIShortcutSuggester.intents(in: value.prompt).isEmpty else {
+                    continue
+                }
+                let script = AIShortcutSuggester.replayScript(prompt: value.prompt, steps: value.steps ?? []) ?? "ask: " + value.prompt.replacingOccurrences(of: "\n", with: " ")
+                guard !adopted.contains(script) else {
+                    continue
+                }
+                result.append(AIShortcut(id: entry.id, title: AIShortcutSuggester.repeatTitle(value.prompt), icon: "🔁", script: script, created: 0))
+            }
+            if result.count == AIShortcutSuggester.maxSuggestions {
+                break
+            }
+        }
+        return result
     }
 
     public func suggestion(_ id: String, in scope: String) -> AIShortcut? {

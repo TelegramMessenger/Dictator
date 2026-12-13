@@ -1106,9 +1106,15 @@ def job_agent_update(params):
     return {"ok": True, "result": "{}"}
 
 
+\#(GuestAuthWrites.guardian)
+
+
 def job_integrity(mode, params):
     feed = base64.b64decode(params["input"]) if params.get("input") else b""
     environment = {"HARNESS_HOME": HOME_DIR, "HARNESS_STORE": STORE, "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
+    if mode == "snapshot" and AUTH_CHECKPOINT:
+        environment["HARNESS_AUTH_CHECKPOINT"] = "1"
+        feed = json.dumps(AUTH_CHECKPOINT).encode()
     try:
         done = subprocess.run(["/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3", "-I", "-S", SCRIPT, mode], input=feed, capture_output=True, timeout=60, env=environment, cwd="/")
     except (OSError, subprocess.SubprocessError) as error:
@@ -1179,6 +1185,7 @@ def main():
     os.makedirs(HELPERS_DIR, mode=0o700, exist_ok=True)
     with LOCK:
         load_windows()
+    threading.Thread(target=receive_auth_writes, daemon=True).start()
     threading.Thread(target=connector, daemon=True).start()
     CONNECTOR_READY.wait(1)
     threading.Thread(target=scanner, daemon=True).start()

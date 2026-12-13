@@ -68,6 +68,7 @@ public struct BackgroundTask: Equatable, Codable {
     public var source: String?
     public var external: Bool?
     public var backend: String?
+    var retryPrefixLength: Int?
 
     public var isExternal: Bool {
         return external == true
@@ -102,7 +103,15 @@ public struct BackgroundTask: Equatable, Codable {
     }
 
     public var originalPrompt: String {
-        return prompt.components(separatedBy: "\n\nOriginal task:\n").last ?? prompt
+        if let retryPrefixLength {
+            guard retryPrefixLength > 0 else { return prompt }
+            return String(prompt.dropFirst(retryPrefixLength))
+        }
+        guard prompt.hasPrefix("This retries background task #"),
+              let separator = prompt.range(of: "such as sending a finished file.\n\nOriginal task:\n") else {
+            return prompt
+        }
+        return String(prompt[separator.upperBound...])
     }
 
     public var detailJSON: [String: Any] {
@@ -458,11 +467,12 @@ public final class BackgroundTasks {
         tasks.removeAll { dropped.contains($0.id) }
     }
 
-    private func saveLocked() {
+    @discardableResult
+    private func saveLocked() -> Bool {
         saveScheduled = false
         pruneLocked()
         guard let url else {
-            return
+            return true
         }
         writes += 1
         var stored = Stored(tasks: tasks, outbox: outbox, nextId: nextId)
@@ -471,8 +481,10 @@ public final class BackgroundTasks {
         do {
             try JSONEncoder().encode(stored).write(to: url, options: .atomic)
             needsSave = false
+            return true
         } catch {
             needsSave = true
+            return false
         }
     }
 
@@ -580,7 +592,7 @@ public final class BackgroundTasks {
             }
             delegation = Delegation(agent: agent, caller: previous.delegatedBy ?? BackgroundTasks.mainAssistant, wake: previous.wake ?? true, relay: previous.relay)
         }
-        return start(title: previous.title, prompt: prompt, chat: previous.callerSession, delegation: delegation)
+        return start(title: previous.title, prompt: prompt, chat: previous.callerSession, delegation: delegation, retryPrefixLength: prompt.count - original.count)
     }
 
     public static let mainAssistant = "The user's main assistant"
@@ -601,6 +613,10 @@ public final class BackgroundTasks {
     }
 
     public func start(title rawTitle: String, prompt rawPrompt: String, chat requestedChat: String? = nil, delegation: Delegation? = nil) -> Result<BackgroundTask, HarnessFailure> {
+        return start(title: rawTitle, prompt: rawPrompt, chat: requestedChat, delegation: delegation, retryPrefixLength: 0)
+    }
+
+    private func start(title rawTitle: String, prompt rawPrompt: String, chat requestedChat: String?, delegation: Delegation?, retryPrefixLength: Int) -> Result<BackgroundTask, HarnessFailure> {
         let title = String(rawTitle.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, !prompt.isEmpty else {
@@ -668,6 +684,7 @@ public final class BackgroundTasks {
             return .failure(HarnessFailure("this chain of delegated jobs is already \(depth) levels deep; finish with what you have instead of delegating again"))
         }
         var task = BackgroundTask(id: nextId, title: title, prompt: prompt, chat: chat, startedAt: Date())
+        task.retryPrefixLength = retryPrefixLength
         task.backend = currentBackend
         task.session = session == chat ? nil : session
         if let delegation {
@@ -742,6 +759,7 @@ public final class BackgroundTasks {
         let title = String(rawTitle.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         condition.lock()
         var task = BackgroundTask(id: nextId, title: title, prompt: prompt, chat: chat, startedAt: Date())
+        task.retryPrefixLength = 0
         task.backend = currentBackend
         task.session = session
         task.source = source.isEmpty ? nil : source
@@ -1405,17 +1423,27 @@ public final class BackgroundTasks {
         saveLocked()
     }
 
-    func postQueuedReply(_ receipt: QueuedTurnReceipt, text: String?) {
+    func postQueuedReply(_ receipt: QueuedTurnReceipt, text: String?) -> Bool {
         condition.lock()
         if turnReceipts.contains(where: { $0.id == receipt.id }) {
             condition.unlock()
-            return
+            return true
         }
+        let delivery = text.flatMap { BackgroundTasks.isBlank($0) ? nil : Stored.Delivery(chat: receipt.chat, text: $0) }
         turnReceipts.append(receipt)
-        if let text, !BackgroundTasks.isBlank(text) {
-            outbox.append(Stored.Delivery(chat: receipt.chat, text: text))
+        if let delivery {
+            outbox.append(delivery)
+        }
+        guard saveLocked() else {
+            turnReceipts.removeLast()
+            if delivery != nil {
+                outbox.removeLast()
+            }
+            condition.unlock()
+            return false
         }
         startDeliveringLocked()
+        return true
     }
 
     public func post(chat: String, text: String, from: AgentSender? = nil, agent: AgentAddressee? = nil) {
@@ -1439,13 +1467,13 @@ public final class BackgroundTasks {
             return
         }
         outbox.append(Stored.Delivery(chat: chat, text: text, from: agent == nil ? nil : from, agent: agent?.id, agentName: agent?.name))
+        saveLocked()
         startDeliveringLocked()
     }
 
     private func startDeliveringLocked() {
         let shouldSpawn = !delivering
         delivering = true
-        saveLocked()
         condition.unlock()
         if shouldSpawn {
             Thread.detachNewThread { [weak self] in

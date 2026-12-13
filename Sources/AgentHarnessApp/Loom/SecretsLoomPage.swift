@@ -1,6 +1,7 @@
 import Foundation
 import HarnessCore
 import LoomCore
+import LoomUI
 
 @MainActor
 final class SecretsLoomPage: DictatorLoomPage {
@@ -10,8 +11,7 @@ final class SecretsLoomPage: DictatorLoomPage {
     private let invalidate: () -> Void
     private let confirmRemove: @MainActor (String, HarnessController) -> Void
 
-    private var restoredActiveRequest: String?
-    private var restoredRequestDraft: String?
+    private weak var view: LoomView?
     private var restoredNewName: String?
     private var restoredNewValue: String?
 
@@ -23,6 +23,10 @@ final class SecretsLoomPage: DictatorLoomPage {
         self.controller = controller
         self.invalidate = invalidate
         self.confirmRemove = confirmRemove
+    }
+
+    func bind(to view: LoomView) {
+        self.view = view
     }
 
     func makeState() -> [String: Value] {
@@ -44,14 +48,6 @@ final class SecretsLoomPage: DictatorLoomPage {
             "stored": .list(stored)
         ]
 
-        if let restoredActiveRequest {
-            state["activeRequest"] = .string(restoredActiveRequest)
-            self.restoredActiveRequest = nil
-        }
-        if let restoredRequestDraft {
-            state["requestDraft"] = .string(restoredRequestDraft)
-            self.restoredRequestDraft = nil
-        }
         if let restoredNewName {
             state["newName"] = .string(restoredNewName)
             self.restoredNewName = nil
@@ -67,16 +63,17 @@ final class SecretsLoomPage: DictatorLoomPage {
     func handle(event: String, args: [Value]) {
         switch event {
         case "saveRequest":
-            guard let name = args.first?.asString, !name.isEmpty,
-                  let value = args.dropFirst().first?.asString, !value.isEmpty else { return }
-            if !controller.saveSecret(name: name, value: value) {
-                restoredActiveRequest = name
-                restoredRequestDraft = value
+            guard let name = args.first?.asString, let field = requestField(name) else { return }
+            let value = field.text
+            guard !value.isEmpty else { return }
+            if controller.saveSecret(name: name, value: value) {
+                field.clear()
             }
             invalidate()
 
         case "declineRequest":
             guard let name = args.first?.asString, !name.isEmpty else { return }
+            requestField(name)?.clear()
             controller.dismissSecretRequest(name)
             invalidate()
 
@@ -98,6 +95,11 @@ final class SecretsLoomPage: DictatorLoomPage {
         default:
             break
         }
+    }
+
+    private func requestField(_ name: String) -> LoomSecretField? {
+        guard controller.secretRequests.contains(where: { $0.name == name }) else { return nil }
+        return view?.secretField("req-input-\(name)")
     }
 
     private static func requestDetail(for request: SecretRequest) -> String {

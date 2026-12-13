@@ -258,7 +258,12 @@ final class TelegramLoomPageTests: XCTestCase {
         )
         let view = try DictatorLoomPageView(page: page)
 
-        page.handle(event: "stepMaxMessages", args: [.string("inc")])
+        let loom = view.loomView
+        loom.updateNow()
+        let value = try XCTUnwrap(loom.element(id: "max-messages-value"))
+        let increase = try XCTUnwrap(loom.element(id: "max-messages-inc"))
+        XCTAssertEqual(value.style.contentTransition, "pushNumeric")
+        loom.runtime.perform(action: try XCTUnwrap(increase.style.onTap), on: increase)
         XCTAssertEqual(controller.telegram.maxMessages, 35)
         view.syncState()
         XCTAssertEqual(view.loomView.runtime.value(of: "maxMessages"), .int(35))
@@ -293,6 +298,16 @@ final class TelegramLoomPageTests: XCTestCase {
 
         let page = TelegramLoomPage(controller: controller, activity: emptyFeed(), invalidate: {})
         let view = try DictatorLoomPageView(page: page)
+
+        let loom = view.loomView
+        loom.updateNow()
+        for (fieldID, buttonID) in [("bot-token-input", "bot-token-save"), ("block-chat-input", "block-chat-submit")] {
+            let field = try XCTUnwrap(loom.element(id: fieldID))
+            let button = try XCTUnwrap(loom.element(id: buttonID))
+            let frame = loom.absoluteFrame(field)
+            XCTAssertEqual(frame.height, 18, accuracy: 0.5)
+            XCTAssertEqual(frame.midY, loom.absoluteFrame(button).midY, accuracy: 0.5)
+        }
 
         // Blank block is ignored; non-empty adds lowercased chat.
         page.handle(event: "blockChat", args: [.string("   ")])
@@ -552,6 +567,9 @@ final class TelegramLoomPageTests: XCTestCase {
         XCTAssertEqual(view.loomView.runtime.value(of: "activityTab"), .bool(true))
         XCTAssertEqual(view.loomView.runtime.value(of: "activityTotal"), .int(75))
         XCTAssertEqual(view.loomView.runtime.value(of: "activityMoreCount"), .int(15))
+        let tabs = try XCTUnwrap(view.loomView.element(id: "page-tabs"))
+        let activityHeader = try XCTUnwrap(view.loomView.element(id: "activity-log"))
+        XCTAssertEqual(view.loomView.absoluteFrame(activityHeader).minY, view.loomView.absoluteFrame(tabs).maxY, accuracy: 0.5)
 
         guard case let .list(days)? = view.loomView.runtime.value(of: "activityDays") else {
             return XCTFail("Expected activityDays list")
@@ -574,6 +592,9 @@ final class TelegramLoomPageTests: XCTestCase {
         XCTAssertEqual(shownEntries.count, TelegramActivityPage.pageSize)
         if case let .record(firstEntry)? = shownEntries.first {
             XCTAssertEqual(firstEntry["id"], .string("entry.74"))
+            let title = try XCTUnwrap(firstEntry["title"]?.asString)
+            let titleElement = try XCTUnwrap(view.loomView.elements(where: { $0.kind == .text && $0.style.text == title }, limit: 1).first)
+            XCTAssertEqual(titleElement.style.lineLimit, 1)
             if case let .string(subtitle)? = firstEntry["subtitle"] {
                 XCTAssertTrue(subtitle.contains("Planner"))
             } else {

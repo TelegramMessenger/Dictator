@@ -196,6 +196,13 @@ final class DictationCleanupTests: XCTestCase {
         XCTAssertEqual(DictationCleanup.words(text), ["one", "two", "3", "four"])
     }
 
+    func testFullWordExtractionKeepsCaseAccentsAndApostropheRules() {
+        let ascii = "one TWO we'll can't 3"
+        XCTAssertEqual(DictationCleanup.words(ascii), ["one", "two", "well", "cant", "3"])
+        XCTAssertEqual(DictationCleanup.words(ascii, limit: 3), ["one", "two", "well"])
+        XCTAssertEqual(DictationCleanup.words("one TWO we’ll can't Café 3"), ["one", "two", "well", "cant", "cafe", "3"])
+    }
+
     func testTheReplyBudgetGrowsWithTheText() {
         XCTAssertEqual(DictationCleanup.maxTokens(for: "short"), 258)
         XCTAssertGreaterThanOrEqual(DictationCleanup.maxTokens(for: ""), 256)

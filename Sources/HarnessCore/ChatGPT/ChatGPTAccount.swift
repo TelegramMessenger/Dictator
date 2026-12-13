@@ -188,7 +188,7 @@ public final class KeychainChatGPTStore: ChatGPTCredentialStore {
 }
 
 public final class ChatGPTAccount {
-    public typealias Fetch = (URLRequest) -> (status: Int, body: Data)?
+    public typealias Fetch = (URLRequest) throws -> (status: Int, body: Data)?
 
     public static let issuer = "https://auth.openai.com"
     public static let authorizeURL = "https://auth.openai.com/api/accounts/authorize"
@@ -219,7 +219,7 @@ public final class ChatGPTAccount {
     public init(store: ChatGPTCredentialStore, journal: Journal? = nil, fetch: Fetch? = nil, now: @escaping () -> Date = Date.init) {
         self.store = store
         self.journal = journal
-        self.fetch = fetch ?? LLMKeyValidator.urlSessionFetch
+        self.fetch = fetch ?? { try LLMKeyValidator.httpResponse($0, delegate: NoRedirects()) }
         self.now = now
     }
 
@@ -306,7 +306,7 @@ public final class ChatGPTAccount {
             }
             return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.dictator.is.quitting.so.the.chatgpt.sign.in"), retryable: true))
         }
-        let response = fetch(ChatGPTAccount.formRequest(ChatGPTAccount.tokenURL, [
+        let response = try? fetch(ChatGPTAccount.formRequest(ChatGPTAccount.tokenURL, [
             "grant_type": "refresh_token",
             "client_id": credentials.clientId,
             "refresh_token": refreshToken,
@@ -429,12 +429,64 @@ public final class ChatGPTAccount {
         return Authorization(url: components.url!, state: state, nonce: nonce, verifier: verifier, redirectURI: redirectURI, credentials: credentials)
     }
 
+    private static let authorizationErrors: Set<String> = [
+        "access_denied", "consent_required", "interaction_required", "invalid_client", "invalid_grant",
+        "invalid_request", "invalid_scope", "invalid_target", "login_required", "server_error",
+        "temporarily_unavailable", "unauthorized_client", "unsupported_grant_type", "unsupported_response_type"
+    ]
+
+    private func signInResponse(_ request: URLRequest) -> Result<[String: Any], HarnessFailure> {
+        do {
+            guard let response = try fetch(request) else {
+                return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.couldn.t.reach.chatgpt.check.the.internet.connection")))
+            }
+            let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]
+            if response.status != 200 || object?["error"] != nil {
+                let code = Self.errorCode(object ?? [:])
+                if response.status == 200 && !Self.authorizationErrors.contains(code) {
+                    return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.authorizationRefused")))
+                }
+                let reason = Self.authorizationErrors.contains(code) ? code : HTTPURLResponse.localizedString(forStatusCode: response.status)
+                let detail = "HTTP \(response.status), \(reason)"
+                return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.chatgpt.didn.t.finish.the.sign.in.try", detail)))
+            }
+            guard let object else {
+                return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.incompleteSignInResponse")))
+            }
+            return .success(object)
+        } catch {
+            return .failure(Self.signInFailure(error as? URLError ?? URLError(.unknown), host: request.url?.host ?? ""))
+        }
+    }
+
+    private static func signInFailure(_ error: URLError, host: String) -> HarnessFailure {
+        switch error.code {
+        case .userAuthenticationRequired, .userCancelledAuthentication:
+            return HarnessFailure(CoreL10n.message("chatGPTAccount.authenticationRequired", String(error.errorCode)))
+        case .cancelled:
+            return HarnessFailure(CoreL10n.message("chatGPTAccount.the.chatgpt.sign.in.was.cancelled"))
+        case .badServerResponse, .cannotParseResponse, .cannotDecodeRawData, .cannotDecodeContentData:
+            return HarnessFailure(CoreL10n.message("chatGPTAccount.incompleteSignInResponse"))
+        case .notConnectedToInternet:
+            return HarnessFailure(CoreL10n.message("chatGPTAccount.couldn.t.reach.chatgpt.check.the.internet.connection"))
+        default:
+            let kind = SetupNetwork.kind(error)
+            let reason = kind == .connect ? .unknown : kind
+            let detail = CoreL10n.Message(english: SetupNetwork.describe(reason, language: "en"), localized: SetupNetwork.describe(reason))
+            return HarnessFailure(CoreL10n.message("chatGPTAccount.connectionError", host, detail, String(error.errorCode)))
+        }
+    }
+
     public func completeSignIn(_ authorization: Authorization, callback query: [String: String]) -> Result<ChatGPTCredentials, HarnessFailure> {
         guard query["state"] == authorization.state else {
             return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.the.sign.in.answer.didn.t.match.this")))
         }
         if let error = query["error"] {
-            return .failure(HarnessFailure(error == "access_denied" ? CoreL10n.tr("chatGPTAccount.the.chatgpt.sign.in.was.cancelled") : CoreL10n.tr("chatGPTAccount.chatgpt.sign.in.failed", CoreL10n.argument(query["error_description"] ?? error))))
+            if error == "access_denied" {
+                return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.the.chatgpt.sign.in.was.cancelled")))
+            }
+            let detail = Self.authorizationErrors.contains(error) ? CoreL10n.message("chatGPTAccount.chatgpt.sign.in.failed", error) : CoreL10n.message("chatGPTAccount.authorizationRefused")
+            return .failure(HarnessFailure(detail))
         }
         guard let code = query["code"], !code.isEmpty else {
             return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.chatgpt.didn.t.return.a.sign.in.code")))
@@ -449,20 +501,23 @@ public final class ChatGPTAccount {
         guard !credentials.clientId.isEmpty else {
             return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.chatgpt.didn.t.register.dictator.try.again")))
         }
-        guard let response = fetch(ChatGPTAccount.formRequest(ChatGPTAccount.tokenURL, [
+        let request = ChatGPTAccount.formRequest(ChatGPTAccount.tokenURL, [
             "grant_type": "authorization_code",
             "client_id": credentials.clientId,
             "code": code,
             "code_verifier": authorization.verifier,
             "redirect_uri": authorization.redirectURI,
             "resource": ChatGPTAccount.resource
-        ])) else {
-            return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.couldn.t.reach.chatgpt.check.the.internet.connection")))
+        ])
+        let object: [String: Any]
+        switch signInResponse(request) {
+        case let .success(value): object = value
+        case let .failure(error): return .failure(error)
         }
-        let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any] ?? [:]
-        guard response.status == 200, let access = object["access_token"] as? String, let refresh = object["refresh_token"] as? String, let idToken = object["id_token"] as? String else {
-            let code = ChatGPTAccount.errorCode(object)
-            return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.chatgpt.didn.t.finish.the.sign.in.try", code.isEmpty ? "HTTP \(response.status)" : code)))
+        guard let access = object["access_token"] as? String, !access.isEmpty,
+              let refresh = object["refresh_token"] as? String, !refresh.isEmpty,
+              let idToken = object["id_token"] as? String, !idToken.isEmpty else {
+            return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.incompleteSignInResponse")))
         }
         let claims: [String: Any]
         switch verifyIdToken(idToken, clientId: credentials.clientId, nonce: authorization.nonce) {
@@ -504,8 +559,12 @@ public final class ChatGPTAccount {
         guard header["alg"] as? String == "RS256" else {
             return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.chatgpt.s.identity.token.uses.an.unexpected.signature")))
         }
-        guard let jwks = fetch(URLRequest(url: URL(string: ChatGPTAccount.jwksURL)!, timeoutInterval: 15)), jwks.status == 200,
-              let keys = ((try? JSONSerialization.jsonObject(with: jwks.body)) as? [String: Any])?["keys"] as? [[String: Any]] else {
+        let jwks: [String: Any]
+        switch signInResponse(URLRequest(url: URL(string: ChatGPTAccount.jwksURL)!, timeoutInterval: 15)) {
+        case let .success(value): jwks = value
+        case let .failure(error): return .failure(error)
+        }
+        guard let keys = jwks["keys"] as? [[String: Any]] else {
             return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.couldn.t.check.chatgpt.s.identity.token.try")))
         }
         let kid = header["kid"] as? String

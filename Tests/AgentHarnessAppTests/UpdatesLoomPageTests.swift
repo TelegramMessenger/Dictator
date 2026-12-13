@@ -127,11 +127,67 @@ final class UpdatesLoomPageTests: XCTestCase {
 
         XCTAssertEqual(view.loomView.runtime.value(of: "appOpen"), .bool(true))
         XCTAssertEqual(view.loomView.runtime.value(of: "appUpdateReady"), .bool(true))
+        view.loomView.runtime.set("reduceMotion", .bool(false))
+        view.loomView.updateNow()
+        XCTAssertNotNil(view.loomView.element(id: "appInstall")?.style.onTap)
+        let sheen = try XCTUnwrap(view.loomView.element(id: "featured-button-sheen")?.renderObject as? CALayer)
+        XCTAssertEqual(sheen.animation(forKey: "loom.kf.x")?.duration, 2.6)
         XCTAssertEqual(view.loomView.runtime.value(of: "appSummary"), .string(controller.appUpdateDetail))
         XCTAssertEqual(
             view.loomView.runtime.value(of: "appDetail"),
             .string("\(controller.appUpdateDetail)\nFaster startup")
         )
+    }
+
+    func testExpandedHeadersExposeEnabledActionsAndUpdateDetails() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let view = try DictatorLoomPageView(page: UpdatesLoomPage(controller: controller, invalidate: {}))
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = view
+        defer { window.contentView = nil }
+        let loom = view.loomView
+        let progress = "Making a restore point"
+        let release = "Ready to install\nRelease notes"
+        loom.runtime.set("agentOpen", .bool(true))
+        loom.runtime.set("agentDetail", .string(progress))
+        loom.runtime.set("hasAgentReleaseNotes", .bool(true))
+        loom.runtime.set("agentUpdateAvailable", .bool(true))
+        loom.runtime.set("canUpdateAgent", .bool(false))
+        loom.runtime.set("appOpen", .bool(true))
+        loom.runtime.set("appDetail", .string(release))
+        loom.runtime.set("appUpdateReady", .bool(true))
+        loom.runtime.set("canCheckAppUpdates", .bool(true))
+        loom.updateNow()
+        var events: [String] = []
+        loom.onEmit = { name, _ in events.append(name) }
+
+        func header(_ label: String) throws -> NSAccessibilityElement {
+            let elements = (loom.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+            return try XCTUnwrap(elements.first { $0.accessibilityLabel() == label })
+        }
+
+        let agentLabel = L10n.tr("section.agent")
+        let agent = try header(agentLabel)
+        let app = try header(controller.appVersionTitle)
+        XCTAssertEqual(agent.accessibilityHelp(), progress)
+        XCTAssertEqual(app.accessibilityHelp(), release)
+
+        let releaseNotes = try XCTUnwrap(agent.accessibilityCustomActions())
+        XCTAssertEqual(releaseNotes.map(\.name), [L10n.tr("updatesPage.release.notes")])
+        XCTAssertEqual(releaseNotes.first?.handler?(), true)
+        let appActions = try XCTUnwrap(app.accessibilityCustomActions())
+        XCTAssertEqual(appActions.map(\.name), [L10n.tr("updatesPage.install.restart"), L10n.tr("updatesPage.check.for.updates")])
+        XCTAssertEqual(appActions.first?.handler?(), true)
+
+        loom.runtime.set("appUpdateReady", .bool(false))
+        loom.runtime.set("agentOpen", .bool(false))
+        loom.updateNow()
+        XCTAssertNil(try header(agentLabel).accessibilityCustomActions())
+        let check = try XCTUnwrap(try header(controller.appVersionTitle).accessibilityCustomActions())
+        XCTAssertEqual(check.map(\.name), [L10n.tr("updatesPage.check.for.updates")])
+        XCTAssertEqual(appActions.first?.handler?(), false)
+        XCTAssertEqual(check.first?.handler?(), true)
+        XCTAssertEqual(events, ["openReleaseNotes", "installAppUpdate", "checkForAppUpdates"])
     }
 
     func testDisclosureTogglingUpdatesSectionsAndRuntimeState() throws {

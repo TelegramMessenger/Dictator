@@ -132,12 +132,17 @@ public enum DictationCleanup {
 
     static func words(_ text: String, limit: Int = .max) -> [String] {
         guard limit > 0 else { return [] }
+        let canReuseASCIIWords = limit == .max && text.utf8.allSatisfy { $0 < 128 }
         var result: [String] = []
         text.enumerateSubstrings(in: text.startIndex ..< text.endIndex, options: .byWords) { word, _, _, stop in
             guard let word, word.contains(where: { $0.isLetter || $0.isNumber }) else {
                 return
             }
-            result.append(word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter { $0 != "'" && $0 != "’" })
+            if canReuseASCIIWords, word.utf8.allSatisfy({ !(UInt8(ascii: "A") ... UInt8(ascii: "Z")).contains($0) && $0 != UInt8(ascii: "'") }) {
+                result.append(word)
+            } else {
+                result.append(word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter { $0 != "'" && $0 != "’" })
+            }
             if result.count == limit {
                 stop = true
             }

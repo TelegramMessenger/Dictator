@@ -153,22 +153,55 @@ final class DictatorModalHostTests: XCTestCase {
         XCTAssertFalse(DictatorModals.hasModals(in: windowB))
     }
 
-    func testVisibleParentPresentsModalAsSheet() {
+    func testVisibleParentCentersModalAndRestoresFocusOnOutsideClick() throws {
         let parent = makeWindow()
         parent.orderFront(nil)
         defer { parent.orderOut(nil) }
+        let host = try XCTUnwrap(parent.contentView)
+        let field = NSTextField(frame: NSRect(x: 20, y: 20, width: 140, height: 24))
+        host.addSubview(field)
+        XCTAssertTrue(parent.makeFirstResponder(field))
+        let previousResponder = parent.firstResponder
 
         let modal = SpyModalController()
         DictatorModals.show(modal, in: parent)
 
-        XCTAssertNotNil(modal.panel)
+        XCTAssertNil(parent.attachedSheet)
+        XCTAssertNil(modal.panel)
+        XCTAssertTrue(modal.view.window === parent)
         XCTAssertTrue(DictatorModals.hasModals(in: parent))
-        if parent.isVisible {
-            XCTAssertTrue(parent.attachedSheet === modal.panel)
+        XCTAssertEqual(modal.view.superview?.layer?.cornerRadius, 20)
+        XCTAssertEqual(modal.view.superview?.layer?.borderColor, SettingsTheme.palette.grayText.withAlphaComponent(0.1).cgColor)
+        let overlay = try XCTUnwrap(parent.firstResponder as? NSView)
+        XCTAssertTrue(overlay.isAccessibilityModal())
+        if SettingsMotion.enabled {
+            let cardLayer = try XCTUnwrap(modal.view.superview?.superview?.layer)
+            let rise = try XCTUnwrap(cardLayer.animation(forKey: "transform.translation.y") as? CASpringAnimation)
+            XCTAssertEqual(rise.fromValue as? CGFloat, 100)
+            XCTAssertEqual(rise.toValue as? CGFloat, 0)
+            XCTAssertEqual(rise.duration / Double(rise.speed), 0.2, accuracy: 0.0001)
         }
 
-        modal.close()
-        XCTAssertNil(modal.panel)
+        for size in [host.bounds.size, NSSize(width: 760, height: 560)] {
+            parent.setContentSize(size)
+            host.layoutSubtreeIfNeeded()
+            let content = modal.view.convert(modal.view.bounds, to: host)
+            XCTAssertEqual(content.size, modal.frame.size)
+            XCTAssertEqual(content.midX, host.bounds.midX, accuracy: 1)
+            XCTAssertEqual(content.midY, host.bounds.midY, accuracy: 1)
+        }
+
+        let point = field.convert(NSPoint(x: 5, y: 5), to: nil)
+        let hit = try XCTUnwrap(host.hitTest(host.superview?.convert(point, from: nil) ?? point))
+        XCTAssertTrue(hit === overlay)
+        for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point,
+                modifierFlags: [], timestamp: 0, windowNumber: parent.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            if type == .leftMouseDown { hit.mouseDown(with: event) }
+            else { hit.mouseUp(with: event) }
+        }
+        XCTAssertTrue(parent.firstResponder === previousResponder)
         XCTAssertEqual(modal.viewDidDisappearCount, 1)
         XCTAssertFalse(DictatorModals.hasModals(in: parent))
     }

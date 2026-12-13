@@ -344,7 +344,7 @@ final class MemoryLoomPageTests: XCTestCase {
 
         page.handle(event: "askMemory", args: [.string("  What is my morning routine?  ")])
         XCTAssertEqual(asked, ["What is my morning routine?"])
-        XCTAssertEqual(pageState.question, "What is my morning routine?")
+        XCTAssertEqual(pageState.question, "  What is my morning routine?  ")
 
         page.handle(event: "syncDeepMemoryNow", args: [])
         XCTAssertEqual(syncCalls, 1)
@@ -358,6 +358,53 @@ final class MemoryLoomPageTests: XCTestCase {
             return XCTFail("Expected saved groups after returning to Saved")
         }
         XCTAssertEqual(groups.count, 3)
+    }
+
+    func testLongMemoryTextWrapsAndQuestionDraftSurvivesReopening() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let longText = (1 ... 5).map { "Example notebook entry \($0) for the next weekly review." }.joined(separator: "\n")
+        controller.memories = makeMemories(count: 1)
+        controller.memories[0].text = longText
+        controller.learnedFacts = [DeepFact(text: longText, type: "world", date: nil, entities: [], score: nil)]
+        controller.memoryAnswer = longText
+        let state = MemoryPageState()
+        let page = MemoryLoomPage(controller: controller, state: state, invalidate: {})
+        let view = try DictatorLoomPageView(page: page)
+        let loom = view.loomView
+        loom.updateNow()
+
+        func assertWrappedText(count: Int) {
+            let titles = loom.elements(where: { $0.kind == .text && $0.style.text == longText })
+            XCTAssertEqual(titles.count, count)
+            for title in titles {
+                XCTAssertEqual(title.style.lineLimit, 0)
+                XCTAssertGreaterThan(loom.absoluteFrame(title).height, 60)
+            }
+        }
+
+        func assertAlignedInput(_ inputID: String, buttonID: String) throws {
+            let input = try XCTUnwrap(loom.element(id: inputID))
+            let button = try XCTUnwrap(loom.element(id: buttonID))
+            let frame = loom.absoluteFrame(input)
+            XCTAssertEqual(frame.height, 18, accuracy: 0.5)
+            XCTAssertEqual(frame.midY, loom.absoluteFrame(button).midY, accuracy: 0.5)
+        }
+
+        assertWrappedText(count: 1)
+        try assertAlignedInput("new-memory-text", buttonID: "new-memory-add")
+
+        page.handle(event: "selectTab", args: [.int(1)])
+        view.syncState()
+        assertWrappedText(count: 2)
+        try assertAlignedInput("memory-question", buttonID: "memory-ask")
+        let question = try XCTUnwrap(loom.element(id: "memory-question"))
+        let draft = "  What should I review next Monday? "
+        loom.runtime.writeBinding(question, .string(draft))
+        XCTAssertEqual(state.question, draft)
+
+        let reopenedPage = MemoryLoomPage(controller: controller, state: state, invalidate: {})
+        let reopenedView = try DictatorLoomPageView(page: reopenedPage)
+        XCTAssertEqual(reopenedView.loomView.runtime.value(of: "question"), .string(draft))
     }
 
     func testTopCardControlsInvokeExpectedCallbacks() throws {

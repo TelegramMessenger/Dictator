@@ -166,7 +166,25 @@ final class AgentGroupsReviewTests: XCTestCase {
         XCTAssertLessThan(summary.count, GroupTurn.answerLimit + 400)
         let many = (0 ..< 20).map { _ in (agent: kai, reply: long) }
         XCTAssertLessThanOrEqual(GroupTurn.listing(many).count, GroupTurn.listingLimit + 200)
-        XCTAssertTrue(GroupTurn.discussPrompt([(kai, long), (mia, long)], for: kai).count < GroupTurn.answerLimit + 400)
+        let discussion = GroupTurn.discussionPrompts([(kai, long), (mia, long)])
+        XCTAssertEqual(discussion.map(\.agent.id), [kai.id, mia.id])
+        XCTAssertTrue(discussion.allSatisfy { $0.prompt.count < GroupTurn.answerLimit + 400 })
+    }
+
+    func testDiscussionPromptExcludesTheListenerAndKeepsReplyOrderWithinBudget() {
+        let replies = (1 ... AgentGroups.maximumMembers).map { index in
+            let agent = CustomAgent(id: index, name: "Member \(index)", instructions: "", created: Date(timeIntervalSince1970: 0))
+            return (agent: agent, reply: String(repeating: "e\u{301}", count: GroupTurn.answerLimit + 10))
+        }
+        let clipped = String(repeating: "e\u{301}", count: GroupTurn.answerLimit) + "…"
+        let discussion = GroupTurn.discussionPrompts(replies)
+        XCTAssertEqual(discussion.map(\.agent.id), replies.map(\.agent.id))
+        for (listener, prompt) in discussion {
+            let peers = replies.filter { $0.agent.id != listener.id }.prefix(5)
+            let listing = (peers.map { "\($0.agent.name): \(clipped)" } + ["…"]).joined(separator: "\n\n")
+            let expected = "Here is what the others answered:\n\(listing)\n\nIf you disagree or have something important to add, answer briefly, otherwise reply \(SilentReplyFilter.token)."
+            XCTAssertEqual(Array(prompt.utf8), Array(expected.utf8))
+        }
     }
 
     func testOnlyGroupRoutesReadTheBody() throws {

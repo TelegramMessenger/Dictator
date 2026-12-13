@@ -9,6 +9,7 @@ public struct CustomAgent: Codable, Equatable {
     public var conversation: String? = nil
     public var scratch: Bool? = nil
     public var avatar: AgentAvatar? = nil
+    var folderName: String? = nil
 
     public var isScratch: Bool {
         return scratch == true
@@ -19,16 +20,24 @@ public struct CustomAgent: Codable, Equatable {
     }
 
     public var json: [String: Any] {
-        return ["id": id, "name": name, "instructions": instructions, "speed": speed ?? "auto", "folder": workFolder, "created": ISO8601DateFormatter().string(from: created), "avatar": shownAvatar.json, "role": CustomAgent.role(instructions)]
+        json(using: ISO8601DateFormatter())
+    }
+
+    func json(using formatter: ISO8601DateFormatter) -> [String: Any] {
+        return ["id": id, "name": name, "instructions": instructions, "speed": speed ?? "auto", "folder": workFolder, "created": formatter.string(from: created), "avatar": shownAvatar.json, "role": CustomAgent.role(instructions)]
     }
 
     public var shownAvatar: AgentAvatar {
         return avatar.flatMap { $0.isValid ? $0 : nil } ?? .default(for: id)
     }
 
+    fileprivate var folderComponent: String {
+        let slug = String((folderName ?? name).lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        return slug.isEmpty ? "agent-\(id)" : slug
+    }
+
     public var workFolder: String {
-        let slug = String(name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-        return "~/work/agents/\(slug.isEmpty ? "agent-\(id)" : slug)"
+        "~/work/agents/\(folderComponent)"
     }
 
     func workFolder(in chat: String?) -> String {
@@ -115,10 +124,28 @@ public struct CustomAgent: Codable, Equatable {
     }
 
     static func role(_ instructions: String) -> String {
-        let line = instructions.components(separatedBy: .newlines).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
-        let sentence = line.split(separator: ".", maxSplits: 1).first.map(String.init) ?? line
+        let lines = instructions as NSString
+        var start = 0
+        while start < lines.length {
+            let newline = lines.rangeOfCharacter(from: .newlines, range: NSRange(location: start, length: lines.length - start))
+            if newline.location == NSNotFound {
+                let line = start == 0 ? instructions : lines.substring(from: start)
+                return formatRoleLine(line)
+            }
+            let line = lines.substring(with: NSRange(location: start, length: newline.location - start))
+            if !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                return formatRoleLine(line)
+            }
+            start = NSMaxRange(newline)
+        }
+        return ""
+    }
+
+    private static func formatRoleLine(_ line: String) -> String {
+        let sentence = line.split(separator: ".", maxSplits: 1).first ?? line[...]
         let trimmed = sentence.trimmingCharacters(in: .whitespaces)
-        return trimmed.count > 90 ? String(trimmed.prefix(89)) + "…" : trimmed
+        let prefix = trimmed.prefix(91)
+        return prefix.count > 90 ? String(prefix.prefix(89)) + "…" : trimmed
     }
 }
 
@@ -383,7 +410,13 @@ public final class CustomAgents {
             lock.unlock()
             return .failure(HarnessFailure("an agent named \"\(name)\" already exists"))
         }
-        let agent = CustomAgent(id: ids.take(after: items.map(\.id)), name: name, instructions: instructions, created: now(), speed: CustomAgent.speed(speed) ?? nil, conversation: chat, scratch: chat == nil ? nil : true, avatar: avatar)
+        var agent = CustomAgent(id: ids.take(after: items.map(\.id)), name: name, instructions: instructions, created: now(), speed: CustomAgent.speed(speed) ?? nil, conversation: chat, scratch: chat == nil ? nil : true, avatar: avatar)
+        let occupied = Set(items.map(\.folderComponent))
+        var suffix = 1
+        while occupied.contains(agent.folderComponent) {
+            agent.folderName = "agent-\(agent.id)-\(suffix)"
+            suffix += 1
+        }
         items.append(agent)
         if chat == nil {
             saveLocked()
@@ -415,6 +448,7 @@ public final class CustomAgents {
             return .failure(HarnessFailure("an agent named \"\(name)\" already exists"))
         }
         if let name {
+            items[index].folderName = items[index].folderComponent
             items[index].name = name
         }
         if let instructions {

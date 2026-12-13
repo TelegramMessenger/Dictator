@@ -329,7 +329,11 @@ public final class TelegramChatNames {
             return false
         }
         let word = textWord.folded
-        let common = zip(title, word).prefix(while: { $0 == $1 }).count
+        var common = 0
+        for (left, right) in zip(title, word) {
+            guard left == right else { break }
+            common += 1
+        }
         guard common >= minimumSkeleton else {
             return false
         }

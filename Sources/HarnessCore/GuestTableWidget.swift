@@ -28,7 +28,18 @@ public struct TableCard {
             if let array = row as? [Any] {
                 values = array
             } else if let object = row as? [String: Any] {
-                values = object.keys.sorted().compactMap { object[$0] }
+                if object.count > maxColumns, object.keys.allSatisfy({ $0.utf8.allSatisfy { $0 < 128 } }) {
+                    var keys = object.keys.prefix(maxColumns).sorted()
+                    for key in object.keys.dropFirst(maxColumns) {
+                        if let last = keys.last, key < last, let index = keys.firstIndex(where: { key < $0 }) {
+                            keys.removeLast()
+                            keys.insert(key, at: index)
+                        }
+                    }
+                    values = keys.compactMap { object[$0] }
+                } else {
+                    values = object.keys.sorted().prefix(maxColumns).compactMap { object[$0] }
+                }
             } else {
                 values = [row]
             }
@@ -49,7 +60,10 @@ public struct TableCard {
         default:
             raw = "\(value)"
         }
-        return raw.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        let singleLine = raw.utf8.contains(UInt8(ascii: "\n"))
+            ? raw.replacingOccurrences(of: "\n", with: " ")
+            : raw
+        return singleLine.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static let linkPattern = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\(([^)\s]+)\)"#)

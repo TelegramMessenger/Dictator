@@ -17,7 +17,8 @@ extension ClientServer {
         let id = (object?["id"] as? NSNumber)?.intValue
         switch (request.method, request.path) {
         case ("GET", "/v1/groups"):
-            writer.respondJSON(status: groups == nil ? 404 : 200, ["groups": (groups?.all ?? []).map(\.json)])
+            lazy var formatter = ISO8601DateFormatter()
+            writer.respondJSON(status: groups == nil ? 404 : 200, ["groups": (groups?.all ?? []).map { $0.json(using: formatter) }])
         case ("POST", "/v1/groups"):
             guard let groups, let object else {
                 writer.respondJSON(status: 400, ["error": "expected {\"name\": ..., \"members\": [<agent id>]}"])
@@ -66,7 +67,8 @@ extension ClientServer {
                 writer.respondJSON(status: 404, ["error": "This agent was removed."])
                 return true
             }
-            writer.respondJSON(status: 200, ["agent": agentJSON(agent, account: account), "routines": routines(of: id, account: account), "groups": (groups?.groups(containing: id) ?? []).map(\.json)])
+            let formatter = ISO8601DateFormatter()
+            writer.respondJSON(status: 200, ["agent": agentJSON(agent, account: account, using: formatter), "routines": routines(of: id, account: account), "groups": (groups?.groups(containing: id) ?? []).map { $0.json(using: formatter) }])
         case ("POST", "/v1/automations/update"):
             guard let automations, let object, let id else {
                 writer.respondJSON(status: 400, ["error": "expected {\"id\": <automation>, \"title\"?, \"instructions\"?, \"every_minutes\"?, \"at\"?, \"chat\"?}"])

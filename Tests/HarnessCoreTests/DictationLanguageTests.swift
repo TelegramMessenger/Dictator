@@ -322,12 +322,48 @@ final class DictationAnchoredRemainderTests: XCTestCase {
         XCTAssertEqual(DictationLanguageText.remainder("send a report to the team", after: "Please send the report to the team"), "")
     }
 
+    func testAnchorUsesTheLastThreeWordsAcrossWhitespaceAndPunctuation() {
+        let consumed = "unused earlier text   ALPHA\r\n BRAVO\u{00a0} charlie.\t  "
+        let transcript = "Alpha Bravo, Charlie starts then Bravo Charlie stops"
+        XCTAssertEqual(
+            DictationLanguageText.anchoredRemainder(transcript, after: consumed),
+            " starts then Bravo Charlie stops"
+        )
+    }
+
+    func testAnchorUsesTheLastOccurrenceOfTheSameWords() {
+        let transcript = "Alpha Bravo, Charlie starts. ALPHA BRAVO CHARLIE stops"
+        XCTAssertEqual(DictationLanguageText.anchoredRemainder(transcript, after: "alpha bravo charlie"), " stops")
+        XCTAssertEqual(DictationLanguageText.anchoredRemainder(transcript, after: "!!! bravo charlie"), " stops")
+        XCTAssertEqual(DictationLanguageText.anchoredRemainder(transcript, after: "!!! charlie"), " stops")
+        XCTAssertNil(DictationLanguageText.anchoredRemainder("we are done", after: "!!! are"))
+    }
+
     func testRussianAnchors() {
         XCTAssertEqual(DictationLanguageText.remainder("Завтра утром я поеду в офис а вечером мы встретимся с друзьями", after: "Завтра утром я поеду в офис а вечером"), " мы встретимся с друзьями")
     }
 }
 
 final class DictationRangeTranscriptEdgeTests: XCTestCase {
+    func testAnOverlappingFinalDoesNotUseTheEarlierFinalAsFallbackText() {
+        var transcript = DictationRangeTranscript()
+        transcript.add("the first finalized segment contains many words", start: 0, end: 2, final: true, confidence: nil)
+        transcript.add("revision", start: 0, end: 2, final: true, confidence: 0.75)
+        XCTAssertEqual(transcript.committed, "revision")
+        XCTAssertEqual(transcript.volatile, "")
+        XCTAssertEqual(transcript.confidence, 0.75)
+    }
+
+    func testAShortFinalKeepsTheReplacedPartialSegmentsInOrder() {
+        var transcript = DictationRangeTranscript()
+        transcript.add("Earlier committed words.", start: 0, end: 1, final: true, confidence: nil)
+        transcript.add("keep their order", start: 2.2, end: 3.2, final: false, confidence: nil)
+        transcript.add("the shown words", start: 1.1, end: 2.1, final: false, confidence: nil)
+        transcript.add("revision", start: 1.1, end: 3.2, final: true, confidence: nil)
+        XCTAssertEqual(transcript.committed, "Earlier committed words. the shown words keep their order")
+        XCTAssertEqual(transcript.volatile, "")
+    }
+
     func testVolatileTailIsDroppedOnlyWhenEveryWordMatchesTheFinalSuffix() {
         var transcript = DictationRangeTranscript()
         transcript.add("Meet at noon.", start: 0, end: 2, final: true, confidence: 0.9)
