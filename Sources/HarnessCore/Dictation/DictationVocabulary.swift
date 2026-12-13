@@ -275,7 +275,7 @@ public struct DictationVocabulary: Equatable, Sendable {
         self.table = table
         let phrases = table.keys.map { $0.split(separator: " ").map(String.init) }.filter { $0.count > 1 }
         phrasesByFirstWord = Dictionary(grouping: phrases) { Self.strip($0[0]) }
-        regex = Self.wholeWords(Set(table.keys))
+        regex = kept.isEmpty ? nil : Self.wholeWords(Set(table.keys))
     }
 
     static func wholeWords(_ phrases: Set<String>) -> NSRegularExpression? {
@@ -292,7 +292,7 @@ public struct DictationVocabulary: Equatable, Sendable {
     }
 
     public func apply(_ text: String) -> String {
-        guard !pairs.isEmpty, let regex else { return text }
+        guard let regex else { return text }
         let source = text as NSString
         var result = ""
         var last = 0

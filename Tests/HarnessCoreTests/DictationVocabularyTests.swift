@@ -206,6 +206,17 @@ extension DictationVocabularyTests {
         XCTAssertEqual(vocabulary.holdBack("choose  paint"), "choose")
     }
 
+    func testRejectedReplacementsLeaveHintsAvailableWithoutChangingTheText() {
+        let rejected = String(repeating: "x", count: DictationVocabulary.maximumLength + 1)
+        let vocabulary = DictationVocabulary(entries: [Self.word("Café"), Self.word("paint sample"), Self.pair(rejected, "ignored")])
+        XCTAssertEqual(vocabulary.hints, ["Café", "paint sample"])
+        XCTAssertEqual(vocabulary.rejected, [rejected])
+        XCTAssertEqual(vocabulary.rejectedReasons, [.length])
+        XCTAssertEqual(vocabulary.holdBack("choose  paint"), "choose")
+        let heard = "CAFE\u{301} and PAINT\tSAMPLE"
+        XCTAssertEqual(Array(vocabulary.apply(heard).utf8), Array(heard.utf8))
+    }
+
     func testHoldBack() {
         let vocabulary = DictationVocabulary(entries: Self.fixture)
         XCTAssertEqual(vocabulary.holdBack("Блунвор открыл. Порт"), "Блунвор открыл.")
