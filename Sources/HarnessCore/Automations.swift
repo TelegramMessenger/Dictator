@@ -155,7 +155,11 @@ public final class Automations {
         }
         let automation = Automation(id: ids.take(after: items.map(\.id)), kind: kind, title: title, chat: chat, instructions: instructions, reportTo: reportTo, everyMinutes: everyMinutes, nextRun: first, paused: false, lastSeen: nil, lastRun: nil, lastResult: nil, runs: 0, created: now(), agent: agent)
         items.append(automation)
-        saveLocked()
+        guard saveLocked() else {
+            items.removeLast()
+            lock.unlock()
+            return .failure(HarnessFailure("couldn't save the automation"))
+        }
         lock.unlock()
         journal.log("automations", "#\(automation.id) \(kind.rawValue) added: \(title)")
         onChange?()
@@ -529,11 +533,17 @@ public final class Automations {
         """
     }
 
-    private func saveLocked() {
-        guard let url else { return }
+    @discardableResult
+    private func saveLocked() -> Bool {
+        guard let url else { return true }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try? encoder.encode(items).write(to: url, options: .atomic)
+        do {
+            try encoder.encode(items).write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 }

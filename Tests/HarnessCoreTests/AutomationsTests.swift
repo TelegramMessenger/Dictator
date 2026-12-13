@@ -353,6 +353,27 @@ final class AutomationsTests: XCTestCase {
         XCTAssertTrue(make(url: url).all.isEmpty)
     }
 
+    func testAnAutomationThatCannotBeSavedIsNotCreatedOrRun() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("automations.json")
+        let automations = make(url: url)
+        var changes = 0
+        automations.onChange = { changes += 1 }
+
+        XCTAssertThrowsError(try automations.schedule(title: "Ping", prompt: "Say done", at: clock, inMinutes: nil, everyMinutes: nil, reportTo: "42").get())
+        XCTAssertTrue(automations.all.isEmpty)
+        XCTAssertEqual(changes, 0)
+        automations.tick()
+        XCTAssertTrue(prompts.isEmpty)
+
+        try FileManager.default.removeItem(at: root)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let saved = try automations.schedule(title: "Ping", prompt: "Say done", at: clock, inMinutes: nil, everyMinutes: nil, reportTo: "42").get()
+        XCTAssertEqual(make(url: url).all.map(\.id), [saved.id])
+    }
+
     func testUndeliveredReportsWaitForTelegram() throws {
         let automations = make()
         accepting = false
