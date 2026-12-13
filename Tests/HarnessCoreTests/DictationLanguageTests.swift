@@ -60,6 +60,16 @@ final class DictationLanguageTests: XCTestCase {
         XCTAssertEqual(DictationLanguageCandidates.build(explicit: nil, last: nil, preferred: ["ja-JP"], keyboards: ["zz"], supported: supported), [])
     }
 
+    func testCandidateResolutionPreservesOriginalLocaleSpellingAndOrder() {
+        let supported = ["zh-Hant-TW", "EN-gb", "en_GB", "pt_BR", "fr-FR"]
+        let result = DictationLanguageCandidates.build(
+            explicit: nil, last: "zh-hant-tw", preferred: ["en-AU", "pt-PT"], keyboards: ["fr"],
+            supported: supported, equivalents: ["en-AU": "en_GB@calendar=gregorian"]
+        )
+        XCTAssertEqual(result, ["zh-Hant-TW", "EN-gb", "pt_BR"])
+        XCTAssertEqual(DictationLanguageText.languageCode(of: "EN-gb"), "en")
+    }
+
     func testOrderingPutsTheLastDetectedLanguageFirst() {
         XCTAssertEqual(DictationLanguageCandidates.ordered(["en-GB", "ru-RU"], last: "ru"), ["ru-RU", "en-GB"])
         XCTAssertEqual(DictationLanguageCandidates.ordered(["en-GB", "ru-RU"], last: "en"), ["en-GB", "ru-RU"])

@@ -156,6 +156,9 @@ public enum DictationLanguageText {
     }
 
     static func normalize(_ identifier: String) -> String {
+        if !identifier.utf8.contains(UInt8(ascii: "@")), !identifier.utf8.contains(UInt8(ascii: "_")) {
+            return identifier.lowercased()
+        }
         let base = identifier.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? identifier
         return base.replacingOccurrences(of: "_", with: "-").lowercased()
     }
