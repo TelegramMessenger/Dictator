@@ -16,6 +16,17 @@ final class TableCardBudgetTests: XCTestCase {
         )
     }
 
+    func testInputCellsKeepExistingLineBreakAndTrimBehavior() {
+        let rows: [Any] = [
+            ["  résumé\t ", "first\nsecond", "first\r\nsecond", "one\u{2028}two", "only\r", 15] as [Any],
+            [" \r\n\t "]
+        ]
+        XCTAssertEqual(
+            TableCard.cells(rows),
+            [["résumé", "first second", "first\r second", "one\u{2028}two", "only", "15"]]
+        )
+    }
+
     func testWideUnicodeRowsRetainTheExistingSortOrder() {
         let keys = ["e\u{301}25", "a\u{308}2", "ä28", "a\u{308}20", "a\u{308}24", "中", "🙂", "e\u{301}4", "Ω"]
         let row: [String: Any] = Dictionary(uniqueKeysWithValues: keys.enumerated().map { ($0.element, "\($0.offset)") })
