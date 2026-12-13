@@ -117,27 +117,10 @@ public struct TelegramBotFormatted: Equatable {
     }
 
     static func cutPoint(_ text: String, limit: Int) -> (head: Int, rest: Int) {
-        var end = text.startIndex
-        var used = 0
-        for index in text.indices {
-            let size = text[index].utf16.count
-            if used + size > limit {
-                break
-            }
-            used += size
-            end = text.index(after: index)
-        }
-        if end == text.startIndex {
-            end = text.index(after: text.startIndex)
-        }
-        let window = text[text.startIndex ..< end]
-        let breaks = [window.range(of: "\n\n", options: .backwards), window.range(of: "\n", options: .backwards), window.range(of: " ", options: .backwards)]
-        let point = breaks.compactMap { $0 }.first { window.distance(from: window.startIndex, to: $0.lowerBound) >= window.count / 2 }
-        let offset = { (index: String.Index) in text.utf16.distance(from: text.utf16.startIndex, to: index) }
-        guard let point else {
-            return (offset(end), offset(end))
-        }
-        return (offset(point.lowerBound), offset(point.upperBound))
+        let point = TelegramBotReply.cutIndices(text[...], limit: limit)
+        let units = text.utf16
+        return (units.distance(from: units.startIndex, to: point.head),
+                units.distance(from: units.startIndex, to: point.rest))
     }
 }
 

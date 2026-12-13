@@ -1706,6 +1706,26 @@ final class TelegramBotFormatTests: XCTestCase {
         ])
     }
 
+    func testPlainAndFormattedSplitsPreserveGraphemesAndCRLF() {
+        let cluster = "a" + String(repeating: "\u{301}", count: 4100)
+        let text = cluster + "\r\n" + "🇦🇲" + "z"
+        let bold = TelegramBotEntity("bold", offset: 0, length: text.utf16.count)
+        let formatted = TelegramBotFormatted(text, entities: [bold])
+        for limit in [0, 1, TelegramBotReply.limit] {
+            let expected = limit < 2 ? [cluster, "🇦🇲", "z"] : [cluster, "🇦🇲z"]
+            XCTAssertEqual(TelegramBotReply.split(text, limit: limit), expected)
+            let parts = formatted.split(limit: limit)
+            XCTAssertEqual(parts.map(\.text), expected)
+            XCTAssertEqual(parts.map(\.entities), expected.map {
+                [TelegramBotEntity("bold", offset: 0, length: $0.utf16.count)]
+            })
+        }
+
+        let crlf = "abcd\r\nef gh ij"
+        XCTAssertEqual(TelegramBotReply.split(crlf, limit: 9), ["abcd\r\nef", "gh ij"])
+        XCTAssertEqual(TelegramBotFormatted(crlf).split(limit: 9).map(\.text), ["abcd\r\nef", "gh ij"])
+    }
+
     func testSplittingReopensEntitiesInTheNextPart() {
         let source = "```\n" + (1 ... 12).map { "line \($0)" }.joined(separator: "\n") + "\n```\n**" + String(repeating: "bold ", count: 6) + "end**"
         let parts = TelegramBotMarkdown.render(source).split(limit: 50)

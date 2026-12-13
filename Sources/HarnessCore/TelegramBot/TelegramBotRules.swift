@@ -346,25 +346,36 @@ public enum TelegramBotReply {
         guard text.utf16.count > limit else {
             return nil
         }
-        var end = text.startIndex
+        let point = cutIndices(text, limit: limit)
+        let head = text[..<point.head].trimmingCharacters(in: .whitespacesAndNewlines)
+        let rest = text[point.rest...].drop { $0.isWhitespace }
+        return (head, rest)
+    }
+
+    static func cutIndices(_ text: Substring, limit: Int) -> (head: String.Index, rest: String.Index) {
+        precondition(limit >= 0)
+        let units = text.utf16
+        let start = text.startIndex
+        var end = start
         var used = 0
-        for index in text.indices {
-            let size = text[index].utf16.count
-            if used + size > limit {
-                break
-            }
+        var characters = 0
+        while end < text.endIndex {
+            let next = text.index(after: end)
+            let size = units.distance(from: end, to: next)
+            if characters > 0, size > limit - used { break }
+            end = next
             used += size
-            end = text.index(after: index)
+            characters += 1
+            if used > limit { break }
         }
-        if end == text.startIndex {
-            end = text.index(after: text.startIndex)
+        let window = text[start..<end]
+        for separator in ["\n\n", "\n", " "] {
+            if let range = window.range(of: separator, options: .backwards),
+               window.distance(from: start, to: range.lowerBound) >= characters / 2 {
+                return (range.lowerBound, range.upperBound)
+            }
         }
-        let window = text[text.startIndex ..< end]
-        let breaks = [window.range(of: "\n\n", options: .backwards), window.range(of: "\n", options: .backwards), window.range(of: " ", options: .backwards)]
-        let point = breaks.compactMap { $0 }.first { window.distance(from: window.startIndex, to: $0.lowerBound) >= window.count / 2 }
-        let head = point.map { text[text.startIndex ..< $0.lowerBound] } ?? window
-        let rest = point.map { text[$0.upperBound...] } ?? text[end...]
-        return (head.trimmingCharacters(in: .whitespacesAndNewlines), rest.drop { $0.isWhitespace })
+        return (end, end)
     }
 }
 
