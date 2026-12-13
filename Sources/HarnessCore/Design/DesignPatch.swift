@@ -167,12 +167,13 @@ public struct DesignPatch: Equatable {
         } else {
             return nil
         }
-        var offsets: [String.Index] = [text.startIndex]
-        for (index, character) in zip(text.indices, text) where character == "\n" {
-            offsets.append(text.index(after: index))
-        }
-        let lower = offsets[start]
-        let upper = lineEnd(offsets[start + wanted.count - 1], in: text)
+        let bytes = text.utf8
+        let first = textLines[..<start].reduce(0) { $0 + $1.utf8.count + 1 }
+        let last = start + wanted.count - 1
+        let size = textLines[start..<last].reduce(0) { $0 + $1.utf8.count + 1 } + textLines[last].utf8.count
+        let trailingCR = last < textLines.count - 1 && textLines[last].utf8.last == 13 ? 1 : 0
+        let lower = bytes.index(bytes.startIndex, offsetBy: first)
+        let upper = bytes.index(lower, offsetBy: size - trailingCR)
         let delta = DesignSource.indent(Substring(textLines[start])) - DesignSource.indent(Substring(oldLines[0]))
         let replacement = new.components(separatedBy: "\n").map { line -> String in
             guard !line.trimmingCharacters(in: .whitespaces).isEmpty else {

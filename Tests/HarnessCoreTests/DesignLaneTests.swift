@@ -483,6 +483,21 @@ final class DesignLaneTests: XCTestCase {
         }
     }
 
+    func testLoosePatchesKeepTheirPhysicalLineOffsetsWithCRLF() throws {
+        let cases = [
+            ("Section {\r\n    Cafe\u{301}\n    👩\u{200D}💻\n}\n",
+             "  Cafe\u{301}\n  👩\u{200D}💻", "  Café\n  🌿", "Section {\r\n    Café\n    🌿\n}\n"),
+            ("Section {\r\n    A\r\n    B\r\n}\r\n",
+             "  A\r\n  B\r\n", "  X\r\n  Y", "Section {\r\n    X\r\n    Y\r\n}\r\n")
+        ]
+        for (base, old, new, expected) in cases {
+            let patch = try DesignPatch.apply([DesignEdit(old: old, new: new)], to: base, source: DesignSource(base)).get()
+            XCTAssertTrue(patch.text.utf8.elementsEqual(expected.utf8))
+            let relayed = try FakeDesignTelegram.telegramApply(patch.wire, to: base).get()
+            XCTAssertTrue(relayed.utf8.elementsEqual(expected.utf8))
+        }
+    }
+
     func testLineHintsRejectTiesAndAllowALaterCloserMatch() throws {
         let base = "Text(\"A\") + Text(\"A\")\nSpacer()\nText(\"A\")\nSpacer()\nText(\"A\")"
         let source = DesignSource(base)
