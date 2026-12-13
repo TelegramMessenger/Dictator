@@ -45,15 +45,15 @@ public struct DesignSource {
             if line.hasPrefix("\t") {
                 return nil
             }
-            let spaces = line.prefix { $0 == " " }.count
-            if spaces > 0, spaces < line.count {
-                counts.append(spaces)
+            let spaces = line.prefix { $0 == " " }
+            if !spaces.isEmpty, spaces.endIndex != line.endIndex {
+                counts.append(spaces.count)
             }
         }
         guard !counts.isEmpty else {
             return nil
         }
-        for unit in [4, 2] where counts.filter({ $0 % unit == 0 }).count * 10 >= counts.count * 9 {
+        for unit in [4, 2] where counts.lazy.filter({ $0 % unit == 0 }).count * 10 >= counts.count * 9 {
             return unit
         }
         return nil

@@ -498,6 +498,14 @@ final class DesignLaneTests: XCTestCase {
         XCTAssertEqual(try FakeDesignTelegram.telegramApply(patch.wire, to: base).get(), patch.text)
     }
 
+    func testIndentUnitIgnoresBlankLinesAndKeepsTheNinetyPercentThreshold() {
+        let rows = Array(repeating: "    東京", count: 9)
+        XCTAssertEqual(DesignSource.indentUnit(rows + ["  title", "  ", "", "root"]), 4)
+        XCTAssertEqual(DesignSource.indentUnit(rows + ["  title", "  other"]), 2)
+        XCTAssertNil(DesignSource.indentUnit(rows + ["\titem"]))
+        XCTAssertNil(DesignSource.indentUnit(["", "  ", "root"]))
+    }
+
     func testLineHintsCountMixedLineEndingsLikeThePatch() {
         let text = "a\r\nb\r\nc\nd\n"
         let matches = DesignPatch.occurrences("\n", in: text)
