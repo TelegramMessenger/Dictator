@@ -36,6 +36,8 @@ letter and number matching.
 
 Resetting an assistant conversation clears both its current goal and its last finished goal from the local goal store.
 
+For a repeating prompt, put the interval before or after the text. Both `/loop every 5m <prompt>` and `/loop <prompt> every 5 minutes` keep line breaks, tabs and spacing inside the prompt.
+
 The scheduler checks for work at startup and waits 15 seconds after each check. Restarting it replaces the previous timer so checks stay on a single schedule.
 
 After a break, recurring automations run once and resume on their original schedule. Whole-day intervals follow the local calendar.

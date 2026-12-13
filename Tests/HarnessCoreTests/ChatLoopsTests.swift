@@ -45,6 +45,28 @@ final class ChatLoopsTests: XCTestCase {
         }
     }
 
+    func testLoopTemplatesKeepTheirLayoutAcrossRestart() throws {
+        let prompt = "Report changes in this format\n\n  Project\tStatus\n  Build  result"
+        let commands = ["5m \(prompt)", "every 5m \(prompt)", "\(prompt) every 5m", "\(prompt) every 5 minutes"]
+        for command in commands {
+            let directory = FileManager.default.temporaryDirectory
+            let url = directory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let bench = Bench(url: url)
+            let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil))
+            server.loops = bench.loops
+            XCTAssertNotNil(server.command("/loop \(command)", chat: "42"))
+            let reloaded = Bench(url: url)
+            let loop = try XCTUnwrap(reloaded.loops.all.first)
+            XCTAssertEqual(loop.interval, 300)
+            XCTAssertEqual(loop.title, "Report changes in this format")
+            XCTAssertEqual(loop.prompt, prompt)
+            reloaded.loops.tick()
+            XCTAssertEqual(reloaded.prompts.count, 1)
+            XCTAssertTrue(reloaded.prompts.first?.hasSuffix("\n\n" + prompt) == true)
+        }
+    }
+
     func testParsingFollowsTheLoopSyntax() {
         XCTAssertEqual(LoopCommand.parse("5m check the deploy"), .start(prompt: "check the deploy", interval: 300, note: nil))
         XCTAssertEqual(LoopCommand.parse("check the deploy every 2 hours"), .start(prompt: "check the deploy", interval: 7200, note: nil))
