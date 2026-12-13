@@ -384,9 +384,12 @@ public enum TelegramBotMarkdown {
         func line(_ row: [String]) -> String {
             let padded = (0 ..< columns).map { column -> String in
                 let cell = column < row.count ? row[column] : ""
+                if column == columns - 1 { return cell }
                 return cell + String(repeating: " ", count: widths[column] - cell.count)
             }
-            return padded.joined(separator: " | ").replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
+            let scalars = padded.joined(separator: " | ").unicodeScalars
+            guard let last = scalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return "" }
+            return String(scalars[...last])
         }
         var lines = [line(plain[0]), widths.map { String(repeating: "-", count: max($0, 1)) }.joined(separator: "-+-")]
         lines += plain.dropFirst().map(line)

@@ -1679,6 +1679,12 @@ final class TelegramBotFormatTests: XCTestCase {
         XCTAssertEqual(formatted.entities.count, 1)
     }
 
+    func testTableKeepsInteriorPaddingAndTrimsOnlyTheRowEnd() {
+        let rows = [["A", "B"], ["long", "東京"], ["x"], ["y", "q\u{00A0}"], ["z", "r\u{301}"]]
+        XCTAssertEqual(TelegramBotMarkdown.table(rows), "A    | B\n-----+---\nlong | 東京\nx    |\ny    | q\nz    | r\u{301}")
+        XCTAssertEqual(TelegramBotMarkdown.table([[""], [" "]]), "\n-\n")
+    }
+
     func testQuotesFoldWhenLong() {
         let short = TelegramBotMarkdown.render("> one\n> **two**")
         XCTAssertEqual(short.text, "one\ntwo")
