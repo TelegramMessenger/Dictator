@@ -29,6 +29,14 @@ final class MemoryPageTests: XCTestCase {
         }
     }
 
+    func testSavedPreviewKeepsTheFullCountOfItsLastVisibleGroup() throws {
+        let entries = try memories(["fact", "profile"] + Array(repeating: "project", count: 30))
+        let groups = MemorySettingsPage.groups(entries, limit: 8)
+        XCTAssertEqual(groups.map(\.kind), [.profile, .project])
+        XCTAssertEqual(groups.map(\.total), [1, 30])
+        XCTAssertEqual(groups.flatMap { $0.items.map(\.id) }, Array(2 ... 9))
+    }
+
     func testGroupsFollowTheKindOrderAndKeepEachKindInItsSavedOrder() throws {
         let all = try memories(["fact", "profile", "fact", "person", "profile"])
         let groups = MemorySettingsPage.groups(all, limit: nil)
