@@ -167,6 +167,22 @@ public enum OnDeviceAI {
         return false
     }
 
+    static func transcriptionReport(_ parts: [(Double, String)], language: String) -> [String: Any] {
+        let text = parts.map(\.1).joined(separator: " ")
+        let preview: String
+        let limit = 12_000
+        if text.utf8.count > limit,
+           let end = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex),
+           end < text.endIndex {
+            preview = String(text[..<end]) + "…"
+        } else {
+            preview = text
+        }
+        var result: [String: Any] = ["language": language, "text": preview]
+        result["segments"] = parts.prefix(40).map { ["at": MediaAnalyzer.number($0.0, places: 1), "text": $0.1] }
+        return result
+    }
+
     public static func transcribe(_ url: URL, language: String?, timeout: TimeInterval = 240) -> Result<[String: Any], HarnessFailure> {
         guard #available(macOS 26.0, *) else {
             return .failure(HarnessFailure("On-device transcription needs macOS 26 or later."))
@@ -211,22 +227,6 @@ public enum OnDeviceAI {
             let parts = try await collector.value
             return transcriptionReport(parts, language: locale.identifier)
         }
-    }
-
-    static func transcriptionReport(_ parts: [(Double, String)], language: String) -> [String: Any] {
-        let text = parts.map(\.1).joined(separator: " ")
-        let preview: String
-        let limit = 12_000
-        if text.utf8.count > limit,
-           let end = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex),
-           end < text.endIndex {
-            preview = String(text[..<end]) + "…"
-        } else {
-            preview = text
-        }
-        var result: [String: Any] = ["language": language, "text": preview]
-        result["segments"] = parts.prefix(40).map { ["at": MediaAnalyzer.number($0.0, places: 1), "text": $0.1] }
-        return result
     }
 
     static func audioFile(for url: URL) async throws -> URL {
