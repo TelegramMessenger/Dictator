@@ -221,6 +221,45 @@ final class TelegramPhrasebookTests: XCTestCase {
         XCTAssertFalse(second.wanted().contains("de"))
     }
 
+    func testGenerationPreservesConflictAndEvictionRulesAcrossRestart() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("phrases-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let now = Date(timeIntervalSince1970: 1_000)
+        let answer = #"{"unread":["что я пропустил","непрочитанные сообщения","покажи все непрочитанные сообщения","есть ли у меня непрочитанные сообщения"],"words":["сообщения"],"telegram":["телега"]}"#
+        let batch = try XCTUnwrap(TelegramPhrasebook.parse(answer, language: "ru", now: now))
+        XCTAssertEqual(batch.phrases.count, 4)
+        let conflict = try XCTUnwrap(batch.phrases.first)
+        let duplicate = try XCTUnwrap(batch.phrases.dropFirst().first)
+        var existing = (0..<(TelegramPhrasebook.maximumPhrases - 2)).map {
+            TelegramPhrasebook.Phrase(key: "fixture \($0)", kind: .unread, language: "ru", source: TelegramPhrasebook.source, added: now, uses: $0)
+        }
+        var learnedConflict = conflict
+        learnedConflict.kind = .chats
+        learnedConflict.source = TelegramPhrasebook.source
+        var learnedDuplicate = duplicate
+        learnedDuplicate.source = TelegramPhrasebook.source
+        learnedDuplicate.uses = TelegramPhrasebook.maximumPhrases
+        existing += [learnedConflict, learnedDuplicate]
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(TelegramPhrasebook.Stored(phrases: existing)).write(to: url)
+
+        let first = TelegramPhrasebook(url: url, now: { now })
+        XCTAssertTrue(first.beginGenerating("ru"))
+        XCTAssertEqual(first.generate("ru") { _, _ in .success(answer) }, 2)
+
+        let reopened = TelegramPhrasebook(url: url, now: { now })
+        XCTAssertEqual(reopened.phrases.count, TelegramPhrasebook.maximumPhrases)
+        XCTAssertEqual(reopened.phrases.filter { $0.source == TelegramPhrasebook.generatedSource }, Array(batch.phrases.dropFirst(2)))
+        XCTAssertEqual(reopened.phrases.first { $0.key == duplicate.key }, learnedDuplicate)
+        XCTAssertFalse(reopened.phrases.contains { $0.key == conflict.key || $0.key == "fixture 0" })
+        XCTAssertEqual(reopened.language("ru")?.generated, now)
+        XCTAssertTrue(reopened.namesTelegram("телега"))
+        XCTAssertEqual(reopened.generate("ru") { _, _ in .success(answer) }, 0)
+        XCTAssertFalse(reopened.phrases.contains { $0.key == conflict.key })
+    }
+
     func testTheRouterIsAskedAboutTelegramWordsOfTheUsersLanguages() {
         let phrasebook = PhrasebookFixture.phrasebook()
         for text in ["где мои сообщения", "что пишут в чате", "нові повідомлення", "algún mensaje nuevo", "neue Nachrichten?", "メッセージある？", "هل وصلتني رسالة", "что нового в тг"] {
