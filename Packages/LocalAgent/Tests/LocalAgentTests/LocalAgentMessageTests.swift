@@ -26,4 +26,16 @@ final class LocalAgentMessageTests: XCTestCase {
                                                   options: LocalAgentCompatibility.jsonWritingOptions.union(.prettyPrinted))
         XCTAssertEqual(try LocalAgentActionDispatcher.export(messages, chat: chat, format: "json"), expected)
     }
+
+    func testReadCommentsReturnsTheSameRowsAsIndividualMessages() throws {
+        let environment = EngineEnvironment()
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        let page = try environment.comments(on: 12, in: environment.channel, limit: 30, before: nil).get()
+        let result = try dispatcher.perform(action: "read_comments", params: ["chat": environment.channel.id, "message_id": 12]).get()
+        let object = try XCTUnwrap(result as? [String: Any])
+        let rows = try XCTUnwrap(object["comments"] as? [[String: Any]])
+        XCTAssertEqual(rows.count, 2)
+        let expected = try JSONSerialization.data(withJSONObject: page.messages.map { $0.json }, options: .sortedKeys)
+        XCTAssertEqual(try JSONSerialization.data(withJSONObject: rows, options: .sortedKeys), expected)
+    }
 }

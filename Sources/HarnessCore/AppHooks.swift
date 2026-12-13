@@ -84,11 +84,14 @@ public struct AppHook: Codable, Equatable {
     public var lastError: String? = nil
 
     public var json: [String: Any] {
+        json(using: ISO8601DateFormatter())
+    }
+
+    func json(using formatter: ISO8601DateFormatter) -> [String: Any] {
         var json: [String: Any] = ["id": id, "event": event.rawValue, "title": title, "instructions": instructions, "paused": paused, "runs": runs, "chats": chats ?? "all"]
         if let agent {
             json["agent"] = agent
         }
-        let formatter = ISO8601DateFormatter()
         if let lastRun {
             json["last_run"] = formatter.string(from: lastRun)
         }
@@ -102,7 +105,11 @@ public struct AppHook: Codable, Equatable {
     }
 
     public var clientJSON: [String: Any] {
-        var json: [String: Any] = ["id": id, "event": event.rawValue, "title": title, "created": ISO8601DateFormatter().string(from: created)]
+        clientJSON(using: ISO8601DateFormatter())
+    }
+
+    func clientJSON(using formatter: ISO8601DateFormatter) -> [String: Any] {
+        var json: [String: Any] = ["id": id, "event": event.rawValue, "title": title, "created": formatter.string(from: created)]
         if let chats {
             json["chats"] = chats
         }
@@ -242,7 +249,16 @@ public final class AppHooks {
     }
 
     public func status(_ hook: AppHook) -> [String: Any] {
-        var json = hook.json
+        status(hook, using: ISO8601DateFormatter())
+    }
+
+    func statuses(_ hooks: [AppHook]) -> [[String: Any]] {
+        lazy var formatter = ISO8601DateFormatter()
+        return hooks.map { status($0, using: formatter) }
+    }
+
+    private func status(_ hook: AppHook, using formatter: ISO8601DateFormatter) -> [String: Any] {
+        var json = hook.json(using: formatter)
         json["pending"] = pending(hook: hook.id)
         return json
     }

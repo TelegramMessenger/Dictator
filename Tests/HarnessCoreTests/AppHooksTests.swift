@@ -6,6 +6,26 @@ final class AppHooksTests: XCTestCase {
         return AppHooks(url: url, journal: Journal(url: nil), now: { Date(timeIntervalSince1970: 1_800_000_000) })
     }
 
+    func testHookListsKeepEachTimestampAndOmitMissingDates() throws {
+        let hooks = store()
+        var first = try hooks.create(event: "before_send", instructions: "Review", title: "First", agent: nil, chats: nil).get()
+        first.lastRun = Date(timeIntervalSince1970: 1.25)
+        first.lastDelivered = Date(timeIntervalSince1970: 2.75)
+        let second = try hooks.create(event: "before_edit", instructions: "Check", title: "Second", agent: nil, chats: nil).get()
+        let list = [first, second]
+        let rows = hooks.statuses(list)
+        XCTAssertEqual(rows.map { $0["id"] as? Int }, [first.id, second.id])
+        XCTAssertEqual(rows[0]["last_run"] as? String, "1970-01-01T00:00:01Z")
+        XCTAssertEqual(rows[0]["last_delivered"] as? String, "1970-01-01T00:00:02Z")
+        XCTAssertNil(rows[1]["last_run"])
+        XCTAssertNil(rows[1]["last_delivered"])
+        let formatter = ISO8601DateFormatter()
+        for (hook, row) in zip(list, rows) {
+            XCTAssertEqual(row as NSDictionary, hooks.status(hook) as NSDictionary)
+            XCTAssertEqual(hook.clientJSON(using: formatter) as NSDictionary, hook.clientJSON as NSDictionary)
+        }
+    }
+
     func testCreateValidatesEventChatsAndInstructions() {
         let hooks = store()
         XCTAssertThrowsError(try hooks.create(event: "on_typing", instructions: "x", title: nil, agent: nil, chats: nil).get())

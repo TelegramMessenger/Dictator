@@ -2793,11 +2793,52 @@ final class LocalAgentEngineActionTests: LocalAgentTestCase {
     }
 }
 
+final class LocalAgentInviteLinkListTests: LocalAgentTestCase {
+    func testInviteListPreservesExpiryAndOrder() throws {
+        let environment = EngineEnvironment()
+        environment.chatLinks = [
+            LocalAgentInviteLink(link: "primary", isPermanent: true),
+            LocalAgentInviteLink(link: "old", expires: 1),
+            LocalAgentInviteLink(link: "unset", expires: 0),
+            LocalAgentInviteLink(link: "later", expires: .max, usageLimit: 5)
+        ]
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        let result = try XCTUnwrap(dispatcher.perform(action: "invite_links", params: ["chat": "-100"]).get() as? [String: Any])
+        let links = try XCTUnwrap(result["links"] as? [[String: Any]])
+        XCTAssertEqual(links.compactMap { $0["link"] as? String }, ["primary", "old", "unset", "later"])
+        XCTAssertEqual(links.compactMap { $0["expires"] as? String }, ["1970-01-01T00:00:01Z", "2038-01-19T03:14:07Z"])
+        XCTAssertEqual(links.first?["primary"] as? Bool, true)
+        XCTAssertEqual(links.first { $0["link"] as? String == "old" }?["expired"] as? Bool, true)
+        XCTAssertEqual(links.last?["usage_limit"] as? Int, 5)
+    }
+}
+
 extension Result {
     var failureValue: Failure? {
         if case let .failure(error) = self {
             return error
         }
         return nil
+    }
+}
+
+final class StarsHistoryDateTests: LocalAgentTestCase {
+    func testPageKeepsTransactionAndCounterpartyDatesSeparate() throws {
+        let environment = EngineEnvironment()
+        var chat = environment.group
+        chat.lastOutgoing = false
+        chat.lastDate = 0
+        environment.starsLedger = [
+            LocalAgentStarsTransaction(id: "new", date: 86_400, nanos: 1, counterparty: chat),
+            LocalAgentStarsTransaction(id: "old", date: 86_399, nanos: -1, hiddenCounterparty: true)
+        ]
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        let page = try XCTUnwrap(dispatcher.perform(action: "stars_history", params: [:]).get() as? [String: Any])
+        let rows = try XCTUnwrap(page["transactions"] as? [[String: Any]])
+        XCTAssertEqual(rows.compactMap { $0["date"] as? String }, ["1970-01-02T00:00:00Z", "1970-01-01T23:59:59Z"])
+        let counterparty = try XCTUnwrap(rows.first?["with"] as? [String: Any])
+        let message = try XCTUnwrap(counterparty["last_message"] as? [String: Any])
+        XCTAssertEqual(message["date"] as? String, "1970-01-01T00:00:00Z")
+        XCTAssertEqual(rows.last?["with"] as? String, "hidden")
     }
 }
