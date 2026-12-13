@@ -94,6 +94,11 @@ public final class UsageLog {
         }
         let current = now()
         let previousCount = stored.events.count
+        struct BatchKey: Hashable {
+            let kind: UsageEvent.Kind
+            let name: String
+        }
+        var accepted: [BatchKey: Date] = [:]
         var added = 0
         for event in events.sorted(by: { $0.date < $1.date }) {
             let name = event.name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
@@ -101,16 +106,14 @@ public final class UsageLog {
                 continue
             }
             let clean = UsageEvent(kind: event.kind, name: String(name.prefix(UsageLog.maximumNameLength)), type: event.type.map { String($0.prefix(16)) }, date: event.date)
-            func matches(_ prior: UsageEvent) -> Bool {
-                return prior.kind == clean.kind && prior.name == clean.name
-            }
-            let last = stored.events[previousCount...].last(where: matches)
-                ?? stored.events[..<previousCount].reversed().lazy
-                    .prefix(while: { clean.date.timeIntervalSince($0.date) < UsageLog.repeatWindow })
-                    .first(where: matches)
-            if let last, abs(clean.date.timeIntervalSince(last.date)) < UsageLog.repeatWindow {
+            let key = BatchKey(kind: clean.kind, name: clean.name)
+            let last = accepted[key] ?? stored.events[..<previousCount].reversed().lazy
+                .prefix(while: { clean.date.timeIntervalSince($0.date) < UsageLog.repeatWindow })
+                .first(where: { $0.kind == clean.kind && $0.name == clean.name })?.date
+            if let last, abs(clean.date.timeIntervalSince(last)) < UsageLog.repeatWindow {
                 continue
             }
+            accepted[key] = clean.date
             stored.events.append(clean)
             added += 1
         }

@@ -91,6 +91,21 @@ final class UsageLogCalendarTests: XCTestCase {
         }
     }
 
+    func testBatchOnlyAdvancesTheRepeatWindowForAcceptedEvents() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let log = UsageLog(url: nil, journal: Journal(url: nil), now: { now })
+        log.setEnabled(true)
+        func event(_ name: String, _ seconds: TimeInterval, _ kind: UsageEvent.Kind = .chat) -> UsageEvent {
+            UsageEvent(kind: kind, name: name, date: now.addingTimeInterval(seconds))
+        }
+
+        XCTAssertEqual(log.record([event("Build", -10)]), 1)
+        let batch = [event("Build", -10), event(" Build ", -130), event("Build", -11),
+                     event("Build", -10, .feature), event("Build", -250), event("Notes", -220)]
+        XCTAssertEqual(log.record(batch), 5)
+        XCTAssertEqual(log.count, 6)
+    }
+
     func testRepeatFilteringKeepsBatchOrderAndExactWindowBoundaries() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let log = UsageLog(url: nil, journal: Journal(url: nil), now: { now })
