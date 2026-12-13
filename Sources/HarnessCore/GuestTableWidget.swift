@@ -60,7 +60,10 @@ public struct TableCard {
         default:
             raw = "\(value)"
         }
-        return raw.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        let singleLine = raw.utf8.contains(UInt8(ascii: "\n"))
+            ? raw.replacingOccurrences(of: "\n", with: " ")
+            : raw
+        return singleLine.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static let linkPattern = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\(([^)\s]+)\)"#)
