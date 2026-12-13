@@ -42,7 +42,14 @@ public enum DictationVocabularyImport {
 
     public static func candidates(_ found: [DictationImportCandidate], existing terms: [DictationTerm]) -> [DictationImportCandidate] {
         let present = Set(terms.flatMap(keys))
-        let rejected = DictationVocabulary.rejectedLines(in: terms)
+        let hintsOnly = terms.allSatisfy { $0.heard.isEmpty } && found.allSatisfy { $0.term.heard.isEmpty }
+        lazy var rejected = DictationVocabulary.rejectedLines(in: terms)
+        func accepts(_ term: DictationTerm, after entries: [DictationTerm]) -> Bool {
+            if hintsOnly {
+                return entries.count < DictationVocabulary.maximumLines
+            }
+            return DictationVocabulary.rejectedLines(in: entries + [term]) == rejected
+        }
         var accepted = terms
         var result: [DictationImportCandidate] = []
         for var candidate in unique(found) {
@@ -54,11 +61,11 @@ public enum DictationVocabularyImport {
                 candidate.checked = false
                 candidate.reason = unfit
             } else if candidate.checked {
-                if DictationVocabulary.rejectedLines(in: accepted + [term]) == rejected {
+                if accepts(term, after: accepted) {
                     accepted.append(term)
                 } else {
                     candidate.checked = false
-                    candidate.reason = DictationVocabulary.rejectedLines(in: terms + [term]) == rejected ? full : conflict
+                    candidate.reason = accepts(term, after: terms) ? full : conflict
                 }
             }
             result.append(candidate)
