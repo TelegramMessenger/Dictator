@@ -14,11 +14,17 @@ enum GuestGuardPlugin {
 
     """
 
-    static let initModule: String = {
+    static let initModule = module(runtime: false)
+    static let runtimeModule = module(runtime: true)
+
+    private static func module(runtime: Bool) -> String {
         let readOnly = readOnlyWhenOffline.map { "\"\($0)\"" }.joined(separator: ", ")
         let ours = toolsNotAsked.map { "\"\($0)\"" }.joined(separator: ", ")
-        return template.replacingOccurrences(of: "{{READ_ONLY}}", with: readOnly).replacingOccurrences(of: "{{OURS}}", with: ours)
-    }()
+        return template.replacingOccurrences(of: "{{READ_ONLY}}", with: readOnly)
+            .replacingOccurrences(of: "{{OURS}}", with: ours)
+            .replacingOccurrences(of: "{{AUTH_WRITES}}", with: runtime ? GuestAuthWrites.gateway + "\n\n" : "")
+            .replacingOccurrences(of: "{{WATCH_AUTH}}", with: runtime ? "\n    watch_gateway_auth()" : "")
+    }
 
     static func sanitized(_ name: String) -> String {
         return String(name.unicodeScalars.map { scalar in
@@ -143,8 +149,8 @@ def _on_pre_tool_call(tool_name="", args=None, **ids):
         return {"action": "block", "message": "Dictator's guard failed, so this tool is turned off."}
 
 
-def register(ctx):
-    ctx.register_hook("pre_tool_call", _on_pre_tool_call)
+{{AUTH_WRITES}}def register(ctx):
+    ctx.register_hook("pre_tool_call", _on_pre_tool_call){{WATCH_AUTH}}
 """#
 }
 
@@ -247,6 +253,8 @@ def register(ctx):
             return GuestGuardPlugin.manifest
         case GuestGuardPlugin.name + "/__init__.py":
             return GuestGuardPlugin.initModule
+        case GuestGuardPlugin.name + "/runtime.py":
+            return GuestGuardPlugin.runtimeModule
         case "harness-context/plugin.yaml":
             return "name: harness-context\nversion: 1.1.0\ndescription: Compact the model's view of this conversation.\nprovides_middleware:\n  - llm_request\n"
         case "harness-context/history_markers.py", "harness-context/history-marker.regex":
@@ -271,6 +279,8 @@ def register(ctx):
     ]
 
     static func bootstrapLines(config: HarnessConfig, runtime: Bool = false) -> [String] {
+        let guardModule = runtime ? "runtime.py" : "__init__.py"
+        let guardDigest = GuestGuardPlugin.digest(runtime ? GuestGuardPlugin.runtimeModule : GuestGuardPlugin.initModule)
         let guardLines = [
             "mkdir -p \"$HOME/.hermes/plugins/harness-context\"",
             "fetch harness-context/plugin.yaml \"$HOME/.hermes/plugins/harness-context/plugin.yaml\"",
@@ -278,9 +288,9 @@ def register(ctx):
             "fetch harness-context/__init__.py \"$HOME/.hermes/plugins/harness-context/__init__.py\"",
             "mkdir -p \"$HOME/.hermes/plugins/\(GuestGuardPlugin.name)\"",
             "fetch \(GuestGuardPlugin.name)/plugin.yaml \"$HOME/.hermes/plugins/\(GuestGuardPlugin.name)/plugin.yaml\"",
-            "fetch \(GuestGuardPlugin.name)/__init__.py \"$HOME/.hermes/plugins/\(GuestGuardPlugin.name)/__init__.py\"",
+            "fetch \(GuestGuardPlugin.name)/\(guardModule) \"$HOME/.hermes/plugins/\(GuestGuardPlugin.name)/__init__.py\"",
             "printf '%s  %s\\n' \(GuestScripts.shellQuote(GuestGuardPlugin.digest(GuestGuardPlugin.manifest))) \"$HOME/.hermes/plugins/\(GuestGuardPlugin.name)/plugin.yaml\" | sha256sum -c --status || echo 'bootstrap: the guard plugin manifest is not what Dictator sent' | /usr/local/bin/harness-log",
-            "printf '%s  %s\\n' \(GuestScripts.shellQuote(GuestGuardPlugin.digest(GuestGuardPlugin.initModule))) \"$HOME/.hermes/plugins/\(GuestGuardPlugin.name)/__init__.py\" | sha256sum -c --status || echo 'bootstrap: the guard plugin code is not what Dictator sent' | /usr/local/bin/harness-log",
+            "printf '%s  %s\\n' \(GuestScripts.shellQuote(guardDigest)) \"$HOME/.hermes/plugins/\(GuestGuardPlugin.name)/__init__.py\" | sha256sum -c --status || echo 'bootstrap: the guard plugin code is not what Dictator sent' | /usr/local/bin/harness-log",
             "\"$HOME/.local/bin/hermes\" config set plugins.hook_callback_timeout \(GuestGuardPlugin.hookTimeout) >/dev/null"
         ]
         guard config.internet else {
