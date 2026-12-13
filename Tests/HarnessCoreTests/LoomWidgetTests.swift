@@ -89,6 +89,28 @@ final class LoomWidgetTests: WidgetCompilerTestCase {
         XCTAssertNotNil(LoomWidget.stateProblem(["a": String(repeating: "x", count: LoomWidget.maxStateBytes)]))
     }
 
+    func testPreviewKeepsMixedRowTypesOnInitialLoadAndUpdate() throws {
+        let strings = ["001", "Cafe\u{301}", "東京", ""]
+        let mixed: [Any] = ["007", true, false, 0, 1, 0.125, 999_999_999_999_999, 1_000_000_000_000_000, NSNull()]
+        let rows: [[Any]] = [strings, mixed, ["after", "010"]]
+        let expected: Value = .list([
+            .list(strings.map(Value.string)),
+            .list([
+                .string("007"), .bool(true), .bool(false), .int(0), .int(1), .double(0.125),
+                .int(999_999_999_999_999), .double(1_000_000_000_000_000), .null
+            ]),
+            .list([.string("after"), .string("010")])
+        ])
+        let source = "state rows = []\nText(\"Preview\")"
+        let initial = try LoomWidget.render(source, state: ["rows": rows]).get()
+        XCTAssertEqual(LoomWidget.value(try XCTUnwrap(initial.state["rows"])), expected)
+
+        let data = try JSONSerialization.data(withJSONObject: rows)
+        let decoded = try JSONSerialization.jsonObject(with: data)
+        let updated = try LoomWidget.render(source, actions: [["set": ["rows": decoded]]]).get()
+        XCTAssertEqual(LoomWidget.value(try XCTUnwrap(updated.state["rows"])), expected)
+    }
+
     func testVerificationChecksStateFirstWhilePreviewReportsSourceErrorsFirst() throws {
         let source = "VStack {"
         let state = ["invalid": Date(timeIntervalSince1970: 0)]

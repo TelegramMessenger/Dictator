@@ -172,7 +172,7 @@ public enum LoomWidget {
 
     private static func renderNow(_ document: Document, warnings: [Diagnostic], width: Int, height: Int, dark: Bool, state: [String: Any], actions: [[String: Any]]) -> Result<Preview, Diagnostic> {
         let w = CGFloat(min(max(width, 200), 600))
-        let initial = state.mapValues { LoomWidget.value($0) }
+        let initial = state.mapValues(LoomWidget.previewValue)
         let theme: LoomTheme = dark ? .dark : .light
         var events: [[String: Any]] = []
         var notes: [String] = []
@@ -214,7 +214,7 @@ public enum LoomWidget {
                 view.tap(element)
             } else if let values = action["set"] as? [String: Any] {
                 for (key, value) in values {
-                    view.runtime.set(key, LoomWidget.value(value))
+                    view.runtime.set(key, LoomWidget.previewValue(value))
                 }
             }
             view.updateNow()
@@ -380,6 +380,23 @@ extension LoomWidget {
 }
 
 extension LoomWidget {
+    private static func previewValue(_ json: Any) -> Value {
+        guard let rows = json as? [Any], let first = rows.first as? [String] else {
+            return value(json)
+        }
+        var values: [Value] = []
+        values.reserveCapacity(rows.count)
+        values.append(.list(first.map(Value.string)))
+        for index in rows.indices.dropFirst() {
+            guard let cells = rows[index] as? [String] else {
+                values.append(contentsOf: rows[index...].lazy.map(value))
+                break
+            }
+            values.append(.list(cells.map(Value.string)))
+        }
+        return .list(values)
+    }
+
     static func value(_ json: Any) -> Value {
         switch json {
         case let n as NSNumber where CFGetTypeID(n) == CFBooleanGetTypeID(): return .bool(n.boolValue)
