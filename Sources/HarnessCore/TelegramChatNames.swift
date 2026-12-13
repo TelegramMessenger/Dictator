@@ -156,7 +156,9 @@ public final class TelegramChatNames {
                 }
                 continue
             }
-            if title.count <= words.count, let start = (0 ... (words.count - title.count)).first(where: { start in zip(title, words[start ..< start + title.count]).allSatisfy { sameWord($0, $1) } }) {
+            if title.count <= words.count, let start = (0 ... (words.count - title.count)).first(where: { start in
+                title.indices.allSatisfy { sameWord(title[$0], words[start + $0]) }
+            }) {
                 full.append(Span(title: name.title, start: start, length: title.count, before: nil, after: nil))
                 continue
             }

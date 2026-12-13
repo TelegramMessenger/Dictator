@@ -61,6 +61,18 @@ final class TelegramRouterTests: XCTestCase {
         XCTAssertEqual(TelegramChatNames.mentions(of: ["Rock and Roll", "Work"], in: "bread and butter"), [], "a lowercase word inside a chat's name doesn't count on its own")
     }
 
+    func testFullTitleUsesTheFirstContiguousMatch() {
+        let group = TelegramChatNames.Name(title: "Blue River", person: false)
+        func starts(_ text: String) -> [Int] {
+            TelegramChatNames.spans(of: [group], in: TelegramChatNames.tokens(text)).map(\.start)
+        }
+        XCTAssertEqual(starts("Blue River Blue River"), [0])
+        XCTAssertEqual(starts("Blue Lake Blue River"), [2])
+        XCTAssertEqual(starts("Blue Blue River"), [1])
+        XCTAssertTrue(starts("Blue").isEmpty)
+        XCTAssertTrue(starts("Blue Lake River").isEmpty)
+    }
+
     func testEverydayWordsDoNotLookLikeChatNames() {
         let names = [
             TelegramChatNames.Name(title: "The Verge", person: false),
