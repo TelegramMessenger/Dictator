@@ -464,21 +464,24 @@ public struct DictationRangeTranscript: Equatable, Sendable {
             self.confidence = confidence
         }
         var kept: [Segment] = []
-        var replaced: [Segment] = []
+        var replacedPartialText: [String] = []
         for segment in segments {
             let slack = final && !text.isEmpty && !segment.final ? Self.edgeSlack : 0
             let overlaps = segment.start == start || (segment.start < end + slack && segment.end > start - slack)
             if overlaps, !segment.final || final {
-                replaced.append(segment)
+                if final, !segment.final, !segment.text.isEmpty {
+                    replacedPartialText.append(segment.text)
+                }
             } else {
                 kept.append(segment)
             }
         }
         var value = text
-        if final {
-            let shown = replaced.filter { !$0.final }.map(\.text).filter { !$0.isEmpty }.joined(separator: " ")
-            if value.isEmpty || DictationLiveWords.split(value).count * 2 < DictationLiveWords.split(shown).count {
-                value = shown.isEmpty ? value : shown
+        if !replacedPartialText.isEmpty {
+            let shown = replacedPartialText.joined(separator: " ")
+            if value.isEmpty || (!value.utf8.elementsEqual(shown.utf8)
+                && DictationLiveWords.split(value).count * 2 < DictationLiveWords.split(shown).count) {
+                value = shown
             }
         }
         if !value.isEmpty {
