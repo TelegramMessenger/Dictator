@@ -3,6 +3,26 @@ import XCTest
 @testable import HarnessCore
 
 final class TableCardBudgetTests: XCTestCase {
+    func testObjectRowsOnlyUseTheFirstSixSortedFields() {
+        let row: [String: Any] = [
+            "h": 8, "a": "  begins\nhere ", "g": 7, "d": "four", "f": false, "e": 5, "c": NSNull(), "b": true,
+            "résumé": "later", "e\u{301}xt": "also later"
+        ]
+        let ascii = row.filter { $0.key.utf8.allSatisfy { $0 < 128 } }
+        let leadingEmpty: [String: Any] = ["a": "", "b": "", "c": "", "d": "", "e": "", "f": "", "g": "ignored"]
+        XCTAssertEqual(
+            TableCard.cells([ascii, row, leadingEmpty, ["b": "second", "a": "first"], ["array", 2], "scalar"]),
+            [["begins here", "Yes", "", "four", "5", "No"], ["begins here", "Yes", "", "four", "5", "No"], ["first", "second"], ["array", "2"], ["scalar"]]
+        )
+    }
+
+    func testWideUnicodeRowsRetainTheExistingSortOrder() {
+        let keys = ["e\u{301}25", "a\u{308}2", "ä28", "a\u{308}20", "a\u{308}24", "中", "🙂", "e\u{301}4", "Ω"]
+        let row: [String: Any] = Dictionary(uniqueKeysWithValues: keys.enumerated().map { ($0.element, "\($0.offset)") })
+        let expected = row.keys.sorted().prefix(TableCard.maxColumns).compactMap { row[$0] as? String }
+        XCTAssertEqual(TableCard.cells([row]), [expected])
+    }
+
     func testTableKeepsTheSameRowsAtItsJSONBudget() throws {
         for count in [1, 40, 100, 300, 350] {
             for length in [0, 3, 32] {
