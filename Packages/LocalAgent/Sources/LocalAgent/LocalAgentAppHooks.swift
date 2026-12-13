@@ -42,10 +42,14 @@ public struct LocalAgentAppHook: Equatable {
     }
 
     public init?(_ object: [String: Any]) {
+        self.init(object, using: ISO8601DateFormatter())
+    }
+
+    init?(_ object: [String: Any], using formatter: @autoclosure () -> ISO8601DateFormatter) {
         guard let id = (object["id"] as? NSNumber)?.intValue, let event = (object["event"] as? String).flatMap(Event.init(rawValue:)) else {
             return nil
         }
-        self.init(id: id, event: event, title: object["title"] as? String ?? "", chats: (object["chats"] as? [Any])?.compactMap { Int64("\($0)") }, created: (object["created"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) })
+        self.init(id: id, event: event, title: object["title"] as? String ?? "", chats: (object["chats"] as? [Any])?.compactMap { Int64("\($0)") }, created: (object["created"] as? String).flatMap { formatter().date(from: $0) })
     }
 
     public func applies(to chat: Int64, kind: String? = nil) -> Bool {

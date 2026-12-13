@@ -198,3 +198,54 @@ final class LocalAgentClientTests: LocalAgentTestCase {
         XCTAssertTrue(LocalAgentClient.socketCandidates.first?.hasSuffix("Library/Application Support/AgentHarness/agent.sock") ?? false, "\(LocalAgentClient.socketCandidates)")
     }
 }
+
+final class LocalAgentWorkspaceDatesTests: LocalAgentTestCase {
+    func testSharedDateParserPreservesWorkspaceRowsAndOptionalDates() throws {
+        let baseline: [String: Any] = ["id": 1, "name": "Sample", "title": "Sample", "kind": "schedule", "event": "before_send"]
+        let offset = "1970-01-02T03:00:00+03:00"
+        let dated = baseline.merging(["created": offset, "next_run": offset, "last_run": offset]) { $1 }
+        let invalid = baseline.merging(["created": "invalid", "next_run": "invalid", "last_run": NSNull()]) { $1 }
+        let wrongType = baseline.merging(["created": NSNull(), "next_run": 10, "last_run": []]) { $1 }
+        let rows = [dated, invalid, baseline, wrongType, [:]]
+        let expected: [Date?] = [Date(timeIntervalSince1970: 86_400), nil, nil, nil]
+        let formatter = ISO8601DateFormatter()
+        let agents = rows.compactMap { LocalAgentCustomAgent($0, using: formatter) }
+        let groups = rows.compactMap { LocalAgentGroup($0, using: formatter) }
+        let automations = rows.compactMap { LocalAgentAutomation($0, using: formatter) }
+        let hooks = rows.compactMap { LocalAgentHook($0, using: formatter) }
+        let appHooks = rows.compactMap { LocalAgentAppHook($0, using: formatter) }
+        XCTAssertEqual(agents, rows.compactMap(LocalAgentCustomAgent.init))
+        XCTAssertEqual(groups, rows.compactMap(LocalAgentGroup.init))
+        XCTAssertEqual(automations, rows.compactMap(LocalAgentAutomation.init))
+        XCTAssertEqual(hooks, rows.compactMap(LocalAgentHook.init))
+        XCTAssertEqual(appHooks, rows.compactMap(LocalAgentAppHook.init))
+        XCTAssertEqual(agents.map(\.created), expected)
+        XCTAssertEqual(groups.map(\.created), expected)
+        XCTAssertEqual(automations.map(\.nextRun), expected)
+        XCTAssertEqual(hooks.map(\.lastRun), expected)
+        XCTAssertEqual(appHooks.map(\.created), expected)
+
+        let hookRow = dated.merging(["type": "hook"]) { $1 }
+        let routineRows = [dated, hookRow, invalid]
+        let routines = routineRows.compactMap { LocalAgentRoutine($0, using: formatter) }
+        XCTAssertEqual(routines, routineRows.compactMap(LocalAgentRoutine.init))
+        XCTAssertEqual(routines, [.automation(try XCTUnwrap(automations.first)), .hook(try XCTUnwrap(hooks.first)), .automation(try XCTUnwrap(automations.dropFirst().first))])
+    }
+
+    func testMissingDatesDoNotCreateAFormatter() {
+        let row: [String: Any] = ["id": 1, "name": "Sample", "title": "Sample", "kind": "schedule", "event": "before_send"]
+        var creations = 0
+        func makeFormatter() -> ISO8601DateFormatter {
+            creations += 1
+            return ISO8601DateFormatter()
+        }
+        lazy var formatter = makeFormatter()
+        XCTAssertNotNil(LocalAgentCustomAgent(row, using: formatter))
+        XCTAssertNotNil(LocalAgentGroup(row, using: formatter))
+        XCTAssertNotNil(LocalAgentAutomation(row, using: formatter))
+        XCTAssertNotNil(LocalAgentHook(row, using: formatter))
+        XCTAssertNotNil(LocalAgentAppHook(row, using: formatter))
+        XCTAssertNotNil(LocalAgentRoutine(row, using: formatter))
+        XCTAssertEqual(creations, 0)
+    }
+}
