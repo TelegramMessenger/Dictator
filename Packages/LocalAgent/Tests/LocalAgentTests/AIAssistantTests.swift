@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 import Postbox
 import TelegramCore
@@ -664,6 +665,21 @@ final class AIAssistantServiceNoteTests: LocalAgentTestCase {
 final class AIAssistantWidgetPagesTests: LocalAgentTestCase {
     private func directory() -> URL {
         return AIAssistantTestStorage.configure(URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("widget-pages-\(UUID().uuidString)", isDirectory: true))
+    }
+
+    func testMediaAndWidgetNamesKeepTheExistingDigestEncoding() {
+        guard #available(macOS 10.15, *) else { return }
+
+        let html = String(repeating: "<p>Cafe\u{301} and 🧪</p>", count: 100)
+        let bytes = Data(html.utf8)
+        let inputs = [Data(), Data([0, 1, 16, 254, 255]), bytes, bytes.dropFirst()]
+        for input in inputs {
+            let expected = SHA256.hash(data: input).map { String(format: "%02x", $0) }.joined()
+            XCTAssertEqual(AIAssistantHistory.mediaDigest(input), expected)
+        }
+
+        let expected = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(AIAssistantWidgetPages.name(html), expected)
     }
 
     func testMixedHistoryKeepsInlinePagesWhenThePageFolderIsUnavailable() throws {
