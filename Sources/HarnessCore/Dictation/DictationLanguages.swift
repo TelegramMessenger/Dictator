@@ -33,40 +33,45 @@ public enum DictationLanguageText {
         return tail.count == words.count && tail.elementsEqual(words) { comparable($0) == comparable($1) }
     }
 
-    static func anchoredRemainder(_ transcript: String, after consumed: String) -> String? {
-        var start = consumed.endIndex
-        var inWord = false
-        var completedWords = 0
-        while start > consumed.startIndex {
-            let index = consumed.index(before: start)
-            let isWhitespace = consumed[index].isWhitespace
-            if isWhitespace && inWord {
-                completedWords += 1
-                if completedWords == 3 {
-                    break
-                }
+    private static func previousWord(in text: String, before cursor: inout String.Index) -> Substring? {
+        var end = cursor
+        while cursor > text.startIndex {
+            let index = text.index(before: cursor)
+            if text[index].isWhitespace {
+                if end > cursor { break }
+                end = index
             }
-            start = index
-            inWord = !isWhitespace
+            cursor = index
         }
-        let previous = consumed[start...].split(whereSeparator: { $0.isWhitespace }).map(comparable)
-        let current = transcript.split(whereSeparator: { $0.isWhitespace })
-        let keys = current.map(comparable)
-        for length in stride(from: min(3, previous.count), through: 1, by: -1) {
-            let anchor = previous.suffix(length)
+        return cursor < end ? text[cursor..<end] : nil
+    }
+
+    static func anchoredRemainder(_ transcript: String, after consumed: String) -> String? {
+        var cursor = consumed.endIndex
+        var previous: [String] = []
+        while previous.count < 3, let word = previousWord(in: consumed, before: &cursor) {
+            previous.append(comparable(word))
+        }
+        cursor = transcript.endIndex
+        var words: [Substring] = []
+        var keys: [String] = []
+        for length in stride(from: previous.count, through: 1, by: -1) {
+            let anchor = previous.prefix(length)
             guard anchor.allSatisfy({ !$0.isEmpty }), length >= 2 || (anchor.first?.count ?? 0) >= 4 else {
                 continue
             }
-            var index = keys.count - length
-            while index >= 0 {
-                if keys[index ..< index + length].elementsEqual(anchor) {
-                    let end = index + length
-                    guard end < current.count else {
-                        return ""
-                    }
-                    return " " + current[end...].joined(separator: " ")
+            var index = 0
+            while true {
+                if keys.count < index + length {
+                    guard let word = previousWord(in: transcript, before: &cursor) else { break }
+                    words.append(word)
+                    keys.append(comparable(word))
+                    continue
                 }
-                index -= 1
+                if keys[index ..< index + length].elementsEqual(anchor) {
+                    return index == 0 ? "" : " " + words.prefix(index).reversed().joined(separator: " ")
+                }
+                index += 1
             }
         }
         return nil

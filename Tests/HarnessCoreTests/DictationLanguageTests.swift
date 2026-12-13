@@ -339,6 +339,15 @@ final class DictationAnchoredRemainderTests: XCTestCase {
         XCTAssertNil(DictationLanguageText.anchoredRemainder("we are done", after: "!!! are"))
     }
 
+    func testShorterAnchorsWorkAfterASkippedOrUnmatchedLongerSearch() {
+        let consumed = "red green blue"
+        XCTAssertEqual(DictationLanguageText.anchoredRemainder("Red GREEN blue!  now\tand\r\nthen  ", after: consumed), " now and then")
+        XCTAssertEqual(DictationLanguageText.anchoredRemainder("Green blue!", after: consumed), "")
+        XCTAssertEqual(DictationLanguageText.anchoredRemainder("green blue then GREEN blue... now", after: consumed), " now")
+        XCTAssertEqual(DictationLanguageText.anchoredRemainder("blue later", after: consumed), " later")
+        XCTAssertNil(DictationLanguageText.anchoredRemainder("red green", after: consumed))
+    }
+
     func testRussianAnchors() {
         XCTAssertEqual(DictationLanguageText.remainder("Завтра утром я поеду в офис а вечером мы встретимся с друзьями", after: "Завтра утром я поеду в офис а вечером"), " мы встретимся с друзьями")
     }
