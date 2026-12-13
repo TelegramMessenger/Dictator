@@ -84,7 +84,7 @@ SettingsPage {
 
     SettingsCard {
         SettingsRow(icon: "icon:waveform:dictation", title: l10n("dictationPage.dictate.anywhere"), subtitle: l10n("dictationPage.hold.the.shortcut.in.any.app.then.talk")) {
-            Toggle(value: enabled).onChange { emit("setEnabled", newValue) }.accessibilityLabel(l10n("dictationPage.dictate.anywhere")).id("dictation-enabled")
+            SettingsSwitch(value: enabled).onChange { emit("setEnabled", newValue) }.accessibilityLabel(l10n("dictationPage.dictate.anywhere")).id("dictation-enabled")
         }
         if showsSetup {
             RowDivider(inset: 52)
@@ -241,7 +241,7 @@ SettingsPage {
     SectionCaption(text: l10n("dictationPage.after.you.speak")).id("cleanup-caption")
     SettingsCard {
         SettingsRow(icon: "icon:wand.and.stars:violet", title: l10n("dictationPage.clean.up.with.ai"), subtitle: cleanUpSubtitle) {
-            Toggle(value: cleanUp).onChange { emit("setCleanUp", newValue) }.accessibilityLabel(l10n("dictationPage.clean.up.with.ai")).id("dictation-cleanup")
+            SettingsSwitch(value: cleanUp).onChange { emit("setCleanUp", newValue) }.accessibilityLabel(l10n("dictationPage.clean.up.with.ai")).id("dictation-cleanup")
         }
     }
 
@@ -261,7 +261,7 @@ SettingsPage {
 
             RowDivider(inset: 52)
             SettingsRow(icon: "icon:headphones:accent", title: l10n("dictationPage.use.the.mac.s.microphone.instead.of.bluetooth"), subtitle: l10n("dictationPage.bluetooth.headsets.sound.worse.while.their.mic.is")) {
-                Toggle(value: avoidBluetoothMicrophone).onChange { emit("setAvoidBluetoothMicrophone", newValue) }.accessibilityLabel(l10n("dictationPage.use.the.mac.s.microphone.instead.of.bluetooth")).id("microphone-avoid-bluetooth")
+                SettingsSwitch(value: avoidBluetoothMicrophone).onChange { emit("setAvoidBluetoothMicrophone", newValue) }.accessibilityLabel(l10n("dictationPage.use.the.mac.s.microphone.instead.of.bluetooth")).id("microphone-avoid-bluetooth")
             }
 
             RowDivider(inset: 52)
@@ -273,7 +273,7 @@ SettingsPage {
         SectionCaption(text: l10n("dictationPage.feedback")).id("feedback-caption")
         SettingsCard {
             SettingsRow(icon: "icon:speaker.wave.2.fill:mint", title: l10n("dictationPage.sounds"), subtitle: l10n("dictationPage.a.soft.tone.when.dictation.starts.stops.and")) {
-                Toggle(value: sounds).onChange { emit("setSounds", newValue) }.accessibilityLabel(l10n("dictationPage.sounds")).id("feedback-sounds")
+                SettingsSwitch(value: sounds).onChange { emit("setSounds", newValue) }.accessibilityLabel(l10n("dictationPage.sounds")).id("feedback-sounds")
             }
 
             RowDivider(inset: 52)
@@ -283,7 +283,7 @@ SettingsPage {
 
             RowDivider(inset: 52)
             SettingsRow(icon: "icon:speaker.slash.fill:gray", title: l10n("dictationPage.mute.other.sounds"), subtitle: l10n("dictationPage.music.and.videos.go.quiet.while.you.dictate")) {
-                Toggle(value: muteOtherAudio).onChange { emit("setMuteOtherAudio", newValue) }.accessibilityLabel(l10n("dictationPage.mute.other.sounds")).id("feedback-mute-other")
+                SettingsSwitch(value: muteOtherAudio).onChange { emit("setMuteOtherAudio", newValue) }.accessibilityLabel(l10n("dictationPage.mute.other.sounds")).id("feedback-mute-other")
             }
 
             RowDivider(inset: 52)
@@ -307,17 +307,17 @@ SettingsPage {
         SectionCaption(text: l10n("dictationPage.pasting")).id("pasting-caption")
         SettingsCard {
             SettingsRow(icon: "icon:character.cursor.ibeam:accent", title: l10n("dictationPage.type.as.you.speak"), subtitle: cleanUp ? l10n("dictationPage.words.appear.where.you.type.while.you.talk") : l10n("dictationPage.words.appear.where.you.type.while.you.talk.372")) {
-                Toggle(value: typeAsYouSpeak).onChange { emit("setTypeAsYouSpeak", newValue) }.accessibilityLabel(l10n("dictationPage.type.as.you.speak")).id("pasting-type-as-you-speak")
+                SettingsSwitch(value: typeAsYouSpeak).onChange { emit("setTypeAsYouSpeak", newValue) }.accessibilityLabel(l10n("dictationPage.type.as.you.speak")).id("pasting-type-as-you-speak")
             }
 
             RowDivider(inset: 52)
             SettingsRow(icon: "icon:doc.on.clipboard:violet", title: l10n("dictationPage.restore.the.clipboard.after.pasting"), subtitle: l10n("dictationPage.what.you.copied.comes.back.a.moment.after")) {
-                Toggle(value: restoreClipboard).onChange { emit("setRestoreClipboard", newValue) }.accessibilityLabel(l10n("dictationPage.restore.the.clipboard.after.pasting")).id("pasting-restore-clipboard")
+                SettingsSwitch(value: restoreClipboard).onChange { emit("setRestoreClipboard", newValue) }.accessibilityLabel(l10n("dictationPage.restore.the.clipboard.after.pasting")).id("pasting-restore-clipboard")
             }
 
             RowDivider(inset: 52)
             SettingsRow(icon: "icon:doc.on.doc:gray", title: l10n("dictationPage.copy.instead.of.pasting"), subtitle: l10n("dictationPage.your.words.go.to.the.clipboard.and.you")) {
-                Toggle(value: copyOnly).onChange { emit("setCopyOnly", newValue) }.accessibilityLabel(l10n("dictationPage.copy.instead.of.pasting")).id("pasting-copy-only")
+                SettingsSwitch(value: copyOnly).onChange { emit("setCopyOnly", newValue) }.accessibilityLabel(l10n("dictationPage.copy.instead.of.pasting")).id("pasting-copy-only")
             }
         }
         SectionNote(text: l10n("dictationPage.speech.becomes.text.on.this.mac.and.audio")).id("pasting-note")

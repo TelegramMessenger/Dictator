@@ -52,7 +52,7 @@ enum DictatorLoomTheme {
     static func theme() -> LoomTheme {
         let colors = SettingsTheme.palette
         let isDark = colors.isDark
-        let accent = SettingsTheme.monochrome ? (isDark ? NSColor(0x9a9a9a) : NSColor(0x000000)) : colors.accent
+        let switchOn = SettingsTheme.monochrome ? (isDark ? NSColor(0x9a9a9a) : NSColor(0x000000)) : colors.accent
         let accentText = SettingsTheme.monochrome ? colors.underSelectedColor : NSColor.white
         let surface = colors.grayBackground
 
@@ -60,9 +60,9 @@ enum DictatorLoomTheme {
             "text": colors.text.cgColor,
             "secondary": colors.grayText.cgColor,
             "muted": colors.darkGrayText.cgColor,
-            "accent": accent.cgColor,
+            "accent": colors.accent.cgColor,
+            "switchOn": switchOn.cgColor,
             "accentText": accentText.cgColor,
-            "buttonInk": colors.accent.cgColor,
             "buttonHover": (surface.blended(withFraction: 0.07, of: colors.text) ?? surface).cgColor,
             "buttonPress": (surface.blended(withFraction: 0.14, of: colors.text) ?? surface).cgColor,
             "primaryHover": (colors.accent.blended(withFraction: 0.12, of: accentText) ?? colors.accent).cgColor,
@@ -75,6 +75,7 @@ enum DictatorLoomTheme {
             "heroStatusFill": colors.text.withAlphaComponent(isDark ? 0.09 : 0.06).cgColor,
             "separator": colors.border.cgColor,
             "track": colors.grayForeground.cgColor,
+            "disabledTrack": colors.grayTransparent.cgColor,
             "overlay": NSColor.black.withAlphaComponent(isDark ? 0.55 : 0.35).cgColor,
             "red": colors.redUI.cgColor,
             "green": SettingsColors.mint.cgColor,

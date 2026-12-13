@@ -239,10 +239,6 @@ final class PluginsLoomPage: DictatorLoomPage {
             state.query = args.first?.asString ?? ""
             invalidate()
 
-        case "clearQuery":
-            state.query = ""
-            invalidate()
-
         case "openServicesFilterMenu":
             let items = Self.filterTitles.enumerated().map { index, title in
                 DictatorLoomMenuItem(title, selected: index == state.filter) { [weak self] in

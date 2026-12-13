@@ -167,7 +167,7 @@ component StatusDot(kind) {
 }
 
 component HeroButton(title, enabled = true, primary = false) {
-    GlassActionButton(title: title, tint: primary ? "buttonInk" : "", ink: primary ? .accentText : .buttonInk, enabled: enabled)
+    GlassActionButton(title: title, tint: primary ? "accent" : "", ink: primary ? .accentText : .accent, enabled: enabled)
 }
 
 component BlockedActionButton(action, prefix) {
@@ -254,7 +254,7 @@ SettingsPage(embedded: embedded) {
 
                 Button {
                     ZStack(alignment: .center) {
-                        Image("ellipsis").color(.buttonInk).frame(width: 14, height: 14)
+                        Image("ellipsis").color(.accent).frame(width: 14, height: 14)
                     }.frame(width: 30, height: 30)
                 }.frame(width: 30, height: 30).glass(radius: 15, interactive: true).pressOpacity(1)
                     .onTap { emit("openHeroMoreMenu") }
@@ -444,7 +444,8 @@ SettingsPage(embedded: embedded) {
             }.onTap { emit("toggleProgressExpanded") }
                 .accessibilityLabel(progressTitle)
                 .accessibilityValue(progressExpanded ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed"))
-                .id("progress-header")
+                .onPress { if !pressed { emit("armExpansion", "home-progress", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("progress-header")
 
             VStack(spacing: 0, alignment: .leading) {
                 if progressFailed {
@@ -579,7 +580,8 @@ SettingsPage(embedded: embedded) {
                 }.onTap { emit("toggleIncidentsExpanded") }
                     .accessibilityLabel(incidentsTitle)
                     .accessibilityValue(incidentsExpanded ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed"))
-                    .id("incidents-header")
+                    .onPress { if !pressed { emit("armExpansion", "home-incidents", x, y) } }.yieldsToControls()
+                    .pressOpacity(1).id("incidents-header")
             }
 
             if incidentsUnresolved || incidentsExpanded {
@@ -674,7 +676,7 @@ SettingsPage(embedded: embedded) {
                 title: l10n("homePage.open.at.login"),
                 subtitle: l10n("homePage.dictator.starts.when.you.log.in.to.this")
             ) {
-                Toggle(value: opensAtLogin)
+                SettingsSwitch(value: opensAtLogin)
                     .onChange { emit("setOpensAtLogin", newValue) }
                     .accessibilityLabel(l10n("homePage.open.at.login"))
                     .id("home-open-at-login")
@@ -685,7 +687,7 @@ SettingsPage(embedded: embedded) {
                 title: l10n("homePage.keep.mac.awake"),
                 subtitle: l10n("homePage.prevents.idle.sleep.the.display.can.turn.off")
             ) {
-                Toggle(value: keepsMacAwake)
+                SettingsSwitch(value: keepsMacAwake)
                     .onChange { emit("setKeepsMacAwake", newValue) }
                     .accessibilityLabel(l10n("homePage.keep.mac.awake"))
                     .id("home-keep-mac-awake")
@@ -696,7 +698,7 @@ SettingsPage(embedded: embedded) {
                 title: l10n("homePage.keep.in.the.menu.bar.only"),
                 subtitle: l10n("homePage.dictator.leaves.the.dock.and.stays.as.an")
             ) {
-                Toggle(value: menuBarOnly)
+                SettingsSwitch(value: menuBarOnly)
                     .onChange { emit("setMenuBarOnly", newValue) }
                     .accessibilityLabel(l10n("homePage.keep.in.the.menu.bar.only"))
                     .id("home-menu-bar-only")
@@ -730,7 +732,8 @@ SettingsPage(embedded: embedded) {
             }.onTap { emit("toggleRecommended") }
                 .accessibilityLabel(l10n("homePage.recommended.for.you"))
                 .accessibilityValue(recommendedOpen ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed"))
-                .id("recommended-header")
+                .onPress { if !pressed { emit("armExpansion", "home-recommended", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("recommended-header")
 
             if recommendedOpen {
                 RowDivider(inset: 52)
@@ -835,7 +838,8 @@ SettingsPage(embedded: embedded) {
             }.onTap { emit("toggleAISetup") }
                 .accessibilityLabel(l10n("homePage.set.up.with.an.ai.agent"))
                 .accessibilityValue(aiSetupOpen ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed"))
-                .id("ai-setup-header")
+                .onPress { if !pressed { emit("armExpansion", "home-ai-setup", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("ai-setup-header")
 
             if aiSetupOpen {
                 RowDivider(inset: 52)

@@ -88,6 +88,7 @@ final class DictatorLoomPageView: NSView {
     let loomView: LoomView
     private var lastState: [String: Value] = [:]
     private var titleLift: DictatorTitleLift?
+    private let expansion = DictatorExpandMotion()
 
     override var isFlipped: Bool { true }
 
@@ -115,7 +116,14 @@ final class DictatorLoomPageView: NSView {
         loomView.autoresizingMask = [.width, .height]
         loomView.onEmit = { [weak self] event, args in
             MainActor.assumeIsolated {
-                self?.page.handle(event: event, args: args)
+                guard let self else { return }
+                if event == "armExpansion" {
+                    guard DictatorPageMotion.active(self), args.count == 3,
+                          let card = args[0].asString, let x = args[1].asDouble, let y = args[2].asDouble else { return }
+                    self.expansion.arm(card, at: CGPoint(x: x, y: y), in: self.loomView)
+                } else {
+                    self.page.handle(event: event, args: args)
+                }
             }
         }
         loomView.onScroll = { [weak self] scroll in
@@ -152,6 +160,7 @@ final class DictatorLoomPageView: NSView {
         lastState = next
         if changed {
             loomView.updateNow(quietAppears: anchor != nil)
+            expansion.update(in: loomView, animated: DictatorPageMotion.active(self))
             if let turn, let anchor {
                 DictatorPageMotion.animateTurn(turn, from: anchor, ghost: ghost, in: self)
             }

@@ -55,7 +55,7 @@ SettingsPage {
             title: l10n("setupLab.do.steps.1.and.2.for.me"),
             subtitle: l10n("setupLab.telegram.is.connected.at.0.12.and.the")
         ) {
-            Toggle(value: hands)
+            SettingsSwitch(value: hands)
                 .onChange { emit("setHands", newValue) }
                 .accessibilityLabel(l10n("setupLab.do.steps.1.and.2.for.me"))
                 .id("lab-hands")

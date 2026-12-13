@@ -107,6 +107,7 @@ VStack(spacing: 0, alignment: .leading) {
                 Image("magnifyingglass").color(.secondary).frame(width: 16, height: 16).opacity(query == "" ? 0 : 1)
                 TextField("", text: $query)
                     .font(.body)
+                    .frame(height: 18)
                     .fillWidth()
                     .onChange { emit("search", newValue) }
                     .onTap { emit("submitSearch") }

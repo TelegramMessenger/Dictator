@@ -83,6 +83,10 @@ component SettingsSpinner(side = 16, strong = false) {
         .accessibility(role: "progressIndicator")
 }
 
+component SettingsSwitch(value) {
+    Toggle(value: value).tint(.switchOn)
+}
+
 component RowDivider(inset = 14) {
     Divider().padding(leading: inset)
 }
@@ -118,12 +122,12 @@ component SettingsRow(icon = "", title = "", subtitle = "", indented = false) {
 component PrimaryButton(title, enabled = true) {
     Button {
         Text(title).font(.subheadline).color(.accentText).padding(h: 14, v: 5)
-    }.frame(minHeight: 26).background(.buttonInk).hoverColor(.primaryHover).pressColor(.primaryPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+    }.frame(minHeight: 26).background(.accent).hoverColor(.primaryHover).pressColor(.primaryPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
 component SecondaryButton(title, enabled = true) {
     Button {
-        Text(title).font(.subheadline).color(.buttonInk).padding(h: 14, v: 5)
+        Text(title).font(.subheadline).color(.accent).padding(h: 14, v: 5)
     }.frame(minHeight: 26).background(.surface).hoverColor(.buttonHover).pressColor(.buttonPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
@@ -133,7 +137,7 @@ component DestructiveButton(title, enabled = true) {
     }.frame(minHeight: 26).background(.surface).hoverColor(.buttonHover).pressColor(.buttonPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
-component GlassActionButton(title, height = 30, inset = 14, tint = "", ink = .buttonInk, enabled = true) {
+component GlassActionButton(title, height = 30, inset = 14, tint = "", ink = .accent, enabled = true) {
     Button {
         Text(title).font(size: height == 40 ? 13 : 12.5, weight: .medium).color(ink).padding(h: inset)
     }.frame(height: height).glass(radius: height / 2, tint: tint, interactive: true)

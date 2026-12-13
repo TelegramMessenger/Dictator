@@ -223,7 +223,7 @@ if tabIndex == 1 && desktopInstalled {
 
                 RowDivider()
                 SettingsRow(title: l10n("computerPage.problems.only")) {
-                    Toggle(value: problemsOnly)
+                    SettingsSwitch(value: problemsOnly)
                         .onChange { emit("setProblemsOnly", newValue) }
                         .accessibilityLabel(l10n("computerPage.problems.only"))
                         .id("computer-activity-problems-only")
@@ -290,7 +290,8 @@ SettingsPage {
             }.onTap { emit("toggleSection", "computer.vm") }
                 .accessibilityLabel(l10n("computerPage.virtual.machine"))
                 .accessibilityValue(vmOpen ? expandedLabel : collapsedLabel)
-                .id("computer-vm-header")
+                .onPress { if !pressed { emit("armExpansion", "computer-vm-card", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("computer-vm-header")
 
             if vmOpen {
                 RowDivider(inset: 52)
@@ -347,7 +348,7 @@ SettingsPage {
                     }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth().id("computer-resources-actions")
                 }
             }
-        }
+        }.id("computer-vm-card")
 
         if count(diskCopies) > 0 {
             SectionCaption(text: l10n("computerPage.saved.disks")).id("computer-disk-copies-caption")
@@ -398,7 +399,8 @@ SettingsPage {
             }.onTap { emit("toggleSection", "computer.console") }
                 .accessibilityLabel(l10n("computerPage.take.over"))
                 .accessibilityValue(consoleOpen ? expandedLabel : collapsedLabel)
-                .id("computer-console-header")
+                .onPress { if !pressed { emit("armExpansion", "computer-console-card", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("computer-console-header")
 
             if consoleOpen {
                 if consoleTranscript != "" {
@@ -447,7 +449,7 @@ SettingsPage {
                     }
                 }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth().id("computer-console-suggestions")
             }
-        }
+        }.id("computer-console-card")
 
         SectionGap(height: 8)
         SettingsCard {
@@ -465,7 +467,8 @@ SettingsPage {
             }.onTap { emit("toggleSection", "computer.processes") }
                 .accessibilityLabel(l10n("computerPage.running.now"))
                 .accessibilityValue(processesOpen ? expandedLabel : collapsedLabel)
-                .id("computer-processes-header")
+                .onPress { if !pressed { emit("armExpansion", "computer-processes-card", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("computer-processes-header")
 
             if processesOpen {
                 if count(processes) == 0 {
@@ -489,7 +492,7 @@ SettingsPage {
                     }
                 }
             }
-        }
+        }.id("computer-processes-card")
         if processesOpen && servicesNote != "" {
             SectionNote(text: servicesNote).id("computer-services-note")
         }
@@ -505,7 +508,8 @@ SettingsPage {
             }.onTap { emit("toggleSection", "computer.software") }
                 .accessibilityLabel(l10n("computerPage.software"))
                 .accessibilityValue(softwareOpen ? expandedLabel : collapsedLabel)
-                .id("computer-software-header")
+                .onPress { if !pressed { emit("armExpansion", "computer-software-card", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("computer-software-header")
 
             if softwareOpen {
                 if softwareAddedText != "" {
@@ -538,7 +542,7 @@ SettingsPage {
                         .id("computer-software-install")
                 }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
             }
-        }
+        }.id("computer-software-card")
         if softwareOpen {
             SectionNote(text: l10n("computerPage.the.vm.restarts.once.the.agent.is.idle")).id("computer-software-note")
         }

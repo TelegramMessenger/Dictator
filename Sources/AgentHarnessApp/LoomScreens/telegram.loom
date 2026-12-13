@@ -163,7 +163,7 @@ SettingsPage {
         SectionCaption(text: l10n("section.remote.control.bot")).id("bot-caption")
         SettingsCard {
             SettingsRow(icon: "icon:iphone.radiowaves.left.and.right:accent", title: l10n("settingsWindow.reach.dictator.from.your.phone"), subtitle: botStatus) {
-                Toggle(value: botEnabled).onChange { emit("setBotEnabled", newValue) }.disabled(!botHasToken).accessibilityLabel(l10n("settingsWindow.reach.dictator.from.your.phone")).id("bot-switch")
+                SettingsSwitch(value: botEnabled).onChange { emit("setBotEnabled", newValue) }.disabled(!botHasToken).accessibilityLabel(l10n("settingsWindow.reach.dictator.from.your.phone")).id("bot-switch")
             }
 
             if botHasToken {
@@ -205,16 +205,16 @@ SettingsPage {
             SectionCaption(text: l10n("telegramBotSetup.topics.caption")).id("bot-topics-caption")
             SettingsCard {
                 SettingsRow(icon: botTopicsEnabled ? "icon:bubble.left.and.text.bubble.right.fill:mint" : "icon:bubble.left.and.text.bubble.right.fill:accent", title: l10n("telegramBotSetup.topics"), subtitle: botTopicsSubtitle) {
-                    Toggle(value: botTopicsEnabled).onChange { emit("setBotTopicsEnabled", newValue) }.disabled(!botTopicsReady).accessibilityLabel(l10n("telegramBotSetup.topics")).id("bot-topics")
+                    SettingsSwitch(value: botTopicsEnabled).onChange { emit("setBotTopicsEnabled", newValue) }.disabled(!botTopicsReady).accessibilityLabel(l10n("telegramBotSetup.topics")).id("bot-topics")
                 }
                 if botTopicsEnabled {
                     RowDivider(inset: 52)
                     SettingsRow(title: l10n("telegramBotSetup.topics.create"), subtitle: l10n("telegramBotSetup.topics.create.subtitle"), indented: true) {
-                        Toggle(value: botTopicsUsersCreate).onChange { emit("setBotTopicsUsersCreate", newValue) }.disabled(!botTopicsReady).accessibilityLabel(l10n("telegramBotSetup.topics.create")).id("bot-topics-create")
+                        SettingsSwitch(value: botTopicsUsersCreate).onChange { emit("setBotTopicsUsersCreate", newValue) }.disabled(!botTopicsReady).accessibilityLabel(l10n("telegramBotSetup.topics.create")).id("bot-topics-create")
                     }
                     RowDivider(inset: 52)
                     SettingsRow(title: l10n("telegramBotSetup.topics.sidebar"), subtitle: l10n("telegramBotSetup.topics.sidebar.subtitle"), indented: true) {
-                        Toggle(value: botTopicsSidebar).onChange { emit("setBotTopicsSidebar", newValue) }.disabled(!botTopicsReady).accessibilityLabel(l10n("telegramBotSetup.topics.sidebar")).id("bot-topics-sidebar")
+                        SettingsSwitch(value: botTopicsSidebar).onChange { emit("setBotTopicsSidebar", newValue) }.disabled(!botTopicsReady).accessibilityLabel(l10n("telegramBotSetup.topics.sidebar")).id("bot-topics-sidebar")
                     }
                 }
             }
@@ -264,11 +264,11 @@ SettingsPage {
         SectionCaption(text: l10n("settingsWindow.agent.in.telegram")).id("access-caption")
         SettingsCard {
             SettingsRow(icon: "icon:paperplane.fill:telegram", title: l10n("section.let.the.agent.use.telegram"), subtitle: l10n("settingsWindow.read.chats.send.messages.and.more.by.the")) {
-                Toggle(value: telegramEnabled).onChange { emit("setTelegramEnabled", newValue) }.accessibilityLabel(l10n("section.let.the.agent.use.telegram")).id("telegram-access")
+                SettingsSwitch(value: telegramEnabled).onChange { emit("setTelegramEnabled", newValue) }.accessibilityLabel(l10n("section.let.the.agent.use.telegram")).id("telegram-access")
             }
             RowDivider(inset: 52)
             SettingsRow(icon: "icon:lock.open.fill:amber", title: l10n("section.full.access"), subtitle: l10n("settingsWindow.what.you.ask.for.runs.without.asking.sending")) {
-                Toggle(value: fullAccess).onChange { emit("setFullAccess", newValue) }.disabled(!telegramEnabled).accessibilityLabel(l10n("section.full.access")).id("telegram-full-access")
+                SettingsSwitch(value: fullAccess).onChange { emit("setFullAccess", newValue) }.disabled(!telegramEnabled).accessibilityLabel(l10n("section.full.access")).id("telegram-full-access")
             }
         }.id("telegram-access-card")
         SectionNote(text: fullAccess ? l10n("settingsWindow.the.agent.can.read.send.forward.react.pin") : l10n("settingsWindow.telegram.enforces.the.rules.below.itself.secret.chats")).id("access-note")

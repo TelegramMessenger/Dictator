@@ -79,12 +79,12 @@ SettingsPage {
             } else if deepMode == "install" {
                 SecondaryButton(title: installTitle, enabled: deepCanInstall).onTap { emit("setDeepMemory", true) }.accessibilityLabel(installTitle).id("deep-install")
             } else {
-                Toggle(value: deepOn).onChange { emit("setDeepMemory", newValue) }.accessibilityLabel(deepTitle).id("deep-toggle")
+                SettingsSwitch(value: deepOn).onChange { emit("setDeepMemory", newValue) }.accessibilityLabel(deepTitle).id("deep-toggle")
             }
         }
         RowDivider(inset: 52)
         SettingsRow(icon: "icon:hand.tap:accent", title: usageTitle, subtitle: usageSubtitle) {
-            Toggle(value: learnUsage).onChange { emit("setLearnUsage", newValue) }.accessibilityLabel(usageTitle).id("learn-usage")
+            SettingsSwitch(value: learnUsage).onChange { emit("setLearnUsage", newValue) }.accessibilityLabel(usageTitle).id("learn-usage")
         }
         RowDivider(inset: 52)
         SettingsRow(icon: "icon:arrow.triangle.2.circlepath:mint", title: l10n("memoryPage.daily.review"), subtitle: reviewSubtitle) {

@@ -243,33 +243,27 @@ SettingsPage {
 
     PageTabs(titles: tabTitles, selected: tabIndex, label: l10n("homePage.plugins"), id: "plugins-tabs")
 
-    SectionGap(height: 10)
-    SettingsCard {
-        HStack(spacing: 8, alignment: .center) {
-            Image("magnifyingglass").color(.secondary).frame(width: 13, height: 13)
-            TextField(l10n("pluginsPage.search.apps.services.and.add.ons"), text: $query)
-                .fillWidth()
+    HStack(spacing: 10, alignment: .center) {
+        ZStack(alignment: .center) {
+            SearchField(l10n("pluginsPage.search.apps.services.and.add.ons"), text: $query)
+                .background(.clear).frame(height: 30).fillWidth()
                 .onChange { emit("setQuery", newValue) }
                 .accessibilityLabel(l10n("pluginsPage.search.apps.services.and.add.ons"))
                 .id("plugins-search")
-            if query != "" {
-                Button {
-                    ZStack(alignment: .center) {
-                        Image("xmark.circle.fill").color(.secondary).frame(width: 14, height: 14)
-                    }.frame(width: 22, height: 22)
-                }.frame(width: 22, height: 22)
-                    .onTap { query = ""; emit("clearQuery") }
-                    .accessibilityLabel(l10n("computerPage.clear"))
-                    .id("plugins-search-clear")
-            }
-            if tabIndex == 2 {
-                MenuButton(title: servicesFilterTitle)
-                    .onTap { emit("openServicesFilterMenu") }
-                    .accessibilityLabel(servicesFilterTitle)
-                    .id("plugins-services-filter")
-            }
-        }.padding(h: rowPadH, v: 8).fillWidth()
-    }
+        }.glass(radius: 15, shadow: true, border: true).fillWidth().grow(1).id("plugins-search-capsule")
+
+        if tabIndex == 2 {
+            Button {
+                HStack(spacing: 6, alignment: .center) {
+                    Text(servicesFilterTitle).font(.subheadline).color(.accent).lineLimit(1)
+                    Image("disclosure").frame(width: 10, height: 10)
+                }.padding(h: 12)
+            }.frame(height: 30).glass(radius: 15, interactive: true).pressOpacity(1)
+                .onTap { emit("openServicesFilterMenu") }
+                .accessibilityLabel(servicesFilterTitle)
+                .id("plugins-services-filter")
+        }
+    }.padding(top: 2, bottom: 10).fillWidth().id("plugins-search-row")
 
     if showsRebuildVM {
         SectionGap(height: 8)
@@ -427,7 +421,7 @@ SettingsPage {
                             .accessibilityLabel(l10n("pluginsPage.sign.in"))
                             .id("claude-signin")
                     } else {
-                        Toggle(value: claudeEnabled)
+                        SettingsSwitch(value: claudeEnabled)
                             .onChange { emit("setClaudeEnabled", newValue) }
                             .accessibilityLabel("Claude Code")
                             .id("claude-enabled")
@@ -441,7 +435,7 @@ SettingsPage {
                         title: l10n("pluginsPage.ask.before.each.task"),
                         subtitle: l10n("pluginsPage.off.tasks.in.folders.you.ve.already.allowed")
                     ) {
-                        Toggle(value: claudeAskEachTask)
+                        SettingsSwitch(value: claudeAskEachTask)
                             .onChange { emit("setClaudeAskEachTask", newValue) }
                             .accessibilityLabel(l10n("pluginsPage.ask.before.each.task"))
                             .id("claude-ask")
@@ -453,7 +447,7 @@ SettingsPage {
                         title: l10n("pluginsPage.run.builds.and.commands"),
                         subtitle: l10n("pluginsPage.lets.it.run.xcodebuild.tests.and.other.shell")
                     ) {
-                        Toggle(value: claudeAllowShell)
+                        SettingsSwitch(value: claudeAllowShell)
                             .onChange { emit("setClaudeAllowShell", newValue) }
                             .accessibilityLabel(l10n("pluginsPage.run.builds.and.commands"))
                             .id("claude-shell")
@@ -538,7 +532,7 @@ SettingsPage {
                                                 .id("app-connect-\(server.id)")
                                         }
                                     } else {
-                                        Toggle(value: server.enabled)
+                                        SettingsSwitch(value: server.enabled)
                                             .onChange { emit("setAppEnabled", server.id, newValue) }
                                             .accessibilityLabel(server.title)
                                             .id("app-toggle-\(server.id)")
@@ -578,7 +572,7 @@ SettingsPage {
                                     title: l10n("permissionPages.show.the.agent.s.cursor"),
                                     subtitle: l10n("permissionPages.a.small.blue.cursor.shows.where.the.agent")
                                 ) {
-                                    Toggle(value: server.cursorEnabled)
+                                    SettingsSwitch(value: server.cursorEnabled)
                                         .onChange { emit("setAgentCursor", server.id, newValue) }
                                         .accessibilityLabel(l10n("permissionPages.show.the.agent.s.cursor"))
                                         .id("app-cursor-\(server.id)")
@@ -815,7 +809,7 @@ SettingsPage {
 
                                     RowDivider(inset: 52)
                                     SettingsRow(title: l10n("pluginsPage.ask.before.each.call"), indented: true) {
-                                        Toggle(value: item.phoneAskFirst)
+                                        SettingsSwitch(value: item.phoneAskFirst)
                                             .onChange { emit("setPhoneAskFirst", newValue) }
                                             .accessibilityLabel(l10n("pluginsPage.ask.before.each.call"))
                                             .id("phone-ask")
