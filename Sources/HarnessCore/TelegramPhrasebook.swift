@@ -197,7 +197,7 @@ public final class TelegramPhrasebook {
         guard TelegramPhrasebook.eligible(text) else {
             return nil
         }
-        let words = TelegramChatNames.tokens(text, lemmas: true)
+        let words = TelegramChatNames.tokens(text, lemmas: !names.isEmpty)
         guard !words.isEmpty, words.count <= TelegramPhrasebook.maximumWords + 2 else {
             return nil
         }
@@ -267,10 +267,6 @@ public final class TelegramPhrasebook {
         guard TelegramPhrasebook.eligible(text) else {
             return nil
         }
-        let words = TelegramChatNames.tokens(text, lemmas: true)
-        guard !words.isEmpty, words.count <= TelegramPhrasebook.maximumWords + 2 else {
-            return nil
-        }
         var kind: Kind
         var chat: String?
         var count: Int?
@@ -295,6 +291,10 @@ public final class TelegramPhrasebook {
             count = wanted
             type = mediaType
         case .search, .day, .sentBy:
+            return nil
+        }
+        let words = TelegramChatNames.tokens(text, lemmas: chat != nil)
+        guard !words.isEmpty, words.count <= TelegramPhrasebook.maximumWords + 2 else {
             return nil
         }
         var span: TelegramChatNames.Span?

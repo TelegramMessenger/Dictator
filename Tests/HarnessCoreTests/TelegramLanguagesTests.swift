@@ -166,6 +166,19 @@ final class TelegramPhrasebookTests: XCTestCase {
         }
     }
 
+    func testPhrasesWithoutChatCandidatesKeepBareAndNamedRequestsSeparate() {
+        let phrasebook = TelegramPhrasebook(url: nil)
+        let bare = "show me all unread messages"
+        XCTAssertNotNil(phrasebook.learn(bare, intent: .unread, names: names))
+        XCTAssertEqual(phrasebook.intent(bare, names: [])?.intent, .unread)
+        XCTAssertNil(phrasebook.intent("show me all unread messages in Work", names: []))
+
+        let named = "show recent messages from Work"
+        XCTAssertNotNil(phrasebook.learn(named, intent: .lastMessages(chat: "Work", count: 5)))
+        XCTAssertNil(phrasebook.intent(named, names: []))
+        XCTAssertEqual(phrasebook.intent(named, names: names)?.intent, .lastMessages(chat: "Work", count: 5))
+    }
+
     func testARequestTheRouterSortedIsAnsweredWithoutAModelNextTimeInAnyLanguage() {
         let phrasebook = TelegramPhrasebook(url: nil)
         let lessons: [(String, TelegramIntent, String, TelegramIntent)] = [
