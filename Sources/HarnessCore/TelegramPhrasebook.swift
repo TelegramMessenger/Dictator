@@ -333,26 +333,24 @@ public final class TelegramPhrasebook {
         return insert(phrase) ? phrase : nil
     }
 
-    @discardableResult
-    func insert(_ phrase: Phrase) -> Bool {
-        lock.lock()
+    private enum Insertion {
+        case added
+        case unchanged
+        case conflict
+    }
+
+    private func insertLocked(_ phrase: Phrase) -> Insertion {
         if stored.ambiguous.contains(phrase.key) {
-            lock.unlock()
-            return false
+            return .unchanged
         }
         if let existing = stored.phrases.firstIndex(where: { $0.key == phrase.key }) {
             let old = stored.phrases[existing]
             if old.kind == phrase.kind, old.count == phrase.count, old.type == phrase.type {
-                lock.unlock()
-                return false
+                return .unchanged
             }
             stored.phrases.remove(at: existing)
             stored.ambiguous.append(phrase.key)
-            rebuild()
-            lock.unlock()
-            save()
-            journal?.log("client", "phrasebook: a phrase was sorted two ways; it goes to the router from now on")
-            return false
+            return .conflict
         }
         stored.phrases.append(phrase)
         if stored.phrases.count > TelegramPhrasebook.maximumPhrases {
@@ -360,10 +358,28 @@ public final class TelegramPhrasebook {
             let learned = stored.phrases.filter { $0.source != TelegramPhrasebook.generatedSource }.sorted { ($0.uses ?? 0, $0.added) > ($1.uses ?? 0, $1.added) }
             stored.phrases = generated + learned.prefix(max(0, TelegramPhrasebook.maximumPhrases - generated.count))
         }
-        rebuild()
+        return .added
+    }
+
+    private func logConflict() {
+        journal?.log("client", "phrasebook: a phrase was sorted two ways; it goes to the router from now on")
+    }
+
+    @discardableResult
+    func insert(_ phrase: Phrase) -> Bool {
+        lock.lock()
+        let outcome = insertLocked(phrase)
+        if outcome != .unchanged {
+            rebuild()
+        }
         lock.unlock()
-        save()
-        return true
+        if outcome != .unchanged {
+            save()
+        }
+        if outcome == .conflict {
+            logConflict()
+        }
+        return outcome == .added
     }
 
     public func observe(_ text: String) -> String? {
@@ -546,37 +562,44 @@ public final class TelegramPhrasebook {
         let prompt = TelegramPhrasebook.generationPrompt(language: language)
         let started = now()
         let result = complete(prompt.system, prompt.user)
-        var added = 0
-        var succeeded = false
-        var outcome = "failed"
+        let generated: Generated?
+        var outcome: String
         switch result {
         case let .success(raw):
-            if let generated = TelegramPhrasebook.parse(raw, language: language, now: now()) {
-                for phrase in generated.phrases where insert(phrase) {
-                    added += 1
-                }
-                lock.lock()
-                stored.languages[language, default: Language()].words = generated.words
-                stored.languages[language, default: Language()].names = generated.names
-                stored.languages[language, default: Language()].generated = now()
-                stored.languages[language, default: Language()].failed = nil
-                rebuild()
-                lock.unlock()
-                succeeded = true
-                outcome = "\(added) phrases, \(generated.words.count) words"
-            } else {
-                outcome = "an answer that didn't check out"
-            }
+            generated = TelegramPhrasebook.parse(raw, language: language, now: now())
+            outcome = "an answer that didn't check out"
         case let .failure(error):
+            generated = nil
             outcome = error.message
         }
+
+        var added = 0
+        var conflicts = 0
         lock.lock()
-        generating.remove(language)
-        if !succeeded {
+        if let generated {
+            for phrase in generated.phrases {
+                switch insertLocked(phrase) {
+                case .added: added += 1
+                case .conflict: conflicts += 1
+                case .unchanged: break
+                }
+            }
+            stored.languages[language, default: Language()].words = generated.words
+            stored.languages[language, default: Language()].names = generated.names
+            stored.languages[language, default: Language()].generated = now()
+            stored.languages[language, default: Language()].failed = nil
+            rebuild()
+            outcome = "\(added) phrases, \(generated.words.count) words"
+        } else {
             stored.languages[language, default: Language()].failed = now()
         }
+        generating.remove(language)
         lock.unlock()
+
         save()
+        for _ in 0..<conflicts {
+            logConflict()
+        }
         journal?.log("client", "phrasebook for \(language): \(outcome) in \(Int(now().timeIntervalSince(started) * 1000)) ms")
         return added
     }
