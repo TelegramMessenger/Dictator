@@ -39,19 +39,28 @@ public struct DictationLiveEdit: Equatable, Sendable {
     }
 
     public static func change(from old: String, to new: String) -> (location: Int, length: Int, text: String) {
-        let old = Array(old)
-        let new = Array(new)
-        var prefix = 0
-        while prefix < old.count, prefix < new.count, old[prefix] == new[prefix] {
-            prefix += 1
+        var oldStart = old.startIndex
+        var newStart = new.startIndex
+        while oldStart < old.endIndex, newStart < new.endIndex, old[oldStart] == new[newStart] {
+            old.formIndex(after: &oldStart)
+            new.formIndex(after: &newStart)
         }
-        var suffix = 0
-        while suffix < old.count - prefix, suffix < new.count - prefix, old[old.count - 1 - suffix] == new[new.count - 1 - suffix] {
-            suffix += 1
+
+        var oldEnd = old.endIndex
+        var newEnd = new.endIndex
+        while oldEnd > oldStart, newEnd > newStart {
+            let oldPrevious = old.index(before: oldEnd)
+            let newPrevious = new.index(before: newEnd)
+            guard old[oldPrevious] == new[newPrevious] else {
+                break
+            }
+            oldEnd = oldPrevious
+            newEnd = newPrevious
         }
-        let location = String(old[..<prefix]).utf16.count
-        let length = String(old[prefix ..< old.count - suffix]).utf16.count
-        return (location, length, String(new[prefix ..< new.count - suffix]))
+
+        let location = old[..<oldStart].utf16.count
+        let length = old[oldStart ..< oldEnd].utf16.count
+        return (location, length, String(new[newStart ..< newEnd]))
     }
 
     public static func applying(_ step: DictationLiveEditStep, to region: String) -> String {

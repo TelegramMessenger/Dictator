@@ -47,6 +47,15 @@ final class DictationLiveEditTests: XCTestCase {
         XCTAssertEqual(cafe.plan("Cafe\u{301}"), [.replace(location: 3, length: 1, text: "e\u{301}")])
     }
 
+    func testMiddleEditKeepsTheUTF16OffsetsOfTheExistingText() {
+        var edit = DictationLiveEdit()
+        _ = edit.plan("👩\u{200D}🔬 cafe\u{301} notes 🇦🇧")
+        XCTAssertEqual(
+            edit.plan("👩\u{200D}🔬 caf\u{e9} records 🇦🇧"),
+            [.replace(location: 12, length: 4, text: "record")]
+        )
+    }
+
     func testEveryPlannedStepTurnsTheOldTextIntoTheNewOne() {
         let texts = ["", "a", "Hello", "Hello world", "Hello word", "Help, world!", "Привет мир", "Привет, мир!", "x 👋 y", "x 👍 y", "Hello", ""]
         var edit = DictationLiveEdit()
