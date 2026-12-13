@@ -29,7 +29,7 @@ extension AIAssistantHistory {
         var needsAttention = records.contains { $0.delivery != nil }
         if let attention {
             var pages = AIAssistantWidgetPages(directory: directory)
-            records = records.map { pages.expanded($0) }
+            records = pages.expanded(records)
             needsAttention = needsAttention || attention(records)
         }
         return AIAssistantHistoryProbe(blank: blank, empty: !hasDraft && records.isEmpty, attention: needsAttention)
