@@ -237,10 +237,14 @@ final class AIAssistantConversationsTests: LocalAgentTestCase {
         XCTAssertTrue(store.projects.isEmpty)
     }
 
-    private func seed(_ ids: [Int32]) throws {
+    private func seed(_ ids: [Int32], reserved: [Int32]? = nil) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let conversations = ids.map { ["id": $0, "title": $0 == 0 ? "General" : "Chat \($0)", "pinned": false, "created": 1, "updated": 1] as [String: Any] }
-        try JSONSerialization.data(withJSONObject: ["conversations": conversations, "current": 0]).writeAssistantFixture(to: directory.appendingPathComponent("conversations.json"))
+        var stored: [String: Any] = ["conversations": conversations, "current": 0]
+        if let reserved {
+            stored["reserved"] = reserved
+        }
+        try JSONSerialization.data(withJSONObject: stored).writeAssistantFixture(to: directory.appendingPathComponent("conversations.json"))
     }
 
     func testFilesWithoutGroupFieldsStillLoad() throws {
@@ -332,6 +336,19 @@ final class AIAssistantConversationsTests: LocalAgentTestCase {
         XCTAssertEqual(Set(store.recents.map(\.id)), [0, listed.id], "chats shown in the chat list stay in Recents, groups don't")
         XCTAssertEqual(store.inProject("Work").map(\.id), [plain.id])
         XCTAssertTrue(store.search("team").contains { $0.id == group.id })
+    }
+
+    func testNextFreeIdUsesReservedIdsBelowAndAtTheCeiling() throws {
+        try seed([0, 5, 5], reserved: [2, 12])
+        XCTAssertEqual(AIAssistantConversations(directory: directory).nextFreeId, 13)
+
+        try seed([0, 1, 1], reserved: [2, AIAssistantConversation.maximumId])
+        XCTAssertEqual(AIAssistantConversations(directory: directory).nextFreeId, 3)
+    }
+
+    func testNextFreeIdHandlesLegacyIdsWithoutOverflow() throws {
+        try seed([0, .min, -1, -1, .max], reserved: [1])
+        XCTAssertEqual(AIAssistantConversations(directory: directory).nextFreeId, 2)
     }
 
     func testIdsReuseTheLowestFreeOnePastTheCeiling() throws {

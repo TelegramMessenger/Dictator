@@ -375,11 +375,13 @@ public final class AIAssistantConversations {
     }
 
     public var nextFreeId: Int32? {
-        let ids = Set(conversations.map(\.id)).union(reserved)
-        if let highest = ids.max(), highest >= AIAssistantConversation.maximumId {
+        let highestConversationId = conversations.lazy.map(\.id).max() ?? AIAssistantConversation.mainId
+        let highest = max(highestConversationId, reserved.max() ?? AIAssistantConversation.mainId)
+        if highest >= AIAssistantConversation.maximumId {
+            let ids = Set(conversations.lazy.map(\.id)).union(reserved)
             return (1 ... AIAssistantConversation.maximumId).first { !ids.contains($0) }
         }
-        return max(ids.max() ?? 0, AIAssistantConversation.mainId) + 1
+        return max(highest, AIAssistantConversation.mainId) + 1
     }
 
     @discardableResult
