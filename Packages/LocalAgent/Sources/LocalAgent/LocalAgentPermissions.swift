@@ -49,7 +49,10 @@ public struct LocalAgentPermissions: Codable, Equatable {
     public var enabled: Bool
     public var fullAccess: Bool
     public var actions: [String: LocalAgentRule]
-    public var blockedChats: [String]
+    public var blockedChats: [String] {
+        didSet { blockedChatKeys = Self.blockedKeys(blockedChats) }
+    }
+    private var blockedChatKeys: Set<String>
     public var maxMessages: Int
     public var writeCap: LocalAgentRule?
     public var allowedChats: Set<String>?
@@ -75,6 +78,7 @@ public struct LocalAgentPermissions: Codable, Equatable {
         self.fullAccess = fullAccess
         self.actions = actions
         self.blockedChats = blockedChats
+        self.blockedChatKeys = Self.blockedKeys(self.blockedChats)
         self.maxMessages = maxMessages
     }
 
@@ -90,6 +94,7 @@ public struct LocalAgentPermissions: Codable, Equatable {
         }
         self.actions = actions
         self.blockedChats = try container.decodeIfPresent([String].self, forKey: .blockedChats) ?? []
+        self.blockedChatKeys = Self.blockedKeys(self.blockedChats)
         self.maxMessages = max(1, min(100, try container.decodeIfPresent(Int.self, forKey: .maxMessages) ?? 30))
         let saved = (try? container.decodeIfPresent(String.self, forKey: .savedMessages)) ?? nil
         self.savedMessages = saved.map(LocalAgentRule.parse) ?? .confirm
@@ -234,12 +239,16 @@ public struct LocalAgentPermissions: Codable, Equatable {
         return isOnBlocklist(chat)
     }
 
+    private static func blockedKeys(_ chats: [String]) -> Set<String> {
+        Set(chats.map { $0.lowercased() })
+    }
+
     public func isOnBlocklist(_ chat: LocalAgentChat) -> Bool {
-        let blocked = Set(blockedChats.map { $0.lowercased() })
-        if blocked.contains(chat.id) {
+        guard !blockedChatKeys.isEmpty else { return false }
+        if blockedChatKeys.contains(chat.id) {
             return true
         }
-        if let username = chat.username?.lowercased(), blocked.contains("@" + username) {
+        if let username = chat.username?.lowercased(), blockedChatKeys.contains("@" + username) {
             return true
         }
         return false

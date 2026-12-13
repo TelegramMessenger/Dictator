@@ -2,6 +2,32 @@ import XCTest
 @testable import LocalAgent
 
 final class LocalAgentPermissionsTests: LocalAgentTestCase {
+    func testBlocklistTracksArrayChangesCopiesAndDecoding() throws {
+        let first = LocalAgentChat(id: "1", title: "First", kind: .group, username: "ab", unread: nil)
+        let second = LocalAgentChat(id: "2", title: "Second", kind: .group, username: nil, unread: nil)
+        let original = LocalAgentPermissions(blockedChats: ["@Ab"])
+        var copy = original
+        copy.blockedChats.append("2")
+        XCTAssertTrue(copy.isBlocked(second))
+        XCTAssertFalse(original.isBlocked(second))
+        copy.blockedChats[0] = "3"
+        XCTAssertFalse(copy.isBlocked(first))
+        XCTAssertTrue(original.isBlocked(first))
+
+        copy.blockedChats = ["@AB", "@ab", "2"]
+        let data = try JSONEncoder().encode(copy)
+        var decoded = try JSONDecoder().decode(LocalAgentPermissions.self, from: data)
+        XCTAssertEqual(decoded.blockedChats, copy.blockedChats)
+        XCTAssertTrue(decoded.isOnBlocklist(first))
+        XCTAssertTrue(decoded.isOnBlocklist(second))
+        decoded.blockedChats.removeAll()
+        decoded.allowedChats = ["2"]
+        XCTAssertFalse(decoded.isOnBlocklist(first))
+        XCTAssertTrue(decoded.isBlocked(first))
+        XCTAssertFalse(decoded.isBlocked(second))
+        XCTAssertTrue(decoded.meet(original).isOnBlocklist(first))
+    }
+
     func testFullAccessIsOffByDefaultAndSendsWithoutAskingOnceGiven() throws {
         var permissions = LocalAgentPermissions()
         permissions.lockdown = false
