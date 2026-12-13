@@ -9,8 +9,10 @@ enum AgentChatTitleMatch {
     private static let foldingLocale = Locale(identifier: "en_US_POSIX")
 
     static func normalized(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: foldingLocale)
-            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let folded = text.utf8.allSatisfy { $0 < 128 }
+            ? text.lowercased()
+            : text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: foldingLocale)
+        return folded.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     static func candidates(_ reference: String, among chats: [LocalAgentChat]) -> [LocalAgentChat] {
