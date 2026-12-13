@@ -2,6 +2,10 @@
 
 Chat commands, the command line, agents working together, and Loom widgets.
 
+## Search Settings
+
+Type one or more words in the Settings sidebar. Each word can match the setting name, its section or a keyword. Nonbreaking spaces and tabs separate words just like ordinary spaces.
+
 ## Connect Calendar
 
 Choose **Plugins → Calendar → Connect → Allow** to give Dictator full calendar access. You can connect before starting the VM. The Calendar row shows the number of visible calendars and their accounts, including iCloud, Exchange, CalDAV and Google accounts that sync with Calendar on this Mac.

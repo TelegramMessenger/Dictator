@@ -164,7 +164,7 @@ struct SettingsSearch: Identifiable {
     ]
 
     private static let searchableEntries = entries.map { entry in
-        (entry: entry, text: "\(entry.title) \(entry.section.title) \(entry.keywords)".lowercased())
+        (entry: entry, text: "\(entry.title) \(entry.section.title) \(entry.keywords)".lowercased() as NSString)
     }
 
     @MainActor static func results(for query: String) -> [SettingsSearch] {
@@ -172,11 +172,12 @@ struct SettingsSearch: Identifiable {
     }
 
     static func results(for query: String, setupDone: Bool) -> [SettingsSearch] {
-        let words = query.lowercased().split(separator: " ").map(String.init)
+        let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return [] }
         return searchableEntries.compactMap { candidate in
             let entry = candidate.entry
             guard setupDone || (entry.focus != "home.menuBarOnly" && entry.focus != "home.openAtLogin") else { return nil }
-            return words.allSatisfy { candidate.text.contains($0) } ? entry : nil
+            return words.allSatisfy { candidate.text.range(of: $0).location != NSNotFound } ? entry : nil
         }
     }
 }
