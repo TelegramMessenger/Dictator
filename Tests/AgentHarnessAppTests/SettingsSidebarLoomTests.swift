@@ -377,9 +377,7 @@ final class SettingsSidebarLoomTests: XCTestCase {
         XCTAssertEqual(overview.width, 22, accuracy: 0.5)
         XCTAssertEqual(overview.height, 22, accuracy: 0.5)
         XCTAssertTrue(view.bounds.contains(overview), "\(overview) outside \(view.bounds)")
-        // Flipped: the first row sits below the search field (38 top + 30 field + 6 bottom).
-        XCTAssertGreaterThan(overview.minY, 74)
-        XCTAssertLessThan(overview.minY, 140)
+        XCTAssertEqual(overview.minY, 90, accuracy: 0.5)
         // Row padding 10 + 8 inside the row.
         XCTAssertEqual(overview.minX, 18, accuracy: 0.5)
 
@@ -430,10 +428,10 @@ final class SettingsSidebarLoomTests: XCTestCase {
         func assertPill(on section: Section, line: UInt = #line) throws {
             let pill = try renderedFrame("sidebar-selection", in: view)
             let row = try renderedFrame("sidebar-section-\(section.rawValue)", in: view)
-            XCTAssertEqual(pill, row, line: line)
+            XCTAssertEqual(pill, row.insetBy(dx: 0, dy: 2), line: line)
             XCTAssertEqual(pill.minX, 10, accuracy: 0.5, line: line)
             XCTAssertEqual(pill.width, SettingsSidebarLoomView.width - 20, accuracy: 0.5, line: line)
-            XCTAssertEqual(pill.height, 34, accuracy: 0.5, line: line)
+            XCTAssertEqual(pill.height, 30, accuracy: 0.5, line: line)
             // The selected-style copy lines up with the real rows underneath.
             XCTAssertEqual(try renderedFrame("sidebar-selection-content", in: view).origin,
                            try renderedFrame("sidebar-rows", in: view).origin, line: line)

@@ -95,10 +95,7 @@ SettingsPage {
     SectionNote(text: l10n("memoryPage.everything.stays.on.this.mac.say.remember.or"))
     SectionGap(height: 10)
 
-    HStack(spacing: 0, alignment: .center) {
-        Segments(titles: tabTitles, selected: learnedTab ? 1 : 0, compact: true).onChange { emit("selectTab", newValue) }.accessibilityLabel(l10n("computerPage.memory")).id("memory-tabs")
-        Spacer()
-    }.fillWidth()
+    PageTabs(titles: tabTitles, selected: learnedTab ? 1 : 0, label: l10n("computerPage.memory"), id: "memory-tabs")
 
     if !learnedTab {
         for group in slice(savedGroups, 0, 10) key group.id {

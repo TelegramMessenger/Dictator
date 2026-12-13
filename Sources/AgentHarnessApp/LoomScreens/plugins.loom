@@ -241,13 +241,7 @@ SettingsPage {
         subtitle: l10n("pluginsPage.give.the.agent.new.abilities.you.can.also")
     )
 
-    HStack(spacing: 0, alignment: .center) {
-        Segments(titles: tabTitles, selected: tabIndex, compact: true)
-            .onChange { emit("selectTab", newValue) }
-            .accessibilityLabel(l10n("homePage.plugins"))
-            .id("plugins-tabs")
-        Spacer()
-    }.fillWidth()
+    PageTabs(titles: tabTitles, selected: tabIndex, label: l10n("homePage.plugins"), id: "plugins-tabs")
 
     SectionGap(height: 10)
     SettingsCard {

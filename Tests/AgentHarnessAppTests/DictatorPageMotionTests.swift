@@ -34,6 +34,52 @@ final class DictatorPageMotionTests: XCTestCase {
         XCTAssertEqual(loom.absoluteFrame(icon).size, NSMakeSize(28, 28))
     }
 
+    func testSettingsTabsUseTheLegacyGlassGeometryAndSendSelections() throws {
+        let controller = HarnessController.preview()
+        for (section, id) in [(Section.computer, "computer"), (.plugins, "plugins"), (.memory, "memory"), (.telegram, "telegram")] {
+            let plugins = PluginsPageState()
+            plugins.tab = .forYou
+            let page = try XCTUnwrap(DictatorLoomPages.makePage(for: section, controller: controller, pluginsState: plugins, invalidate: {}))
+            let view = try DictatorLoomPageView(page: page)
+            let loom = view.loomView
+            loom.updateNow()
+            let row = try XCTUnwrap(loom.element(id: "page-tabs"))
+            let tabs = try XCTUnwrap(loom.element(id: "\(id)-tabs"))
+            let action = try XCTUnwrap(tabs.style.onChange)
+            XCTAssertTrue(tabs.style.overlapping)
+            XCTAssertEqual(loom.absoluteFrame(tabs).height, 30)
+            XCTAssertEqual(loom.absoluteFrame(row).height, 46)
+            XCTAssertEqual(loom.absoluteFrame(tabs).minY - loom.absoluteFrame(row).minY, 4)
+            let before = page.makeState()
+            loom.runtime.perform(action: action, on: tabs, arguments: [.int(1)])
+            let after = page.makeState()
+            let turn = try XCTUnwrap(DictatorPageMotion.Turn(screen: id, before: before, after: after), id)
+            XCTAssertEqual(turn.anchor, "page-tabs")
+            XCTAssertEqual(turn.travel, 1)
+            XCTAssertFalse(turn.rises)
+            XCTAssertEqual(DictatorPageMotion.Turn(screen: id, before: after, after: before)?.travel, -1)
+        }
+    }
+
+    func testScrollingPresentsTheLoomTitleBarAndReturnsToTop() throws {
+        let page = try XCTUnwrap(DictatorLoomPages.makePage(for: .plugins, controller: HarnessController.preview(), invalidate: {}))
+        let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 220))
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = view
+        view.loomView.updateNow()
+        XCTAssertTrue(view.loomView.scroll(id: DictatorTitleLift.scrollID, toOffset: 80, animated: false))
+        let bar = try XCTUnwrap(view.subviews.compactMap { $0 as? DictatorTitleLift }.first)
+        XCTAssertFalse(bar.isHidden)
+        let titleLoom = try XCTUnwrap(bar.subviews.first as? LoomView)
+        let button = try XCTUnwrap(titleLoom.element(id: "title-bar-button"))
+        XCTAssertEqual(titleLoom.runtime.value(of: "title"), .string(L10n.tr("homePage.plugins")))
+        XCTAssertNotNil(titleLoom.element(id: "title-bar-large")?.renderObject as? CALayer)
+        titleLoom.runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button)
+        bar.refresh()
+        XCTAssertEqual(view.loomView.scrollElement(id: DictatorTitleLift.scrollID)?.scrollOffset.y, 0)
+        XCTAssertTrue(bar.isHidden)
+    }
+
     func testMotionIsNoOpWithoutWindow() throws {
         let view = try secretsPage()
         let root = NSView(frame: NSMakeRect(0, 0, 900, 600))

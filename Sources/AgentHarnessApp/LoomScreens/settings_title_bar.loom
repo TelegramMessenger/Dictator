@@ -1,0 +1,20 @@
+state title = ""
+state icon = ""
+
+ZStack(alignment: .center) {
+    Rect().fillWidth().fillHeight()
+        .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 33.6)
+        .gradient(colors: ["groupedBackground", "clear"], angle: 90)
+        .id("title-bar-veil")
+
+    Button {
+        HStack(spacing: 7, alignment: .center) {
+            if icon != "" {
+                Image(icon).frame(width: 18, height: 18).id("title-bar-icon")
+            }
+            Text(title).font(.caption).color(.text).lineLimit(1).id("title-bar-small")
+        }
+    }.onTap { emit("scrollToTop") }.pressOpacity(0.55).accessibilityLabel(title).id("title-bar-button")
+
+    Text(title).font(.title).color(.text).lineLimit(1).opacity(0).id("title-bar-large")
+}.fillWidth().fillHeight()

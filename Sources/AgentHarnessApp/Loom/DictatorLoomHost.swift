@@ -87,6 +87,9 @@ final class DictatorLoomPageView: NSView {
     let page: any DictatorLoomPage
     let loomView: LoomView
     private var lastState: [String: Value] = [:]
+    private var titleLift: DictatorTitleLift?
+
+    override var isFlipped: Bool { true }
 
     init(page: any DictatorLoomPage, frame: NSRect = NSMakeRect(0, 0, 720, 600)) throws {
         self.page = page
@@ -115,6 +118,12 @@ final class DictatorLoomPageView: NSView {
                 self?.page.handle(event: event, args: args)
             }
         }
+        loomView.onScroll = { [weak self] scroll in
+            MainActor.assumeIsolated {
+                guard scroll.style.id == DictatorTitleLift.scrollID else { return }
+                self?.refreshTitleLift()
+            }
+        }
         addSubview(loomView)
     }
 
@@ -125,10 +134,14 @@ final class DictatorLoomPageView: NSView {
     override func layout() {
         super.layout()
         loomView.frame = bounds
+        titleLift?.frame.size.width = bounds.width
     }
 
     func syncState() {
         let next = page.makeState()
+        let turn = DictatorPageMotion.active(self) ? DictatorPageMotion.Turn(screen: page.screenID, before: lastState, after: next) : nil
+        let anchor = turn.flatMap { loomView.element(id: $0.anchor) }.map { loomView.absoluteFrame($0) }
+        let ghost = anchor.flatMap { DictatorPageMotion.captureTurn($0, in: self) }
         var changed = false
         for (key, value) in next {
             if lastState[key] != value || loomView.runtime.value(of: key) != value {
@@ -138,12 +151,29 @@ final class DictatorLoomPageView: NSView {
         }
         lastState = next
         if changed {
-            loomView.updateNow()
+            loomView.updateNow(quietAppears: anchor != nil)
+            if let turn, let anchor {
+                DictatorPageMotion.animateTurn(turn, from: anchor, ghost: ghost, in: self)
+            }
+            refreshTitleLift()
+        }
+    }
+
+    private func refreshTitleLift() {
+        if let titleLift {
+            titleLift.refresh()
+        } else if window != nil,
+                  loomView.element(id: DictatorTitleLift.titleID) != nil,
+                  let scroll = loomView.scrollElement(id: DictatorTitleLift.scrollID), scroll.scrollOffset.y > 0,
+                  let bar = try? DictatorTitleLift(page: loomView, width: bounds.width) {
+            titleLift = bar
+            addSubview(bar, positioned: .above, relativeTo: loomView)
         }
     }
 
     func updateTheme() {
         loomView.update(theme: DictatorLoomTheme.context())
+        titleLift?.updateTheme()
         page.updateTheme()
     }
 

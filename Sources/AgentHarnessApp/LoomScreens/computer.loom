@@ -170,13 +170,7 @@ component ComputerHeaderAndTabs(hasMoreActions, tabTitles, tabIndex) {
         }.padding(top: 28)
     }.fillWidth()
 
-    HStack(spacing: 0, alignment: .center) {
-        Segments(titles: tabTitles, selected: tabIndex, compact: true)
-            .onChange { emit("selectTab", newValue) }
-            .accessibilityLabel(l10n("computerPage.computer"))
-            .id("computer-tabs")
-        Spacer()
-    }.fillWidth()
+    PageTabs(titles: tabTitles, selected: tabIndex, label: l10n("computerPage.computer"), id: "computer-tabs")
 }
 
 if tabIndex == 1 && desktopInstalled {
@@ -186,7 +180,7 @@ if tabIndex == 1 && desktopInstalled {
             ComputerHeaderAndTabs(hasMoreActions: hasMoreActions, tabTitles: tabTitles, tabIndex: tabIndex)
             SectionGap(height: 12)
             Media("desktop-view").fillWidth().grow(1).id("computer-desktop-media")
-        }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2)
+        }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2).id("page-content")
         Spacer()
     }.fillWidth().fillHeight().background(.groupedBackground)
 } else if tabIndex == 2 {
@@ -237,7 +231,7 @@ if tabIndex == 1 && desktopInstalled {
             }
             SectionGap(height: 10)
             Media("activity-log").fillWidth().grow(1).id("computer-activity-log")
-        }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2)
+        }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2).id("page-content")
         Spacer()
     }.fillWidth().fillHeight().background(.groupedBackground)
 } else {
@@ -262,7 +256,7 @@ SettingsPage {
                     title: l10n("computerPage.lockdown.mode.is.on"),
                     subtitle: lockdownSubtitle
                 ).id("computer-lockdown")
-            }
+            }.id("computer-lockdown-card")
         }
 
         SectionCaption(text: l10n("computerPage.usage")).id("computer-usage-caption")

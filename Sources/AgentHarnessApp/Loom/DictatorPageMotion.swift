@@ -48,6 +48,27 @@ enum DictatorPageMotion {
     private static let holdKey = "headerHold"
     private static weak var flying: CALayer?
 
+    struct Turn {
+        let anchor: String
+        let travel: CGFloat
+        let rises: Bool
+
+        init?(screen: String, before: [String: Value], after: [String: Value]) {
+            let key: String
+            switch screen {
+            case "computer", "plugins": key = "tabIndex"
+            case "memory": key = "learnedTab"
+            case "telegram": key = "activityTab"
+            case "home": key = "heroDone"
+            default: return nil
+            }
+            guard let old = before[key], let new = after[key], old != new else { return nil }
+            rises = screen == "home"
+            anchor = rises ? "home-hero" : "page-tabs"
+            travel = (new.asInt ?? (new == .bool(true) ? 1 : 0)) > (old.asInt ?? (old == .bool(true) ? 1 : 0)) ? 1 : -1
+        }
+    }
+
     static func active(_ view: NSView) -> Bool {
         guard SettingsMotion.enabled, let window = view.window else { return false }
         return window.isVisible && window.occlusionState.contains(.visible)
@@ -79,6 +100,10 @@ enum DictatorPageMotion {
     }
 
     static func leave(_ ghost: NSView, travel: CGFloat) {
+        leave(ghost, axis: "transform.translation.y", distance: -12 * travel, duration: 0.09)
+    }
+
+    private static func leave(_ ghost: NSView, axis: String, distance: CGFloat, duration: Double) {
         guard let layer = ghost.layer else {
             ghost.removeFromSuperview()
             return
@@ -90,17 +115,83 @@ enum DictatorPageMotion {
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 1
         fade.toValue = 0
-        fade.duration = 0.09
+        fade.duration = duration
         fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        let leave = CABasicAnimation(keyPath: "transform.translation.y")
+        let leave = CABasicAnimation(keyPath: axis)
         leave.fromValue = 0
-        leave.toValue = -12 * travel
-        leave.duration = 0.09
+        leave.toValue = distance
+        leave.duration = duration
         leave.timingFunction = CAMediaTimingFunction(name: .easeIn)
         layer.opacity = 0
         layer.add(fade, forKey: "fade")
         layer.add(leave, forKey: "leave")
         CATransaction.commit()
+    }
+
+    static func captureTurn(_ anchor: CGRect, in view: DictatorLoomPageView) -> DictatorPageGhost? {
+        guard let root = view.window?.contentView, root.isFlipped else { return nil }
+        var area = view.convert(view.visibleRect, to: root).intersection(root.bounds)
+        let top = max(area.minY, view.convert(anchor, to: root).maxY)
+        area = CGRect(x: area.minX, y: top, width: area.width, height: area.maxY - top)
+        guard area.height > 1, let image = capture(area, in: root) else { return nil }
+        return DictatorPageGhost(frame: view.convert(area, from: root), image: image)
+    }
+
+    static func animateTurn(_ turn: Turn, from before: CGRect, ghost: DictatorPageGhost?, in view: DictatorLoomPageView) {
+        let loom = view.loomView
+        let axis = turn.rises ? "transform.translation.y" : "transform.translation.x"
+        if let ghost {
+            view.addSubview(ghost, positioned: .above, relativeTo: loom)
+            leave(ghost, axis: axis, distance: (turn.rises ? -12 : -22) * turn.travel, duration: turn.rises ? 0.14 : 0.1)
+        }
+        guard let anchor = loom.element(id: turn.anchor), let content = loom.element(id: contentID) else { return }
+        let frame = loom.absoluteFrame(anchor)
+        let shift = before.minY - frame.minY
+        let visible = view.convert(view.visibleRect, to: loom)
+        var order = 0
+        for block in content.layoutChildren where !block.style.hidden {
+            let rect = loom.absoluteFrame(block)
+            guard rect.intersects(visible) else { continue }
+            let enters = rect.minY >= frame.maxY - 0.5
+            let layers = layers(of: block, in: loom)
+            if enters && !layers.isEmpty {
+                let delay = (turn.rises ? 0.1 : 0.065) + Double(min(order, 10)) * (turn.rises ? 0.03 : 0.012)
+                for (layer, sign) in layers {
+                    let slide = spring(axis, from: (turn.rises ? 20 * sign : 22) * turn.travel, stiffness: turn.rises ? 300 : 400, damping: turn.rises ? 28 : 34)
+                    slide.beginTime = layer.settingsBegin(delay)
+                    slide.fillMode = .backwards
+                    slide.isAdditive = true
+                    let fade = CABasicAnimation(keyPath: "opacity")
+                    fade.fromValue = 0
+                    fade.toValue = layer.opacity
+                    fade.duration = turn.rises ? 0.26 : 0.2
+                    fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    fade.beginTime = slide.beginTime
+                    fade.fillMode = .backwards
+                    layer.add(fade, forKey: "turnFade")
+                    layer.add(slide, forKey: "turnSlide")
+                }
+                order += 1
+            }
+            if abs(shift) > 0.5 {
+                for (layer, sign) in layers {
+                    let glide = spring("transform.translation.y", from: shift * sign, stiffness: 300, damping: 32)
+                    glide.isAdditive = true
+                    layer.add(glide, forKey: "turnGlide")
+                }
+            }
+        }
+    }
+
+    private static func spring(_ axis: String, from: CGFloat, stiffness: CGFloat, damping: CGFloat) -> CASpringAnimation {
+        let animation = CASpringAnimation(keyPath: axis)
+        animation.fromValue = from
+        animation.toValue = 0
+        animation.mass = 1
+        animation.stiffness = stiffness
+        animation.damping = damping
+        animation.duration = animation.settlingDuration
+        return animation
     }
 
     /// Cascades the top-level blocks of a Loom page (header, captions, cards) like the legacy table rows.

@@ -303,7 +303,7 @@ SettingsPage(embedded: embedded) {
                 title: l10n("computerPage.lockdown.mode.is.on"),
                 subtitle: lockdownSubtitle
             ).id("home-lockdown")
-        }
+        }.id("home-lockdown-card")
     }
 
     if showJourney {

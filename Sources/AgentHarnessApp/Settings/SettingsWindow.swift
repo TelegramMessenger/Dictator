@@ -951,6 +951,16 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         if next.paired, !previous.paired {
             track.linked = Date()
         }
+        if next.fullAccess, !previous.fullAccess, section == .telegram {
+            let colors = SettingsTheme.monochrome ? [SettingsTheme.palette.text, SettingsTheme.palette.grayText] : [SettingsColors.amber, SettingsColors.rose, SettingsColors.violet]
+            DictatorCardMotion.sweep("telegram-access-card", in: loomPageView, colors: colors)
+        }
+        if next.lockdown, !previous.lockdown, section == .overview || section == .computer {
+            let card = section == .overview ? "home-lockdown-card" : "computer-lockdown-card"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak page = loomPageView] in
+                DictatorCardMotion.clamp(card, in: page, color: SettingsTheme.tint(SettingsColors.violet))
+            }
+        }
         if let linked = track.linked, section == .overview || rehearsing, window.isKeyWindow {
             track.linked = nil
             if Date().timeIntervalSince(linked) < 300 {
@@ -969,8 +979,17 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         stage.readyCelebrated = true
         if let homePage = loomPageView?.page as? HomeLoomPage {
             homePage.celebrateReady()
+            playReadySweep(in: loomPageView)
         } else if let labPage = loomPageView?.page as? SetupLabLoomPage {
             labPage.celebrateReady()
+            playReadySweep(in: labPage.homePageView)
+        }
+    }
+
+    private func playReadySweep(in page: DictatorLoomPageView?) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak page] in
+            let colors = SettingsTheme.monochrome ? [SettingsTheme.palette.text, SettingsTheme.palette.grayText] : [SettingsColors.mint, SettingsColors.accent, SettingsColors.violet]
+            DictatorCardMotion.sweep("home-ready", in: page, colors: colors)
         }
     }
 
