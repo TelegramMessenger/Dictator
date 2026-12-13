@@ -160,20 +160,23 @@ public enum DictationCleanup {
         }
         let lhs = Array(first)
         let rhs = Array(second)
-        guard min(lhs.count, rhs.count) >= 4, abs(lhs.count - rhs.count) <= 2 else {
+        let limit = 2
+        guard min(lhs.count, rhs.count) >= 4, abs(lhs.count - rhs.count) <= limit else {
             return false
         }
         var row = Array(0 ... rhs.count)
         for i in 1 ... lhs.count {
-            var diagonal = row[0]
-            row[0] = i
-            for j in 1 ... rhs.count {
+            let start = max(1, i - limit)
+            let end = min(rhs.count, i + limit)
+            var diagonal = row[start - 1]
+            row[start - 1] = start == 1 ? i : limit + 1
+            for j in start ... end {
                 let above = row[j]
                 row[j] = min(min(row[j] + 1, row[j - 1] + 1), diagonal + (lhs[i - 1] == rhs[j - 1] ? 0 : 1))
                 diagonal = above
             }
         }
-        return row[rhs.count] <= 2
+        return row[rhs.count] <= limit
     }
 
     private static let quotes: [Character: Character] = ["\"": "\"", "'": "'", "“": "”", "«": "»", "„": "“", "`": "`"]

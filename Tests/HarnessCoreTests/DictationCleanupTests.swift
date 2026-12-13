@@ -105,6 +105,19 @@ final class DictationCleanupTests: XCTestCase {
         XCTAssertNil(accept(heard, "So the plan for next week is that we finish the report on Monday"))
     }
 
+    func testCleanupKeepsTheTwoEditLimitForLongFinalWords() {
+        let start = "please check the last word "
+        let tail = String(repeating: "ab", count: 80)
+        let original = start + "cat" + tail
+        let longer = start + "xycat" + tail
+        let changed = start + "cot" + tail + "z"
+        XCTAssertEqual(accept(original, longer), longer)
+        XCTAssertEqual(accept(longer, original), original)
+        XCTAssertEqual(accept(original, changed), changed)
+        XCTAssertNil(accept(original, start + "dog" + tail))
+        XCTAssertNil(accept(start + "dog" + tail, original))
+    }
+
     func testSmallCorrectionsOfShortTextsAreAccepted() {
         XCTAssertEqual(accept("dont do that", "Don't do that."), "Don't do that.")
         XCTAssertEqual(accept("im going home", "I'm going home."), "I'm going home.")
