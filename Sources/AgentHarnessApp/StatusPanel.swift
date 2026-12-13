@@ -10,6 +10,7 @@ struct StatusPanelCommand {
         case start
         case stop
         case open
+        case copyDictation
         case restart
         case check
         case quit
@@ -47,7 +48,7 @@ struct StatusPanelModel {
     }
 
     @MainActor
-    static func make(_ controller: HarnessController, open: @escaping (Section?, String?) -> Void) -> StatusPanelModel {
+    static func make(_ controller: HarnessController, history: DictationHistory? = nil, open: @escaping (Section?, String?) -> Void) -> StatusPanelModel {
         let telegram = controller.telegramConnected ? L10n.tr("settingsWindow.telegram.connected") : controller.telegramAppProblem.map { L10n.tr("statusPanel.telegram", L10n.argument(HomeSettingsPage.problemSummary($0).lowercased())) } ?? L10n.tr("settingsWindow.telegram.not.connected")
         let model = !controller.model.isEmpty && controller.hasModelKey ? controller.model : nil
         let busy = controller.stopping || controller.isBusy
@@ -69,6 +70,10 @@ struct StatusPanelModel {
             agent.append(StatusPanelCommand(role: .start, symbol: "play.fill", color: SettingsColors.mint, title: L10n.tr("dictationOnboardingView.start.agent"), enabled: controller.canStart, stays: true, run: { controller.start() }))
         }
         agent.append(StatusPanelCommand(role: .open, symbol: "macwindow", color: SettingsColors.accent, title: L10n.tr("statusPanel.open.dictator"), run: { open(nil, nil) }))
+        let history = history ?? .shared
+        if history.lastText != nil {
+            agent.append(StatusPanelCommand(role: .copyDictation, symbol: "doc.on.doc", color: SettingsColors.accent, title: L10n.tr("dictationHistory.copyLast"), run: { history.copyLast() }))
+        }
         var app: [StatusPanelCommand] = []
         if let update = controller.appUpdateReady {
             app.append(StatusPanelCommand(role: .restart, symbol: "arrow.triangle.2.circlepath", color: SettingsColors.mint, title: L10n.tr("statusPanel.restart.to.update.to", L10n.argument(update.title)), run: { controller.installAppUpdate() }))
