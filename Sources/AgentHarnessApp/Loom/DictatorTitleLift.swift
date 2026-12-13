@@ -7,6 +7,7 @@ final class DictatorTitleLift: NSView {
     static let height: CGFloat = 56
     static let scrollID = "page-scroll"
     static let titleID = "page-header-title"
+    private static let titleShrink: CGFloat = 13.0 / 22.0
 
     private let bar: LoomView
     private weak var page: LoomView?
@@ -68,8 +69,8 @@ final class DictatorTitleLift: NSView {
 
     func refresh() {
         let running = sample()
-        guard running, clock == nil else { return }
-        let link = displayLink(target: self, selector: #selector(tick(_:)))
+        guard running, clock == nil, let page else { return }
+        let link = page.displayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         clock = link
         timestamp = 0
@@ -134,7 +135,6 @@ final class DictatorTitleLift: NSView {
         let compactTitle = bar.absoluteFrame(small)
         let fullTitle = bar.convert(page.absoluteFrame(title), from: page).offsetBy(dx: 0, dy: displacement)
         let amount = lift.value
-        let target = morph ? Self.between(fullTitle, compactTitle, at: amount) : compactTitle
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if morph {
@@ -148,8 +148,23 @@ final class DictatorTitleLift: NSView {
             restoreSources()
         }
         (bar.element(id: "title-bar-veil")?.renderObject as? CALayer)?.opacity = Float(amount)
-        place(small, at: target, opacity: Float(amount))
-        place(large, at: target, opacity: morph ? Float(1 - amount) : 0)
+        if morph && amount < 1 {
+            let largeFrame = bar.absoluteFrame(large)
+            let largeBaseline = bar.textSystem.firstBaseline(large) ?? largeFrame.height
+            let smallBaseline = bar.textSystem.firstBaseline(small) ?? compactTitle.height
+            let sourceBaseline = page.textSystem.firstBaseline(title) ?? largeBaseline
+            let remaining = 1 - amount
+            let x = fullTitle.minX * remaining + compactTitle.minX * amount
+            let baseline = (fullTitle.minY + sourceBaseline) * remaining + (compactTitle.minY + smallBaseline) * amount
+            let width = largeFrame.width * remaining + compactTitle.width * amount
+            let largeScale = remaining + Self.titleShrink * amount
+            let smallScale = largeScale / Self.titleShrink
+            place(large, at: CGRect(x: x, y: baseline - largeBaseline * largeScale, width: width, height: largeFrame.height * largeScale), opacity: Float(remaining))
+            place(small, at: CGRect(x: x, y: baseline - smallBaseline * smallScale, width: width, height: compactTitle.height * smallScale), opacity: Float(amount))
+        } else {
+            place(small, at: compactTitle, opacity: Float(amount))
+            place(large, at: bar.absoluteFrame(large), opacity: 0)
+        }
         if let icon, let mark = bar.element(id: "title-bar-icon") {
             let rest = bar.absoluteFrame(mark)
             let from = bar.convert(page.absoluteFrame(icon), from: page).offsetBy(dx: 0, dy: displacement)
