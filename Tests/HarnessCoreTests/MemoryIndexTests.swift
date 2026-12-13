@@ -51,6 +51,22 @@ final class MemoryIndexTests: XCTestCase {
         XCTAssertEqual(hits.map(\.keyword), [9, 3, 2, 2, 2, 2])
     }
 
+    func testLongKeywordQueriesKeepUniqueWeightsAndUnicodeFallback() {
+        let memory = UserMemory(url: nil, journal: Journal(url: nil))
+        let query = "oak pine pines maple spruce birch cedar willow ash elm fir pine"
+        let texts = [
+            "oaks",
+            "pineset pineset pine",
+            "pineé, spruceé",
+            "oak oak maples spruces ash",
+            "oak oak"
+        ]
+        let dates = texts.indices.map { Date(timeIntervalSince1970: Double($0)) }
+        let hits = memory.rank(query, texts, dates: dates)
+        XCTAssertEqual(hits.map(\.offset), [3, 2, 1, 4])
+        XCTAssertEqual(hits.map(\.keyword), [9, 5, 4, 2])
+    }
+
     func testEqualKeywordsMatchAcrossUnicodeSpellings() {
         let memory = UserMemory(url: nil, journal: Journal(url: nil))
         let dates = [Date(timeIntervalSince1970: 1), Date(timeIntervalSince1970: 2)]
