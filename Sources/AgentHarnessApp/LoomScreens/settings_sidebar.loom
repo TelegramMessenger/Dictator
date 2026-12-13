@@ -67,12 +67,14 @@ component SidebarBadgePill(value, selected) {
 }
 
 component SidebarGroupTitle(title, selected) {
-    Text(title)
-        .font(size: 11.5, weight: .medium)
-        .color(selected ? "accentText@0.55" : .secondary)
-        .lineLimit(1)
-        .padding(top: 12, bottom: 4, leading: 8, trailing: 8)
-        .fillWidth()
+    VStack(spacing: 0, alignment: .leading) {
+        Spacer().grow(1)
+        Text(title)
+            .font(size: 12, weight: .medium)
+            .color(selected ? "accentText@0.55" : .secondary)
+            .lineLimit(1)
+            .padding(bottom: 4, leading: 8, trailing: 8)
+    }.frame(height: 30).fillWidth()
 }
 
 component SidebarRowContent(item, selected, iconID) {
@@ -83,7 +85,7 @@ component SidebarRowContent(item, selected, iconID) {
                 .id(iconID)
         }
         Text(item.title)
-            .font(size: 13, weight: .medium)
+            .font(size: 13)
             .color(selected ? .accentText : .text)
             .lineLimit(1)
             .grow(1)
@@ -94,44 +96,46 @@ component SidebarRowContent(item, selected, iconID) {
         }
     }
     .padding(h: 8)
-    .frame(height: 34)
+    .frame(height: 30)
     .fillWidth()
 }
 
 VStack(spacing: 0, alignment: .leading) {
     VStack(spacing: 0, alignment: .leading) {
-        HStack(spacing: 6, alignment: .center) {
-            Image("magnifyingglass")
-                .color(.secondary)
-                .frame(width: 13, height: 13)
-            TextField(l10n("settingsWindow.search"), text: $query)
-                .fillWidth()
-                .onChange { emit("search", newValue) }
-                .onTap { emit("submitSearch") }
-                .accessibilityLabel(l10n("settingsWindow.search"))
-                .id("sidebar-search")
-            if query != "" {
-                Button {
-                    ZStack(alignment: .center) {
-                        Image("xmark.circle.fill")
-                            .color(.secondary)
-                            .frame(width: 13, height: 13)
+        ZStack(alignment: .center) {
+            HStack(spacing: 8, alignment: .center) {
+                Image("magnifyingglass").color(.secondary).frame(width: 16, height: 16).opacity(query == "" ? 0 : 1)
+                TextField("", text: $query)
+                    .font(.body)
+                    .frame(height: 18)
+                    .fillWidth()
+                    .onChange { emit("search", newValue) }
+                    .onTap { emit("submitSearch") }
+                    .accessibilityLabel(l10n("settingsWindow.search"))
+                    .id("sidebar-search")
+                if query != "" {
+                    Button {
+                        Image("xmark.circle.fill").color(.secondary).frame(width: 15, height: 15)
                     }
                     .frame(width: 20, height: 20)
+                    .onTap { clearQuery() }
+                    .accessibilityLabel(l10n("computerPage.clear"))
+                    .id("sidebar-search-clear")
                 }
-                .frame(width: 20, height: 20)
-                .onTap { clearQuery() }
-                .accessibilityLabel(l10n("computerPage.clear"))
-                .id("sidebar-search-clear")
+            }.padding(h: 12).fillWidth()
+            if query == "" {
+                HStack(spacing: 8, alignment: .center) {
+                    Image("magnifyingglass").color(.secondary).frame(width: 16, height: 16)
+                    Text(l10n("settingsWindow.search")).font(.body).color(.secondary)
+                }.hitThrough().accessibility(role: "none")
             }
         }
-        .padding(h: 8)
         .frame(height: 30)
         .fillWidth()
         .background("text@0.07")
-        .cornerRadius(8)
+        .cornerRadius(15)
     }
-    .padding(top: 38, bottom: 6, leading: 10, trailing: 10)
+    .padding(top: 43, bottom: 11, leading: 10, trailing: 10)
     .fillWidth()
 
     ScrollView {
@@ -194,7 +198,7 @@ VStack(spacing: 0, alignment: .leading) {
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0, alignment: .leading) {
                         for group in groups key group.id {
-                            VStack(spacing: 2, alignment: .leading) {
+                            VStack(spacing: 0, alignment: .leading) {
                                 if group.title != "" {
                                     SidebarGroupTitle(title: group.title, selected: false)
                                         .id("sidebar-group-\(group.id)")
@@ -203,11 +207,12 @@ VStack(spacing: 0, alignment: .leading) {
                                     Button {
                                         SidebarRowContent(item: item, selected: false, iconID: "sidebar-icon-\(item.id)")
                                             .background(!item.selected && hoveredRowID == item.id ? "text@0.06" : .clear)
-                                            .cornerRadius(8)
+                                            .cornerRadius(10)
+                                            .margin(v: 2)
                                     }
                                     .frame(height: 34)
                                     .fillWidth()
-                                    .cornerRadius(8)
+                                    .pressOpacity(1)
                                     .onTap { emit("selectSection", item.id) }
                                     .onHover { onRowHover(item.id, hovering) }
                                     .accessibilityLabel(item.badge > 0 ? "\(item.title), \(item.badge)" : item.title)
@@ -225,35 +230,35 @@ VStack(spacing: 0, alignment: .leading) {
                         ZStack(alignment: .topLeading) {
                             VStack(spacing: 0, alignment: .leading) {
                                 for group in groups key group.id {
-                                    VStack(spacing: 2, alignment: .leading) {
+                                    VStack(spacing: 0, alignment: .leading) {
                                         if group.title != "" {
                                             SidebarGroupTitle(title: group.title, selected: true)
                                         }
                                         for item in group.items key item.id {
-                                            SidebarRowContent(item: item, selected: true, iconID: "")
+                                            SidebarRowContent(item: item, selected: true, iconID: "").margin(v: 2)
                                         }
                                     }
                                     .fillWidth()
                                 }
                             }
                             .fillWidth()
-                            .offset(y: -selectionY)
+                            .offset(y: -selectionY - 2)
                             .animation(selectionSpring(selectionSlides))
                             .id("sidebar-selection-content")
                         }
                         .fillWidth()
-                        .frame(height: 34)
+                        .frame(height: 30)
                         .background(.accent)
-                        .cornerRadius(8)
+                        .cornerRadius(10)
                         .clip()
-                        .offset(y: selectionY)
+                        .offset(y: selectionY + 2)
                         .animation(selectionSpring(selectionSlides))
                         .hitThrough()
                         .accessibility(role: "none")
                         .id("sidebar-selection")
                     }
                 }
-                .padding(h: 10, v: 2)
+                .padding(h: 10)
                 .fillWidth()
             }
         }
@@ -269,7 +274,7 @@ VStack(spacing: 0, alignment: .leading) {
                 HStack(spacing: 8, alignment: .center) {
                     ZStack(alignment: .center) {
                         if statusBusy {
-                            Spinner().id("sidebar-status-spinner")
+                            SettingsSpinner().id("sidebar-status-spinner")
                         } else {
                             SidebarStatusDot(kind: statusColorKind).id("sidebar-status-dot")
                         }

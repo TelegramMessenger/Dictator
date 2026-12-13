@@ -14,7 +14,7 @@ SettingsPage {
 
     SettingsCard {
         SettingsRow(icon: "icon:applescript.fill:gray", title: l10n("permissionPages.let.the.agent.run.approved.mac.scripts"), subtitle: l10n("permissionPages.only.the.fixed.scripts.below.with.your.rules")) {
-            Toggle(value: macEnabled).onChange { emit("setMacEnabled", newValue) }.accessibilityLabel(l10n("permissionPages.let.the.agent.run.approved.mac.scripts")).id("mac-enabled")
+            SettingsSwitch(value: macEnabled).onChange { emit("setMacEnabled", newValue) }.accessibilityLabel(l10n("permissionPages.let.the.agent.run.approved.mac.scripts")).id("mac-enabled")
         }
     }
     SectionNote(text: l10n("permissionPages.only.these.scripts.exist.the.agent.fills.in"))
@@ -31,7 +31,7 @@ SettingsPage {
         if hasCursorServer {
             RowDivider(inset: 52)
             SettingsRow(icon: "icon:cursorarrow.motionlines:accent", title: l10n("permissionPages.show.the.agent.s.cursor"), subtitle: l10n("permissionPages.a.small.blue.cursor.shows.where.the.agent")) {
-                Toggle(value: cursorEnabled).onChange { emit("setCursorEnabled", newValue) }.accessibilityLabel(l10n("permissionPages.show.the.agent.s.cursor")).id("cursor-enabled")
+                SettingsSwitch(value: cursorEnabled).onChange { emit("setCursorEnabled", newValue) }.accessibilityLabel(l10n("permissionPages.show.the.agent.s.cursor")).id("cursor-enabled")
             }
         }
     }

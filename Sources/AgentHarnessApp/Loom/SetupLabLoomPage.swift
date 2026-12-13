@@ -39,11 +39,11 @@ final class SetupLabLoomPage: DictatorLoomPage {
     }
 
     func celebrateLink() {
-        homePage.celebrateLink()
+        homePage.celebrateLink(in: homePageView)
     }
 
     func celebrateReady() {
-        homePage.celebrateReady()
+        homePage.celebrateReady(in: homePageView)
     }
 
     func updateTheme() {

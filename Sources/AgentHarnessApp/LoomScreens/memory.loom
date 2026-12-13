@@ -73,18 +73,18 @@ SettingsPage {
     SettingsCard {
         SettingsRow(icon: "icon:brain:violet", title: deepTitle, subtitle: deepSubtitle) {
             if deepMode == "spinner" {
-                Spinner().id("deep-spinner")
+                SettingsSpinner().id("deep-spinner")
             } else if deepMode == "retry" {
                 SecondaryButton(title: retryTitle).onTap { emit("retryDeepMemoryInstall") }.accessibilityLabel(retryTitle).id("deep-retry")
             } else if deepMode == "install" {
                 SecondaryButton(title: installTitle, enabled: deepCanInstall).onTap { emit("setDeepMemory", true) }.accessibilityLabel(installTitle).id("deep-install")
             } else {
-                Toggle(value: deepOn).onChange { emit("setDeepMemory", newValue) }.accessibilityLabel(deepTitle).id("deep-toggle")
+                SettingsSwitch(value: deepOn).onChange { emit("setDeepMemory", newValue) }.accessibilityLabel(deepTitle).id("deep-toggle")
             }
         }
         RowDivider(inset: 52)
         SettingsRow(icon: "icon:hand.tap:accent", title: usageTitle, subtitle: usageSubtitle) {
-            Toggle(value: learnUsage).onChange { emit("setLearnUsage", newValue) }.accessibilityLabel(usageTitle).id("learn-usage")
+            SettingsSwitch(value: learnUsage).onChange { emit("setLearnUsage", newValue) }.accessibilityLabel(usageTitle).id("learn-usage")
         }
         RowDivider(inset: 52)
         SettingsRow(icon: "icon:arrow.triangle.2.circlepath:mint", title: l10n("memoryPage.daily.review"), subtitle: reviewSubtitle) {
@@ -95,10 +95,7 @@ SettingsPage {
     SectionNote(text: l10n("memoryPage.everything.stays.on.this.mac.say.remember.or"))
     SectionGap(height: 10)
 
-    HStack(spacing: 0, alignment: .center) {
-        Segments(titles: tabTitles, selected: learnedTab ? 1 : 0, compact: true).onChange { emit("selectTab", newValue) }.accessibilityLabel(l10n("computerPage.memory")).id("memory-tabs")
-        Spacer()
-    }.fillWidth()
+    PageTabs(titles: tabTitles, selected: learnedTab ? 1 : 0, label: l10n("computerPage.memory"), id: "memory-tabs")
 
     if !learnedTab {
         for group in slice(savedGroups, 0, 10) key group.id {

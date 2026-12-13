@@ -61,7 +61,7 @@ final class SettingsAlertController: DictatorModalController {
         self.accept = accept
         self.dismissed = dismissed
 
-        let titleHeight = Self.measuredTextHeight(title, font: .systemFont(ofSize: 15, weight: .semibold), width: inner)
+        let titleHeight = Self.measuredTextHeight(title, font: .systemFont(ofSize: 15, weight: .medium), width: inner)
         let infoHeight = normalizedInfo.map { Self.measuredTextHeight($0, font: .systemFont(ofSize: 13, weight: .regular), width: inner) }
         let height = SettingsAlertController.padding + titleHeight + (infoHeight.map { 6 + $0 } ?? 0) + 22 + SettingsAlertController.buttonHeight + SettingsAlertController.padding
         super.init(frame: NSMakeRect(0, 0, width, ceil(height)))

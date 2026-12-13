@@ -18,23 +18,33 @@ component SettingsPage(embedded = false) {
                 }.padding(top: 0, bottom: 28, leading: pageInset, trailing: pageInset).fillWidth().frame(maxWidth: pageMaxWidth + pageInset * 2).id("page-content")
                 Spacer()
             }.fillWidth()
-        }.fillWidth().background(.groupedBackground)
+        }.fillWidth().background(.groupedBackground).id("page-scroll")
     }
 }
 
 component PageHeader(icon = "", title, subtitle = "") {
     VStack(spacing: 4, alignment: .leading) {
-        HStack(spacing: 12, alignment: .center) {
+        HStack(spacing: 10, alignment: .center) {
             if icon != "" {
                 Image(icon).frame(width: 28, height: 28).id("page-header-icon")
             }
-            Text(title).font(.title).color(.text)
+            Text(title).font(.title).color(.text).id("page-header-title")
             Spacer()
         }.fillWidth()
         if subtitle != "" {
             Text(subtitle).font(.body).color(.secondary)
         }
     }.padding(top: 28, bottom: 14).fillWidth()
+}
+
+component PageTabs(titles, selected, label, id) {
+    HStack(spacing: 0, alignment: .center) {
+        Segments(titles: titles, selected: selected, compact: true, overlapping: true)
+            .onChange { emit("selectTab", newValue) }
+            .accessibilityLabel(label)
+            .id(id)
+        Spacer()
+    }.padding(top: 4, bottom: 12).fillWidth().id("page-tabs")
 }
 
 component SectionCaption(text) {
@@ -59,6 +69,24 @@ component SettingsCard {
     }.fillWidth().background(.card).cornerRadius(cardRadius)
 }
 
+component SettingsSpinner(side = 16, strong = false) {
+    let line = side < 16 ? 1.5 : 2
+    let span = side - line - 1
+    ZStack(alignment: .center) {
+        Path("M 8 0 C 12.418 0 16 3.582 16 8 C 16 12.418 12.418 16 8 16 C 3.582 16 0 12.418 0 8 C 0 3.582 3.582 0 8 0")
+            .frame(width: span, height: span)
+            .border(strong ? "text@0.82" : .secondary, line)
+            .lineCap("round").stroke(start: 0, end: 0.72)
+            .keyframes(strokeStart: [0, 0, 1], strokeEnd: [0, 1, 1], times: [0, 0.5, 1], duration: 2.5, repeat: true, curve: "easeInOut")
+    }.frame(width: side, height: side)
+        .keyframes(rotation: [213.23, 573.23], duration: 1.5, repeat: true, curve: "linear")
+        .accessibility(role: "progressIndicator")
+}
+
+component SettingsSwitch(value) {
+    Toggle(value: value).tint(.switchOn)
+}
+
 component RowDivider(inset = 14) {
     Divider().padding(leading: inset)
 }
@@ -70,12 +98,12 @@ component RowIcon(image) {
 component RowText(title, subtitle = "") {
     VStack(spacing: 2, alignment: .leading) {
         if title != "" {
-            Text(title).font(.body).color(.text)
+            Text(title).font(.body).color(.text).lineLimit(2)
         }
         if subtitle != "" {
             Text(subtitle).font(.callout).color(.secondary)
         }
-    }
+    }.padding(v: 10)
 }
 
 component SettingsRow(icon = "", title = "", subtitle = "", indented = false) {
@@ -88,25 +116,32 @@ component SettingsRow(icon = "", title = "", subtitle = "", indented = false) {
         RowText(title: title, subtitle: subtitle)
         Spacer()
         content
-    }.padding(h: rowPadH, v: rowPadV).fillWidth()
+    }.padding(h: rowPadH).frame(minHeight: 44).fillWidth()
 }
 
 component PrimaryButton(title, enabled = true) {
     Button {
         Text(title).font(.subheadline).color(.accentText).padding(h: 14, v: 5)
-    }.frame(minHeight: 26).background(.accent).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+    }.frame(minHeight: 26).background(.accent).hoverColor(.primaryHover).pressColor(.primaryPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
 component SecondaryButton(title, enabled = true) {
     Button {
-        Text(title).font(.subheadline).color(.text).padding(h: 14, v: 5)
-    }.frame(minHeight: 26).background(.surface).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+        Text(title).font(.subheadline).color(.accent).padding(h: 14, v: 5)
+    }.frame(minHeight: 26).background(.surface).hoverColor(.buttonHover).pressColor(.buttonPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
 component DestructiveButton(title, enabled = true) {
     Button {
         Text(title).font(.subheadline).color(.red).padding(h: 14, v: 5)
-    }.frame(minHeight: 26).background(.surface).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+    }.frame(minHeight: 26).background(.surface).hoverColor(.buttonHover).pressColor(.buttonPress).pressOpacity(1).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+}
+
+component GlassActionButton(title, height = 30, inset = 14, tint = "", ink = .accent, enabled = true) {
+    Button {
+        Text(title).font(size: height == 40 ? 13 : 12.5, weight: .medium).color(ink).padding(h: inset)
+    }.frame(height: height).glass(radius: height / 2, tint: tint, interactive: true)
+        .pressOpacity(1).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
 component DictatorMenuButton(title, enabled = true) {

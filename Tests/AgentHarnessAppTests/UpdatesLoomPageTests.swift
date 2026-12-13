@@ -38,6 +38,41 @@ final class UpdatesLoomPageTests: XCTestCase {
         XCTAssertNotNil(document)
     }
 
+    func testUpdateCardGlowFollowsTheLoomCardWhenOpeningAndClosing() throws {
+        let page = UpdatesLoomPage(controller: HarnessController.preview(), invalidate: {})
+        let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 580, 420))
+        let loom = view.loomView
+        let motion = DictatorExpandMotion()
+        let onEmit = loom.onEmit
+        loom.onEmit = { [weak loom] event, args in
+            if event == "armExpansion" {
+                XCTAssertEqual(args, [.string("updates-app-card"), .double(40), .double(10)])
+                if let loom {
+                    MainActor.assumeIsolated { motion.arm("updates-app-card", at: CGPoint(x: 40, y: 10), in: loom) }
+                }
+            } else {
+                onEmit?(event, args)
+            }
+        }
+        loom.updateNow()
+        for open in [true, false] {
+            let header = try XCTUnwrap(loom.element(id: "appHeader"))
+            let card = try XCTUnwrap(loom.element(id: "updates-app-card"))
+            let original = loom.absoluteFrame(card)
+            loom.runtime.perform(action: try XCTUnwrap(header.style.onPress), on: header, arguments: [.bool(false), .double(40), .double(10)])
+            loom.runtime.perform(action: try XCTUnwrap(header.style.onTap), on: header)
+            view.syncState()
+            motion.update(in: loom, animated: true)
+            let resized = try XCTUnwrap(loom.element(id: "updates-app-card"))
+            let frame = loom.absoluteFrame(resized)
+            XCTAssertEqual(frame.height > original.height, open)
+            let layer = try XCTUnwrap(resized.renderObject as? CALayer)
+            let glow = try XCTUnwrap(layer.superlayer?.sublayers?.first { $0.animation(forKey: "expandGlow") != nil })
+            XCTAssertEqual(glow.frame.height, max(frame.height, original.height), accuracy: 0.5)
+            XCTAssertEqual(try XCTUnwrap(glow.animation(forKey: "expandGlow")).duration, open ? 0.8 : 0.5)
+        }
+    }
+
     func testStateSyncAcrossPreviewStates() throws {
         let firstRun = try previewState(named: "first-run")
         var ready = try previewState(named: "ready")

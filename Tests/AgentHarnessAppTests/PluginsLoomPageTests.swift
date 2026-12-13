@@ -190,7 +190,7 @@ final class PluginsLoomPageTests: XCTestCase {
             .string(L10n.tr("pluginsPage.no.integrations.match", L10n.argument("zzzz-no-such-plugin-xyz")))
         )
 
-        page.handle(event: "clearQuery", args: [])
+        page.handle(event: "setQuery", args: [.string("")])
         view.syncState()
         XCTAssertEqual(state.query, "")
         XCTAssertEqual(view.loomView.runtime.value(of: "emptyText"), .string(""))
@@ -199,6 +199,35 @@ final class PluginsLoomPageTests: XCTestCase {
         } else {
             XCTFail("Expected addOns list")
         }
+    }
+
+    func testPluginSearchUsesTheLegacyCapsuleAndClearsThroughTheNativeControl() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let state = PluginsPageState()
+        let page = makePage(controller: controller, state: state)
+        let view = try DictatorLoomPageView(page: page)
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = view
+        let loom = view.loomView
+        loom.updateNow()
+
+        let field = try XCTUnwrap(loom.element(id: "plugins-search"))
+        let capsule = try XCTUnwrap(loom.element(id: "plugins-search-capsule"))
+        let row = try XCTUnwrap(loom.element(id: "plugins-search-row"))
+        let search = try XCTUnwrap(loom.nativeView(for: field) as? LoomSearchView)
+        XCTAssertEqual(loom.absoluteFrame(row).height, 42, accuracy: 0.5)
+        XCTAssertEqual(loom.absoluteFrame(field), loom.absoluteFrame(capsule))
+        XCTAssertEqual(search.bounds.height, 30, accuracy: 0.5)
+        XCTAssertEqual(search.state, .none)
+
+        search.change(state: .focus, animated: false)
+        XCTAssertEqual(search.state, .focus)
+        search.textInput.string = "calendar"
+        search.textDidChange(Notification(name: NSText.didChangeNotification, object: search.textInput))
+        XCTAssertEqual(state.query, "calendar")
+        search.change(state: .none, animated: false)
+        XCTAssertEqual(state.query, "")
+        XCTAssertEqual(search.state, .none)
     }
 
     func testForYouProfileToggleAndSetupNavigation() throws {

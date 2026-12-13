@@ -74,7 +74,7 @@ SettingsPage {
                 }
                 SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
                     if item.accessoryKind == "working" {
-                        Spinner().id("account-working-\(item.id)")
+                        SettingsSpinner().id("account-working-\(item.id)")
                     } else if item.accessoryKind == "mark" {
                         Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("modelPage.in.use")).id("account-active-\(item.id)")
                     } else if item.accessoryKind == "connected" {
@@ -107,7 +107,7 @@ SettingsPage {
 
                         RowDivider(inset: 52)
                         SettingsRow(title: l10n("modelPage.sendEffort"), indented: true) {
-                            Toggle(value: formSendsEffort).onChange { emit("setFormSendsEffort", newValue) }.accessibilityLabel(l10n("modelPage.sendEffort")).id("custom-effort-\(item.id)")
+                            SettingsSwitch(value: formSendsEffort).onChange { emit("setFormSendsEffort", newValue) }.accessibilityLabel(l10n("modelPage.sendEffort")).id("custom-effort-\(item.id)")
                         }
 
                         RowDivider(inset: 52)
@@ -194,13 +194,13 @@ SettingsPage {
 
             RowDivider()
             SettingsRow(title: l10n("modelPage.automatic.speed"), subtitle: autoSpeed ? l10n("modelPage.short.questions.get.a.quick.answer.with.less") : l10n("modelPage.every.message.uses.the.model.above.with.its")) {
-                Toggle(value: autoSpeed).onChange { emit("setAutoSpeed", newValue) }.accessibilityLabel(l10n("modelPage.automatic.speed")).id("speed")
+                SettingsSwitch(value: autoSpeed).onChange { emit("setAutoSpeed", newValue) }.accessibilityLabel(l10n("modelPage.automatic.speed")).id("speed")
             }
 
             if isChatGPTProvider {
                 RowDivider()
                 SettingsRow(title: l10n("modelPage.priority.speed"), subtitle: priority ? l10n("modelPage.every.step.runs.about.a.quarter.faster.it") : l10n("modelPage.steps.run.at.the.plan.s.normal.speed")) {
-                    Toggle(value: priority).onChange { emit("setPriority", newValue) }.accessibilityLabel(l10n("modelPage.priority.speed")).id("priority")
+                    SettingsSwitch(value: priority).onChange { emit("setPriority", newValue) }.accessibilityLabel(l10n("modelPage.priority.speed")).id("priority")
                 }
             }
 
@@ -220,17 +220,17 @@ SettingsPage {
     SectionCaption(text: l10n("modelPage.behavior")).id("behaviorCaption")
     SettingsCard {
         SettingsRow(icon: internet ? "icon:globe:accent" : "icon:network.slash:accent", title: l10n("modelPage.internet.access"), subtitle: internet ? l10n("modelPage.the.agent.can.browse.and.download.inside.its") : l10n("modelPage.the.vm.has.no.network.it.only.reaches")) {
-            Toggle(value: internet).onChange { emit("setInternet", newValue) }.accessibilityLabel(l10n("modelPage.internet.access")).id("internet")
+            SettingsSwitch(value: internet).onChange { emit("setInternet", newValue) }.accessibilityLabel(l10n("modelPage.internet.access")).id("internet")
         }
 
         RowDivider(inset: 52)
         SettingsRow(icon: "icon:bolt.fill:amber", title: l10n("modelPage.run.commands.without.asking"), subtitle: autoApprove ? l10n("modelPage.any.command.runs.inside.the.vm.without.a") : l10n("modelPage.risky.commands.wait.for.approval.and.time.out")) {
-            Toggle(value: autoApprove).onChange { emit("setAutoApprove", newValue) }.accessibilityLabel(l10n("modelPage.run.commands.without.asking")).id("autoApprove")
+            SettingsSwitch(value: autoApprove).onChange { emit("setAutoApprove", newValue) }.accessibilityLabel(l10n("modelPage.run.commands.without.asking")).id("autoApprove")
         }
 
         RowDivider(inset: 52)
         SettingsRow(icon: "icon:checkmark.seal.fill:mint", title: l10n("modelPage.review.background.reports"), subtitle: reviewReports ? l10n("modelPage.a.second.agent.checks.each.report.against.what") : l10n("modelPage.reports.go.to.telegram.as.the.agent.writes")) {
-            Toggle(value: reviewReports).onChange { emit("setReviewReports", newValue) }.accessibilityLabel(l10n("modelPage.review.background.reports")).id("reviewReports")
+            SettingsSwitch(value: reviewReports).onChange { emit("setReviewReports", newValue) }.accessibilityLabel(l10n("modelPage.review.background.reports")).id("reviewReports")
         }
 
         RowDivider(inset: 52)

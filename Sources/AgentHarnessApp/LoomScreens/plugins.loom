@@ -137,7 +137,7 @@ component SingleLineSettingsRow(icon = "", title = "", subtitle = "", indented =
 
 component MacAppAccessory(item) {
     if item.actionMode == "spinner" {
-        Spinner().id("macapp-spinner-\(item.itemId)")
+        SettingsSpinner().id("macapp-spinner-\(item.itemId)")
     } else if item.actionMode == "disconnect" {
         DestructiveButton(title: l10n("homePage.disconnect"))
             .onTap { emit("macAppAction", item.itemId, "disconnect") }
@@ -162,7 +162,7 @@ component MacAppAccessory(item) {
         }
     } else if item.actionMode == "googleSigningIn" {
         HStack(spacing: 8, alignment: .center) {
-            Spinner().id("macapp-spinner-\(item.itemId)")
+            SettingsSpinner().id("macapp-spinner-\(item.itemId)")
             SecondaryButton(title: l10n("hUDLabView.cancel"))
                 .onTap { emit("macAppAction", item.itemId, "cancel") }
                 .accessibilityLabel(l10n("hUDLabView.cancel"))
@@ -180,7 +180,7 @@ component PresetAppRow(server, prefix) {
     SettingsRow(icon: server.icon, title: server.title, subtitle: server.subtitle) {
         if server.mode == "signingIn" {
             HStack(spacing: 8, alignment: .center) {
-                Spinner().id("\(prefix)-spinner-\(server.id)")
+                SettingsSpinner().id("\(prefix)-spinner-\(server.id)")
                 Text(l10n("pluginsPage.finish.in.your.browser")).font(.callout).color(.secondary)
                 SecondaryButton(title: l10n("hUDLabView.cancel"))
                     .onTap { emit("cancelAppSignIn", server.id) }
@@ -189,7 +189,7 @@ component PresetAppRow(server, prefix) {
             }
         } else if server.mode == "busy" {
             HStack(spacing: 8, alignment: .center) {
-                Spinner().id("\(prefix)-spinner-\(server.id)")
+                SettingsSpinner().id("\(prefix)-spinner-\(server.id)")
                 Text(l10n("pluginsPage.connecting")).font(.callout).color(.secondary)
             }
         } else {
@@ -241,41 +241,29 @@ SettingsPage {
         subtitle: l10n("pluginsPage.give.the.agent.new.abilities.you.can.also")
     )
 
-    HStack(spacing: 0, alignment: .center) {
-        Segments(titles: tabTitles, selected: tabIndex, compact: true)
-            .onChange { emit("selectTab", newValue) }
-            .accessibilityLabel(l10n("homePage.plugins"))
-            .id("plugins-tabs")
-        Spacer()
-    }.fillWidth()
+    PageTabs(titles: tabTitles, selected: tabIndex, label: l10n("homePage.plugins"), id: "plugins-tabs")
 
-    SectionGap(height: 10)
-    SettingsCard {
-        HStack(spacing: 8, alignment: .center) {
-            Image("magnifyingglass").color(.secondary).frame(width: 13, height: 13)
-            TextField(l10n("pluginsPage.search.apps.services.and.add.ons"), text: $query)
-                .fillWidth()
+    HStack(spacing: 10, alignment: .center) {
+        ZStack(alignment: .center) {
+            SearchField(l10n("pluginsPage.search.apps.services.and.add.ons"), text: $query)
+                .background(.clear).frame(height: 30).fillWidth()
                 .onChange { emit("setQuery", newValue) }
                 .accessibilityLabel(l10n("pluginsPage.search.apps.services.and.add.ons"))
                 .id("plugins-search")
-            if query != "" {
-                Button {
-                    ZStack(alignment: .center) {
-                        Image("xmark.circle.fill").color(.secondary).frame(width: 14, height: 14)
-                    }.frame(width: 22, height: 22)
-                }.frame(width: 22, height: 22)
-                    .onTap { query = ""; emit("clearQuery") }
-                    .accessibilityLabel(l10n("computerPage.clear"))
-                    .id("plugins-search-clear")
-            }
-            if tabIndex == 2 {
-                MenuButton(title: servicesFilterTitle)
-                    .onTap { emit("openServicesFilterMenu") }
-                    .accessibilityLabel(servicesFilterTitle)
-                    .id("plugins-services-filter")
-            }
-        }.padding(h: rowPadH, v: 8).fillWidth()
-    }
+        }.glass(radius: 15, shadow: true, border: true).fillWidth().grow(1).id("plugins-search-capsule")
+
+        if tabIndex == 2 {
+            Button {
+                HStack(spacing: 6, alignment: .center) {
+                    Text(servicesFilterTitle).font(.subheadline).color(.accent).lineLimit(1)
+                    Image("disclosure").frame(width: 10, height: 10)
+                }.padding(h: 12)
+            }.frame(height: 30).glass(radius: 15, interactive: true).pressOpacity(1)
+                .onTap { emit("openServicesFilterMenu") }
+                .accessibilityLabel(servicesFilterTitle)
+                .id("plugins-services-filter")
+        }
+    }.padding(top: 2, bottom: 10).fillWidth().id("plugins-search-row")
 
     if showsRebuildVM {
         SectionGap(height: 8)
@@ -328,7 +316,7 @@ SettingsPage {
                                     if item.status == "installed" {
                                         Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("addon-installed-\(item.id)")
                                     } else if item.status == "busy" {
-                                        Spinner().id("addon-busy-\(item.id)")
+                                        SettingsSpinner().id("addon-busy-\(item.id)")
                                     } else if item.status == "needsSetup" {
                                         SecondaryButton(title: l10n("homePage.set.up"))
                                             .onTap { emit("openAddonSetup") }
@@ -421,7 +409,7 @@ SettingsPage {
             SettingsCard {
                 BoldSettingsRow(icon: "icon:terminal.fill:amber", title: "Claude Code", subtitle: claudeSubtitle) {
                     if claudeMode == "spinner" {
-                        Spinner().id("claude-spinner")
+                        SettingsSpinner().id("claude-spinner")
                     } else if claudeMode == "get" {
                         SecondaryButton(title: l10n("pluginsPage.get.claude.code"))
                             .onTap { emit("signInClaudeCode") }
@@ -433,7 +421,7 @@ SettingsPage {
                             .accessibilityLabel(l10n("pluginsPage.sign.in"))
                             .id("claude-signin")
                     } else {
-                        Toggle(value: claudeEnabled)
+                        SettingsSwitch(value: claudeEnabled)
                             .onChange { emit("setClaudeEnabled", newValue) }
                             .accessibilityLabel("Claude Code")
                             .id("claude-enabled")
@@ -447,7 +435,7 @@ SettingsPage {
                         title: l10n("pluginsPage.ask.before.each.task"),
                         subtitle: l10n("pluginsPage.off.tasks.in.folders.you.ve.already.allowed")
                     ) {
-                        Toggle(value: claudeAskEachTask)
+                        SettingsSwitch(value: claudeAskEachTask)
                             .onChange { emit("setClaudeAskEachTask", newValue) }
                             .accessibilityLabel(l10n("pluginsPage.ask.before.each.task"))
                             .id("claude-ask")
@@ -459,7 +447,7 @@ SettingsPage {
                         title: l10n("pluginsPage.run.builds.and.commands"),
                         subtitle: l10n("pluginsPage.lets.it.run.xcodebuild.tests.and.other.shell")
                     ) {
-                        Toggle(value: claudeAllowShell)
+                        SettingsSwitch(value: claudeAllowShell)
                             .onChange { emit("setClaudeAllowShell", newValue) }
                             .accessibilityLabel(l10n("pluginsPage.run.builds.and.commands"))
                             .id("claude-shell")
@@ -503,7 +491,7 @@ SettingsPage {
                             RowDivider(inset: 52)
                             SingleLineSettingsRow(title: job.title, subtitle: job.subtitle, indented: true) {
                                 HStack(spacing: 8, alignment: .center) {
-                                    Spinner().id("claude-job-spinner-\(job.id)")
+                                    SettingsSpinner().id("claude-job-spinner-\(job.id)")
                                     SecondaryButton(title: l10n("computerPage.stop"))
                                         .onTap { emit("stopClaudeJob", job.id) }
                                         .accessibilityLabel("\(l10n("computerPage.stop")) \(job.title)")
@@ -529,7 +517,7 @@ SettingsPage {
                             HStack(spacing: 8, alignment: .center) {
                                 HStack(spacing: 8, alignment: .center) {
                                     if server.busy {
-                                        Spinner().id("app-spinner-\(server.id)")
+                                        SettingsSpinner().id("app-spinner-\(server.id)")
                                     }
                                     if server.signingIn {
                                         SecondaryButton(title: cancelTitle)
@@ -544,7 +532,7 @@ SettingsPage {
                                                 .id("app-connect-\(server.id)")
                                         }
                                     } else {
-                                        Toggle(value: server.enabled)
+                                        SettingsSwitch(value: server.enabled)
                                             .onChange { emit("setAppEnabled", server.id, newValue) }
                                             .accessibilityLabel(server.title)
                                             .id("app-toggle-\(server.id)")
@@ -584,7 +572,7 @@ SettingsPage {
                                     title: l10n("permissionPages.show.the.agent.s.cursor"),
                                     subtitle: l10n("permissionPages.a.small.blue.cursor.shows.where.the.agent")
                                 ) {
-                                    Toggle(value: server.cursorEnabled)
+                                    SettingsSwitch(value: server.cursorEnabled)
                                         .onChange { emit("setAgentCursor", server.id, newValue) }
                                         .accessibilityLabel(l10n("permissionPages.show.the.agent.s.cursor"))
                                         .id("app-cursor-\(server.id)")
@@ -720,7 +708,7 @@ SettingsPage {
                                         }
                                     } else if item.gmailMode == "signingIn" {
                                         HStack(spacing: 8, alignment: .center) {
-                                            Spinner().id("gmail-spinner")
+                                            SettingsSpinner().id("gmail-spinner")
                                             SecondaryButton(title: cancelTitle)
                                                 .onTap { emit("cancelGmailSignIn") }
                                                 .accessibilityLabel(cancelTitle)
@@ -821,7 +809,7 @@ SettingsPage {
 
                                     RowDivider(inset: 52)
                                     SettingsRow(title: l10n("pluginsPage.ask.before.each.call"), indented: true) {
-                                        Toggle(value: item.phoneAskFirst)
+                                        SettingsSwitch(value: item.phoneAskFirst)
                                             .onChange { emit("setPhoneAskFirst", newValue) }
                                             .accessibilityLabel(l10n("pluginsPage.ask.before.each.call"))
                                             .id("phone-ask")
@@ -860,7 +848,7 @@ SettingsPage {
                             } else {
                                 SingleLineSettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
                                     if item.accessoryMode == "spinner" {
-                                        Spinner().id("service-spinner-\(item.id)")
+                                        SettingsSpinner().id("service-spinner-\(item.id)")
                                     } else if item.accessoryMode == "installed" {
                                         HStack(spacing: 8, alignment: .center) {
                                             Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("service-installed-\(item.id)")
@@ -897,7 +885,7 @@ SettingsPage {
                                     RowDivider(inset: 52)
                                     SettingsRow(title: item.signInMessage, indented: true) {
                                         HStack(spacing: 8, alignment: .center) {
-                                            Spinner().id("service-signin-spinner-\(item.id)")
+                                            SettingsSpinner().id("service-signin-spinner-\(item.id)")
                                             SecondaryButton(title: cancelTitle)
                                                 .onTap { emit("cancelBrowserSignIn", item.id) }
                                                 .accessibilityLabel(cancelTitle)
@@ -921,7 +909,7 @@ SettingsPage {
                                     RowDivider(inset: 52)
                                     SettingsRow(title: l10n("pluginsPage.waiting.for.you.to.finish.in.the.browser"), indented: true) {
                                         HStack(spacing: 8, alignment: .center) {
-                                            Spinner().id("service-signin-spinner-\(item.id)")
+                                            SettingsSpinner().id("service-signin-spinner-\(item.id)")
                                             if item.signInHasOpenURL {
                                                 SecondaryButton(title: l10n("pluginsPage.open.again"))
                                                     .onTap { emit("openBrowserSignInPage", item.id) }
@@ -1032,7 +1020,7 @@ SettingsPage {
                             Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("addon-installed-\(plugin.id)")
                         } else if plugin.accessoryMode == "busy" {
                             HStack(spacing: 8, alignment: .center) {
-                                Spinner().id("addon-spinner-\(plugin.id)")
+                                SettingsSpinner().id("addon-spinner-\(plugin.id)")
                                 Text(plugin.busyText).font(.callout).color(.secondary)
                             }
                         } else if plugin.accessoryMode == "install" {
@@ -1052,7 +1040,7 @@ SettingsPage {
                         SingleLineSettingsRow(title: plugin.progressLabel, subtitle: plugin.progressStep, indented: true) {
                             HStack(spacing: 8, alignment: .center) {
                                 if !plugin.progressHasFraction {
-                                    Spinner().id("addon-progress-spinner-\(plugin.id)")
+                                    SettingsSpinner().id("addon-progress-spinner-\(plugin.id)")
                                 }
                                 Text(plugin.progressElapsed).font(.body).color(.secondary)
                                 if plugin.progressCanCancel {

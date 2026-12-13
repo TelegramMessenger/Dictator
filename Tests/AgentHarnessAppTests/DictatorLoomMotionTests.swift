@@ -110,11 +110,20 @@ final class DictatorLoomMotionTests: XCTestCase {
     func testChangingTextAloneDoesNotAnimate() throws {
         let (view, page) = try pageView(Self.incidents(["a", "b"]))
         clock += DictatorLoomPageView.settleDelay + 0.05
-        page.state["heroStatus"] = .string("Working on it")
         page.state["incidentsTitle"] = .string("Two problems")
         view.syncState()
         XCTAssertEqual(view.loomView.structuralAnimation, DictatorLoomPageView.structuralAnimation)
         XCTAssertEqual(animatedLayers(view), [])
+    }
+
+    func testChangingTheHeroStatusCrossfadesWithoutRetiringRows() throws {
+        let (view, page) = try pageView(Self.incidents(["a", "b"]))
+        clock += DictatorLoomPageView.settleDelay + 0.05
+        page.state["heroStatus"] = .string("Working on it")
+        view.syncState()
+        let keys = animatedLayers(view)
+        XCTAssertTrue(keys.contains("transition"))
+        XCTAssertFalse(keys.contains("retire"))
     }
 
     func testDismissDissolvesOnlyTheRowThatDisappears() throws {

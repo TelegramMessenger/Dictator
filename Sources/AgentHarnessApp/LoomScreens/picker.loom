@@ -58,6 +58,8 @@ VStack(spacing: 0, alignment: .leading) {
     HStack(spacing: 6, alignment: .center) {
         Image("magnifyingglass").color(.secondary).frame(width: 13, height: 13)
         TextField(searchPlaceholder, text: $query)
+            .font(.body)
+            .frame(height: 18)
             .fillWidth()
             .onChange { emit("search", newValue) }
             .onTap { emit("submit") }

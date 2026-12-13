@@ -29,8 +29,7 @@ final class LoomModalsTests: XCTestCase {
             "details",
             "copyTitle",
             "copiedTitle",
-            "copied",
-            "okTitle"
+            "copied"
         ]
         XCTAssertTrue(expectedAboutSlots.isSubset(of: aboutSlots))
 
@@ -69,7 +68,6 @@ final class LoomModalsTests: XCTestCase {
         XCTAssertEqual(loomView.runtime.value(of: "copied"), .bool(false))
         XCTAssertEqual(loomView.runtime.value(of: "copyTitle"), .string(L10n.tr("settingsAbout.copy.version.info")))
         XCTAssertEqual(loomView.runtime.value(of: "copiedTitle"), .string(L10n.tr("dictationHUD.copied")))
-        XCTAssertEqual(loomView.runtime.value(of: "okTitle"), .string(L10n.tr("pluginsPage.ok")))
 
         guard case let .list(detailValues)? = loomView.runtime.value(of: "details") else {
             return XCTFail("Expected details list in About Loom state")
@@ -88,8 +86,10 @@ final class LoomModalsTests: XCTestCase {
         XCTAssertEqual(copiedTexts, [info.copyText])
         XCTAssertEqual(loomView.runtime.value(of: "copied"), .bool(true))
 
-        let okButton = try XCTUnwrap(loomView.findTappable("about-ok"))
-        loomView.tap(okButton)
+        let closeButton = try XCTUnwrap(loomView.findTappable("about-close"))
+        let closeFrame = loomView.absoluteFrame(closeButton)
+        XCTAssertEqual(closeFrame, NSRect(x: 10, y: 10, width: 36, height: 36))
+        loomView.tap(closeButton)
         XCTAssertTrue(controller.returnKeyAction())
         controller.viewDidDisappear(false)
     }
@@ -106,7 +106,7 @@ final class LoomModalsTests: XCTestCase {
         XCTAssertEqual(loomView.runtime.value(of: "versionText"), .string(bareInfo.versionText))
         XCTAssertEqual(loomView.runtime.value(of: "details"), .list([]))
         XCTAssertNotNil(loomView.findTappable("about-copy"))
-        XCTAssertNotNil(loomView.findTappable("about-ok"))
+        XCTAssertNotNil(loomView.findTappable("about-close"))
     }
 
     func testSettingsAlertControllerNonDestructiveHostsLoomViewAndConfirmsOnce() throws {

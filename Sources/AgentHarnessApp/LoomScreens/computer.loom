@@ -170,13 +170,7 @@ component ComputerHeaderAndTabs(hasMoreActions, tabTitles, tabIndex) {
         }.padding(top: 28)
     }.fillWidth()
 
-    HStack(spacing: 0, alignment: .center) {
-        Segments(titles: tabTitles, selected: tabIndex, compact: true)
-            .onChange { emit("selectTab", newValue) }
-            .accessibilityLabel(l10n("computerPage.computer"))
-            .id("computer-tabs")
-        Spacer()
-    }.fillWidth()
+    PageTabs(titles: tabTitles, selected: tabIndex, label: l10n("computerPage.computer"), id: "computer-tabs")
 }
 
 if tabIndex == 1 && desktopInstalled {
@@ -186,7 +180,7 @@ if tabIndex == 1 && desktopInstalled {
             ComputerHeaderAndTabs(hasMoreActions: hasMoreActions, tabTitles: tabTitles, tabIndex: tabIndex)
             SectionGap(height: 12)
             Media("desktop-view").fillWidth().grow(1).id("computer-desktop-media")
-        }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2)
+        }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2).id("page-content")
         Spacer()
     }.fillWidth().fillHeight().background(.groupedBackground)
 } else if tabIndex == 2 {
@@ -229,7 +223,7 @@ if tabIndex == 1 && desktopInstalled {
 
                 RowDivider()
                 SettingsRow(title: l10n("computerPage.problems.only")) {
-                    Toggle(value: problemsOnly)
+                    SettingsSwitch(value: problemsOnly)
                         .onChange { emit("setProblemsOnly", newValue) }
                         .accessibilityLabel(l10n("computerPage.problems.only"))
                         .id("computer-activity-problems-only")
@@ -237,7 +231,7 @@ if tabIndex == 1 && desktopInstalled {
             }
             SectionGap(height: 10)
             Media("activity-log").fillWidth().grow(1).id("computer-activity-log")
-        }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2)
+        }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2).id("page-content")
         Spacer()
     }.fillWidth().fillHeight().background(.groupedBackground)
 } else {
@@ -262,7 +256,7 @@ SettingsPage {
                     title: l10n("computerPage.lockdown.mode.is.on"),
                     subtitle: lockdownSubtitle
                 ).id("computer-lockdown")
-            }
+            }.id("computer-lockdown-card")
         }
 
         SectionCaption(text: l10n("computerPage.usage")).id("computer-usage-caption")
@@ -296,7 +290,8 @@ SettingsPage {
             }.onTap { emit("toggleSection", "computer.vm") }
                 .accessibilityLabel(l10n("computerPage.virtual.machine"))
                 .accessibilityValue(vmOpen ? expandedLabel : collapsedLabel)
-                .id("computer-vm-header")
+                .onPress { if !pressed { emit("armExpansion", "computer-vm-card", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("computer-vm-header")
 
             if vmOpen {
                 RowDivider(inset: 52)
@@ -353,7 +348,7 @@ SettingsPage {
                     }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth().id("computer-resources-actions")
                 }
             }
-        }
+        }.id("computer-vm-card")
 
         if count(diskCopies) > 0 {
             SectionCaption(text: l10n("computerPage.saved.disks")).id("computer-disk-copies-caption")
@@ -404,7 +399,8 @@ SettingsPage {
             }.onTap { emit("toggleSection", "computer.console") }
                 .accessibilityLabel(l10n("computerPage.take.over"))
                 .accessibilityValue(consoleOpen ? expandedLabel : collapsedLabel)
-                .id("computer-console-header")
+                .onPress { if !pressed { emit("armExpansion", "computer-console-card", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("computer-console-header")
 
             if consoleOpen {
                 if consoleTranscript != "" {
@@ -453,7 +449,7 @@ SettingsPage {
                     }
                 }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth().id("computer-console-suggestions")
             }
-        }
+        }.id("computer-console-card")
 
         SectionGap(height: 8)
         SettingsCard {
@@ -471,7 +467,8 @@ SettingsPage {
             }.onTap { emit("toggleSection", "computer.processes") }
                 .accessibilityLabel(l10n("computerPage.running.now"))
                 .accessibilityValue(processesOpen ? expandedLabel : collapsedLabel)
-                .id("computer-processes-header")
+                .onPress { if !pressed { emit("armExpansion", "computer-processes-card", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("computer-processes-header")
 
             if processesOpen {
                 if count(processes) == 0 {
@@ -483,7 +480,7 @@ SettingsPage {
                             RowDivider(inset: 52)
                             SingleLineRow(title: proc.command, subtitle: proc.detail, indented: true) {
                                 if proc.stopping {
-                                    Spinner().id("computer-process-stopping-\(proc.pid)")
+                                    SettingsSpinner().id("computer-process-stopping-\(proc.pid)")
                                 } else {
                                     SecondaryButton(title: stopTitle)
                                         .onTap { emit("stopProcess", proc.pid) }
@@ -495,7 +492,7 @@ SettingsPage {
                     }
                 }
             }
-        }
+        }.id("computer-processes-card")
         if processesOpen && servicesNote != "" {
             SectionNote(text: servicesNote).id("computer-services-note")
         }
@@ -511,7 +508,8 @@ SettingsPage {
             }.onTap { emit("toggleSection", "computer.software") }
                 .accessibilityLabel(l10n("computerPage.software"))
                 .accessibilityValue(softwareOpen ? expandedLabel : collapsedLabel)
-                .id("computer-software-header")
+                .onPress { if !pressed { emit("armExpansion", "computer-software-card", x, y) } }.yieldsToControls()
+                .pressOpacity(1).id("computer-software-header")
 
             if softwareOpen {
                 if softwareAddedText != "" {
@@ -544,7 +542,7 @@ SettingsPage {
                         .id("computer-software-install")
                 }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
             }
-        }
+        }.id("computer-software-card")
         if softwareOpen {
             SectionNote(text: l10n("computerPage.the.vm.restarts.once.the.agent.is.idle")).id("computer-software-note")
         }
@@ -572,7 +570,7 @@ SettingsPage {
                     subtitle: desktopOfferSubtitle
                 ) {
                     if desktopOfferMode == "spinner" {
-                        Spinner().id("computer-desktop-spinner")
+                        SettingsSpinner().id("computer-desktop-spinner")
                     } else if desktopOfferMode == "install" {
                         PrimaryButton(title: l10n("computerPage.install.desktop"), enabled: desktopOfferReady)
                             .onTap { emit("installDesktop") }

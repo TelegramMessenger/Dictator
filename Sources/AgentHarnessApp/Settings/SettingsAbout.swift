@@ -156,12 +156,11 @@ final class SettingsAboutController: DictatorModalController {
         let lines = info.details(now: now)
         self.detailLines = lines
         let inner = SettingsAboutController.width - 40
-        let titleHeight = Self.measuredTextHeight("Dictator", font: .boldSystemFont(ofSize: 18), width: inner)
+        let titleHeight = Self.measuredTextHeight("Dictator", font: .boldSystemFont(ofSize: 20), width: inner)
         let versionHeight = Self.measuredTextHeight(info.versionText, font: .systemFont(ofSize: 13), width: inner)
         let detailsHeight: CGFloat = lines.isEmpty
             ? 0
             : lines.reduce(0) { $0 + Self.measuredTextHeight($1, font: .systemFont(ofSize: 12), width: inner) }
-                + CGFloat(max(0, lines.count - 1)) * 2
         let text = 14 + titleHeight + 4 + versionHeight + (detailsHeight > 0 ? 8 + detailsHeight : 0)
         let height = SettingsAboutController.top + SettingsAboutController.iconSide + text + 18 + SettingsAboutController.buttonHeight + SettingsAboutController.bottom
         super.init(frame: NSMakeRect(0, 0, SettingsAboutController.width, ceil(height)))
@@ -239,8 +238,7 @@ final class SettingsAboutController: DictatorModalController {
             "details": .list(details),
             "copyTitle": .string(L10n.tr("settingsAbout.copy.version.info")),
             "copiedTitle": .string(L10n.tr("dictationHUD.copied")),
-            "copied": .bool(false),
-            "okTitle": .string(L10n.tr("pluginsPage.ok"))
+            "copied": .bool(false)
         ]
     }
 

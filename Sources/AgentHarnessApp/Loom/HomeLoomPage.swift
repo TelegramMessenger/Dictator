@@ -156,12 +156,15 @@ final class HomeLoomPage: DictatorLoomPage {
         self.snippetsProvider = { AISetupSnippets.current }
     }
 
-    func celebrateLink() {
-        heroBrainView?.excite()
+    func celebrateLink(in view: DictatorLoomPageView?) {
+        DictatorHeroMotion.paired(in: view) { [weak self] in
+            self?.heroBrainView?.spark()
+        }
     }
 
-    func celebrateReady() {
-        heroBrainView?.excite()
+    func celebrateReady(in view: DictatorLoomPageView?) {
+        heroBrainView?.rejoice()
+        DictatorHeroMotion.ready(in: view)
     }
 
     func makeMedia(name: String) -> NSView? {
@@ -1581,14 +1584,15 @@ final class HomeHeroBrainView: NSView {
     private(set) var lifted = false
     private var occlusionObserver: NSObjectProtocol?
 
+    override var isFlipped: Bool { true }
+
     init(onBurst: @escaping () -> Void) {
         self.onBurst = onBurst
-        super.init(frame: NSRect(x: 0, y: 0, width: 96, height: 96))
+        super.init(frame: NSRect(x: 0, y: 0, width: 116, height: 116))
         wantsLayer = true
         layer?.masksToBounds = false
         iconView.imageScaling = .scaleProportionallyUpOrDown
-        iconView.autoresizingMask = [.width, .height]
-        iconView.frame = bounds.insetBy(dx: 10, dy: 10)
+        iconView.frame = NSRect(x: 20, y: 20, width: 76, height: 76)
         addSubview(iconView)
         refreshIcon()
     }
@@ -1605,18 +1609,16 @@ final class HomeHeroBrainView: NSView {
 
     override func layout() {
         super.layout()
-        iconView.frame = bounds.insetBy(dx: 10, dy: 10)
-        if !lifted {
-            mind?.stretch(to: bounds, cloudCenter: nil)
-        }
+        iconView.frame.origin = CGPoint(x: bounds.midX - 38, y: bounds.midY - 38)
+        seatMind()
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
         if newWindow == nil {
             play(false)
             nameMotion.stop()
         }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     override func viewDidMoveToWindow() {
@@ -1640,15 +1642,29 @@ final class HomeHeroBrainView: NSView {
     }
 
     func update(busy: Bool, ready: Bool, working: Bool) {
+        let started = ready && !self.ready || working && !self.working
         self.busy = busy
         self.ready = ready
         self.working = working
         refreshIcon()
         syncMind()
+        if started { spark() }
     }
 
-    func excite() {
+    func spark() {
+        guard isWindowVisible, SettingsMotion.enabled else { return }
         mind?.excite()
+        mind?.layer?.settingsPop(from: 1.12, stiffness: 260, damping: 14)
+    }
+
+    func rejoice() {
+        guard isWindowVisible, SettingsMotion.enabled else { return }
+        spark()
+        mind?.layer?.settingsPop(from: 1.3, stiffness: 200, damping: 11)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.isWindowVisible else { return }
+            self.mind?.excite()
+        }
     }
 
     private func refreshIcon() {
@@ -1671,6 +1687,7 @@ final class HomeHeroBrainView: NSView {
         let shouldShowMind = SettingsMotion.enabled && window != nil
         iconView.isHidden = shouldShowMind
         guard shouldShowMind else {
+            play(false)
             nameMotion.stop()
             mind?.removeFromSuperview()
             mind = nil
@@ -1678,15 +1695,14 @@ final class HomeHeroBrainView: NSView {
             return
         }
         let view = mind ?? ChatNeuralActivityView(frame: bounds)
-        view.color = SettingsTheme.monochrome ? NSColor.labelColor : SettingsColors.accent
+        view.color = SettingsTheme.palette.accent
         view.isQuiet = !(working || busy)
         view.isHidden = !isWindowVisible
-        if mind == nil {
-            view.cloudSide = min(bounds.width, bounds.height)
+        let fresh = mind == nil
+        if fresh {
+            view.cloudSide = 116
             view.isInteractive = true
-            view.interactionChanged = { [weak self] active in
-                self?.play(active)
-            }
+            view.interactionChanged = { [weak self] active in self?.play(active) }
             view.burst = { [weak self] in
                 guard let self else { return }
                 self.nameMotion.bang()
@@ -1694,17 +1710,22 @@ final class HomeHeroBrainView: NSView {
                     self.onBurst()
                 }
             }
-            view.autoresizingMask = [.width, .height]
             addSubview(view)
             mind = view
+            seatMind()
         }
-        if !lifted {
-            view.layer?.opacity = level
-        }
+        updateMindLevel(duration: fresh ? 0 : 0.5)
     }
 
-    private var level: Float {
-        return ready ? 1 : busy ? 0.72 : 0.42
+    private func seatMind() {
+        guard let mind else { return }
+        if lifted, let host = window?.contentView {
+            mind.frame = host.bounds
+            let center = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: nil)
+            mind.stretch(to: host.bounds, cloudCenter: mind.convert(center, from: nil))
+        } else {
+            mind.stretch(to: bounds, cloudCenter: nil)
+        }
     }
 
     func play(_ active: Bool) {
@@ -1723,31 +1744,17 @@ final class HomeHeroBrainView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if active, let host {
-            let center = convert(NSPoint(x: bounds.midX, y: bounds.midY), to: nil)
             host.addSubview(mind)
             mind.autoresizingMask = []
-            let area = host.bounds
-            let point = host.convert(center, from: nil)
-            mind.stretch(to: area, cloudCenter: NSPoint(x: point.x - area.minX, y: host.isFlipped ? point.y - area.minY : area.maxY - point.y))
             mind.layer?.zPosition = 1
         } else {
             addSubview(mind)
             mind.autoresizingMask = [.width, .height]
-            mind.stretch(to: bounds, cloudCenter: nil)
             mind.layer?.zPosition = 0
         }
+        seatMind()
         CATransaction.commit()
-        guard let layer = mind.layer else { return }
-        let target: Float = active ? 1 : level
-        if SettingsMotion.enabled {
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
-            fade.toValue = target
-            fade.duration = active ? 0.18 : 0.6
-            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            layer.add(fade, forKey: "level")
-        }
-        layer.opacity = target
+        updateMindLevel(duration: active ? 0.18 : 0.6)
     }
 
     var mindView: ChatNeuralActivityView? { mind }
@@ -1756,10 +1763,28 @@ final class HomeHeroBrainView: NSView {
     func showTipCard() -> Bool {
         guard let mind, let window, window.occlusionState.contains(.visible), let host = window.contentView else { return false }
         let point = host.convert(mind.reached ?? mind.convert(NSPoint(x: mind.bounds.midX, y: mind.bounds.midY), to: nil), from: nil)
-        let start = NSPoint(x: min(max(point.x, 0), host.bounds.width), y: min(max(point.y, 0), host.bounds.height))
+        let start = NSPoint(x: min(max(point.x, host.bounds.minX), host.bounds.maxX), y: min(max(point.y, host.bounds.minY), host.bounds.maxY))
         let next = SettingsTips.next()
         SettingsTipCard.show(next.tip, number: next.number, total: SettingsTips.all.count, in: host, from: start)
         return true
+    }
+
+    private func updateMindLevel(duration: Double) {
+        guard let layer = mind?.layer else { return }
+        let level: Float = lifted || ready ? 1 : busy ? 0.72 : 0.42
+        guard layer.opacity != level else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if duration > 0, isWindowVisible {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
+            fade.toValue = level
+            fade.duration = duration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "level")
+        }
+        layer.opacity = level
+        CATransaction.commit()
     }
 }
 
