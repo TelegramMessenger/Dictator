@@ -112,6 +112,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   Dictator saves its failed state before notifying Telegram, and the task list stays readable while the
   notification waits. Live tool progress still reaches the chat without rewriting an unchanged task file.
   A later update can save pending text from any task or retry a failed write.
+  Task details and retries keep the full original request, including any headings in it. New tasks save
+  the length of the generated retry introduction so repeated retries remove only that introduction.
+  Older records use the original retry header and separator when both are present.
 - Secrets (Settings → Secrets): the agent asks for keys by name, you paste them in Agent Harness, and they reach the VM
   as environment variables, never through the chat. The proxy strips them from model requests.
 - Terminal commands in the VM run without Hermes approval prompts (Settings → Model → Run commands without asking).

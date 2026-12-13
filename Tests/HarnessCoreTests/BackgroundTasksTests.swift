@@ -255,9 +255,11 @@ final class BackgroundTasksTests: WidgetCompilerTestCase {
         let inbox = Inbox()
         let tasks = BackgroundTasks(journal: Journal(url: nil), link: { link }, isAppConnected: { inbox.connected }, deliver: inbox.deliver)
         _ = try link.message(chat: "42", text: "hi")
-        guard case let .success(first) = tasks.start(title: "Capybara", prompt: "make a 3D capybara") else {
+        let prompt = "Make a 3D capybara.\n\nOriginal task:\nUse a blue palette."
+        guard case let .success(first) = tasks.start(title: "Capybara", prompt: prompt) else {
             return XCTFail("the task should start")
         }
+        XCTAssertEqual(first.detailJSON["prompt"] as? String, prompt)
         XCTAssertTrue(waitFor { tasks.all.first?.status == .finished })
         _ = try link.message(chat: "77", text: "elsewhere")
         guard case .failure = tasks.retry(id: 99) else {
@@ -269,13 +271,25 @@ final class BackgroundTasksTests: WidgetCompilerTestCase {
         XCTAssertEqual(again.chat, "42")
         XCTAssertEqual(again.title, "Capybara")
         XCTAssertTrue(again.prompt.contains("retries background task #\(first.id)"))
-        XCTAssertTrue(again.prompt.hasSuffix("Original task:\nmake a 3D capybara"))
+        XCTAssertTrue(again.prompt.hasSuffix("Original task:\n\(prompt)"))
+        XCTAssertEqual(again.originalPrompt, prompt)
+        let saved = try JSONEncoder().encode(again)
+        let decoded = try JSONDecoder().decode(BackgroundTask.self, from: saved)
+        XCTAssertEqual(decoded.originalPrompt, prompt)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        legacy.removeValue(forKey: "retryPrefixLength")
+        let older = try JSONDecoder().decode(BackgroundTask.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertEqual(older.originalPrompt, prompt)
         XCTAssertTrue(waitFor { tasks.all.last?.status == .finished })
         guard case let .success(third) = tasks.retry(id: again.id) else {
             return XCTFail("a retry can be retried")
         }
-        XCTAssertTrue(third.prompt.hasSuffix("Original task:\nmake a 3D capybara"))
+        XCTAssertTrue(third.prompt.hasSuffix("Original task:\n\(prompt)"))
+        XCTAssertEqual(third.detailJSON["prompt"] as? String, prompt)
         XCTAssertTrue(third.prompt.hasPrefix("This retries background task #\(again.id)."))
+        let pasted = try tasks.start(title: "Review", prompt: again.prompt, chat: "42").get()
+        XCTAssertEqual(pasted.originalPrompt, again.prompt)
+        XCTAssertTrue(waitFor { tasks.task(id: pasted.id)?.status == .finished })
     }
 
     func testAStoppedJobThatIsStillWindingDownStartsNothingNew() throws {
