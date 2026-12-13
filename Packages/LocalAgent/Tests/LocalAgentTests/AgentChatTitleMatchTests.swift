@@ -6,6 +6,12 @@ final class AgentChatTitleMatchTests: LocalAgentTestCase {
         return LocalAgentChat(id: id, title: title, kind: .group, username: nil, unread: 0)
     }
 
+    func testNormalizationKeepsTheSameWhitespaceAndPunctuationRulesForASCII() {
+        XCTAssertEqual(AgentChatTitleMatch.normalized("\t DESIGN!\r\n  REVIEW - 42  "), "design! review - 42")
+        XCTAssertEqual(AgentChatTitleMatch.normalized("DESIGN!\u{000b}REVIEW"), "design! review")
+        XCTAssertEqual(AgentChatTitleMatch.normalized(" CAFÉ\u{00a0} ＴＥＡＭ "), "cafe team")
+    }
+
     func testLookalikeLatinFindsTheCyrillicTitle() {
         let chats = [chat("1", "Работа"), chat("2", "СНИКЕРС"), chat("3", "Snickers fans")]
         XCTAssertEqual(AgentChatTitleMatch.candidates("CHUKEPC", among: chats).map(\.id), ["2"])
