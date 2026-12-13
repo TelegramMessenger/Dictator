@@ -27,6 +27,24 @@ final class ChatLoopsTests: XCTestCase {
         }
     }
 
+    func testTitlesPreserveTheirFirstLineAndGraphemeLimit() throws {
+        let cluster = "e\u{301}"
+        let cases = [
+            ("", ""),
+            ("\n\n", "\n\n"),
+            (String(repeating: "\n", count: 61), String(repeating: "\n", count: 59) + "…"),
+            ("\n\nFirst line\n" + String(repeating: "extra\n", count: 4_000), "First line"),
+            ("First\r\nsecond\nthird", "First\r\nsecond"),
+            (String(repeating: cluster, count: 60) + "\nnext", String(repeating: cluster, count: 60)),
+            (String(repeating: cluster, count: 61) + "\nnext", String(repeating: cluster, count: 59) + "…"),
+        ]
+        for (prompt, expected) in cases {
+            let bench = Bench()
+            let loop = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: prompt, interval: 300).get()
+            XCTAssertEqual(Array(loop.title.utf8), Array(expected.utf8))
+        }
+    }
+
     func testParsingFollowsTheLoopSyntax() {
         XCTAssertEqual(LoopCommand.parse("5m check the deploy"), .start(prompt: "check the deploy", interval: 300, note: nil))
         XCTAssertEqual(LoopCommand.parse("check the deploy every 2 hours"), .start(prompt: "check the deploy", interval: 7200, note: nil))

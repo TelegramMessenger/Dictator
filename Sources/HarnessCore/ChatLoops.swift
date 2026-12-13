@@ -26,8 +26,7 @@ public struct ChatLoop: Codable, Equatable {
     public let expires: Date
 
     public var title: String {
-        let line = prompt.split(separator: "\n").first.map(String.init) ?? prompt
-        return line.count > 60 ? String(line.prefix(59)) + "…" : line
+        ChatTaskTitle.shortened(prompt, limit: 60)
     }
 
     public var paceText: String {
@@ -44,6 +43,14 @@ public struct ChatLoop: Codable, Equatable {
         json["reason"] = reason
         json["last_run"] = lastRun.map { Int($0.timeIntervalSince1970) }
         return json
+    }
+}
+
+enum ChatTaskTitle {
+    static func shortened(_ text: String, limit: Int) -> String {
+        let start = text.drop(while: { $0 == "\n" })
+        let prefix = start.isEmpty ? text.prefix(limit + 1) : start.prefix(limit + 1).prefix(while: { $0 != "\n" })
+        return prefix.count > limit ? String(prefix.prefix(limit - 1)) + "…" : String(prefix)
     }
 }
 

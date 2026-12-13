@@ -852,8 +852,7 @@ public final class ChatGoals {
     }
 
     public static func short(_ text: String) -> String {
-        let line = text.split(separator: "\n").first.map(String.init) ?? text
-        return line.count > 80 ? String(line.prefix(79)) + "…" : line
+        return ChatTaskTitle.shortened(text, limit: 80)
     }
 
     public static func duration(_ seconds: TimeInterval) -> String {
