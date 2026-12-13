@@ -429,6 +429,15 @@ final class ChatGoalsTests: XCTestCase {
         }
     }
 
+    func testShortGoalKeepsTheFirstLineAndEightyGraphemeLimit() {
+        let cluster = "e\u{301}"
+        let eighty = String(repeating: cluster, count: 80)
+        let tail = "\n" + String(repeating: "additional detail\n", count: 2_000)
+        XCTAssertEqual(Array(ChatGoals.short("\n\n" + eighty + tail).utf8), Array(eighty.utf8))
+        let clipped = String(repeating: cluster, count: 79) + "…"
+        XCTAssertEqual(Array(ChatGoals.short(eighty + cluster + tail).utf8), Array(clipped.utf8))
+    }
+
     func testClearAndStatus() {
         let fake = Fake()
         let goals = fake.goals()
