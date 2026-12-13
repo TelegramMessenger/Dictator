@@ -505,9 +505,15 @@ public final class ToolLearning {
 
         var kept: [ToolLesson] = []
         for tool in Set(state.lessons.map(\.tool)) {
-            kept += state.lessons.filter { $0.tool == tool }.sorted { $0.score != $1.score ? $0.score > $1.score : $0.date > $1.date }.prefix(ToolLearning.lessonsPerTool)
+            var lessons = state.lessons.filter { $0.tool == tool }
+            if lessons.count > ToolLearning.lessonsPerTool {
+                lessons.sort { $0.score != $1.score ? $0.score > $1.score : $0.date > $1.date }
+            }
+            kept += lessons.prefix(ToolLearning.lessonsPerTool)
         }
-        kept.sort { $0.score != $1.score ? $0.score > $1.score : $0.date > $1.date }
+        if kept.count > ToolLearning.maximumLessons {
+            kept.sort { $0.score != $1.score ? $0.score > $1.score : $0.date > $1.date }
+        }
         state.lessons = Array(kept.prefix(ToolLearning.maximumLessons)).sorted { $0.id < $1.id }
     }
 

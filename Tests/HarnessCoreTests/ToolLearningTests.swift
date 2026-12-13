@@ -438,6 +438,21 @@ final class ToolLearningTests: XCTestCase {
         XCTAssertEqual(learning.lessons.map(\.id), Array(2 ... (limit + 1)))
     }
 
+    func testOnlyOverfullToolsLoseLessonsWhenTheCombinedResultFits() {
+        let learning = ToolLearning(url: nil, catalog: [:])
+        let start = Date(timeIntervalSince1970: 0)
+        let limit = ToolLearning.lessonsPerTool
+        for index in 0 ... limit {
+            let word = String(repeating: "x", count: index + 1)
+            var calls = [bridged("a", "mcp__test__first", "{}", #"{"ok": false, "error": "bad \#(word) entry"}"#)]
+            if index == 0 {
+                calls.append(bridged("b", "mcp__test__second", "{}", limitError))
+            }
+            turn(learning, user: "check entries", calls: calls, now: start.addingTimeInterval(Double(index)))
+        }
+        XCTAssertEqual(learning.lessons.map(\.id), Array(2 ... (limit + 2)))
+    }
+
     func testLessonsAndProfilesPersist() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("tool-learning-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
