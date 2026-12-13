@@ -337,6 +337,23 @@ final class AIShortcutStoreTests: LocalAgentTestCase {
         XCTAssertEqual(store.suggestions(in: scope, hasChat: true).count, 1, "tiny messages aren't patterns")
     }
 
+    func testSuggestionsRefillAfterExcludingAdoptedAndHiddenRepeats() throws {
+        let store = AIShortcutStore(file: nil)
+        let scope = "chat:1"
+        let prompts = (1 ... 6).map { "Inspect fixture number \($0)" }
+        for (index, prompt) in prompts.enumerated() {
+            for _ in 0 ..< prompts.count + 1 - index {
+                store.learn(prompt, in: scope)
+            }
+        }
+        let originals = store.suggestions(in: scope, hasChat: true)
+        XCTAssertEqual(originals.map(\.script), prompts.prefix(3).map { "ask: " + $0 })
+        let adopted = store.save(try XCTUnwrap(originals.first))
+        store.pin(adopted.id)
+        store.hide(try XCTUnwrap(originals.dropFirst().first).id, in: scope)
+        XCTAssertEqual(store.suggestions(in: scope, hasChat: true).map(\.script), prompts[2 ... 4].map { "ask: " + $0 })
+    }
+
     func testRepeatedQuestionsAnsweredByReadsReplayWithoutTheAgent() throws {
         let store = AIShortcutStore(file: nil)
         let scope = "chat:3"
