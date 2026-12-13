@@ -233,6 +233,28 @@ final class AIAssistantHistoryTests: LocalAgentTestCase {
         XCTAssertEqual(AIAssistantHistory(directory: directory.appendingPathComponent("healthy")).records.map(\.id), [kept.id, kept.id + 1], "numbers that only have gaps are left alone")
     }
 
+    func testMovingQueuedRecordsKeepsGrowingIdsAndRemapsReplies() {
+        let history = AIAssistantHistory(directory: directory, persistent: false)
+        let fixture = AIAssistantRecord.Delivery(token: "a", order: 0, typed: nil, plan: false, file: nil)
+        let first = history.append(outgoing: true, text: "First", delivery: fixture)
+        let edited = history.append(outgoing: false, text: "Edited", replyTo: first.id)
+        let second = history.append(outgoing: true, text: "Second", replyTo: first.id, delivery: fixture)
+        let tail = history.append(outgoing: false, text: "Tail", replyTo: second.id)
+        history.update(id: edited.id) { $0.id = 500 }
+
+        let moved = history.beginDelivery(fixture.token)
+        XCTAssertEqual(moved.map(\.id), [501, 502])
+        XCTAssertTrue(moved.allSatisfy { $0.delivery?.attempted == true })
+        XCTAssertEqual(history.records.map(\.id), [500, tail.id, 501, 502])
+        XCTAssertEqual(history.records.map(\.replyTo), [501, 502, nil, 501])
+        XCTAssertEqual(history.nextId, 503)
+
+        history.append(outgoing: false, text: "Later")
+        history.update(id: 500) { $0.id = Int32.max - 2 }
+        XCTAssertEqual(history.beginDelivery(fixture.token).map(\.id), [Int32.max - 1, Int32.max])
+        XCTAssertEqual(history.nextId, Int32.max)
+    }
+
     func testRecordsPersistAndIdsGrow() {
         let history = AIAssistantHistory(directory: directory)
         let first = history.append(outgoing: true, text: "hello")

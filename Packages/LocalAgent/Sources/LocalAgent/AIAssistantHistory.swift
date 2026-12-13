@@ -1049,7 +1049,7 @@ public final class AIAssistantHistory {
     }
 
     public var nextId: Int32 {
-        let highest = max(highestId, records.map(\.id).max() ?? 0)
+        let highest = max(highestId, records.lazy.map(\.id).max() ?? 0)
         return highest < Int32.max ? highest + 1 : highest
     }
 
@@ -1094,12 +1094,16 @@ public final class AIAssistantHistory {
         }
         let previous = batch.map(\.id)
         records.removeAll { $0.delivery?.token == token }
+        var id = nextId
         for index in batch.indices {
-            batch[index].id = nextId
+            batch[index].id = id
             batch[index].date = nextDate
             batch[index].delivery?.attempted = true
-            highestId = batch[index].id
+            highestId = id
             records.append(batch[index])
+            if id < Int32.max {
+                id += 1
+            }
         }
         let moved = Dictionary(uniqueKeysWithValues: zip(previous, batch.map(\.id)))
         for index in records.indices {
