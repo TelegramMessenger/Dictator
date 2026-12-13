@@ -218,6 +218,31 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertTrue(subtitle.contains("-> F"), subtitle)
     }
 
+    func testVocabularySubtitleShowsDraftRejectionsFirstAndCountsRemainingStoredRows() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let lines = [
+            "first saved fixture spans six words",
+            "second saved fixture spans six words",
+            "third saved fixture spans six words",
+        ]
+        XCTAssertTrue(store.vocabulary.update { _ in
+            lines.map { DictationTerm(written: $0, heard: [], source: DictationTerm.manual, added: nil) }
+        })
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        let draft = "draft -> first -> second"
+        page.state.vocabularyRejected = [(draft, .arrows)]
+
+        guard case let .string(subtitle)? = page.makeState()["vocabularySubtitle"] else {
+            return XCTFail("Expected vocabularySubtitle")
+        }
+        let arrows = L10n.tr("dictationPage.vocabulary.reason.arrows")
+        let words = L10n.tr("dictationPage.vocabulary.reason.words")
+        let shown = "\(draft) – \(arrows); \(lines[0]) – \(words); \(lines[1]) – \(words) +1"
+        let format = L10n.tr("dictationPage.vocabulary.format")
+        XCTAssertEqual(subtitle, format + "\n" + L10n.tr("dictationPage.vocabulary.rejected", shown))
+    }
+
     func testVocabularyCardHasTitleAndExplanationAboveTheField() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let page = DictationLoomPage(controller: controller, store: makeStore(), invalidate: {})
