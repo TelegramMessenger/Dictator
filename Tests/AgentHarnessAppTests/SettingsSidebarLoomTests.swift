@@ -198,15 +198,16 @@ final class SettingsSidebarLoomTests: XCTestCase {
         XCTAssertEqual(opened.first?.0, focusedResult.section)
         XCTAssertEqual(opened.first?.1, focusedResult.focus)
 
-        // Pressing Return emits submitSearch which opens the first search result.
-        view.loomView.onEmit?("submitSearch", [])
+        let element = try XCTUnwrap(findElement(id: "sidebar-search", in: view))
+        let search = try XCTUnwrap(view.loomView.nativeView(for: element) as? LoomSearchView)
+        XCTAssertEqual(search.query, "telegram")
+        XCTAssertTrue(search.textView(search.textInput, doCommandBy: #selector(NSResponder.insertNewline(_:))))
         XCTAssertEqual(opened.count, 2)
         XCTAssertEqual(opened.last?.0, results.first?.section)
         XCTAssertEqual(opened.last?.1, results.first?.focus)
 
-        // Tapping clear button resets query and notifies onSearchChange("").
-        let clearButton = try XCTUnwrap(view.loomView.findTappable("sidebar-search-clear"))
-        view.loomView.tap(clearButton)
+        search.cancelSearch()
+        view.loomView.updateNow()
         XCTAssertEqual(view.loomView.runtime.value(of: "query"), .string(""))
         XCTAssertEqual(queries.last, "")
     }
@@ -341,13 +342,29 @@ final class SettingsSidebarLoomTests: XCTestCase {
         view.layoutSubtreeIfNeeded()
         view.loomView.updateNow()
 
-        let field = try XCTUnwrap(view.searchField, "search NSTextField should be materialized inside LoomView")
-        XCTAssertTrue(field.isEditable)
+        let element = try XCTUnwrap(findElement(id: "sidebar-search", in: view))
+        let search = try XCTUnwrap(view.loomView.nativeView(for: element) as? LoomSearchView)
+        XCTAssertEqual(search.frame, NSRect(x: 10, y: 43, width: SettingsSidebarLoomView.width - 20, height: 30))
+        let prompt = try XCTUnwrap(search.layer?.sublayers?.first)
+        XCTAssertEqual(prompt.frame.midX, search.bounds.midX, accuracy: 0.5)
 
         view.focusSearch()
-        let firstResponder = host.firstResponder
-        let focusedField = (firstResponder === field) || ((firstResponder as? NSTextView)?.delegate as? NSTextField === field)
-        XCTAssertTrue(focusedField, "focusSearch() should focus the search NSTextField")
+        XCTAssertTrue(host.firstResponder === search.textInput)
+        XCTAssertEqual(search.state, .focus)
+        XCTAssertEqual(prompt.frame.minX, 10, accuracy: 0.5)
+        let textOrigin = search.convert(CGPoint.zero, from: search.textInput)
+        let caretX = textOrigin.x + search.textInput.textContainerOrigin.x + (search.textInput.textContainer?.lineFragmentPadding ?? 0)
+        XCTAssertEqual(caretX, prompt.frame.minX + 28, accuracy: 1)
+
+        var query: String?
+        view.onSearchChange = { query = $0 }
+        search.textInput.string = "model"
+        search.textDidChange(Notification(name: NSText.didChangeNotification, object: search.textInput))
+        XCTAssertEqual(query, "model")
+        search.cancelSearch()
+        XCTAssertEqual(query, "")
+        XCTAssertTrue(host.makeFirstResponder(nil))
+        XCTAssertEqual(prompt.frame.midX, search.bounds.midX, accuracy: 0.5)
 
         view.updateTheme()
         XCTAssertEqual(view.loomView.backgroundToken, "clear")

@@ -27,11 +27,6 @@ func onRowHover(rowID, isHovering) {
 
 func selectionSpring(slides) = slides ? ["stiffness": 330, "damping": 30, "mass": 1] : 0
 
-func clearQuery() {
-    query = ""
-    emit("search", "")
-}
-
 component SidebarStatusDot(kind) {
     ZStack(alignment: .center) {
         if kind == "mint" || kind == "green" {
@@ -101,42 +96,15 @@ component SidebarRowContent(item, selected, iconID) {
 }
 
 VStack(spacing: 0, alignment: .leading) {
-    VStack(spacing: 0, alignment: .leading) {
-        ZStack(alignment: .center) {
-            HStack(spacing: 8, alignment: .center) {
-                Image("magnifyingglass").color(.secondary).frame(width: 16, height: 16).opacity(query == "" ? 0 : 1)
-                TextField("", text: $query)
-                    .font(.body)
-                    .frame(height: 18)
-                    .fillWidth()
-                    .onChange { emit("search", newValue) }
-                    .onTap { emit("submitSearch") }
-                    .accessibilityLabel(l10n("settingsWindow.search"))
-                    .id("sidebar-search")
-                if query != "" {
-                    Button {
-                        Image("xmark.circle.fill").color(.secondary).frame(width: 15, height: 15)
-                    }
-                    .frame(width: 20, height: 20)
-                    .onTap { clearQuery() }
-                    .accessibilityLabel(l10n("computerPage.clear"))
-                    .id("sidebar-search-clear")
-                }
-            }.padding(h: 12).fillWidth()
-            if query == "" {
-                HStack(spacing: 8, alignment: .center) {
-                    Image("magnifyingglass").color(.secondary).frame(width: 16, height: 16)
-                    Text(l10n("settingsWindow.search")).font(.body).color(.secondary)
-                }.hitThrough().accessibility(role: "none")
-            }
-        }
+    SearchField(l10n("settingsWindow.search"), text: $query)
+        .background("text@0.07")
         .frame(height: 30)
         .fillWidth()
-        .background("text@0.07")
-        .cornerRadius(15)
-    }
-    .padding(top: 43, bottom: 11, leading: 10, trailing: 10)
-    .fillWidth()
+        .onChange { emit("search", newValue) }
+        .onTap { emit("submitSearch") }
+        .accessibilityLabel(l10n("settingsWindow.search"))
+        .id("sidebar-search")
+        .margin(top: 43, bottom: 11, leading: 10, trailing: 10)
 
     ScrollView {
         VStack(spacing: 0, alignment: .leading) {

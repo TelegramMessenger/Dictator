@@ -146,10 +146,6 @@ final class SettingsSidebarLoomView: NSView {
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
 
-    var searchField: NSTextField? {
-        Self.findSearchField(in: loomView)
-    }
-
     override init(frame frameRect: NSRect = NSMakeRect(0, 0, 220, 600)) {
         let document = try! DictatorLoomCatalog.document(id: "settings_sidebar")
         let initialContext = DictatorLoomTheme.context()
@@ -185,6 +181,7 @@ final class SettingsSidebarLoomView: NSView {
     override func layout() {
         super.layout()
         loomView.frame = bounds
+        configureSearchCommands()
     }
 
     override func viewDidChangeBackingProperties() {
@@ -278,6 +275,7 @@ final class SettingsSidebarLoomView: NSView {
         if changed {
             loomView.updateNow()
         }
+        configureSearchCommands()
         updateSelectionY()
     }
 
@@ -322,8 +320,18 @@ final class SettingsSidebarLoomView: NSView {
 
     func focusSearch() {
         loomView.updateNow()
-        guard let field = searchField else { return }
-        window?.makeFirstResponder(field)
+        loomView.focusField(id: "sidebar-search")
+    }
+
+    private func configureSearchCommands() {
+        guard let element = loomView.element(id: "sidebar-search"),
+              let search = loomView.nativeView(for: element) as? LoomSearchView, search.onCommand == nil else { return }
+        search.onCommand = { [weak loomView, weak element] selector in
+            guard selector == #selector(NSResponder.insertNewline(_:)), let loomView, let element,
+                  let submit = element.style.onTap else { return false }
+            loomView.runtime.perform(action: submit, on: element, arguments: [.string(element.style.text)])
+            return true
+        }
     }
 
     nonisolated static func iconName(for section: Section, selected: Bool) -> String {
@@ -461,6 +469,11 @@ final class SettingsSidebarLoomView: NSView {
                     self?.resolveSidebarIcon(named: name)
                 }
             }
+            if name == "icon.searchField" || name == "icon.searchClear" {
+                return MainActor.assumeIsolated {
+                    SettingsTheme.sidebarSearchIcon(clear: name == "icon.searchClear")
+                }
+            }
             return baseImages?(name)
         }
         return context
@@ -485,17 +498,5 @@ final class SettingsSidebarLoomView: NSView {
             rasterizedIcons[key] = image
         }
         return image
-    }
-
-    private static func findSearchField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField, field.isEditable {
-            return field
-        }
-        for child in view.subviews {
-            if let found = findSearchField(in: child) {
-                return found
-            }
-        }
-        return nil
     }
 }
