@@ -46,8 +46,18 @@ public struct TelegramAlwaysRule: Equatable {
         return object
     }
 
+    fileprivate struct Scope: Hashable {
+        let action: String
+        let account: String?
+        let chat: String?
+    }
+
+    fileprivate var scope: Scope {
+        Scope(action: action, account: account, chat: chat)
+    }
+
     public func sameScope(_ other: TelegramAlwaysRule) -> Bool {
-        return action == other.action && chat == other.chat && account == other.account
+        return scope == other.scope
     }
 
     public var label: String {
@@ -91,8 +101,11 @@ public struct TelegramPermissions: Equatable {
 
     public static func alwaysRules(_ value: Any?) -> [TelegramAlwaysRule] {
         var result: [TelegramAlwaysRule] = []
-        for rule in (value as? [[String: Any]] ?? []).compactMap(TelegramAlwaysRule.init) where !result.contains(where: { $0.sameScope(rule) }) {
-            result.append(rule)
+        var seen = Set<TelegramAlwaysRule.Scope>()
+        for object in value as? [[String: Any]] ?? [] {
+            if let rule = TelegramAlwaysRule(object), seen.insert(rule.scope).inserted {
+                result.append(rule)
+            }
         }
         return Array(result.suffix(TelegramAlwaysRule.limit))
     }

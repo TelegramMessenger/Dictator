@@ -139,6 +139,23 @@ final class TelegramAccountTests: XCTestCase {
         XCTAssertTrue(permissions.alwaysAllow.isEmpty)
     }
 
+    func testApprovalDecodingKeepsTheFirstTitlePerActionAccountAndChat() {
+        let rows = [
+            ["action": "send_message", "chat": "7", "account": "1", "title": "First"],
+            ["action": "send_message", "chat": "7", "account": "1", "title": "Later"],
+            ["action": "send_message", "chat": "7", "account": "2"],
+            ["action": "send_message", "chat": "7"],
+            ["action": "send_message", "chat": "8", "account": "1"],
+            ["action": "read_messages", "chat": "7", "account": "1"],
+            ["action": "send_message", "account": "1"]
+        ]
+        XCTAssertEqual(TelegramPermissions.alwaysRules(rows).map(\.json), [rows[0]] + Array(rows.dropFirst(2)))
+
+        let unique = (1 ... TelegramAlwaysRule.limit + 1).map { ["action": "send_message", "chat": String($0)] }
+        let decoded = TelegramPermissions.alwaysRules(unique + [unique[0]])
+        XCTAssertEqual(decoded.map(\.json), Array(unique.dropFirst()))
+    }
+
     func testLegacyApprovalsMoveToTheDefaultOwnerOnlyOnce() throws {
         var permissions = TelegramPermissions()
         permissions.savedMessages = "allow"
