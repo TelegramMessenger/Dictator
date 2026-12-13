@@ -285,6 +285,17 @@ final class AIShortcutRunnerTests: LocalAgentTestCase {
 }
 
 final class AIShortcutStoreTests: LocalAgentTestCase {
+    func testShortcutNormalizationKeepsRemovalSpacingAndTheLengthBoundary() {
+        XCTAssertEqual(AIShortcutSuggester.normalize("First-\nLine\tNext"), "firstline next")
+        XCTAssertEqual(AIShortcutSuggester.normalize("Check" + String(repeating: ".!", count: 4_000) + " Status"), "check status")
+        XCTAssertEqual(AIShortcutSuggester.normalize("Résu-Mé  Test"), "résumé test")
+        let exactly = String(repeating: "A", count: 100) + " " + String(repeating: "b", count: 99)
+        XCTAssertEqual(AIShortcutSuggester.normalize(exactly), exactly.lowercased())
+        XCTAssertNil(AIShortcutSuggester.normalize(exactly + "b"))
+        XCTAssertNil(AIShortcutSuggester.normalize("ok yo"))
+        XCTAssertEqual(AIShortcutSuggester.normalize("ok yups"), "ok yups")
+    }
+
     func testLearnsPatternsWithoutTokens() {
         let store = AIShortcutStore(file: nil)
         let anna = AIShortcutStore.scope(peer: 42, conversation: 3)
