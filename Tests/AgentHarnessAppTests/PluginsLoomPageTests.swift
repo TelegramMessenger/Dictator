@@ -587,6 +587,30 @@ final class PluginsLoomPageTests: XCTestCase {
         XCTAssertEqual(retriedAddOns, [targetPlugin.id])
     }
 
+    func testVMAddOnSubtitlesKeepLocalizedDownloadSizes() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let state = PluginsPageState()
+        state.tab = .addOns
+        let page = makePage(controller: controller, state: state)
+        page.readInstallProgress = { _ in nil }
+
+        guard case let .list(rows)? = page.makeState()["addOns"] else {
+            return XCTFail("Missing VM add-ons")
+        }
+        XCTAssertEqual(rows.count, HarnessPlugins.all.count)
+        let formatter = NumberFormatter()
+        formatter.locale = L10n.formatLocale()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 6
+        for (row, plugin) in zip(rows, HarnessPlugins.all) {
+            let number = NSNumber(value: plugin.downloadMB)
+            let size = formatter.string(from: number) ?? number.stringValue
+            let expected = L10n.tr("plugins.download.summary", plugin.localizedSummary, plugin.localizedDetail, size)
+            XCTAssertEqual(recordField("id", in: row), .string(plugin.id))
+            XCTAssertEqual(recordField("subtitle", in: row), .string(expected))
+        }
+    }
+
     func testQueuedVMAddOnCannotBeStartedFromTheOtherTab() throws {
         var preview = try previewState(named: "ready")
         let id = HarnessPlugins.browserId
