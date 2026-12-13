@@ -576,6 +576,18 @@ final class AIShortcutEditingTests: LocalAgentTestCase {
 }
 
 final class AIShortcutLibraryTests: LocalAgentTestCase {
+    func testStartersExcludeCanonicallyEquivalentSavedScriptsInOrder() throws {
+        let store = AIShortcutStore(file: nil)
+        let summary = try XCTUnwrap(AIShortcutSuggester.template("summary"))
+        let alternate = summary.script.replacingOccurrences(of: "Keep it short", with: "\u{212a}eep it short")
+        XCTAssertEqual(alternate, summary.script)
+        XCTAssertNotEqual(alternate.utf8.count, summary.script.utf8.count)
+        store.save(AIShortcut(title: "Example", script: alternate))
+        store.save(AIShortcut(title: "Other", script: "say: A local fixture"))
+        let expected = AIShortcutSuggester.templates.filter { $0.id != summary.id }.map { $0.shortcut.id }
+        XCTAssertEqual(store.starters.map(\.id), expected)
+    }
+
     func testLibraryRowsAndStarters() {
         let store = AIShortcutStore(file: nil)
         XCTAssertEqual(store.starters.count, AIShortcutSuggester.templates.count)

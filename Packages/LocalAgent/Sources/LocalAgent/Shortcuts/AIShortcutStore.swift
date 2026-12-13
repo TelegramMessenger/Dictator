@@ -97,8 +97,9 @@ public final class AIShortcutStore {
     }
 
     public var starters: [AIShortcut] {
-        let saved = Set(stored.shortcuts.map(\.script))
-        return AIShortcutSuggester.templates.map(\.shortcut).filter { !saved.contains($0.script) }
+        return AIShortcutSuggester.templates
+            .filter { template in !stored.shortcuts.contains { $0.script == template.script } }
+            .map(\.shortcut)
     }
 
     public func shortcut(_ id: String) -> AIShortcut? {
