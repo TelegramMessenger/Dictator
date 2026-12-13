@@ -9,6 +9,22 @@ final class SilentReplyTests: XCTestCase {
         return shown
     }
 
+    func testPlainDeltasFlushInternalMarkersButHoldTrailingWhitespace() {
+        var chunks: [String] = []
+        let filter = HistoryMarkerStream { chunks.append($0) }
+        filter.feed("Done  ")
+        filter.feed("\r\n")
+        filter.feed(marker)
+        filter.feed(" \t")
+        XCTAssertEqual(chunks, ["Done"])
+        filter.feed("Café 東京\u{2003}")
+        XCTAssertEqual(chunks, ["Done", "  \r\n" + marker + " \tCafé 東京"])
+        filter.feed(String(marker.prefix(5)))
+        filter.feed(String(marker.dropFirst(5)))
+        XCTAssertTrue(filter.finish())
+        XCTAssertEqual(chunks.count, 2)
+    }
+
     func testSilentReplyShowsNothing() {
         XCTAssertEqual(stream(["NO", "_RE", "PLY"]), "")
         XCTAssertEqual(stream([" \n", "NO_REPLY", "\n"]), "")

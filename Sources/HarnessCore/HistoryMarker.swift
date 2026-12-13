@@ -34,6 +34,18 @@ final class HistoryMarkerStream {
     }
 
     func feed(_ delta: String) {
+        if candidate.isEmpty, !delta.utf8.contains(where: { $0 == UInt8(ascii: "[") || $0 == UInt8(ascii: "<") }) {
+            guard let last = delta.lastIndex(where: { !$0.isWhitespace }) else {
+                pending += delta
+                return
+            }
+            let end = delta.index(after: last)
+            let output = pending + delta[..<end]
+            pending = String(delta[end...])
+            hasMarker = false
+            forward(output)
+            return
+        }
         var output = ""
         func emit(_ text: String) {
             output += pending
