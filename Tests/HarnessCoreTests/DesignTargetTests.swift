@@ -144,6 +144,18 @@ final class DesignTargetTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(telegram.params("loom_edit_screen").first)["id"] as? String, "settings.archive")
     }
 
+    func testScoringRequiresAViewAndChecksEveryRequestedElement() {
+        XCTAssertTrue(DesignTarget.views.allSatisfy { $0.contains("(") })
+        let source = "Text(title)\n\nAvatar(photo)\nText(label)\nAvatar(photo)"
+        let miss = DesignTarget.score(source, needles: ["button", "badge"], neighbours: ["title"])
+        XCTAssertEqual(miss.best, 0)
+        XCTAssertEqual(miss.total, 0)
+        let hit = DesignTarget.score(source, needles: ["button", "avatar"], neighbours: ["title"])
+        XCTAssertEqual(hit.best, 5)
+        XCTAssertEqual(hit.total, 7)
+        XCTAssertEqual(DesignTarget.score("state avatar = true", needles: ["avatar"], neighbours: []).total, 0)
+    }
+
     func testRequestWordsMapToPlacesAndElements() {
         XCTAssertEqual(DesignTarget.needles("Убери аватарку слева в названии канала в новостях"), ["avatar"])
         XCTAssertTrue(DesignTarget.knownPlaces("Убери аватарку слева в названии канала в новостях").contains("news"))

@@ -397,6 +397,19 @@ final class DesignLaneTests: XCTestCase {
         print("design prompts: synthetic 1,000-line screen \(prompt.bytes) bytes; \(sizes.count) real screens, median \(sizes.isEmpty ? 0 : sizes[sizes.count / 2]) bytes, largest \(sizes.last ?? 0) bytes, slowest build \(Int(slowest * 1000)) ms; cheat sheet \(sheet.utf8.count) bytes")
     }
 
+    func testRenderFitsTheExactByteBudgetAfterIndentationIsCompressed() {
+        for unit in [2, 4] {
+            let indent = String(repeating: " ", count: unit)
+            let source = DesignSource(["Title", indent + "東京", indent + indent + "café", indent + " ", indent + " \u{301}"].joined(separator: "\n"))
+            XCTAssertEqual(source.unit, unit)
+            let full = source.numbered(1...source.lines.count)
+            let rendered = source.render(budget: full.utf8.count + 1)
+            XCTAssertEqual(rendered.text, full)
+            XCTAssertTrue(rendered.hidden.isEmpty)
+            XCTAssertFalse(source.render(budget: full.utf8.count).hidden.isEmpty)
+        }
+    }
+
     func testBlocksKeepSourceOrderAndStopAtDedentsAndPeers() {
         let lines = [
             "on appear {",
@@ -428,6 +441,29 @@ final class DesignLaneTests: XCTestCase {
             .init(open: 1, close: 5, depth: 1, kind: 3),
             .init(open: 17, close: 21, depth: 0, kind: 2)
         ])
+    }
+
+    func testBlockDepthCountsOnlyStrictlyEnclosingRanges() {
+        let lines = [
+            "Root {",
+            "    Box {",
+            "    // Next {",
+            "        Row {",
+            "            first",
+            "            second",
+            "            third",
+            "        }",
+            "    } else {",
+            "        first",
+            "        second",
+            "        third",
+            "    }",
+            "}"
+        ]
+        let blocks = DesignSource(lines.joined(separator: "\n")).blocks()
+        XCTAssertEqual(blocks.map(\.open), [0, 1, 2, 3, 8])
+        XCTAssertEqual(blocks.map(\.close), [13, 8, 8, 7, 12])
+        XCTAssertEqual(blocks.map(\.depth), [0, 1, 1, 3, 1])
     }
 
     func testRenderRecountsMarkersWhenNestedFoldsMerge() {
@@ -516,10 +552,28 @@ final class DesignLaneTests: XCTestCase {
         XCTAssertEqual(try FakeDesignTelegram.telegramApply(patch.wire, to: base).get(), patch.text)
     }
 
+    func testIndentUnitIgnoresBlankLinesAndKeepsTheNinetyPercentThreshold() {
+        let rows = Array(repeating: "    東京", count: 9)
+        XCTAssertEqual(DesignSource.indentUnit(rows + ["  title", "  ", "", "root"]), 4)
+        XCTAssertEqual(DesignSource.indentUnit(rows + ["  title", "  other"]), 2)
+        XCTAssertNil(DesignSource.indentUnit(rows + ["\titem"]))
+        XCTAssertNil(DesignSource.indentUnit(["", "  ", "root"]))
+    }
+
     func testLineHintsCountMixedLineEndingsLikeThePatch() {
         let text = "a\r\nb\r\nc\nd\n"
         let matches = DesignPatch.occurrences("\n", in: text)
         XCTAssertEqual(DesignPatch.nearest(matches, to: 2, in: text), matches.last)
+    }
+
+    func testPatchLineNumbersCountOnlyStandaloneLineFeeds() {
+        let text = "é\r\n東京\n\n🇯🇵\rX\u{2028}Y\n"
+        XCTAssertEqual(DesignPatch.line(of: text.startIndex, in: text), 1)
+        XCTAssertEqual(DesignPatch.line(of: text.endIndex, in: text), 4)
+        for index in text.unicodeScalars.indices {
+            let expected = 1 + text[..<index].filter { $0 == "\n" }.count
+            XCTAssertEqual(DesignPatch.line(of: index, in: text), expected)
+        }
     }
 
     func testAnswersAreStrictJSON() {

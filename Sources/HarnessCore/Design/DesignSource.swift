@@ -45,15 +45,15 @@ public struct DesignSource {
             if line.hasPrefix("\t") {
                 return nil
             }
-            let spaces = line.prefix { $0 == " " }.count
-            if spaces > 0, spaces < line.count {
-                counts.append(spaces)
+            let spaces = line.prefix { $0 == " " }
+            if !spaces.isEmpty, spaces.endIndex != line.endIndex {
+                counts.append(spaces.count)
             }
         }
         guard !counts.isEmpty else {
             return nil
         }
-        for unit in [4, 2] where counts.filter({ $0 % unit == 0 }).count * 10 >= counts.count * 9 {
+        for unit in [4, 2] where counts.lazy.filter({ $0 % unit == 0 }).count * 10 >= counts.count * 9 {
             return unit
         }
         return nil
@@ -113,8 +113,16 @@ public struct DesignSource {
             }
         }
         found.sort { $0.open < $1.open }
+        var parents: [(close: Int, depth: Int)] = []
         return found.map { block in
-            let depth = found.filter { $0.open < block.open && $0.close > block.close }.count
+            while let parent = parents.last, parent.close <= block.open {
+                parents.removeLast()
+            }
+            var depth = parents.count
+            if let parent = parents.last, parent.close == block.close {
+                depth = parent.depth
+            }
+            parents.append((block.close, depth))
             var kind = 3
             if block.indent == 0 {
                 let word = lines[block.open].split(separator: " ").first.map(String.init) ?? ""
@@ -133,8 +141,17 @@ public struct DesignSource {
         return "…|\(range.lowerBound + 1)-\(range.upperBound + 1) hidden"
     }
 
+    private func shownByteCount(_ index: Int) -> Int {
+        let line = lines[index]
+        guard let unit else {
+            return line.utf8.count
+        }
+        let tabs = DesignSource.indent(Substring(line)) / unit
+        return line.utf8.count - tabs * (unit - 1)
+    }
+
     public func render(budget: Int, keep: [ClosedRange<Int>] = []) -> (text: String, hidden: [ClosedRange<Int>]) {
-        let sizes = lines.indices.map { "\($0 + 1)|".utf8.count + shown($0).utf8.count + 1 }
+        let sizes = lines.indices.map { "\($0 + 1)|".utf8.count + shownByteCount($0) + 1 }
         var forced = [Bool](repeating: false, count: lines.count)
         for range in keep {
             let lower = max(0, range.lowerBound - 1)
