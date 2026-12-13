@@ -59,13 +59,17 @@ internal enum L10n {
         }
     }
 
+    static func makeDecimalFormatter(locale: Locale = formatLocale()) -> (NSNumber) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 6
+        return { number in formatter.string(from: number) ?? number.stringValue }
+    }
+
     static func argument(_ value: Any) -> String {
         if let number = value as? NSNumber {
-            let formatter = NumberFormatter()
-            formatter.locale = formatLocale()
-            formatter.numberStyle = .decimal
-            formatter.maximumFractionDigits = 6
-            return formatter.string(from: number) ?? number.stringValue
+            return makeDecimalFormatter()(number)
         }
         return String(describing: value)
     }

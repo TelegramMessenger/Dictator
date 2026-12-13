@@ -181,6 +181,26 @@ final class PluginsLoomPageTests: XCTestCase {
         }
     }
 
+    func testConnectedAppsKeepSeparateLocalizedToolCounts() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let first = MacMCPServer(id: "first", name: "First", command: "fixture", args: [], rules: ["read": "allow"])
+        let second = MacMCPServer(id: "second", name: "Second", command: "fixture", args: [])
+        controller.mcpServers = [first, second]
+        let tool = MacMCPTool(name: "read", description: "", inputSchema: [:])
+        controller.mcpTools[first.id] = [tool]
+        controller.mcpTools[second.id] = [tool, MacMCPTool(name: "list", description: "", inputSchema: [:])]
+        let state = PluginsPageState()
+        state.tab = .apps
+        let page = makePage(controller: controller, state: state)
+        guard case let .list(rows)? = page.makeState()["connectedApps"] else {
+            return XCTFail("Expected connected apps")
+        }
+        XCTAssertEqual(rows.map { recordField("subtitle", in: $0) }, [
+            .string(L10n.tr("pluginsPage.tools.allowed.ask.first", L10n.argument(1), L10n.argument(1), L10n.argument(0))),
+            .string(L10n.tr("pluginsPage.tools.allowed.ask.first", L10n.argument(2), L10n.argument(0), L10n.argument(2)))
+        ])
+    }
+
     func testAppSearchMatchesNamesHintsAndGroupTitlesBeyondThePreview() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         controller.mcpServers = []

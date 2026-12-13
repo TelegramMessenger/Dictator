@@ -766,7 +766,10 @@ final class PluginsLoomPage: DictatorLoomPage {
         }
 
         let connectedAll = connected + pending
-        result["connectedApps"] = .list(connectedAll.map(makeConnectedAppRecord))
+        lazy var formatNumber = L10n.makeDecimalFormatter()
+        result["connectedApps"] = .list(connectedAll.map { server in
+            makeConnectedAppRecord(server, formatCount: { formatNumber(NSNumber(value: $0)) })
+        })
 
         let limited = !state.showAllApps && query.isEmpty && (online.count > Self.shownApps || local.count > Self.shownApps)
         let shownOnline = limited ? Array(online.prefix(Self.shownApps)) : online
@@ -934,7 +937,7 @@ final class PluginsLoomPage: DictatorLoomPage {
         result["claudeJobs"] = .list(jobs)
     }
 
-    private func makeConnectedAppRecord(_ server: MacMCPServer) -> Value {
+    private func makeConnectedAppRecord(_ server: MacMCPServer, formatCount: (Int) -> String) -> Value {
         let tools = controller.mcpTools[server.id]
         let signingIn = controller.mcpSigningIn.contains(server.id)
         let busy = controller.mcpLoading.contains(server.id) || signingIn
@@ -979,7 +982,7 @@ final class PluginsLoomPage: DictatorLoomPage {
                     ]))
                 }
             }
-            status = L10n.tr("pluginsPage.tools.allowed.ask.first", L10n.argument(tools.count), L10n.argument(allowed), L10n.argument(asks))
+            status = L10n.tr("pluginsPage.tools.allowed.ask.first", formatCount(tools.count), formatCount(allowed), formatCount(asks))
         }
         let subtitle = [pill, status].compactMap { $0 }.joined(separator: " · ") + (error.map { "\n\($0)" } ?? "")
         let trusted = controller.accessibility
