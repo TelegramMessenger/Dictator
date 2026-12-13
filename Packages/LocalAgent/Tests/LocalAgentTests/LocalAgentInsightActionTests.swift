@@ -417,6 +417,15 @@ final class LocalAgentInsightActionTests: LocalAgentTestCase {
         return String(decoding: data, as: UTF8.self)
     }
 
+    func testMonthlyTotalsFollowTheFilteredPointsForEverySeries() throws {
+        let data = graph([("First", [100, 8, 5, 200]), ("Second", [300, 2, 4, 400])])
+        let parsed = try XCTUnwrap(LocalAgentActionDispatcher.statsGraph(data))
+        let summary = LocalAgentActionDispatcher.graphSummary("views_by_source", parsed, since: days[1], until: days[2])
+        let series = try XCTUnwrap(summary["series"] as? [[String: Any]])
+        XCTAssertEqual(series.first?["by_month"] as? [String: Int], ["2026-10": 8, "2026-11": 5])
+        XCTAssertEqual(series.last?["by_month"] as? [String: Int], ["2026-10": 2, "2026-11": 4])
+    }
+
     func testAudienceStatsSummarizeGraphsByMonthShareAndHour() throws {
         environment.audienceResult = LocalAgentAudience(kind: "channel", periodStart: 1_793_318_400, periodEnd: 1_793_577_600, graphs: [
             "followers": graph([("Joined", [10, 20, 5, 7]), ("Left", [1, 2, 3, 4])]),

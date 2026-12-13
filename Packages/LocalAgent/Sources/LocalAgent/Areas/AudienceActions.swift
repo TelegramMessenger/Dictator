@@ -304,6 +304,9 @@ extension LocalAgentActionDispatcher {
         let label: (Int64) -> String = { timeline ? day.string(from: Date(timeIntervalSince1970: TimeInterval($0 / 1000))) : String($0) }
         var summary: [String: Any] = ["from": label(graph.x[first]), "to": label(graph.x[last])]
         let level = levelGraphs.contains(name)
+        lazy var monthLabels = points.map { point in
+            month.string(from: Date(timeIntervalSince1970: TimeInterval(graph.x[point] / 1000)))
+        }
         var rows: [(name: String, value: Double, object: [String: Any])] = []
         for (index, series) in graph.series.enumerated() {
             let values = graph.values[index]
@@ -321,8 +324,8 @@ extension LocalAgentActionDispatcher {
                 }
                 if timeline {
                     var months: [String: Double] = [:]
-                    for point in points {
-                        months[month.string(from: Date(timeIntervalSince1970: TimeInterval(graph.x[point] / 1000))), default: 0] += value(point)
+                    for (point, key) in zip(points, monthLabels) {
+                        months[key, default: 0] += value(point)
                     }
                     if months.count > 1 {
                         object["by_month"] = months.mapValues { number($0) }
