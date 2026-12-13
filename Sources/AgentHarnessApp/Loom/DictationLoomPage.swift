@@ -370,15 +370,17 @@ final class DictationLoomPage: DictatorLoomPage {
     }
 
     private static func vocabularySubtitle(draftRejected: [(line: String, reason: DictationVocabulary.Rejection)], vocabulary: DictationVocabulary) -> String {
-        var lines = [L10n.tr("dictationPage.vocabulary.format")]
-        let rejected = (draftRejected + zip(vocabulary.rejected, vocabulary.rejectedReasons).map { (line: $0, reason: $1) })
-            .map { "\($0.line) – \(rejectionReason($0.reason))" }
-        if !rejected.isEmpty {
-            let shown = rejected.prefix(3).joined(separator: "; ")
-            let more = rejected.count > 3 ? " +\(rejected.count - 3)" : ""
-            lines.append(L10n.tr("dictationPage.vocabulary.rejected", shown + more))
-        }
-        return lines.joined(separator: "\n")
+        let format = L10n.tr("dictationPage.vocabulary.format")
+        let count = draftRejected.count + min(vocabulary.rejected.count, vocabulary.rejectedReasons.count)
+        guard count > 0 else { return format }
+
+        let limit = 3
+        let draft = draftRejected.prefix(limit)
+        let stored = zip(vocabulary.rejected, vocabulary.rejectedReasons).prefix(limit - draft.count)
+            .map { (line: $0, reason: $1) }
+        let shown = (Array(draft) + stored).map { "\($0.line) – \(rejectionReason($0.reason))" }.joined(separator: "; ")
+        let more = count > limit ? " +\(count - limit)" : ""
+        return format + "\n" + L10n.tr("dictationPage.vocabulary.rejected", shown + more)
     }
 
     func handle(event: String, args: [Value]) {
