@@ -16,12 +16,7 @@ VStack(spacing: 0, alignment: .center) {
     Spacer()
     HStack(spacing: 10, alignment: .center) {
         GlassActionButton(title: activeCancelTitle, height: 40, ink: .muted).fillWidth().grow(1).onTap { emit("cancel") }.accessibilityLabel(activeCancelTitle).id("alert-cancel")
-        Button {
-            ZStack(alignment: .center) {
-                Rect().fill(destructive ? .red : .accent).fillWidth().frame(height: 40).cornerRadius(20)
-                Text(activeOkTitle).font(size: 13, weight: .medium).color(destructive ? .white : .accentText).padding(h: 14)
-            }.fillWidth()
-        }.frame(height: 40).glass(radius: 20, interactive: true).pressOpacity(1)
+        GlassActionButton(title: activeOkTitle, height: 40, tint: destructive ? "red" : "accent", ink: destructive ? .white : .accentText)
             .fillWidth().grow(1).onTap { emit("confirm") }.accessibilityLabel(activeOkTitle).id("alert-confirm")
     }.fillWidth()
 }.padding(20).fillWidth().fillHeight().background(.background)

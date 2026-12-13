@@ -137,6 +137,7 @@ final class LoomModalsTests: XCTestCase {
 
         let confirmButton = try XCTUnwrap(loomView.findTappable("alert-confirm"))
         XCTAssertNotNil(loomView.findTappable("alert-cancel"))
+        assertGlassTints(in: loomView, confirmTint: SettingsTheme.palette.accent)
 
         loomView.tap(confirmButton)
         loomView.tap(confirmButton)
@@ -175,6 +176,7 @@ final class LoomModalsTests: XCTestCase {
 
         let cancelButton = try XCTUnwrap(loomView.findTappable("alert-cancel"))
         let confirmButton = try XCTUnwrap(loomView.findTappable("alert-confirm"))
+        assertGlassTints(in: loomView, confirmTint: SettingsTheme.palette.redUI)
 
         loomView.tap(cancelButton)
         loomView.tap(confirmButton)
@@ -206,5 +208,17 @@ final class LoomModalsTests: XCTestCase {
 
         XCTAssertEqual(acceptCount, 0)
         XCTAssertEqual(dismissCount, 1)
+    }
+
+    private func assertGlassTints(in view: LoomView, confirmTint: NSColor, file: StaticString = #filePath, line: UInt = #line) {
+        #if arch(arm64)
+        if #available(macOS 26.0, *) {
+            let glass = view.subviews.flatMap(\.subviews).compactMap { $0 as? NSGlassEffectView }
+            XCTAssertEqual(glass.count, 2, file: file, line: line)
+            XCTAssertTrue(glass.allSatisfy { $0.cornerRadius == 20 }, file: file, line: line)
+            XCTAssertTrue(glass.contains { $0.tintColor?.usingColorSpace(.sRGB) == confirmTint.usingColorSpace(.sRGB) }, file: file, line: line)
+            XCTAssertTrue(glass.contains { abs(($0.tintColor?.alphaComponent ?? 0) - 0.3) < 0.001 }, file: file, line: line)
+        }
+        #endif
     }
 }

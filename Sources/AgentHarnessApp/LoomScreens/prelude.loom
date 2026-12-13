@@ -195,7 +195,7 @@ component DestructiveButton(title, enabled = true) {
 component GlassActionButton(title, height = 30, inset = 14, tint = "", ink = .accent, enabled = true) {
     Button {
         Text(title).font(size: height == 40 ? 13 : 12.5, weight: .medium).color(ink).padding(h: inset)
-    }.frame(height: height).glass(radius: height / 2, tint: tint, interactive: true)
+    }.frame(height: height).glass(radius: height / 2, tint: tint != "" ? tint : nil, interactive: true)
         .pressOpacity(1).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 

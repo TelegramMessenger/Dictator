@@ -138,7 +138,7 @@ enum DictatorLoomTheme {
     }
 
     static func context() -> LoomUIContext {
-        LoomUIContext(
+        var context = LoomUIContext(
             theme: theme(),
             localize: { key in
                 L10n.tr(key)
@@ -157,6 +157,10 @@ enum DictatorLoomTheme {
                 }
             }
         )
+        context.makeGlass = { spec in
+            MainActor.assumeIsolated { DictatorGlass(spec: spec) }
+        }
+        return context
     }
 }
 
