@@ -282,25 +282,24 @@ public struct DictationVocabulary: Equatable, Sendable {
     }
 
     public func apply(_ text: String) -> String {
-        guard let regex else { return text }
+        guard !pairs.isEmpty, let regex else { return text }
         let source = text as NSString
         var result = ""
         var last = 0
         for match in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
-            result += source.substring(with: NSRange(location: last, length: match.range.location - last))
             let found = source.substring(with: match.range)
-            if let entry = table[Self.key(found)], var replacement = entry {
-                if let first = found.first, first.isUppercase, replacement == replacement.lowercased(), let letter = replacement.first, letter.isLetter,
-                   Self.sentenceStart.firstMatch(in: text, range: NSRange(location: 0, length: match.range.location)) != nil {
-                    replacement = letter.uppercased() + replacement.dropFirst()
-                }
-                result += replacement
-            } else {
-                result += found
+            guard let entry = table[Self.key(found)], var replacement = entry else {
+                continue
             }
+            if let first = found.first, first.isUppercase, replacement == replacement.lowercased(), let letter = replacement.first, letter.isLetter,
+               Self.sentenceStart.firstMatch(in: text, range: NSRange(location: 0, length: match.range.location)) != nil {
+                replacement = letter.uppercased() + replacement.dropFirst()
+            }
+            result += source.substring(with: NSRange(location: last, length: match.range.location - last))
+            result += replacement
             last = match.range.location + match.range.length
         }
-        return result + source.substring(from: last)
+        return last == 0 ? text : result + source.substring(from: last)
     }
 
     static func key(_ text: String) -> String {
