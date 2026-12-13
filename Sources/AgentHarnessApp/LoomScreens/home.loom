@@ -211,7 +211,7 @@ SettingsPage(embedded: embedded) {
                             StatusDot(kind: heroStatusColor).transition(.fade).animation(0.22).id("hero-status-dot")
                         }
                     }.frame(width: 12, height: 12)
-                    Text(heroStatus).font(size: 12, weight: .medium).color("text@0.82").lineLimit(1).contentTransition("fade").id("hero-status-text")
+                    Text(heroStatus).font(size: 12, weight: .medium).color("text@0.82").lineLimit(1).contentTransition("stream").id("hero-status-text")
                 }.padding(leading: 8, trailing: 11).frame(height: 24).background(.heroStatusFill).cornerRadius(12)
                     .margin(leading: -2).animation(["stiffness": 300, "damping": 26, "mass": 1])
             }

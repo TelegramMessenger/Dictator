@@ -200,13 +200,15 @@ final class DictatorLoomMotionTests: XCTestCase {
         XCTAssertEqual(curve.duration, 0.8, accuracy: 0.001)
     }
 
-    func testChangingTheHeroStatusCrossfadesWithoutRetiringRows() throws {
+    func testChangingTheHeroStatusRevealsTheLabelWithoutCrossfadingOrRetiringRows() throws {
         let (view, page) = try pageView(Self.incidents(["a", "b"]))
         clock += DictatorLoomPageView.settleDelay + 0.05
         page.state["heroStatus"] = .string("Working on it")
         view.syncState()
         let keys = animatedLayers(view)
-        XCTAssertTrue(keys.contains("transition"))
+        let label = try XCTUnwrap(view.loomView.element(id: "hero-status-text")?.renderObject as? CALayer)
+        XCTAssertEqual(label.mask?.name, SettingsMotion.enabled ? "loom.stream.cover" : nil)
+        XCTAssertFalse(keys.contains("transition"))
         XCTAssertFalse(keys.contains("retire"))
     }
 
