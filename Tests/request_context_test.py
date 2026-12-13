@@ -283,6 +283,19 @@ class ProjectionTests(unittest.TestCase):
         self.assertLessEqual(kept, context.TURN_BUDGET)
         self.assertEqual(folded["messages"][-2:], latest)
 
+    def test_current_turn_folds_in_batches_to_keep_the_request_prefix_stable(self):
+        rows = [{"role": "user", "content": "Read several synthetic files"}]
+        folds = []
+        for index in range(15):
+            rows += batch("read_file", {"path": "sample%d" % index}, "x" * 12000, "sample%d" % index)
+            folded = project(chat(rows)).get("extra_body", {}).get("dictator_fold_batches", [])
+            folds.append(folded)
+        self.assertFalse(folds[8])
+        self.assertGreater(len(folds[9]), 1)
+        self.assertEqual(folds[9], folds[10])
+        self.assertEqual(folds[10], folds[11])
+        self.assertGreater(len(folds[13]), len(folds[12]))
+
     def test_seed_preserves_current_request_and_restores_unicode(self):
         seed = guest["seed"]
         suffix = "\n\nDo not send the report."
