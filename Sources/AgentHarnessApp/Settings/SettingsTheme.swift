@@ -143,12 +143,12 @@ enum SettingsTheme {
         }
     }
 
-    static func sidebarSearchIcon(clear: Bool) -> CGImage? {
+    static func searchIcon(clear: Bool) -> CGImage? {
         let ink = palette.grayIcon
         let colors = clear ? [palette.background, ink] : [ink]
         let symbol = clear ? "xmark.circle.fill" : "magnifyingglass"
         let side: CGFloat = clear ? 15 : 16
-        let key = "sidebar-search|\(symbol)|\(colors.map(\.hexString).joined(separator: "|"))"
+        let key = "search|\(symbol)|\(colors.map(\.hexString).joined(separator: "|"))"
         return tile(key, nil, side: side) { rect in
             let configuration = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium).applying(.init(paletteColors: colors))
             guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else { return }

@@ -32,6 +32,9 @@ enum DictatorLoomTheme {
         if name == "google-mark" {
             return SettingsTheme.googleSignInMark
         }
+        if name == "icon.searchField" || name == "icon.searchClear" {
+            return SettingsTheme.searchIcon(clear: name == "icon.searchClear")
+        }
         if name.hasPrefix("icon:") {
             let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
             guard parts.count >= 2 else { return nil }
@@ -305,6 +308,7 @@ final class DictatorLogScrollView: NSView {
 
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         scroll.autoresizingMask = [.width, .height]
@@ -313,7 +317,7 @@ final class DictatorLogScrollView: NSView {
         textView.isSelectable = true
         textView.isRichText = false
         textView.drawsBackground = false
-        textView.textContainerInset = NSSize(width: 12, height: 10)
+        textView.textContainerInset = NSSize(width: 8, height: 10)
         textView.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false

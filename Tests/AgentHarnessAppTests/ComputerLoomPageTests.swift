@@ -486,12 +486,25 @@ final class ComputerLoomPageTests: XCTestCase {
         page.shareDiagnostics = { sharedURLs.append($0) }
 
         let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 640))
-        view.layoutSubtreeIfNeeded()
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = view
+        defer { window.contentView = nil }
+        let loom = view.loomView
+        loom.updateNow()
+        let filter = try XCTUnwrap(loom.element(id: "computer-activity-filter"))
+        let row = try XCTUnwrap(loom.element(id: "computer-activity-search-row"))
+        let copy = try XCTUnwrap(loom.element(id: "computer-activity-copy"))
+        let search = try XCTUnwrap(loom.nativeView(for: filter) as? LoomSearchView)
+        XCTAssertEqual(loom.absoluteFrame(row).height, 42, accuracy: 0.5)
+        XCTAssertEqual(loom.absoluteFrame(copy).minX - loom.absoluteFrame(filter).maxX, 10, accuracy: 0.5)
+        XCTAssertEqual(search.bounds.height, 30, accuracy: 0.5)
 
         XCTAssertEqual(view.loomView.runtime.value(of: "activityLogText"), .string(sampleLog))
 
         // Filter by text.
-        page.handle(event: "setLogFilter", args: [.string("heartbeat")])
+        search.change(state: .focus, animated: false)
+        search.setString("heartbeat")
+        XCTAssertEqual(pageState.filter, "heartbeat")
         view.syncState()
         XCTAssertEqual(
             view.loomView.runtime.value(of: "activityLogText"),
@@ -507,7 +520,9 @@ final class ComputerLoomPageTests: XCTestCase {
         )
 
         // Clear text filter but keep problemsOnly -> only error + warning lines.
-        page.handle(event: "setLogFilter", args: [.string("")])
+        search.cancelSearch()
+        XCTAssertEqual(pageState.filter, "")
+        XCTAssertTrue(pageState.problemsOnly)
         view.syncState()
         let expectedProblems = [
             "12:00:05 error failed to reach upstream",
@@ -520,10 +535,7 @@ final class ComputerLoomPageTests: XCTestCase {
         XCTAssertEqual(copied, [expectedProblems])
         XCTAssertEqual(controller.message, L10n.tr("computerPage.copied.the.log"))
 
-        // Clear log filter resets both filter and problemsOnly.
-        page.handle(event: "clearLogFilter", args: [])
-        XCTAssertEqual(pageState.filter, "")
-        XCTAssertFalse(pageState.problemsOnly)
+        page.handle(event: "setProblemsOnly", args: [.bool(false)])
         view.syncState()
         XCTAssertEqual(view.loomView.runtime.value(of: "activityLogText"), .string(sampleLog))
 

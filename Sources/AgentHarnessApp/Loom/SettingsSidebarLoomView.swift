@@ -476,11 +476,6 @@ final class SettingsSidebarLoomView: NSView {
                     self?.resolveSidebarIcon(named: name)
                 }
             }
-            if name == "icon.searchField" || name == "icon.searchClear" {
-                return MainActor.assumeIsolated {
-                    SettingsTheme.sidebarSearchIcon(clear: name == "icon.searchClear")
-                }
-            }
             return baseImages?(name)
         }
         return context

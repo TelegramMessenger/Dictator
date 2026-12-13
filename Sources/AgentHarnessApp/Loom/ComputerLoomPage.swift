@@ -619,11 +619,6 @@ final class ComputerLoomPage: DictatorLoomPage {
             state.filter = text
             invalidate()
 
-        case "clearLogFilter":
-            state.filter = ""
-            state.problemsOnly = false
-            invalidate()
-
         case "setProblemsOnly":
             guard let enabled = Self.boolArg(args.first) else { return }
             state.problemsOnly = enabled

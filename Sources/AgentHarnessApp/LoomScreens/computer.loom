@@ -196,7 +196,7 @@ if tabIndex == 1 && desktopInstalled {
         Spacer()
     }.fillWidth().fillHeight().background(.groupedBackground)
 } else if tabIndex == 2 {
-    let clearTitle = l10n("computerPage.clear")
+    let filterTitle = l10n("computerPage.filter.the.log")
     let copyTitle = l10n("computerPage.copy")
     let showInFinderTitle = l10n("computerPage.show.in.finder")
     let shareDiagnosticsTitle = sharingDiagnostics ? l10n("computerPage.preparing") : l10n("computerPage.share.diagnostics")
@@ -205,35 +205,30 @@ if tabIndex == 1 && desktopInstalled {
         Spacer()
         VStack(spacing: 0, alignment: .leading) {
             ComputerHeaderAndTabs(hasMoreActions: hasMoreActions, tabTitles: tabTitles, tabIndex: tabIndex)
-            SectionGap(height: 10)
-            SettingsCard {
-                HStack(spacing: 8, alignment: .center) {
-                    TextField(l10n("computerPage.filter.the.log"), text: $logFilter)
-                        .fillWidth()
+            HStack(spacing: 10, alignment: .center) {
+                ZStack(alignment: .center) {
+                    SearchField(filterTitle, text: $logFilter)
+                        .background(.clear).frame(height: 30).fillWidth()
                         .onChange { emit("setLogFilter", newValue) }
-                        .accessibilityLabel(l10n("computerPage.filter.the.log"))
+                        .accessibilityLabel(filterTitle)
                         .id("computer-activity-filter")
-                    if logFilter != "" || problemsOnly {
-                        SecondaryButton(title: clearTitle)
-                            .onTap { logFilter = ""; emit("clearLogFilter") }
-                            .accessibilityLabel(clearTitle)
-                            .id("computer-activity-clear")
-                    }
-                    SecondaryButton(title: copyTitle)
+                }.glass(radius: 15, shadow: true, border: true).fillWidth().grow(1)
+                HStack(spacing: 8, alignment: .center) {
+                    GlassActionButton(title: copyTitle)
                         .onTap { emit("copyLog") }
                         .accessibilityLabel(copyTitle)
                         .id("computer-activity-copy")
-                    SecondaryButton(title: showInFinderTitle)
+                    GlassActionButton(title: showInFinderTitle)
                         .onTap { emit("revealLog") }
                         .accessibilityLabel(showInFinderTitle)
                         .id("computer-activity-reveal")
-                    SecondaryButton(title: shareDiagnosticsTitle, enabled: !sharingDiagnostics)
+                    GlassActionButton(title: shareDiagnosticsTitle, enabled: !sharingDiagnostics)
                         .onTap { emit("shareDiagnostics") }
                         .accessibilityLabel(shareDiagnosticsTitle)
                         .id("computer-activity-share")
-                }.padding(h: rowPadH, v: rowPadV).fillWidth()
-
-                RowDivider()
+                }
+            }.padding(top: 2, bottom: 10).fillWidth().id("computer-activity-search-row")
+            SettingsCard {
                 SettingsRow(title: l10n("computerPage.problems.only")) {
                     SettingsSwitch(value: problemsOnly)
                         .onChange { emit("setProblemsOnly", newValue) }
@@ -241,7 +236,7 @@ if tabIndex == 1 && desktopInstalled {
                         .id("computer-activity-problems-only")
                 }
             }
-            SectionGap(height: 10)
+            SectionGap(height: 20)
             Media("activity-log").fillWidth().grow(1).id("computer-activity-log")
         }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2).id("page-content")
         Spacer()
