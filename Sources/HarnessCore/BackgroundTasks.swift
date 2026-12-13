@@ -458,11 +458,12 @@ public final class BackgroundTasks {
         tasks.removeAll { dropped.contains($0.id) }
     }
 
-    private func saveLocked() {
+    @discardableResult
+    private func saveLocked() -> Bool {
         saveScheduled = false
         pruneLocked()
         guard let url else {
-            return
+            return true
         }
         writes += 1
         var stored = Stored(tasks: tasks, outbox: outbox, nextId: nextId)
@@ -471,8 +472,10 @@ public final class BackgroundTasks {
         do {
             try JSONEncoder().encode(stored).write(to: url, options: .atomic)
             needsSave = false
+            return true
         } catch {
             needsSave = true
+            return false
         }
     }
 
@@ -1405,17 +1408,27 @@ public final class BackgroundTasks {
         saveLocked()
     }
 
-    func postQueuedReply(_ receipt: QueuedTurnReceipt, text: String?) {
+    func postQueuedReply(_ receipt: QueuedTurnReceipt, text: String?) -> Bool {
         condition.lock()
         if turnReceipts.contains(where: { $0.id == receipt.id }) {
             condition.unlock()
-            return
+            return true
         }
+        let delivery = text.flatMap { BackgroundTasks.isBlank($0) ? nil : Stored.Delivery(chat: receipt.chat, text: $0) }
         turnReceipts.append(receipt)
-        if let text, !BackgroundTasks.isBlank(text) {
-            outbox.append(Stored.Delivery(chat: receipt.chat, text: text))
+        if let delivery {
+            outbox.append(delivery)
+        }
+        guard saveLocked() else {
+            turnReceipts.removeLast()
+            if delivery != nil {
+                outbox.removeLast()
+            }
+            condition.unlock()
+            return false
         }
         startDeliveringLocked()
+        return true
     }
 
     public func post(chat: String, text: String, from: AgentSender? = nil, agent: AgentAddressee? = nil) {
@@ -1439,13 +1452,13 @@ public final class BackgroundTasks {
             return
         }
         outbox.append(Stored.Delivery(chat: chat, text: text, from: agent == nil ? nil : from, agent: agent?.id, agentName: agent?.name))
+        saveLocked()
         startDeliveringLocked()
     }
 
     private func startDeliveringLocked() {
         let shouldSpawn = !delivering
         delivering = true
-        saveLocked()
         condition.unlock()
         if shouldSpawn {
             Thread.detachNewThread { [weak self] in
