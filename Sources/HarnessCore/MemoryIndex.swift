@@ -301,6 +301,9 @@ public final class MemoryIndex {
     }
 
     private func prune(keeping texts: [String], prefix: String, generation: Int) {
+        guard lock.withLock({ generation == modelGeneration && !stored.vectors.isEmpty }) else {
+            return
+        }
         let keys = Set(texts.map { MemoryIndex.key(prefix + $0) })
         lock.lock()
         guard generation == modelGeneration else {

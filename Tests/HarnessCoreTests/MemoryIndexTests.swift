@@ -147,6 +147,20 @@ final class MemoryIndexTests: XCTestCase {
         XCTAssertEqual(reloaded.count, 0)
     }
 
+    func testPruningAnEmptyIndexStillAllowsWarmUpAndLaterRemoval() {
+        let index = MemoryIndex(url: nil, journal: Journal(url: nil), embedder: MemoryIndexTests.fakeEmbedder())
+        let snapshot = index.snapshot
+        snapshot.prune(keeping: ["dog", "food"])
+        XCTAssertEqual(index.count, 0)
+        snapshot.warm(["dog", "food"])
+        index.waitForWarmUp()
+        XCTAssertEqual(index.count, 2)
+        snapshot.prune(keeping: ["food"])
+        XCTAssertEqual(index.count, 1)
+        snapshot.prune(keeping: [])
+        XCTAssertEqual(index.count, 0)
+    }
+
     func testClearingMemoryDropsStoredAndPendingVectors() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
