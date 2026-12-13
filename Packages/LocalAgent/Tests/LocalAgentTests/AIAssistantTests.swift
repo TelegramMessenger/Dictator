@@ -450,8 +450,14 @@ final class AIAssistantConnectionTests: LocalAgentTestCase {
     }
 
     func testPairingRequestRecoversAfterLateHandlerBlockedPresentationDisconnectAndActivation() {
+        let server = ScriptedAgentServer("pairing-prompt")
+        defer { server.stop() }
+        let pending = #"{"paired":false,"pairingRequested":true,"lockdown":false}"#
+        server.serve([.answer(200, pending), .answer(200, pending)])
         let defaults = UserDefaults(suiteName: "ai-assistant-tests-\(UUID().uuidString)")!
-        let service = AIAssistantService(defaults: defaults)
+        let service = AIAssistantService(defaults: defaults, makeClient: {
+            LocalAgentClient(socketPath: server.path, requirement: nil)
+        })
         let waiting = AIAssistantConnection.connected(LocalAgentStatus(paired: false, pairingRequested: true))
         service.apply(waiting)
         drainMain()
@@ -459,10 +465,14 @@ final class AIAssistantConnectionTests: LocalAgentTestCase {
         var allowPresentation = false
         var attempts = 0
         var presented = 0
+        let firstPresentation = expectation(description: "Pending pairing presented on refresh")
         service.presentPairingRequest = {
             attempts += 1
             guard allowPresentation else { return false }
             presented += 1
+            if presented == 1 {
+                firstPresentation.fulfill()
+            }
             return true
         }
         service.refreshPairingPrompt(force: true)
@@ -470,8 +480,7 @@ final class AIAssistantConnectionTests: LocalAgentTestCase {
         XCTAssertEqual(presented, 0)
 
         allowPresentation = true
-        service.apply(waiting)
-        drainMain()
+        wait(for: [firstPresentation], timeout: 5)
         XCTAssertEqual(attempts, 2, "a blocked presentation does not latch pairingPresented")
         XCTAssertEqual(presented, 1)
 

@@ -44,7 +44,7 @@ final class LocalAgentPasscodeServiceTests: LocalAgentTestCase {
         service.perform(action: "list_chats", params: [:], chatKey: "42-1") { result in
             switch result {
             case let .failure(error):
-                XCTAssertEqual(error, .passcodeLocked)
+                XCTAssertEqual(error, .accessExpired)
             case .success:
                 XCTFail("Detached account result must not be delivered")
             }
@@ -86,14 +86,14 @@ final class LocalAgentPasscodeServiceTests: LocalAgentTestCase {
         let disposable = signal.start(next: { _ in
             XCTFail("Revoked request must not disclose a result")
         }, error: { error in
-            XCTAssertEqual(error, .agent(LocalAgentActionError.passcodeLocked.text))
+            XCTAssertEqual(error, .agent(LocalAgentActionError.accessExpired.text))
             finished.fulfill()
         })
         defer { disposable.dispose() }
         wait(for: [finished], timeout: 2)
     }
 
-    func testAssistantDropsResultIfLockedWhileClientRuns() {
+    func testAssistantReportsExpiredIfUnlockedBeforeClientReturns() {
         let gate = LocalAgentPasscodeGate(locked: false)
         let finished = expectation(description: "In-flight result revoked")
         let signal: Signal<String, LocalAgentError> = service(gate: gate).perform { _ in
@@ -106,7 +106,7 @@ final class LocalAgentPasscodeServiceTests: LocalAgentTestCase {
         let disposable = signal.start(next: { _ in
             XCTFail("Stale result must not be delivered")
         }, error: { error in
-            XCTAssertEqual(error, .agent(LocalAgentActionError.passcodeLocked.text))
+            XCTAssertEqual(error, .agent(LocalAgentActionError.accessExpired.text))
             finished.fulfill()
         })
         defer { disposable.dispose() }

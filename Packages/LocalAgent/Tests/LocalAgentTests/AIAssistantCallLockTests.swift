@@ -143,7 +143,7 @@ final class LocalAgentUsageLockTests: LocalAgentTestCase {
             clients += 1
             return LocalAgentClient(socketPath: NSTemporaryDirectory() + "absent-\(UUID().uuidString).sock", requirement: nil)
         }, passcodeGate: gate)
-        collector.recordChat(name: "Private chat", type: .private)
+        collector.recordChat(name: "Private chat", type: .private, account: 42)
         collector.flushNow()
         XCTAssertEqual(clients, 0)
         gate.setLocked(false)

@@ -1098,9 +1098,9 @@ public struct LocalAgentClient {
         }
     }
 
-    public func completeAction(id: String, result: Result<Any, LocalAgentActionError>, isAuthorized: (() -> Bool)? = nil) -> Result<Void, LocalAgentError> {
+    public func completeAction(id: String, result: Result<Any, LocalAgentActionError>, passcodeGate: LocalAgentPasscodeGate? = nil, isAuthorized: (() -> Bool)? = nil) -> Result<Void, LocalAgentError> {
         if isAuthorized?() == false {
-            return completeAction(id: id, result: .failure(.accessEnded()))
+            return completeAction(id: id, result: .failure(.accessEnded(passcodeGate)))
         }
         let body: [String: Any]
         switch result {
@@ -1117,13 +1117,13 @@ public struct LocalAgentClient {
                 return .success(())
             case let .failure(error):
                 if case let .agent(text) = error, text == LocalAgentFileTransfer.unreadable, case .success = result {
-                    return completeAction(id: id, result: .failure(.failed(text)), isAuthorized: isAuthorized)
+                    return completeAction(id: id, result: .failure(.failed(text)), passcodeGate: passcodeGate, isAuthorized: isAuthorized)
                 }
                 if sent, !LocalAgentClient.isTransportFailure(error) {
                     return .failure(error)
                 }
                 if isAuthorized?() == false {
-                    return completeAction(id: id, result: .failure(.accessEnded()))
+                    return completeAction(id: id, result: .failure(.accessEnded(passcodeGate)))
                 }
                 guard LocalAgentClient.isTransportFailure(error), attempt < LocalAgentClient.resultRetryPauses.count else {
                     return .failure(error)
