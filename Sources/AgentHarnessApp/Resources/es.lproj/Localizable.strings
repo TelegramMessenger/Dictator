@@ -245,6 +245,11 @@
 "dictationPage.try.a.language.name.or.a.code.like" = "Prueba un idioma o un código como en-US.";
 "dictationPage.turns.your.speech.into.text.on.this.mac" = "Convierte tu voz en texto en este Mac.";
 "dictationPage.type.as.you.speak" = "Escribir mientras hablas";
+"dictationPage.whisper.change" = "%1$@. La instalación reinicia el agente y cambia el modelo para el dictado y los mensajes de voz.";
+"dictationPage.whisper.current" = "Modelo instalado: %1$@";
+"dictationPage.whisper.model" = "Modelo de Whisper";
+"dictationPage.whisper.shared" = "%1$@. Para el dictado y los mensajes de voz.";
+"dictationPage.whisper.size" = "≈%1$@ MB · %2$@ GB de RAM de la MV";
 "dictationPage.update.to.latest" = "Actualizar a la última";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Usar el micrófono del Mac en vez de Bluetooth";
 "dictationPage.vocabulary.import.add" = "Añadir las marcadas";

@@ -10,6 +10,7 @@ public struct DictationSessionTiming: Equatable, Sendable {
     public var silenceThreshold: Float = -50
     public var recognitionMinimum = 20 * DictationClock.second
     public var recognitionFactor = 2.0
+    public var whisperModel: WhisperModel = .base
     public var whisperSlack = 25 * DictationClock.second
 
     public init() {
@@ -17,7 +18,7 @@ public struct DictationSessionTiming: Equatable, Sendable {
 
     public func recognitionWatchdog(engine: DictationEngineKind, samples: Int) -> UInt64 {
         if engine == .whisper {
-            return max(recognitionMinimum, UInt64(WhisperVMRecognizer.timeout(samples: samples) * Double(DictationClock.second))) + whisperSlack
+            return max(recognitionMinimum, UInt64(WhisperVMRecognizer.timeout(samples: samples, model: whisperModel) * Double(DictationClock.second))) + whisperSlack
         }
         return max(recognitionMinimum, UInt64(Double(DictationAudioFormat.nanoseconds(samples: samples)) * recognitionFactor))
     }

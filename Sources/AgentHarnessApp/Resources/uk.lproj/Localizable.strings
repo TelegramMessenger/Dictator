@@ -245,6 +245,11 @@
 "dictationPage.try.a.language.name.or.a.code.like" = "Введіть назву мови або код, наприклад en-US.";
 "dictationPage.turns.your.speech.into.text.on.this.mac" = "Перетворює ваше мовлення на текст на цьому Mac.";
 "dictationPage.type.as.you.speak" = "Вводити під час диктування";
+"dictationPage.whisper.change" = "%1$@. Під час встановлення агент перезапуститься, а модель зміниться для диктування й голосових повідомлень.";
+"dictationPage.whisper.current" = "Встановлена модель: %1$@";
+"dictationPage.whisper.model" = "Модель Whisper";
+"dictationPage.whisper.shared" = "%1$@. Для диктування й голосових повідомлень.";
+"dictationPage.whisper.size" = "≈%1$@ МБ · %2$@ ГБ ОЗП ВМ";
 "dictationPage.update.to.latest" = "Оновити до останньої";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Використовувати мікрофон Mac замість Bluetooth";
 "dictationPage.vocabulary.import.add" = "Додати позначені";

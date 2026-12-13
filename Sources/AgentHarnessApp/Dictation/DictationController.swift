@@ -48,6 +48,7 @@ final class DictationLink: @unchecked Sendable {
     private var localeValue = Locale(identifier: DictationLocalePicker.fallbackIdentifier)
     private var localesValue: [String] = []
     private var tinyLanguagesValue: [String] = []
+    private var whisperModelValue: WhisperModel = .base
     private var recognizers: [UInt64: DictationRecognizer] = [:]
     private var targets: [UInt64: DictationPressTarget] = [:]
     private var latestTarget: DictationPressTarget?
@@ -82,6 +83,11 @@ final class DictationLink: @unchecked Sendable {
     var locales: [String] {
         get { lock.withLock { localesValue } }
         set { lock.withLock { localesValue = newValue } }
+    }
+
+    var whisperModel: WhisperModel {
+        get { lock.withLock { whisperModelValue } }
+        set { lock.withLock { whisperModelValue = newValue } }
     }
 
     var tinyLanguages: [String] {
@@ -246,7 +252,7 @@ final class DictationLink: @unchecked Sendable {
             let planned = locales.compactMap { Locale(identifier: $0).language.languageCode?.identifier }
             let languages = WhisperVMRecognizer.languages(locale: locale.identifier(.bcp47), extra: planned + settings.whisperLanguages)
             let hints = vocabulary?.current.hints ?? []
-            return WhisperVMRecognizer(languages: languages, hints: hints) { audio, languages, hints, timeout in
+            return WhisperVMRecognizer(languages: languages, hints: hints, model: whisperModel) { audio, languages, hints, timeout in
                 harness.transcribe(audio, languages: languages, hints: hints, timeout: timeout)
             }
         case .tinyasr:
@@ -855,10 +861,8 @@ final class DictationController: ObservableObject {
             engineLanguages: { DictationEngineSurvey.statusLine(DictationController.shared.plan, explicit: DictationController.shared.settings.locale) },
             speechRecognitionNeeded: { DictationController.shared.speechRecognitionNeeded },
             isDictating: { DictationController.shared.isBusy },
-            installWhisper: {
-                if let plugin = HarnessPlugins.all.first(where: { $0.id == "whisper" }) {
-                    HarnessController.shared.install(plugin)
-                }
+            installWhisper: { model in
+                HarnessController.shared.install(HarnessPlugins.whisper(model: model), whisperModel: model)
             },
             installTiny: { latest in
                 HarnessController.shared.install(HarnessPlugins.tinyasr(), latest: latest)
@@ -939,6 +943,7 @@ final class DictationController: ObservableObject {
 
     private func sessionOptions(_ settings: DictationSettings) -> DictationSessionOptions {
         var options = DictationSessionOptions(settings: settings)
+        options.timing.whisperModel = link.whisperModel
         if warmMicFailed {
             options.warm = false
         }
@@ -1103,6 +1108,10 @@ final class DictationController: ObservableObject {
 
     private func refreshWhisper() {
         let harness = HarnessController.shared
+        if link.whisperModel != harness.installedWhisperModel {
+            link.whisperModel = harness.installedWhisperModel
+            link.send(.options(sessionOptions(store.settings)))
+        }
         let installed = harness.installedPlugins.contains("whisper")
         let running = harness.isRunning
         let status: DictationWhisperStatus = harness.harness == nil ? .unknown : !installed ? .notInstalled : running ? .installed : .agentStopped

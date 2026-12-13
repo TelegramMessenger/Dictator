@@ -201,6 +201,9 @@ final class DictationLoomPage: DictatorLoomPage {
             "engineSubtitle": .string(engineSubtitle),
             "engineTitle": .string(engineTitle),
             "languageTitle": .string(languageTitle),
+            "whisperModelTitle": .string(whisperSelection.rawValue),
+            "whisperModelDetail": .string(whisperModelDetail),
+            "whisperModelEnabled": .bool(canChooseWhisperModel),
             "whisperSubtitle": .string(whisper.subtitle),
             "whisperMode": .string(whisper.mode),
             "whisperButtonTitle": .string(whisper.buttonTitle),
@@ -477,6 +480,19 @@ final class DictationLoomPage: DictatorLoomPage {
             guard let id = args.first?.asString else { return }
             selectLanguage(id)
 
+        case "openWhisperModelMenu":
+            guard canChooseWhisperModel else { return }
+            let available = HarnessResources.limits.memoryMB
+            presentMenu(WhisperModel.allCases.map { model in
+                let title = "\(model.rawValue) · \(Self.whisperSize(model))"
+                let fits = model.fits(memoryMB: available)
+                return DictatorLoomMenuItem(title, selected: model == whisperSelection, enabled: fits) { [weak self] in
+                    guard let self, fits, canChooseWhisperModel else { return }
+                    state.whisperSelection = model
+                    invalidate()
+                }
+            })
+
         case "whisperAction":
             handleWhisperAction()
 
@@ -490,7 +506,8 @@ final class DictationLoomPage: DictatorLoomPage {
         case "retryInstall":
             guard let id = args.first?.asString else { return }
             if id == "whisper" {
-                store.providers.installWhisper()
+                guard canChooseWhisperModel else { return }
+                store.providers.installWhisper(controller.requestedWhisperModel ?? whisperSelection)
                 invalidate()
             } else if id == HarnessPlugins.tinyasrId {
                 store.providers.retryTiny()
@@ -761,22 +778,40 @@ final class DictationLoomPage: DictatorLoomPage {
         invalidate()
     }
 
+    private var whisperSelection: WhisperModel {
+        state.whisperSelection ?? controller.installedWhisperModel
+    }
+
+    private var canChooseWhisperModel: Bool {
+        store.status.whisper != .unknown && controller.isProvisioned && !controller.isRemote &&
+        !controller.isBusy && !controller.stopping && controller.installingPlugin == nil &&
+        controller.waitingToInstall == nil && installProgress(for: "whisper")?.isActive != true &&
+        !store.providers.isDictating()
+    }
+
+    private static func whisperSize(_ model: WhisperModel) -> String {
+        L10n.tr("dictationPage.whisper.size", L10n.argument(model.modelMB), L10n.argument(model.minimumMemoryMB / 1024))
+    }
+
+    private var whisperModelDetail: String {
+        let size = Self.whisperSize(whisperSelection)
+        if store.status.whisper == .notInstalled || controller.installedWhisperModel != whisperSelection {
+            return L10n.tr("dictationPage.whisper.change", L10n.argument(size))
+        }
+        return L10n.tr("dictationPage.whisper.shared", L10n.argument(size))
+    }
+
     private func handleWhisperAction() {
         let installing = installProgress(for: "whisper")?.isActive == true
         let starting = store.status.whisper == .agentStopped && controller.phase == .starting
         guard !installing, !starting else { return }
-        switch store.status.whisper {
-        case .notInstalled:
-            guard controller.isProvisioned,
-                  controller.installingPlugin == nil,
-                  controller.waitingToInstall == nil else { return }
-            store.providers.installWhisper()
+        if store.status.whisper == .notInstalled || whisperSelection != controller.installedWhisperModel {
+            guard canChooseWhisperModel else { return }
+            store.providers.installWhisper(whisperSelection)
             invalidate()
-        case .agentStopped:
+        } else if store.status.whisper == .agentStopped {
             store.providers.startAgent()
             invalidate()
-        case .installed, .unknown:
-            break
         }
     }
 
@@ -936,6 +971,14 @@ final class DictationLoomPage: DictatorLoomPage {
                 buttonEnabled: false
             )
         }
+        if whisperSelection != controller.installedWhisperModel, store.status.whisper != .notInstalled {
+            return EngineAddonPresentation(
+                subtitle: L10n.tr("dictationPage.whisper.current", L10n.argument(controller.installedWhisperModel.rawValue)),
+                mode: "button",
+                buttonTitle: L10n.tr("computerPage.install"),
+                buttonEnabled: canChooseWhisperModel
+            )
+        }
         switch store.status.whisper {
         case .installed:
             return EngineAddonPresentation(
@@ -957,7 +1000,7 @@ final class DictationLoomPage: DictatorLoomPage {
                 subtitle: subtitle,
                 mode: "button",
                 buttonTitle: L10n.tr("dictationOnboardingView.install.whisper"),
-                buttonEnabled: controller.isProvisioned && controller.installingPlugin == nil && controller.waitingToInstall == nil
+                buttonEnabled: canChooseWhisperModel
             )
         case .agentStopped:
             return EngineAddonPresentation(

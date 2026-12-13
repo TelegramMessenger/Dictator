@@ -357,7 +357,7 @@ private struct DictationWhisperRow: View {
                     case .installed:
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.mint)
                     case .notInstalled:
-                        Button(L10n.tr("dictationOnboardingView.install.whisper")) { store.providers.installWhisper() }
+                        Button(L10n.tr("dictationOnboardingView.install.whisper")) { store.providers.installWhisper(harness.installedWhisperModel) }
                             .disabled(!harness.isProvisioned || harness.installingPlugin != nil || harness.waitingToInstall != nil)
                     case .agentStopped:
                         Button(L10n.tr("dictationOnboardingView.start.agent")) { store.providers.startAgent() }
@@ -378,7 +378,7 @@ private struct DictationWhisperRow: View {
                     HStack(spacing: 8) {
                         Text(progress.label).font(.caption).foregroundStyle(progress.stage == .failed ? Palette.rose : .secondary).lineLimit(2)
                         Spacer(minLength: 4)
-                        Button(L10n.tr("dictationOnboardingView.retry")) { store.providers.installWhisper() }.controlSize(.small)
+                        Button(L10n.tr("dictationOnboardingView.retry")) { store.providers.installWhisper(harness.requestedWhisperModel ?? harness.installedWhisperModel) }.controlSize(.small)
                     }
                 }
             }

@@ -245,6 +245,11 @@
 "dictationPage.try.a.language.name.or.a.code.like" = "Try a language name or a code like en-US.";
 "dictationPage.turns.your.speech.into.text.on.this.mac" = "Turns your speech into text on this Mac.";
 "dictationPage.type.as.you.speak" = "Type as you speak";
+"dictationPage.whisper.change" = "%1$@. Installing restarts the agent and changes Whisper for dictation and voice messages.";
+"dictationPage.whisper.current" = "Installed model: %1$@";
+"dictationPage.whisper.model" = "Whisper model";
+"dictationPage.whisper.shared" = "%1$@. Used for dictation and voice messages.";
+"dictationPage.whisper.size" = "≈%1$@ MB · %2$@ GB VM RAM";
 "dictationPage.update.to.latest" = "Update to Latest";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "Use the Mac's microphone instead of Bluetooth";
 "dictationPage.vocabulary.import.add" = "Add Checked";

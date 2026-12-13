@@ -9,13 +9,15 @@ public final class WhisperVMRecognizer: DictationRecognizer, @unchecked Sendable
     public let kind = DictationEngineKind.whisper
     public let languages: [String]
     public let hints: [String]
+    private let model: WhisperModel
     private let transcribe: Transcribe
     private let lock = NSLock()
     private var samples: [Float] = []
     private var cancelled = false
     private var preferred: String?
 
-    public init(languages: [String], hints: [String] = [], transcribe: @escaping Transcribe) {
+    public init(languages: [String], hints: [String] = [], model: WhisperModel = .base, transcribe: @escaping Transcribe) {
+        self.model = model
         self.languages = languages
         self.hints = hints
         self.transcribe = transcribe
@@ -29,8 +31,14 @@ public final class WhisperVMRecognizer: DictationRecognizer, @unchecked Sendable
         return result
     }
 
-    public static func timeout(samples: Int) -> TimeInterval {
-        max(minimumTimeout, 0.5 * Double(samples) / DictationAudioFormat.sampleRate)
+    public static func timeout(samples: Int, model: WhisperModel = .base) -> TimeInterval {
+        let base = max(minimumTimeout, 0.5 * Double(samples) / DictationAudioFormat.sampleRate)
+        switch model {
+        case .tiny, .base: return base
+        case .small: return base * 2
+        case .medium, .turbo: return base * 3
+        case .large: return base * 4
+        }
     }
 
     public func prepare(locale: Locale) async throws {
@@ -63,7 +71,7 @@ public final class WhisperVMRecognizer: DictationRecognizer, @unchecked Sendable
         }
         let transcribe = transcribe
         let hints = hints
-        let timeout = Self.timeout(samples: clip.count)
+        let timeout = Self.timeout(samples: clip.count, model: model)
         let result = await Task.detached(priority: .userInitiated) {
             transcribe(wav, languages, hints, timeout)
         }.value
