@@ -944,7 +944,7 @@ public final class AIAssistantHistory {
         uncopied = loaded.damaged && !loaded.keptAside
         if let stored = loaded.value {
             var pages = AIAssistantWidgetPages(directory: directory)
-            self.records = AIAssistantHistory.numbered(stored.elements.map { pages.expanded($0) })
+            self.records = AIAssistantHistory.numbered(pages.expanded(stored.elements))
         }
         highestId = records.last?.id ?? 0
     }
@@ -957,7 +957,7 @@ public final class AIAssistantHistory {
         let loaded = AIAssistantDamagedFile.load(AIAssistantLossyArray<AIAssistantRecord>.self, from: file, dropped: { $0.dropped })
         guard !loaded.unavailable else { return false }
         var pages = AIAssistantWidgetPages(directory: directory)
-        records = AIAssistantHistory.numbered((loaded.value?.elements ?? []).map { pages.expanded($0) })
+        records = AIAssistantHistory.numbered(pages.expanded(loaded.value?.elements ?? []))
         highestId = records.last?.id ?? 0
         uncopied = loaded.damaged && !loaded.keptAside
         storageUnavailable = false
@@ -1422,13 +1422,23 @@ struct AIAssistantWidgetPages {
         return AIAssistantWidgetPages.prefix + name
     }
 
-    mutating func expanded(_ record: AIAssistantRecord) -> AIAssistantRecord {
-        guard let html = record.widget?.html, html.hasPrefix(AIAssistantWidgetPages.prefix) else {
-            return record
+    mutating func expanded(_ records: [AIAssistantRecord]) -> [AIAssistantRecord] {
+        var result = records
+        for index in records.indices {
+            if let page = pageHTML(records[index].widget?.html) {
+                result[index].widget?.html = page
+            }
+        }
+        return result
+    }
+
+    private mutating func pageHTML(_ html: String?) -> String? {
+        guard let html, html.hasPrefix(AIAssistantWidgetPages.prefix) else {
+            return nil
         }
         let name = String(html.dropFirst(AIAssistantWidgetPages.prefix.count))
         guard AIAssistantWidgetPages.isName(name) else {
-            return record
+            return nil
         }
         let page: String
         if let cached = cache[name] {
@@ -1437,11 +1447,9 @@ struct AIAssistantWidgetPages {
             cache[name] = stored
             page = stored
         } else {
-            return record
+            return nil
         }
-        var record = record
-        record.widget?.html = page
-        return record
+        return page
     }
 
     static func names(in data: Data) -> Set<String> {
