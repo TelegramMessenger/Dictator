@@ -82,10 +82,10 @@ public struct DesignPatch: Equatable {
 
     static let maxContext = 30
 
-    static func occurrences(_ needle: String, in text: String) -> [Range<String.Index>] {
+    static func occurrences(_ needle: String, in text: String, upTo limit: Int = .max) -> [Range<String.Index>] {
         var found: [Range<String.Index>] = []
         var start = text.startIndex
-        while start < text.endIndex, let range = text.range(of: needle, options: .literal, range: start ..< text.endIndex) {
+        while found.count < limit, start < text.endIndex, let range = text.range(of: needle, options: .literal, range: start ..< text.endIndex) {
             found.append(range)
             start = text.index(after: range.lowerBound)
         }
@@ -235,7 +235,7 @@ public struct DesignPatch: Equatable {
             var lower = lineStart(target.range.lowerBound, in: patch.text)
             var upper = lineEnd(target.range.upperBound, in: patch.text)
             var grown = 0
-            while occurrences(String(patch.text[lower ..< upper]), in: patch.text).count > 1 {
+            while occurrences(String(patch.text[lower ..< upper]), in: patch.text, upTo: 2).count > 1 {
                 grown += 1
                 guard grown <= maxContext, lower > patch.text.startIndex || upper < patch.text.endIndex else {
                     return .failure(DesignFailure(.apply, "edit \(number): the place it changes repeats in the source; include more of the lines around it"))

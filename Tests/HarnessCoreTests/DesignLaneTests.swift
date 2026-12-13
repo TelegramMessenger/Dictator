@@ -461,6 +461,24 @@ final class DesignLaneTests: XCTestCase {
         XCTAssertTrue(preserved.text.contains("8|\t\tfour"))
     }
 
+    func testWireContextStillExpandsThroughRepeatedAdjacentRows() throws {
+        let repeated = Array(repeating: "    Text(value)", count: 40)
+        let lines = ["VStack {"] + repeated + ["    Text(anchor)"] + repeated + ["}"]
+        let base = lines.joined(separator: "\n")
+        let target = 44
+        let edit = DesignEdit(old: "    Text(value)", new: "    Text(changed)", line: target)
+        let patch = try DesignPatch.apply([edit], to: base, source: DesignSource(base)).get()
+        var expected = lines
+        expected[target - 1] = "    Text(changed)"
+        XCTAssertEqual(patch.text, expected.joined(separator: "\n"))
+        XCTAssertEqual(patch.touched, [target ... target])
+        let oldWire = try XCTUnwrap(patch.wire.first?["old"])
+        XCTAssertTrue(oldWire.contains("Text(anchor)"))
+        XCTAssertEqual(DesignPatch.occurrences(oldWire, in: base).count, 1)
+        XCTAssertEqual(DesignPatch.occurrences("aba", in: "abababa", upTo: 2).count, 2)
+        XCTAssertEqual(DesignPatch.occurrences("aba", in: "abababa").count, 3)
+    }
+
     func testPatchesKeepIndentationAndMakeUniqueWireEdits() throws {
         let base = "VStack {\n    Text(\"A\")\n        .padding(4)\n    Text(\"B\")\n        .padding(4)\n}"
         let source = DesignSource(base)
