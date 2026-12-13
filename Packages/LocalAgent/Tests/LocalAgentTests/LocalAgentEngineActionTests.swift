@@ -2789,3 +2789,24 @@ extension Result {
         return nil
     }
 }
+
+final class StarsHistoryDateTests: LocalAgentTestCase {
+    func testPageKeepsTransactionAndCounterpartyDatesSeparate() throws {
+        let environment = EngineEnvironment()
+        var chat = environment.group
+        chat.lastOutgoing = false
+        chat.lastDate = 0
+        environment.starsLedger = [
+            LocalAgentStarsTransaction(id: "new", date: 86_400, nanos: 1, counterparty: chat),
+            LocalAgentStarsTransaction(id: "old", date: 86_399, nanos: -1, hiddenCounterparty: true)
+        ]
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        let page = try XCTUnwrap(dispatcher.perform(action: "stars_history", params: [:]).get() as? [String: Any])
+        let rows = try XCTUnwrap(page["transactions"] as? [[String: Any]])
+        XCTAssertEqual(rows.compactMap { $0["date"] as? String }, ["1970-01-02T00:00:00Z", "1970-01-01T23:59:59Z"])
+        let counterparty = try XCTUnwrap(rows.first?["with"] as? [String: Any])
+        let message = try XCTUnwrap(counterparty["last_message"] as? [String: Any])
+        XCTAssertEqual(message["date"] as? String, "1970-01-01T00:00:00Z")
+        XCTAssertEqual(rows.last?["with"] as? String, "hidden")
+    }
+}
