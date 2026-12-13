@@ -247,7 +247,16 @@ final class PluginToolHandler: ToolHandler {
     static let stopWords: Set<String> = ["my", "the", "a", "an", "to", "connect", "use", "with", "account", "app", "please", "hook", "up", "set", "setup", "plugin", "integration", "and"]
 
     static func words(_ text: String) -> [String] {
-        let cleaned = String(text.lowercased().map { (character: Character) -> Character in character.isLetter || character.isNumber ? character : " " })
+        let lower = text.lowercased()
+        if lower.utf8.allSatisfy({ $0 < 128 }) {
+            return lower.utf8.split { byte in
+                !(97 ... 122).contains(byte) && !(48 ... 57).contains(byte)
+            }.compactMap { bytes in
+                let word = String(decoding: bytes, as: UTF8.self)
+                return stopWords.contains(word) ? nil : word
+            }
+        }
+        let cleaned = String(lower.map { (character: Character) -> Character in character.isLetter || character.isNumber ? character : " " })
         return cleaned.split(separator: " ").map(String.init).filter { !stopWords.contains($0) }
     }
 
@@ -261,19 +270,24 @@ final class PluginToolHandler: ToolHandler {
             return alias
         }
         if ["google calendar", "gcal"].contains(phrase), candidates.contains(where: { $0.id == "maccalendar" }) { return "maccalendar" }
-        if let exact = candidates.first(where: { $0.id == phrase || $0.id == words.joined(separator: "-") || words.contains($0.id) }) {
+        let dashedPhrase = words.joined(separator: "-")
+        if let exact = candidates.first(where: { $0.id == phrase || $0.id == dashedPhrase || words.contains($0.id) }) {
             return exact.id
         }
-        let scored = candidates.map { candidate -> (String, Int) in
+        var bestScore = 0
+        var bestID: String?
+        for candidate in candidates {
             let name = PluginToolHandler.words(candidate.name)
             let summary = PluginToolHandler.words(candidate.summary)
             let score = words.reduce(0) { total, word in total + (name.contains(word) ? 3 : 0) + (summary.contains(word) && word.count > 3 ? 1 : 0) }
-            return (candidate.id, score)
-        }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
-        if let best = scored.first, scored.count == 1 || scored[1].1 < best.1 {
-            return best.0
+            if score > bestScore {
+                bestScore = score
+                bestID = candidate.id
+            } else if score == bestScore {
+                bestID = nil
+            }
         }
-        return nil
+        return bestID
     }
 
     static func links(in text: String) -> [URL] {
