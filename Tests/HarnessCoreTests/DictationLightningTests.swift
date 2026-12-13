@@ -117,6 +117,15 @@ final class DictationLightningTests: XCTestCase {
         XCTAssertTrue(DictationLightning.ribbon([.zero], width: 6).isEmpty)
     }
 
+    func testRibbonOutlineReturnsAlongTheOppositeSideInReverseOrder() {
+        let points = [CGPoint(x: 0, y: 0), CGPoint(x: 2, y: 0), CGPoint(x: 4, y: 0)]
+        let outline = DictationLightning.ribbon(points, width: 8, taper: 0.5)
+        XCTAssertEqual(outline, [
+            CGPoint(x: 0, y: 4), CGPoint(x: 2, y: 3), CGPoint(x: 4, y: 2),
+            CGPoint(x: 4, y: -2), CGPoint(x: 2, y: -3), CGPoint(x: 0, y: -4),
+        ])
+    }
+
     func testSparksTakeTheFlyingWordsBlueByDefault() {
         XCTAssertEqual(DictationLightningPalette.current, .ice)
         XCTAssertEqual(DictationLightningPalette.ice.glow, DictationRGB(0.36, 0.60, 0.98))

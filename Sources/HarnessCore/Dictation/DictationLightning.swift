@@ -155,8 +155,7 @@ public enum DictationLightning {
     public static func ribbon(_ points: [CGPoint], width: CGFloat, taper: CGFloat = 0.75) -> [CGPoint] {
         guard points.count > 1 else { return [] }
         let last = CGFloat(points.count - 1)
-        var left: [CGPoint] = []
-        var right: [CGPoint] = []
+        var outline = [CGPoint](repeating: .zero, count: points.count * 2)
         for (index, point) in points.enumerated() {
             let previous = points[max(index - 1, 0)]
             let next = points[min(index + 1, points.count - 1)]
@@ -164,10 +163,10 @@ public enum DictationLightning {
             let dy = next.y - previous.y
             let span = max(hypot(dx, dy), 1e-3)
             let half = width * (1 - taper * CGFloat(index) / last) / 2
-            left.append(CGPoint(x: point.x - dy / span * half, y: point.y + dx / span * half))
-            right.append(CGPoint(x: point.x + dy / span * half, y: point.y - dx / span * half))
+            outline[index] = CGPoint(x: point.x - dy / span * half, y: point.y + dx / span * half)
+            outline[outline.count - 1 - index] = CGPoint(x: point.x + dy / span * half, y: point.y - dx / span * half)
         }
-        return left + right.reversed()
+        return outline
     }
 
     public static func bounds(_ frames: [[DictationBolt]], margin: CGFloat) -> CGRect {
