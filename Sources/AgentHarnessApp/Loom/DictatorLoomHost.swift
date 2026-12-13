@@ -179,6 +179,9 @@ final class DictatorLoomPageView: NSView {
         let turn = DictatorPageMotion.active(self) ? DictatorPageMotion.Turn(screen: page.screenID, before: lastState, after: next) : nil
         let anchor = turn.flatMap { loomView.element(id: $0.anchor) }.map { loomView.absoluteFrame($0) }
         let ghost = anchor.flatMap { DictatorPageMotion.captureTurn($0, in: self) }
+        let filtersPlugins = page.screenID == "plugins" && lastState["tabIndex"] == next["tabIndex"]
+            && (lastState["query"] != next["query"] || lastState["servicesFilterTitle"] != next["servicesFilterTitle"])
+        let previousResults = filtersPlugins && DictatorPageMotion.active(self) ? DictatorPageMotion.filterSnapshot(in: loomView) : nil
         var changed = false
         for (key, value) in next {
             if lastState[key] != value || loomView.runtime.value(of: key) != value {
@@ -190,11 +193,14 @@ final class DictatorLoomPageView: NSView {
         guard changed else { return }
         syncMotion()
         let dust = SettingsDust.isArmed() ? DictatorLoomDust.capture(loomView) : nil
-        if anchor != nil {
+        if anchor != nil || filtersPlugins {
             loomView.structuralAnimation = 0
         }
-        loomView.updateNow(quietAppears: anchor != nil)
+        loomView.updateNow(quietAppears: anchor != nil || filtersPlugins)
         syncMotion()
+        if let previousResults {
+            DictatorPageMotion.fadeNewFilterResults(in: loomView, previous: previousResults)
+        }
         if let dust {
             let gone = dust.release(in: loomView)
             if !gone.isEmpty {

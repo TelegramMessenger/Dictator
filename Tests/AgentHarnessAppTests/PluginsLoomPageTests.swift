@@ -54,6 +54,53 @@ final class PluginsLoomPageTests: XCTestCase {
         return page
     }
 
+    func testTypingInSearchRemovesOldRowsBeforeShowingFilteredRows() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        controller.integrations = [
+            HarnessIntegration(id: "weather", name: "Weather", summary: "Local forecasts", secrets: [], setup: "", guide: "", custom: false),
+            HarnessIntegration(id: "gmail", name: "Gmail", summary: "Read Gmail", secrets: [], setup: "", guide: "", custom: false)
+        ]
+        let state = PluginsPageState()
+        state.tab = .services
+        weak var pageView: DictatorLoomPageView?
+        let page = makePage(controller: controller, state: state, invalidate: { pageView?.syncState() })
+        let view = try DictatorLoomPageView(page: page, frame: NSRect(x: 0, y: 0, width: 760, height: 680))
+        pageView = view
+        var time: CFTimeInterval = 100
+        view.now = { time }
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = view
+        defer { window.contentView = nil }
+        let loom = view.loomView
+        loom.updateNow()
+        func titleLayer(_ id: String, text: String) throws -> CALayer {
+            let row = try XCTUnwrap(loom.element(id: id))
+            var title: CALayer?
+            row.forEachDescendant { element in
+                if element.kind == .text, element.style.text == text { title = element.renderObject as? CALayer }
+            }
+            return try XCTUnwrap(title)
+        }
+        let weather = try titleLayer("service-weather", text: "Weather")
+        let gmail = try titleLayer("service-gmail", text: "Gmail")
+        let field = try XCTUnwrap(loom.element(id: "plugins-search"))
+        let search = try XCTUnwrap(loom.nativeView(for: field) as? LoomSearchView)
+        time += DictatorLoomPageView.settleDelay + 0.05
+
+        search.setString("gmail")
+        XCTAssertEqual(state.query, "gmail")
+        XCTAssertNil(loom.element(id: "service-weather"))
+        XCTAssertNil(weather.superlayer)
+        XCTAssertTrue(try titleLayer("service-gmail", text: "Gmail") === gmail)
+        XCTAssertNil(gmail.animation(forKey: "position"))
+        XCTAssertTrue(loom.nativeView(for: field) === search)
+
+        search.cancelSearch()
+        XCTAssertEqual(state.query, "")
+        XCTAssertNotNil(loom.element(id: "service-weather"))
+        XCTAssertTrue(loom.nativeView(for: field) === search)
+    }
+
     func testPluginsDocumentCompiles() throws {
         let document = try DictatorLoomCatalog.document(id: "plugins")
         XCTAssertFalse(document.nodes.isEmpty)

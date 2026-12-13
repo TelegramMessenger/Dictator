@@ -183,6 +183,35 @@ enum DictatorPageMotion {
         }
     }
 
+    static func filterSnapshot(in loom: LoomView) -> [ObjectIdentifier: Element] {
+        var previous: [ObjectIdentifier: Element] = [:]
+        loom.element(id: contentID)?.forEachDescendant { previous[ObjectIdentifier($0)] = $0 }
+        return previous
+    }
+
+    static func fadeNewFilterResults(in loom: LoomView, previous: [ObjectIdentifier: Element]) {
+        guard let content = loom.element(id: contentID) else { return }
+        let visible = loom.visibleRect
+
+        func visit(_ element: Element) {
+            guard !element.style.hidden, loom.absoluteFrame(element).intersects(visible) else { return }
+            if previous[ObjectIdentifier(element)] == nil {
+                for (layer, _) in layers(of: element, in: loom) {
+                    let fade = CABasicAnimation(keyPath: "opacity")
+                    fade.fromValue = 0
+                    fade.toValue = layer.opacity
+                    fade.duration = SettingsMotion.duration
+                    fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    layer.add(fade, forKey: "filterAppear")
+                }
+            } else {
+                element.layoutChildren.forEach(visit)
+            }
+        }
+
+        content.layoutChildren.forEach(visit)
+    }
+
     private static func spring(_ axis: String, from: CGFloat, stiffness: CGFloat, damping: CGFloat) -> CASpringAnimation {
         let animation = CASpringAnimation(keyPath: axis)
         animation.fromValue = from
