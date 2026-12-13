@@ -212,6 +212,17 @@ final class TurnRecipesTests: XCTestCase {
         XCTAssertNil(recipes.hint(for: "⏰⏰", chat: "5-2"))
     }
 
+    func testRecipeLengthLimitCountsGraphemesAfterRemovingContext() {
+        let recipes = TurnRecipes(url: nil)
+        let request = "review sample draft"
+        recipes.note(body: body(user: request, calls: [timerCall]))
+        recipes.learn(chat: "fixture", request: request)
+        let padding = String(repeating: "e\u{301}", count: TurnRecipes.maximumRequest * 2 - request.count - 1)
+        let atLimit = "[context]\n\n" + request + " " + padding
+        XCTAssertNotNil(recipes.match(atLimit, chat: "fixture"))
+        XCTAssertNil(recipes.match(atLimit + "x", chat: "fixture"))
+    }
+
     func testAMalformedOrForeignBodyIsIgnored() {
         let recipes = TurnRecipes(url: nil)
         recipes.note(body: Data("not json".utf8))
