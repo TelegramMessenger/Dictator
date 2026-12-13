@@ -171,6 +171,7 @@ final class DictatorModalHostTests: XCTestCase {
         XCTAssertTrue(modal.view.window === parent)
         XCTAssertTrue(DictatorModals.hasModals(in: parent))
         XCTAssertEqual(modal.view.superview?.layer?.cornerRadius, 20)
+        XCTAssertEqual(modal.view.superview?.layer?.borderColor, SettingsTheme.palette.grayText.withAlphaComponent(0.1).cgColor)
         let overlay = try XCTUnwrap(parent.firstResponder as? NSView)
         XCTAssertTrue(overlay.isAccessibilityModal())
         if SettingsMotion.enabled {

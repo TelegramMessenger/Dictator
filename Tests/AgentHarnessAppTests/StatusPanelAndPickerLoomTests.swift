@@ -640,4 +640,63 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
         XCTAssertEqual(PickerLoomPanel.height(options: 9) - PickerLoomPanel.height(options: 8), row / 2 - PickerLoomPanel.sideInset)
         XCTAssertEqual(PickerLoomPanel.panelHeight(options: 100, maxHeight: 300), 300)
     }
+
+    func testPickerCentersInSettingsAndKeepsTheKeyboardHighlightVisible() throws {
+        let parent = NSWindow(
+            contentRect: NSRect(x: 120, y: 120, width: 850, height: 680),
+            styleMask: [.titled, .resizable], backing: .buffered, defer: false
+        )
+        parent.isReleasedWhenClosed = false
+        parent.orderFront(nil)
+        defer { parent.orderOut(nil) }
+        let host = try XCTUnwrap(parent.contentView)
+        let picker = PickerLoomPanel(
+            title: "Language",
+            options: (0..<32).map { .init(id: "\($0)", title: "Language \($0)") },
+            selectedID: nil, copy: Self.languagePickerCopy
+        ) { _ in XCTFail("Moving the highlight must leave the selection alone") }
+        defer { picker.close() }
+        picker.present(in: parent)
+        XCTAssertNil(parent.attachedSheet)
+        XCTAssertTrue(picker.hostView.window === parent)
+        XCTAssertTrue(parent.firstResponder === picker.loomView.textInputResponder(id: "picker-search"))
+
+        parent.setContentSize(NSSize(width: 800, height: 500))
+        host.layoutSubtreeIfNeeded()
+        picker.loomView.updateNow()
+        let bounds = picker.hostView.convert(picker.hostView.bounds, to: host)
+        XCTAssertEqual(bounds.size, NSSize(width: 400, height: 380))
+        XCTAssertEqual(bounds.midX, host.bounds.midX, accuracy: 1)
+        XCTAssertEqual(bounds.midY, host.bounds.midY, accuracy: 1)
+        let first = try XCTUnwrap(picker.loomView.element(id: "picker-option-0"))
+        let second = try XCTUnwrap(picker.loomView.element(id: "picker-option-1"))
+        XCTAssertEqual(picker.loomView.absoluteFrame(second).minY - picker.loomView.absoluteFrame(first).minY, 44)
+        XCTAssertEqual(picker.loomView.runtime.value(of: "keyboardHighlight"), .bool(false))
+        let search = try XCTUnwrap(picker.loomView.element(id: "picker-search"))
+        let searchView = try XCTUnwrap(picker.loomView.nativeView(for: search))
+        XCTAssertEqual(searchView.layer?.backgroundColor?.alpha, 0)
+        #if arch(arm64)
+        if #available(macOS 26.0, *) {
+            let glass = picker.loomView.subviews.flatMap(\.subviews).compactMap { $0 as? NSGlassEffectView }
+            XCTAssertTrue(glass.contains { $0.cornerRadius == 15 && $0.bounds.size == NSSize(width: 360, height: 30) })
+        }
+        #endif
+
+        picker.moveSelection(delta: -1)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        let list = try XCTUnwrap(picker.loomView.scrollElement(id: "picker-list"))
+        let last = try XCTUnwrap(picker.loomView.element(id: "picker-option-31"))
+        XCTAssertEqual(picker.highlightedIndex, 31)
+        XCTAssertEqual(picker.loomView.runtime.value(of: "keyboardHighlight"), .bool(true))
+        XCTAssertGreaterThan(list.scrollOffset.y, 0)
+        XCTAssertTrue(picker.loomView.absoluteFrame(list).contains(picker.loomView.absoluteFrame(last)))
+
+        picker.filter("Language")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(picker.highlightedIndex, 0)
+        XCTAssertEqual(list.scrollOffset.y, 0)
+
+        DictatorModals.closeAll(in: parent)
+        XCTAssertFalse(picker.isOpen)
+    }
 }

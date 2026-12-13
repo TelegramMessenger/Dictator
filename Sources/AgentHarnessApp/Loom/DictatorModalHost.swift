@@ -52,8 +52,7 @@ private final class DictatorModalContainerView: NSView {
         SettingsTheme.apply()
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = backgroundProvider().cgColor
-            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            layer?.borderColor = NSColor.labelColor.withAlphaComponent(isDark ? 0.14 : 0.1).cgColor
+            layer?.borderColor = SettingsTheme.palette.grayText.withAlphaComponent(0.1).cgColor
         }
     }
 }
@@ -61,6 +60,7 @@ private final class DictatorModalContainerView: NSView {
 private final class DictatorModalOverlayView: NSView {
     private let dimmer = CALayer()
     private let card: NSView
+    private let contentSize: (NSSize) -> NSSize
     let container: DictatorModalContainerView
     private var clickedOutside = false
     private var closing = false
@@ -69,7 +69,9 @@ private final class DictatorModalOverlayView: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
-    init(frame: NSRect, size: NSSize) {
+    init(frame: NSRect, contentSize: @escaping (NSSize) -> NSSize) {
+        self.contentSize = contentSize
+        let size = contentSize(frame.size)
         let cardFrame = NSRect(origin: .zero, size: NSSize(width: size.width + 2, height: size.height + 2))
         card = NSView(frame: cardFrame)
         container = DictatorModalContainerView(frame: cardFrame)
@@ -103,10 +105,14 @@ private final class DictatorModalOverlayView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         dimmer.frame = bounds
-        card.setFrameOrigin(NSPoint(
-            x: (bounds.midX - card.frame.width / 2).rounded(),
-            y: (bounds.midY - card.frame.height / 2).rounded()
-        ))
+        let size = contentSize(bounds.size)
+        card.frame = NSRect(
+            x: (bounds.midX - (size.width + 2) / 2).rounded(),
+            y: (bounds.midY - (size.height + 2) / 2).rounded(),
+            width: size.width + 2,
+            height: size.height + 2
+        )
+        container.frame = card.bounds
         CATransaction.commit()
     }
 
@@ -192,7 +198,7 @@ class DictatorModalController: NSObject, NSWindowDelegate {
     private(set) var isViewLoaded = false
     nonisolated(unsafe) private var keyMonitor: Any?
 
-    fileprivate var isPresented: Bool { panel != nil || overlay != nil }
+    var isPresented: Bool { panel != nil || overlay != nil }
     private var eventWindow: NSWindow? { overlay?.window ?? panel }
 
     var view: NSView {
@@ -219,6 +225,8 @@ class DictatorModalController: NSObject, NSWindowDelegate {
     }
 
     func updateTheme() {}
+
+    func presentationSize(fitting availableSize: NSSize?) -> NSSize { frame.size }
 
     init(frame: NSRect) {
         self.frame = frame
@@ -277,14 +285,16 @@ class DictatorModalController: NSObject, NSWindowDelegate {
         }
     }
 
-    fileprivate func present(in parent: NSWindow?) {
+    fileprivate func showPresentation(in parent: NSWindow?) {
         let contentView = view
-        let size = frame.size
+        let size = presentationSize(fitting: parent?.contentView?.bounds.size)
         contentView.removeFromSuperview()
         parentWindow = parent
 
         if let parent, let host = parent.contentView, parent.isVisible, parent.attachedSheet == nil {
-            let overlay = DictatorModalOverlayView(frame: host.bounds, size: size)
+            let overlay = DictatorModalOverlayView(frame: host.bounds) { [weak self] availableSize in
+                self?.presentationSize(fitting: availableSize) ?? size
+            }
             configure(overlay.container, content: contentView, inset: 1)
             overlay.setAccessibilityLabel(contentView.accessibilityLabel())
             overlay.onDismiss = { [weak self] in self?.close() }
@@ -321,8 +331,9 @@ class DictatorModalController: NSObject, NSWindowDelegate {
     }
 
     private func presentPanel(_ container: DictatorModalContainerView, in parent: NSWindow?) {
+        let size = container.frame.size
         let window = DictatorModalPanel(
-            contentRect: NSRect(origin: Self.centeredOrigin(for: frame.size, in: parent), size: frame.size),
+            contentRect: NSRect(origin: Self.centeredOrigin(for: size, in: parent), size: size),
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
@@ -460,7 +471,7 @@ enum DictatorModals {
         if controller.isPresented {
             controller.close()
         }
-        controller.present(in: parent)
+        controller.showPresentation(in: parent)
         entries.append(Entry(controller: controller, parent: parent))
         updateStack(in: parent)
     }
@@ -476,14 +487,10 @@ enum DictatorModals {
         for controller in targets.reversed() {
             controller.close()
         }
-        PickerLoomPanel.closeAll(in: parent)
     }
 
     static func hasModals(in parent: NSWindow?) -> Bool {
         prune()
-        if PickerLoomPanel.hasOpenPanel(in: parent) {
-            return true
-        }
         guard let parent else {
             return !entries.isEmpty
         }
@@ -496,7 +503,6 @@ enum DictatorModals {
         for entry in entries {
             entry.controller.updatePresentationTheme()
         }
-        PickerLoomPanel.updateThemeAll()
     }
 
     fileprivate static func unregister(_ controller: DictatorModalController) {

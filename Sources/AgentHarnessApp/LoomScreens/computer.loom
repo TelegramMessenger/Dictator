@@ -195,7 +195,7 @@ if tabIndex == 1 && desktopInstalled {
             HStack(spacing: 10, alignment: .center) {
                 ZStack(alignment: .center) {
                     SearchField(filterTitle, text: $logFilter)
-                        .background(.clear).frame(height: 30).fillWidth()
+                        .background("#00000000").frame(height: 30).fillWidth()
                         .onChange { emit("setLogFilter", newValue) }
                         .accessibilityLabel(filterTitle)
                         .id("computer-activity-filter")

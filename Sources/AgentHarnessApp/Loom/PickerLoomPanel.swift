@@ -2,34 +2,8 @@ import AppKit
 import LoomCore
 import LoomUI
 
-private final class PickerPanelWindow: NSPanel {
-    var onKeyEvent: ((NSEvent) -> Bool)?
-    var onCancel: (() -> Void)?
-
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-
-    override func keyDown(with event: NSEvent) {
-        if onKeyEvent?(event) == true {
-            return
-        }
-        super.keyDown(with: event)
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if onKeyEvent?(event) == true {
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
-    }
-
-    override func cancelOperation(_ sender: Any?) {
-        onCancel?()
-    }
-}
-
 @MainActor
-final class PickerLoomPanel: NSObject, NSWindowDelegate {
+final class PickerLoomPanel: DictatorModalController {
     static let rowHeight: CGFloat = 44
     static let headerHeight: CGFloat = 56
     static let searchHeight: CGFloat = 44
@@ -71,32 +45,6 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         }
     }
 
-    private static var activePanels: [PickerLoomPanel] = []
-
-    static func hasOpenPanel(in parent: NSWindow?) -> Bool {
-        activePanels.removeAll { !$0.isOpen }
-        guard let parent else {
-            return !activePanels.isEmpty
-        }
-        return activePanels.contains { $0.parentWindow === parent }
-    }
-
-    static func closeAll(in parent: NSWindow?) {
-        activePanels.removeAll { !$0.isOpen }
-        let targets = parent.map { window in activePanels.filter { $0.parentWindow === window } } ?? activePanels
-        for picker in targets.reversed() {
-            picker.close()
-        }
-    }
-
-    static func updateThemeAll() {
-        activePanels.removeAll { !$0.isOpen }
-        for picker in activePanels {
-            picker.updateTheme()
-        }
-    }
-
-    let pickerTitle: String
     let selectedID: String?
     let copy: Copy
     let options: [Option]
@@ -104,19 +52,15 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
     let hostView: NSView
 
     private let choose: (String) -> Void
-    private(set) var panel: NSPanel?
-    private weak var parentWindow: NSWindow?
-    nonisolated(unsafe) private var keyMonitor: Any?
-    private var presentedAsSheet = false
 
     private(set) var results: [Option] = []
     private(set) var query: String = ""
     private(set) var highlightedIndex: Int = -1
     var onDismiss: (() -> Void)?
 
-    var isOpen: Bool {
-        panel != nil
-    }
+    var isOpen: Bool { isPresented }
+    override var shouldCloseAllTheSameModals: Bool { true }
+    override var containerBackground: NSColor { SettingsTheme.palette.listBackground }
 
     static func height(options: Int) -> CGFloat {
         let rows = options > 8 ? 8.5 : CGFloat(max(3, options))
@@ -141,7 +85,6 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         copy: Copy,
         choose: @escaping (String) -> Void
     ) {
-        self.pickerTitle = title
         self.selectedID = selectedID
         self.copy = copy
         self.choose = choose
@@ -151,11 +94,8 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
 
         let initialSize = NSSize(width: Self.width, height: Self.panelHeight(options: self.options.count))
         let hostView = HostView(frame: NSRect(origin: .zero, size: initialSize))
+        hostView.setAccessibilityLabel(title)
         hostView.wantsLayer = true
-        hostView.layer?.cornerRadius = 14
-        hostView.layer?.cornerCurve = .continuous
-        hostView.layer?.masksToBounds = true
-        hostView.layer?.borderWidth = 1
         self.hostView = hostView
 
         let document = try! DictatorLoomCatalog.document(id: "picker")
@@ -180,7 +120,7 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
             trust: .app
         )
 
-        super.init()
+        super.init(frame: hostView.frame)
 
         hostView.onAppearanceChange = { [weak self] in
             self?.updateTheme()
@@ -194,14 +134,13 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         }
         hostView.addSubview(loomView)
 
-        applyBorderColor()
         filter("")
     }
 
-    deinit {
-        if let monitor = keyMonitor {
-            NSEvent.removeMonitor(monitor)
-        }
+    override func makeView() -> NSView { hostView }
+
+    override func presentationSize(fitting availableSize: NSSize?) -> NSSize {
+        NSSize(width: Self.width, height: Self.panelHeight(options: options.count, maxHeight: availableSize.map { $0.height - 120 }))
     }
 
     @discardableResult
@@ -225,106 +164,12 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
     }
 
     func present(in parent: NSWindow? = nil) {
-        close()
-
-        let maxHeight: CGFloat? = parent.map { max(Self.headerHeight + Self.rowHeight * 3 + Self.searchHeight, $0.frame.height - 64) }
-        let panelHeight = Self.panelHeight(options: options.count, maxHeight: maxHeight)
-        let size = NSSize(width: Self.width, height: panelHeight)
-        hostView.frame = NSRect(origin: .zero, size: size)
-        loomView.frame = hostView.bounds
-
-        let origin: NSPoint
-        if let parent {
-            origin = NSPoint(
-                x: round(parent.frame.midX - size.width / 2),
-                y: round(parent.frame.midY - size.height / 2)
-            )
-        } else if let screen = NSScreen.main?.visibleFrame {
-            origin = NSPoint(
-                x: round(screen.midX - size.width / 2),
-                y: round(screen.midY - size.height / 2)
-            )
-        } else {
-            origin = .zero
-        }
-
-        let window = PickerPanelWindow(
-            contentRect: NSRect(origin: origin, size: size),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = true
-        window.isReleasedWhenClosed = false
-        window.delegate = self
-        window.contentView = hostView
-        window.setAccessibilityLabel(pickerTitle)
-        window.onKeyEvent = { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.handleKeyEvent(event) ?? false
-            }
-        }
-        window.onCancel = { [weak self] in
-            MainActor.assumeIsolated {
-                self?.close()
-            }
-        }
-
-        panel = window
-        parentWindow = parent
-        if !Self.activePanels.contains(where: { $0 === self }) {
-            Self.activePanels.append(self)
-        }
-
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self, let panel = self.panel, event.window === panel else {
-                    return event
-                }
-                return self.handleKeyEvent(event) ? nil : event
-            }
-        }
-
+        DictatorModals.show(self, in: parent)
         loomView.updateNow()
-
-        if let parent, parent.attachedSheet == nil {
-            presentedAsSheet = true
-            parent.beginSheet(window) { _ in }
-        } else {
-            presentedAsSheet = false
-            window.makeKeyAndOrderFront(nil)
-        }
-
         loomView.focusField(id: "picker-search")
     }
 
-    func close() {
-        if let monitor = keyMonitor {
-            NSEvent.removeMonitor(monitor)
-            keyMonitor = nil
-        }
-
-        guard let window = panel else { return }
-        panel = nil
-        window.delegate = nil
-        if let pickerWindow = window as? PickerPanelWindow {
-            pickerWindow.onKeyEvent = nil
-            pickerWindow.onCancel = nil
-        }
-
-        let parent = parentWindow
-        let wasSheet = presentedAsSheet
-        parentWindow = nil
-        presentedAsSheet = false
-
-        if wasSheet, let parent {
-            parent.endSheet(window)
-        }
-        window.orderOut(nil)
-
-        Self.activePanels.removeAll { $0 === self }
+    override func viewDidDisappear(_ animated: Bool) {
         onDismiss?()
     }
 
@@ -365,6 +210,7 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         loomView.runtime.set("highlightedIndex", .int(highlightedIndex))
         loomView.runtime.set("hoveredIndex", .int(-1))
         loomView.runtime.set("hasBottomInset", .bool(options.count <= 8))
+        loomView.runtime.handle("resetResultsScroll")
         loomView.updateNow()
     }
 
@@ -378,6 +224,7 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         }
         loomView.runtime.set("highlightedIndex", .int(highlightedIndex))
         loomView.runtime.set("hoveredIndex", .int(-1))
+        loomView.runtime.handle("revealHighlight")
         loomView.updateNow()
     }
 
@@ -404,47 +251,33 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         }
     }
 
-    func handleKeyEvent(_ event: NSEvent) -> Bool {
+    override func handleKeyEvent(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if flags == .command {
-            let typed = [event.charactersIgnoringModifiers, event.characters].compactMap { $0?.lowercased() }
-            if typed.contains("w") {
-                close()
-                return true
-            }
-            return false
-        }
+        guard flags.isEmpty else { return super.handleKeyEvent(event) }
 
         switch event.keyCode {
-        case 53: // Escape
-            close()
-            return true
-        case 125: // Down arrow
+        case 125:
             moveSelection(delta: 1)
             return true
-        case 126: // Up arrow
+        case 126:
             moveSelection(delta: -1)
             return true
-        case 36, 76: // Return / Enter
-            return activateHighlighted()
         default:
-            return false
+            return super.handleKeyEvent(event)
         }
     }
 
-    func updateTheme() {
+    override func returnKeyAction() -> Bool {
+        activateHighlighted()
+    }
+
+    override func updateTheme() {
         SettingsTheme.apply()
         loomView.update(theme: DictatorLoomTheme.context())
         loomView.updateNow()
-        applyBorderColor()
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        guard let panel, notification.object as? NSWindow === panel, !presentedAsSheet else { return }
-        close()
-    }
-
-    func windowWillClose(_ notification: Notification) {
         guard let panel, notification.object as? NSWindow === panel else { return }
         close()
     }
@@ -466,9 +299,4 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         }
     }
 
-    private func applyBorderColor() {
-        let theme = DictatorLoomTheme.theme()
-        let text = NSColor(cgColor: theme.color(nil, default: "text")) ?? .labelColor
-        hostView.layer?.borderColor = text.withAlphaComponent(theme.isDark ? 0.14 : 0.1).cgColor
-    }
 }

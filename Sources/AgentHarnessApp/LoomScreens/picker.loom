@@ -1,3 +1,5 @@
+import scroll
+
 state title = ""
 state query = ""
 state searchPlaceholder = ""
@@ -7,8 +9,21 @@ state closeLabel = ""
 state options = []
 state selectedID = ""
 state highlightedIndex = -1
+state keyboardHighlight = false
 state hoveredIndex = -1
 state hasBottomInset = true
+
+on resetResultsScroll() {
+    keyboardHighlight = false
+    scroll.to("picker-list", "top", false)
+}
+
+on revealHighlight() {
+    if highlightedIndex >= 0 && highlightedIndex < count(options) {
+        keyboardHighlight = true
+        scroll.to("picker-option-\(options[highlightedIndex].key)", "nearest", false)
+    }
+}
 
 func onRowHover(idx, isHovering) {
     if isHovering {
@@ -21,39 +36,37 @@ func onRowHover(idx, isHovering) {
 VStack(spacing: 0, alignment: .leading) {
     let activeCloseLabel = closeLabel != "" ? closeLabel : l10n("settingsAbout.close")
 
-    HStack(spacing: 8, alignment: .center) {
+    HStack(spacing: 10, alignment: .center) {
         Button {
-            ZStack(alignment: .center) {
-                Image("xmark").color(.secondary).frame(width: 11, height: 11)
-            }
-            .frame(width: 28, height: 28)
+            Image("xmark").color(.text).frame(width: 14, height: 14)
         }
-        .frame(width: 28, height: 28)
-        .background(.surface)
-        .cornerRadius(14)
+        .frame(width: 36, height: 36)
+        .glass(radius: 18, interactive: true)
+        .pressOpacity(1)
         .onTap { emit("close") }
         .accessibilityLabel(activeCloseLabel)
         .id("picker-close")
 
         Text(title)
-            .font(size: 15, weight: .semibold)
+            .font(size: 14, weight: .medium)
             .color(.text)
             .lineLimit(1)
             .textAlign(.center)
             .grow(1)
             .fillWidth()
+            .offset(y: 1)
             .id("picker-title")
 
-        Spacer().frame(width: 28, height: 1)
+        Spacer().frame(width: 36, height: 1)
     }
-    .padding(h: 16)
+    .padding(h: 10)
     .frame(height: 56)
     .fillWidth()
 
     VStack(spacing: 0, alignment: .leading) {
         ZStack(alignment: .center) {
             SearchField(searchPlaceholder, text: $query)
-                .background(.clear)
+                .background("#00000000")
                 .frame(height: 30)
                 .fillWidth()
                 .onChange { emit("search", newValue) }
@@ -96,13 +109,10 @@ VStack(spacing: 0, alignment: .leading) {
             ScrollView {
                 List(spacing: 0) {
                     for item, i in options key item.key {
-                        VStack(spacing: 0, alignment: .leading) {
-                            if i > 0 {
-                                RowDivider(inset: 14)
-                            }
+                        ZStack(alignment: .bottomLeading) {
                             Button {
                                 ZStack(alignment: .leading) {
-                                    if highlightedIndex == i || hoveredIndex == i {
+                                    if (keyboardHighlight && highlightedIndex == i) || hoveredIndex == i {
                                         Rect()
                                             .fill(.text)
                                             .opacity(0.08)
@@ -135,7 +145,7 @@ VStack(spacing: 0, alignment: .leading) {
                                         }
                                         if item.selected {
                                             Image("mark:checkmark:accent")
-                                                .frame(width: 14, height: 14)
+                                                .frame(width: 20, height: 20)
                                                 .id("picker-selected-\(item.key)")
                                         }
                                     }
@@ -151,6 +161,9 @@ VStack(spacing: 0, alignment: .leading) {
                             .onHover { onRowHover(i, hovering) }
                             .accessibilityLabel(item.title)
                             .id("picker-option-\(item.key)")
+                            if i + 1 < count(options) {
+                                RowDivider(inset: 14).hitThrough()
+                            }
                         }
                         .fillWidth()
                     }

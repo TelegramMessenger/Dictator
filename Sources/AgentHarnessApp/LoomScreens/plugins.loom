@@ -246,7 +246,7 @@ SettingsPage {
     HStack(spacing: 10, alignment: .center) {
         ZStack(alignment: .center) {
             SearchField(l10n("pluginsPage.search.apps.services.and.add.ons"), text: $query)
-                .background(.clear).frame(height: 30).fillWidth()
+                .background("#00000000").frame(height: 30).fillWidth()
                 .onChange { emit("setQuery", newValue) }
                 .accessibilityLabel(l10n("pluginsPage.search.apps.services.and.add.ons"))
                 .id("plugins-search")
