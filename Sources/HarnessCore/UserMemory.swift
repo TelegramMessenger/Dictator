@@ -374,7 +374,12 @@ public final class UserMemory {
     }
 
     static func turnText(_ turn: ConversationTurn) -> String {
-        return turn.isTainted ? "User: \(turn.user.prefix(600))" : "User: \(turn.user.prefix(600))\nAssistant: \(turn.reply.prefix(600))"
+        func snippet(_ text: String) -> Substring {
+            let limit = 600
+            return text.utf8.count <= limit ? text[...] : text.prefix(limit)
+        }
+        let user = snippet(turn.user)
+        return turn.isTainted ? "User: \(user)" : "User: \(user)\nAssistant: \(snippet(turn.reply))"
     }
 
     func rank(_ query: String, _ texts: [String], dates: [Date]) -> [(offset: Int, keyword: Int, semantic: Double?)] {

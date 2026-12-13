@@ -8,6 +8,20 @@ final class UserMemoryTests: XCTestCase {
         return UserMemory(url: url, journal: Journal(url: nil), now: { [unowned self] in self.clock })
     }
 
+    func testTurnTextPreservesShortUnicodeAndClipsAtTheCharacterLimit() {
+        let short = "Cafe\u{301}\t東京"
+        let limited = String(repeating: "a", count: 599) + "👩🏽\u{200D}🚀"
+        let plain = ConversationTurn(chat: "fixture", user: short, reply: limited + " omitted", date: clock)
+        let tainted = ConversationTurn(chat: "fixture", user: limited + " omitted", reply: short, date: clock, tainted: true)
+        let boundary = String(repeating: "x", count: 600)
+        let ascii = ConversationTurn(chat: "fixture", user: boundary, reply: boundary + "y", date: clock)
+        XCTAssertEqual(UserMemory.turnText(ascii), "User: \(boundary)\nAssistant: \(boundary)")
+        let empty = ConversationTurn(chat: "fixture", user: "", reply: "", date: clock)
+        XCTAssertEqual(Array(UserMemory.turnText(plain).utf8), Array("User: \(short)\nAssistant: \(limited)".utf8))
+        XCTAssertEqual(UserMemory.turnText(tainted), "User: \(limited)")
+        XCTAssertEqual(UserMemory.turnText(empty), "User: \nAssistant: ")
+    }
+
     func testShortFirstMessagesStillLimitRememberedSessions() throws {
         for opener in ["Hi", "/command argument", "[Agent Harness] update"] {
             let memory = make()
