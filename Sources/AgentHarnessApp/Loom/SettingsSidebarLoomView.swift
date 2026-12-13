@@ -193,6 +193,8 @@ final class SettingsSidebarLoomView: NSView {
     }
 
     func update(_ state: State) {
+        let groupsUnchanged = state.selected == self.state.selected && state.groups == self.state.groups
+        let cachedGroups = groupsUnchanged ? lastSlots["groups"] : nil
         self.state = state
         let trimmed = state.query.trimmingCharacters(in: .whitespacesAndNewlines)
         let isSearching = !trimmed.isEmpty
@@ -200,7 +202,7 @@ final class SettingsSidebarLoomView: NSView {
             ? L10n.tr("settingsWindow.no.settings.match", L10n.argument(trimmed))
             : ""
 
-        let groupValues: [Value] = state.groups.map { group in
+        let groupValues = cachedGroups ?? .list(state.groups.map { group in
             let itemValues: [Value] = group.items.map { item in
                 let isSelected = item.section == state.selected
                 let plainIcon = Self.iconName(for: item.section, selected: false)
@@ -222,7 +224,7 @@ final class SettingsSidebarLoomView: NSView {
                 "title": .string(group.title),
                 "items": .list(itemValues)
             ])
-        }
+        })
 
         let searchValues: [Value] = state.searchResults.map { result in
             .record([
@@ -238,7 +240,7 @@ final class SettingsSidebarLoomView: NSView {
         var nextSlots: [String: Value] = [
             "query": .string(state.query),
             "emptySearchText": .string(emptySearchText),
-            "groups": .list(groupValues),
+            "groups": groupValues,
             "searchResults": .list(searchValues),
             "monochrome": .bool(SettingsTheme.monochrome),
             "statusTitle": .string(state.status.title),
