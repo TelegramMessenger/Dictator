@@ -28,6 +28,15 @@ final class DictationShownTextTests: XCTestCase {
         XCTAssertEqual(DictationShownText.rescue(final: "", shown: "Starts tomorrow at ten")?.text, "Starts tomorrow at ten")
     }
 
+    func testShownWordCountsTreatRepeatedUnicodeWhitespaceAsOneBoundary() {
+        let final = "go\tto\u{2003}cafe\u{301}"
+        let shown = "go  to cafe\u{301}\r\n  🧑\u{200D}🍳\u{00A0}now"
+        let rescue = DictationShownText.rescue(final: final, shown: shown)
+        XCTAssertEqual(rescue?.text, final + " 🧑\u{200D}🍳 now")
+        XCTAssertTrue(rescue?.note.contains("last 2 ") == true)
+        XCTAssertNil(DictationShownText.rescue(final: "a b", shown: " a\u{2028}  b "))
+    }
+
     func testRussianTailsAreKeptToo() {
         XCTAssertEqual(DictationShownText.rescue(final: "Завтра будет солнечно", shown: "Завтра будет солнечно и тепло")?.text, "Завтра будет солнечно и тепло")
     }
