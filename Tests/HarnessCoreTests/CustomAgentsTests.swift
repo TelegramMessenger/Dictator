@@ -29,6 +29,29 @@ final class CustomAgentsTests: XCTestCase {
         XCTAssertEqual(CustomAgents(url: url, journal: Journal(url: nil)).all.map(\.id), [2])
     }
 
+    func testRenameKeepsTheWorkFolderAcrossRestartsAndNameReuse() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("agents.json")
+        let agents = CustomAgents(url: url, journal: Journal(url: nil))
+        let original = try agents.create(name: "Quick Helper", instructions: "Summarize").get()
+        let renamed = try agents.update(id: original.id, name: "Editor", instructions: nil).get()
+        XCTAssertEqual(renamed.workFolder, original.workFolder)
+        XCTAssertEqual(renamed.json["folder"] as? String, original.workFolder)
+        let scoped = original.workFolder(in: "101-4")
+        XCTAssertTrue(renamed.prompt("Check", chat: "101-4").contains(scoped))
+        XCTAssertTrue(renamed.groupPrompt("Check", members: [], named: true, chat: "101-4").contains(scoped))
+
+        let reopened = CustomAgents(url: url, journal: Journal(url: nil))
+        XCTAssertEqual(reopened.find("Editor")?.workFolder, original.workFolder)
+        let replacement = try reopened.create(name: original.name, instructions: "Draft").get()
+        XCTAssertNotEqual(replacement.workFolder, original.workFolder)
+        let similar = try reopened.create(name: "Quick-Helper", instructions: "Review").get()
+        let folders = [original.workFolder, replacement.workFolder, similar.workFolder]
+        XCTAssertEqual(Set(folders).count, 3)
+        XCTAssertEqual(CustomAgents(url: url, journal: Journal(url: nil)).all.map(\.workFolder), folders)
+    }
+
     func testRoleKeepsTheFirstNonblankLineAndClipsWholeCharacters() {
         XCTAssertEqual(CustomAgent.role("\u{2003}\r\n\t\u{2028}...Plan the agenda. Support the group.\nMore instructions"), "Plan the agenda")
         XCTAssertEqual(CustomAgent.role(" ...Plan the agenda."), "")

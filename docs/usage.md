@@ -145,6 +145,9 @@ When the agent is stopped, they read the last saved count.
 
 ## Agents working together
 
+Renaming a custom agent keeps its current work folder in the VM. If a new agent's name would give it the
+same folder as an existing agent, it gets a separate folder. Existing files are never moved by a rename.
+
 Custom agents are named specialists with their own memory. Any agent can ask another (`ask_agent`), ask several in
 parallel (`ask_agents`), or hand one a whole job in the background (`delegate_to_agent`); the delegating agent gets a
 turn with the result. An asked agent treats a teammate's request as work within its role, so a "director" agent can
