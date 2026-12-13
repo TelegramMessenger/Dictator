@@ -613,7 +613,9 @@ public final class ToolLearning {
 
     static func hash(_ schema: Any) -> String {
         let data = (try? JSONSerialization.data(withJSONObject: schema, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])) ?? Data()
-        return SHA256.hash(data: data).prefix(6).map { String(format: "%02x", $0) }.joined()
+        let bits = SHA256.hash(data: data).prefix(6).reduce(UInt64.zero) { ($0 << 8) | UInt64($1) }
+        let hex = String(bits, radix: 16)
+        return String(repeating: "0", count: 12 - hex.utf8.count) + hex
     }
 
     public static var catalogSchemas: [String: String] {

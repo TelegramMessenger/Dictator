@@ -479,6 +479,29 @@ final class ToolLearningTests: XCTestCase {
         XCTAssertTrue(learning.report().hasPrefix("Nothing learned about tools yet"))
     }
 
+    func testSchemaFingerprintKeepsAnExistingLessonForTheSameSchema() {
+        let parameters: [String: Any] = ["type": "object", "description": "Résumé / 東京", "index": 324]
+        let fingerprint = "00cb5a51bc08"
+        XCTAssertEqual(ToolLearning.hash(parameters), fingerprint)
+        XCTAssertEqual(ToolLearning.hash([String: Any]()), "44136fa355b3")
+
+        let name = "mcp__fixture__inspect_part0"
+        let key = "fixture_inspect_part0"
+        let request = "Résumé / 東京"
+        let learning = ToolLearning(url: nil, catalog: [key: fingerprint])
+        let first = (id: "a", name: name, arguments: #"{"label":"Résumé / 東京"}"#, output: #"{"ok":false,"error":"Fixture mismatch"}"#)
+        let fixed = (id: "b", name: name, arguments: #"{"label":"Résumé / 東京","detail":true}"#, output: ok)
+        turn(learning, user: request, calls: [first, fixed])
+        let lessons = learning.lessons
+        XCTAssertEqual(lessons.count, 1)
+        XCTAssertNotNil(lessons.first?.fix)
+
+        let tools: [[String: Any]] = [["type": "function", "function": ["name": name, "parameters": parameters]]]
+        turn(learning, user: request, calls: [fixed], tools: tools)
+        XCTAssertEqual(learning.profiles[key]?.schema, fingerprint)
+        XCTAssertEqual(learning.lessons, lessons)
+    }
+
     func testTheCatalogSchemasCoverTheHarnessTools() {
         let schemas = ToolLearning.catalogSchemas
         XCTAssertNotNil(schemas["telegram_get_messages"] ?? schemas.keys.first { $0.hasPrefix("telegram_") }.flatMap { schemas[$0] })
