@@ -42,6 +42,23 @@ final class MemoryIndexTests: XCTestCase {
         XCTAssertEqual(Array(scores.suffix(2)), [0, 1])
     }
 
+    func testColdSearchCountsDistinctTextsAndKeepsScoresInInputOrder() throws {
+        var batches: [[String]] = []
+        let embedder = Embedder(model: "fixture") { texts in
+            batches.append(texts)
+            return .success(texts.map { _ in [1] })
+        }
+        let index = MemoryIndex(url: nil, journal: Journal(url: nil), embedder: embedder)
+        let rows = (0 ..< MemoryIndex.maxPerSearch).map { "row \($0)" }
+        let texts = ["query", rows[0]] + rows + [rows[1], "query"]
+        let scores = try XCTUnwrap(index.similarities("query", to: texts))
+        XCTAssertEqual(batches.flatMap { $0 }, ["query"] + rows.dropLast())
+        XCTAssertTrue(batches.allSatisfy { $0.count <= MemoryIndex.batchSize })
+        XCTAssertEqual(scores.count, texts.count)
+        XCTAssertTrue(scores.dropLast(3).allSatisfy { $0 == 1 })
+        XCTAssertEqual(Array(scores.suffix(3)), [0, 1, 1])
+    }
+
     func testRankingCountsEachKeywordOnceAndOnlyExtendsLongerWords() {
         let memory = UserMemory(url: nil, journal: Journal(url: nil))
         let texts = ["3330", "333 333", "44440", "555550", "6666660", "333, 4444, 55555, 666666", "4444 44440"]

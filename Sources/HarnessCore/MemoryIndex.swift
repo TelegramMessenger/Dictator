@@ -215,20 +215,23 @@ public final class MemoryIndex {
             lock.unlock()
             return nil
         }
-        let capacity = min(texts.count, MemoryIndex.maxPerWarmUp)
+        let empty = stored.vectors.isEmpty
+        let capacity = min(texts.count, empty ? limit : MemoryIndex.maxPerWarmUp)
         var found = Dictionary<String, [Float]>(minimumCapacity: min(capacity, stored.vectors.count))
-        var missing: [String] = []
+        var pending: [String] = []
         var seen = Set<String>(minimumCapacity: capacity)
         for text in texts where seen.insert(text).inserted {
-            if let vector = stored.vectors[MemoryIndex.key(text)] {
+            if !empty, let vector = stored.vectors[MemoryIndex.key(text)] {
                 found[text] = vector
-            } else {
-                missing.append(text)
+            } else if pending.count < limit {
+                pending.append(text)
+                if empty && pending.count == limit {
+                    break
+                }
             }
         }
         lock.unlock()
         var added = false
-        let pending = Array(missing.prefix(limit))
         for start in stride(from: 0, to: pending.count, by: MemoryIndex.batchSize) {
             let chunk = Array(pending[start ..< min(start + MemoryIndex.batchSize, pending.count)])
             let result = model.embedder.embed(chunk)
