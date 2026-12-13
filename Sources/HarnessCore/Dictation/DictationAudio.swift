@@ -199,9 +199,15 @@ public struct DictationAudioRing {
         }
         let skip = time > start ? min(DictationAudioFormat.samples(nanoseconds: time - start), count) : 0
         var result: [Float] = []
-        result.reserveCapacity(count - skip)
-        for index in skip..<count {
-            result.append(storage[(head + index) % capacity])
+        let length = count - skip
+        if length > 0 {
+            let offset = (head + skip) % capacity
+            let first = min(length, capacity - offset)
+            result.reserveCapacity(length)
+            result.append(contentsOf: storage[offset ..< offset + first])
+            if first < length {
+                result.append(contentsOf: storage.prefix(length - first))
+            }
         }
         return (start + DictationAudioFormat.nanoseconds(samples: skip), result)
     }

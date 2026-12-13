@@ -110,6 +110,22 @@ final class DictationAudioTests: XCTestCase {
         XCTAssertEqual(ring.samples(from: start).samples, [6, 7, 8])
     }
 
+    func testPreRollCanStartBeforeAtOrAfterTheWrapPoint() {
+        let start = DictationClock.second
+        let tick = DictationAudioFormat.nanoseconds(samples: 1)
+        for capacity in [0, 5] {
+            var ring = DictationAudioRing(capacity: capacity)
+            ring.append([1, 2, 3, 4, 5], at: start)
+            ring.append([6, 7], at: start + 5 * tick)
+            for offset in 0...8 {
+                let read = ring.samples(from: start + UInt64(offset) * tick)
+                let first = min(7, max(7 - capacity, offset))
+                XCTAssertEqual(read.start, start + UInt64(first) * tick)
+                XCTAssertEqual(read.samples, (first..<7).map { Float($0 + 1) })
+            }
+        }
+    }
+
     func testMeterUsesTheLastAlignedBlockAndKeepsItsReadingOnEmptyInput() throws {
         let meter = DictationMeter()
         meter.ingest([], endingAt: 0)
