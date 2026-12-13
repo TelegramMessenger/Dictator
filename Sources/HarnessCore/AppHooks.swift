@@ -125,7 +125,8 @@ struct AppHookBatch: Codable, Equatable {
     let hook: Int
     let chat: String
     var title: String
-    var messages: Data
+    private(set) var messages: Data
+    private(set) lazy var messageCount = messageList.count
     var deliveries: [String]
     var open: Bool
     var attempts: Int
@@ -136,10 +137,16 @@ struct AppHookBatch: Codable, Equatable {
         return ((try? JSONSerialization.jsonObject(with: messages)) as? [[String: Any]]) ?? []
     }
 
-    static func encode(_ messages: [[String: Any]]) -> (data: Data, open: Bool) {
+    mutating func replaceMessages(_ encoded: (data: Data, count: Int)) {
+        messages = encoded.data
+        messageCount = encoded.count
+        open = encoded.count < AppHooks.maximumBatch
+    }
+
+    static func encode(_ messages: [[String: Any]]) -> (data: Data, count: Int) {
         let valid = messages.filter { JSONSerialization.isValidJSONObject($0) }
-        guard let data = try? JSONSerialization.data(withJSONObject: valid) else { return (Data("[]".utf8), true) }
-        return (data, valid.count < AppHooks.maximumBatch)
+        guard let data = try? JSONSerialization.data(withJSONObject: valid) else { return (Data("[]".utf8), 0) }
+        return (data, valid.count)
     }
 }
 
@@ -227,7 +234,11 @@ public final class AppHooks {
     public func pending(hook id: Int) -> Int {
         lock.lock()
         defer { lock.unlock() }
-        return inbox.batches.filter { $0.hook == id }.reduce(0) { $0 + $1.messageList.count }
+        var count = 0
+        for index in inbox.batches.indices where inbox.batches[index].hook == id {
+            count += inbox.batches[index].messageCount
+        }
+        return count
     }
 
     public func status(_ hook: AppHook) -> [String: Any] {
@@ -462,14 +473,13 @@ public final class AppHooks {
                 remaining = remaining.dropFirst(room)
                 let encoded = AppHookBatch.encode(list)
                 if let index = open?.index {
-                    inbox.batches[index].messages = encoded.data
-                    inbox.batches[index].open = encoded.open
+                    inbox.batches[index].replaceMessages(encoded)
                     inbox.batches[index].title = title
                     if let delivery, !inbox.batches[index].deliveries.contains(delivery) {
                         inbox.batches[index].deliveries.append(delivery)
                     }
                 } else {
-                    let batch = AppHookBatch(id: UUID().uuidString, hook: hook.id, chat: chat, title: title, messages: encoded.data, deliveries: delivery.map { [$0] } ?? [], open: encoded.open, attempts: 0, report: nil, created: date)
+                    let batch = AppHookBatch(id: UUID().uuidString, hook: hook.id, chat: chat, title: title, messages: encoded.data, messageCount: encoded.count, deliveries: delivery.map { [$0] } ?? [], open: encoded.count < AppHooks.maximumBatch, attempts: 0, report: nil, created: date)
                     inbox.batches.append(batch)
                     opened.append(batch.id)
                 }
