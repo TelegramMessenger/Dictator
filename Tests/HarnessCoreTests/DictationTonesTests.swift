@@ -35,6 +35,23 @@ final class DictationTonesTests: XCTestCase {
         }
     }
 
+    func testLoudnessKeepsTheLeadingAndTrailingWindows() {
+        let window = DictationTones.sampleRate * 4 / 10
+        let silence = [Double](repeating: 0, count: window)
+        for signal in [[], [1.0], [1.0] + silence + [-0.5], silence + [1.0]] {
+            let weighted = ToneBiquad.filter(silence + signal + silence, [.kWeightingShelf, .kWeightingHighPass])
+            var energy = [0.0]
+            for sample in weighted {
+                energy.append(energy[energy.count - 1] + sample * sample)
+            }
+            let peaks = stride(from: window, to: energy.count, by: DictationTones.sampleRate / 100).map {
+                (energy[$0] - energy[$0 - window]) / Double(window)
+            }
+            let expected = -0.691 + 10 * log10((peaks.max() ?? 0) + 1e-20)
+            XCTAssertEqual(DictationTones.maxMomentaryLoudness(signal), expected, accuracy: 1e-12)
+        }
+    }
+
     func testTheMeterReadsA997HzSineLikeBS1770() {
         for amplitude in [1.0, 0.1, 0.01] {
             let sine = (0..<48000).map { amplitude * sin(2 * Double.pi * 997 * Double($0) / 48000) }
