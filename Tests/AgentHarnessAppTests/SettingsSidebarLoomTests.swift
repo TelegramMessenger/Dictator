@@ -36,6 +36,32 @@ final class SettingsSidebarLoomTests: XCTestCase {
 
     // MARK: - Compilation
 
+    func testStatusOnlyUpdateRetainsSectionRowsAndRepairsTheRuntimeSlot() throws {
+        let view = SettingsSidebarLoomView()
+        var state = SettingsSidebarLoomView.State(
+            selected: .overview,
+            groups: SettingsSidebarLoomView.makeGroups(selected: .overview, badges: [.plugins: 2])
+        )
+        view.update(state)
+        let groups = try XCTUnwrap(view.loomView.runtime.value(of: "groups"))
+
+        view.loomView.runtime.set("groups", .list([]))
+        state.status.title = "Checking"
+        view.update(state)
+        XCTAssertEqual(view.loomView.runtime.value(of: "groups"), groups)
+        XCTAssertEqual(view.loomView.runtime.value(of: "statusTitle"), .string("Checking"))
+
+        state.groups = SettingsSidebarLoomView.makeGroups(selected: .overview, badges: [.plugins: 3])
+        view.update(state)
+        let updated = try XCTUnwrap(view.loomView.runtime.value(of: "groups"))
+        XCTAssertNotEqual(updated, groups)
+
+        state.selected = .plugins
+        view.update(state)
+        XCTAssertNotEqual(view.loomView.runtime.value(of: "groups"), updated)
+        XCTAssertNotNil(findElement(id: "sidebar-section-plugins", in: view))
+    }
+
     func testSettingsSidebarDocumentCompiles() throws {
         let document = try DictatorLoomCatalog.document(id: "settings_sidebar")
         XCTAssertFalse(document.nodes.isEmpty)
