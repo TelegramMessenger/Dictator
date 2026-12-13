@@ -131,7 +131,8 @@ extension ClientServer {
                 writer.respondJSON(status: 422, ["error": error.message])
             }
         case ("GET", "/v1/agents"):
-            writer.respondJSON(status: agents == nil ? 404 : 200, ["agents": (agents?.visible ?? []).map { agentJSON($0, account: account) }])
+            lazy var formatter = ISO8601DateFormatter()
+            writer.respondJSON(status: agents == nil ? 404 : 200, ["agents": (agents?.visible ?? []).map { agentJSON($0, account: account, using: formatter) }])
         case ("POST", "/v1/agents"):
             guard let agents, let object = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] else {
                 writer.respondJSON(status: 400, ["error": "expected {\"name\": ..., \"instructions\": ...}"])
@@ -280,9 +281,9 @@ extension ClientServer {
         return owned + (appHooks?.all ?? []).filter { $0.agent == agent && account.owns($0.reportTo) }.map { $0.json.merging(["type": "hook"]) { $1 } }
     }
 
-    func agentJSON(_ agent: CustomAgent, account: ClientAccount) -> [String: Any] {
+    func agentJSON(_ agent: CustomAgent, account: ClientAccount, using formatter: ISO8601DateFormatter = ISO8601DateFormatter()) -> [String: Any] {
         let count = (automations?.all ?? []).filter { $0.agent == agent.id && account.owns($0.reportTo) }.count + (appHooks?.all ?? []).filter { $0.agent == agent.id && account.owns($0.reportTo) }.count
-        return agent.json.merging(["routines": count]) { $1 }
+        return agent.json(using: formatter).merging(["routines": count]) { $1 }
     }
 }
 
