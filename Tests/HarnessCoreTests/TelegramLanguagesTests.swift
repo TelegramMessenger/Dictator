@@ -1,3 +1,4 @@
+import NaturalLanguage
 import XCTest
 @testable import HarnessCore
 
@@ -264,6 +265,26 @@ final class TelegramPhrasebookTests: XCTestCase {
 }
 
 final class TextLanguageTests: XCTestCase {
+    func testEnumeratedWordTagsMatchDirectLookups() {
+        for (language, text) in [("en", "The books are on the shelves."), ("ru", "Книги лежат на полках."), ("de", "Die Bücher stehen im Regal.")] {
+            let schemes = [NLTagScheme.lemma, .lexicalClass].filter { TextLanguage.supports($0, language: language) }
+            let words = TextLanguage.tagged(text, language: language)
+            guard !schemes.isEmpty else {
+                XCTAssertTrue(words.isEmpty)
+                continue
+            }
+            let tagger = NLTagger(tagSchemes: schemes)
+            tagger.string = text
+            tagger.setLanguage(NLLanguage(rawValue: language), range: text.startIndex ..< text.endIndex)
+            XCTAssertFalse(words.isEmpty)
+            for word in words {
+                let index = word.range.lowerBound
+                XCTAssertEqual(word.lemma, schemes.contains(.lemma) ? tagger.tag(at: index, unit: .word, scheme: .lemma).0?.rawValue : nil)
+                XCTAssertEqual(word.lexicalClass, schemes.contains(.lexicalClass) ? tagger.tag(at: index, unit: .word, scheme: .lexicalClass).0 : nil)
+            }
+        }
+    }
+
     func testTheLanguageComesFromTheTextItself() {
         let cases = ["что я пропустил вчера вечером": "ru", "що я пропустив учора ввечері": "uk", "¿qué me perdí ayer por la noche?": "es", "was habe ich gestern Abend verpasst": "de", "昨日の夜に何を見逃しましたか": "ja", "ماذا فاتني الليلة الماضية": "ar", "what did I miss last night": "en"]
         for (text, language) in cases {

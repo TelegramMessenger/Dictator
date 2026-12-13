@@ -76,9 +76,14 @@ public enum TextLanguage {
         let whole = text.startIndex ..< text.endIndex
         tagger.setLanguage(NLLanguage(rawValue: language), range: whole)
         var result: [Tagged] = []
-        tagger.enumerateTags(in: whole, unit: .word, scheme: schemes[0], options: [.omitWhitespace, .omitPunctuation, .omitOther]) { _, range in
-            let lemma = lemmas ? tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue : nil
-            let lexical = classes ? tagger.tag(at: range.lowerBound, unit: .word, scheme: .lexicalClass).0 : nil
+        tagger.enumerateTags(in: whole, unit: .word, scheme: schemes[0], options: [.omitWhitespace, .omitPunctuation, .omitOther]) { tag, range in
+            let lemma = lemmas ? tag?.rawValue : nil
+            let lexical: NLTag?
+            if lemmas {
+                lexical = classes ? tagger.tag(at: range.lowerBound, unit: .word, scheme: .lexicalClass).0 : nil
+            } else {
+                lexical = tag
+            }
             result.append(Tagged(range: range, lemma: lemma, lexicalClass: lexical))
             return true
         }
