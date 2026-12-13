@@ -119,7 +119,16 @@ public final class UsageLog {
             return 0
         }
         let cutoff = current.addingTimeInterval(-Double(UsageLog.keepDays) * 86400)
-        stored.events = stored.events.filter { $0.date >= cutoff }.sorted { $0.date < $1.date }.suffix(UsageLog.maximumEvents)
+        if previousCount > 0, stored.events[previousCount - 1].date > stored.events[previousCount].date {
+            stored.events.sort { $0.date < $1.date }
+        }
+        var start = max(0, stored.events.count - UsageLog.maximumEvents)
+        while start < stored.events.count, stored.events[start].date < cutoff {
+            start += 1
+        }
+        if start > 0 {
+            stored.events.removeFirst(start)
+        }
         saveLocked()
         return added
     }
