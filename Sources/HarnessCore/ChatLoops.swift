@@ -143,8 +143,8 @@ public enum LoopCommand: Equatable {
     }
 
     static func trailingInterval(_ words: [String]) -> (seconds: Int, count: Int)? {
-        let lowered = words.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
-        guard lowered.count >= 3, let every = lowered.lastIndex(of: "every"), every > 0 else {
+        let lowered = words.dropFirst().suffix(3).map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
+        guard let every = lowered.lastIndex(of: "every") else {
             return nil
         }
         let tail = Array(lowered[(every + 1)...])

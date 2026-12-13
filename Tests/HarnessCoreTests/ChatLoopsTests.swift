@@ -45,6 +45,16 @@ final class ChatLoopsTests: XCTestCase {
         }
     }
 
+    func testTrailingIntervalRequiresAPromptAndEndsAtTheLastWord() {
+        let prompt = String(repeating: "Review every item ", count: 40) + "today"
+        XCTAssertEqual(LoopCommand.parse(prompt + " (EVERY 2 hours)."), .start(prompt: prompt, interval: 7200, note: nil))
+        XCTAssertEqual(LoopCommand.parse(prompt + " every hour"), .start(prompt: prompt, interval: 3600, note: nil))
+        let extra = prompt + " every 2 hours later"
+        XCTAssertEqual(LoopCommand.parse(extra), .start(prompt: extra, interval: nil, note: nil))
+        XCTAssertNil(LoopCommand.trailingInterval(["every", "2", "hours"]))
+        XCTAssertNil(LoopCommand.trailingInterval(["review", "every"]))
+    }
+
     func testParsingFollowsTheLoopSyntax() {
         XCTAssertEqual(LoopCommand.parse("5m check the deploy"), .start(prompt: "check the deploy", interval: 300, note: nil))
         XCTAssertEqual(LoopCommand.parse("check the deploy every 2 hours"), .start(prompt: "check the deploy", interval: 7200, note: nil))
