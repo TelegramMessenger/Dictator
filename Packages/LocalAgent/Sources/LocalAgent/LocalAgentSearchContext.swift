@@ -4,8 +4,11 @@ struct LocalAgentSurroundings {
     let before: [LocalAgentMessage]
     let after: [LocalAgentMessage]
 
-    var json: [String: Any] {
-        return ["before": before.map { $0.json }, "after": after.map { $0.json }]
+    func json(dateFormatter: ISO8601DateFormatter) -> [String: Any] {
+        return [
+            "before": before.map { $0.json(dateFormatter: dateFormatter) },
+            "after": after.map { $0.json(dateFormatter: dateFormatter) }
+        ]
     }
 }
 
