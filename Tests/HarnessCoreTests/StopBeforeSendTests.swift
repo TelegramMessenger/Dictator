@@ -401,6 +401,26 @@ final class HostileToolArgumentsTests: XCTestCase {
 }
 
 final class VideoUploadSweepTests: XCTestCase {
+    func testSweepAtCapacityKeepsSettledUploadsAndExpiresStaleOnes() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let saved = MediaToolHandler.folderLimit
+        MediaToolHandler.folderLimit = 8
+        defer { MediaToolHandler.folderLimit = saved }
+        let handler = MediaToolHandler(journal: Journal(url: nil), directory: directory)
+        let settled = directory.appendingPathComponent("pending1")
+        let expired = directory.appendingPathComponent("expired1")
+        for (file, age) in [(settled, 1200.0), (expired, 7200.0)] {
+            try Data(count: 8).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: file.path)
+        }
+        XCTAssertTrue(handler.sweep())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: expired.path))
+        XCTAssertEqual(try Data(contentsOf: settled).count, 8)
+        XCTAssertTrue(handler.sweep(partialsOnly: true))
+    }
+
     func testAbandonedVideoUploadsDontPileUp() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("media-sweep-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

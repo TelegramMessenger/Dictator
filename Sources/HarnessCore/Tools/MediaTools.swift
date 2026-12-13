@@ -728,12 +728,13 @@ final class MediaToolHandler: ToolHandler {
         guard let items = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else {
             return partialsOnly
         }
+        let resourceKeys = Set(keys)
         var kept: [(url: URL, date: Date, size: Int)] = []
         var hasPartial = false
         for item in items {
             let partial = MediaToolHandler.validToken(item.lastPathComponent)
             if partialsOnly, !partial { continue }
-            let values = try? item.resourceValues(forKeys: Set(keys))
+            let values = try? item.resourceValues(forKeys: resourceKeys)
             let date = values?.contentModificationDate ?? .distantPast
             if date < old {
                 if (try? FileManager.default.removeItem(at: item)) == nil {
@@ -745,6 +746,7 @@ final class MediaToolHandler: ToolHandler {
             }
         }
         var total = kept.reduce(0) { $0 + $1.size }
+        guard total > MediaToolHandler.folderLimit else { return hasPartial }
         let settled = Date().addingTimeInterval(-600)
         for item in kept.sorted(by: { $0.date < $1.date }) where total > MediaToolHandler.folderLimit && item.date < settled {
             try? FileManager.default.removeItem(at: item.url)
