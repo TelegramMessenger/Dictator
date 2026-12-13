@@ -184,7 +184,8 @@ final class TaskToolHandler: ToolHandler {
             }
         case "list_agents":
             let evaluation = callingSession(tool).map(EvalChats.contains) ?? false
-            return .ok(["agents": (evaluation ? agents.all : agents.visible).map(\.json)])
+            lazy var formatter = ISO8601DateFormatter()
+            return .ok(["agents": (evaluation ? agents.all : agents.visible).map { $0.json(using: formatter) }])
         case "ask_agents":
             return askMany(arguments)
         default:
@@ -677,9 +678,9 @@ extension TaskToolHandler {
         return agent.id
     }
 
-    func groupJSON(_ group: AgentGroup) -> [String: Any] {
+    func groupJSON(_ group: AgentGroup, using formatter: ISO8601DateFormatter = ISO8601DateFormatter()) -> [String: Any] {
         let all = agents?.all ?? []
-        return group.json.merging(["member_names": group.members.compactMap { id in all.first { $0.id == id }?.name }]) { $1 }
+        return group.json(using: formatter).merging(["member_names": group.members.compactMap { id in all.first { $0.id == id }?.name }]) { $1 }
     }
 
     func group(_ tool: String, _ arguments: ToolArguments) -> ToolReply {
@@ -697,7 +698,8 @@ extension TaskToolHandler {
         }
         switch tool {
         case "list_groups":
-            return .ok(["groups": groups.all.map(groupJSON)])
+            lazy var formatter = ISO8601DateFormatter()
+            return .ok(["groups": groups.all.map { groupJSON($0, using: formatter) }])
         case "create_group":
             return .from(groups.create(name: arguments.string("name"), members: members ?? [], discuss: arguments.bool("discuss"), summary: arguments.bool("summary"))) { group in
                 ["group": self.groupJSON(group), "message": "Created. It shows in the user's assistant sidebar as a group chat where its agents answer at once."]

@@ -19,7 +19,11 @@ public struct CustomAgent: Codable, Equatable {
     }
 
     public var json: [String: Any] {
-        return ["id": id, "name": name, "instructions": instructions, "speed": speed ?? "auto", "folder": workFolder, "created": ISO8601DateFormatter().string(from: created), "avatar": shownAvatar.json, "role": CustomAgent.role(instructions)]
+        json(using: ISO8601DateFormatter())
+    }
+
+    func json(using formatter: ISO8601DateFormatter) -> [String: Any] {
+        return ["id": id, "name": name, "instructions": instructions, "speed": speed ?? "auto", "folder": workFolder, "created": formatter.string(from: created), "avatar": shownAvatar.json, "role": CustomAgent.role(instructions)]
     }
 
     public var shownAvatar: AgentAvatar {
