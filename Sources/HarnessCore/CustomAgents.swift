@@ -9,6 +9,7 @@ public struct CustomAgent: Codable, Equatable {
     public var conversation: String? = nil
     public var scratch: Bool? = nil
     public var avatar: AgentAvatar? = nil
+    var folderName: String? = nil
 
     public var isScratch: Bool {
         return scratch == true
@@ -30,9 +31,13 @@ public struct CustomAgent: Codable, Equatable {
         return avatar.flatMap { $0.isValid ? $0 : nil } ?? .default(for: id)
     }
 
+    fileprivate var folderComponent: String {
+        let slug = String((folderName ?? name).lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        return slug.isEmpty ? "agent-\(id)" : slug
+    }
+
     public var workFolder: String {
-        let slug = String(name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-        return "~/work/agents/\(slug.isEmpty ? "agent-\(id)" : slug)"
+        "~/work/agents/\(folderComponent)"
     }
 
     func workFolder(in chat: String?) -> String {
@@ -405,7 +410,13 @@ public final class CustomAgents {
             lock.unlock()
             return .failure(HarnessFailure("an agent named \"\(name)\" already exists"))
         }
-        let agent = CustomAgent(id: ids.take(after: items.map(\.id)), name: name, instructions: instructions, created: now(), speed: CustomAgent.speed(speed) ?? nil, conversation: chat, scratch: chat == nil ? nil : true, avatar: avatar)
+        var agent = CustomAgent(id: ids.take(after: items.map(\.id)), name: name, instructions: instructions, created: now(), speed: CustomAgent.speed(speed) ?? nil, conversation: chat, scratch: chat == nil ? nil : true, avatar: avatar)
+        let occupied = Set(items.map(\.folderComponent))
+        var suffix = 1
+        while occupied.contains(agent.folderComponent) {
+            agent.folderName = "agent-\(agent.id)-\(suffix)"
+            suffix += 1
+        }
         items.append(agent)
         if chat == nil {
             saveLocked()
@@ -437,6 +448,7 @@ public final class CustomAgents {
             return .failure(HarnessFailure("an agent named \"\(name)\" already exists"))
         }
         if let name {
+            items[index].folderName = items[index].folderComponent
             items[index].name = name
         }
         if let instructions {
