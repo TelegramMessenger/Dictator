@@ -91,11 +91,16 @@ public final class Automations {
     }
 
     public func chat(forSession key: String) -> String? {
-        let all = self.all
+        let standalone = key.hasPrefix("automation-")
+        guard standalone || key.hasPrefix("custom-agent-") else { return nil }
         return all.first { automation in
             let base = "automation-\(automation.id)"
-            let keys = [base] + (automation.agent.flatMap { id in agents?.find(NSNumber(value: id)) }.map { ["\($0.sessionKey)-\(base)"] } ?? [])
-            return keys.contains { key == $0 || key.hasPrefix($0 + "-") }
+            if standalone {
+                return key == base || key.hasPrefix(base + "-")
+            }
+            guard let id = automation.agent, let agent = agents?.find(NSNumber(value: id)) else { return false }
+            let agentKey = "\(agent.sessionKey)-\(base)"
+            return key == agentKey || key.hasPrefix(agentKey + "-")
         }?.reportTo
     }
 

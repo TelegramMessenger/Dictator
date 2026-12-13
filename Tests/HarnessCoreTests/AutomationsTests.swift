@@ -39,6 +39,30 @@ final class AutomationsTests: XCTestCase {
         })
     }
 
+    func testSessionLookupMatchesOnlyTheAutomationAndItsAgent() throws {
+        let automations = make()
+        let agents = CustomAgents(url: nil, journal: Journal(url: nil), now: { self.clock })
+        let first = try agents.create(name: "First fixture", instructions: "Check").get()
+        let second = try agents.create(name: "Second fixture", instructions: "Check").get()
+        automations.agents = agents
+        for id in 1...10 {
+            _ = try automations.schedule(title: "Check", prompt: "Check", at: nil, inMinutes: 5, everyMinutes: nil, reportTo: "42-\(id)", agent: id == 10 ? second.id : first.id).get()
+        }
+
+        XCTAssertEqual(automations.chat(forSession: "automation-1"), "42-1")
+        XCTAssertEqual(automations.chat(forSession: "automation-10-2"), "42-10")
+        XCTAssertEqual(automations.chat(forSession: "\(first.sessionKey)-automation-1-3"), "42-1")
+        XCTAssertEqual(automations.chat(forSession: "\(second.sessionKey)-automation-10"), "42-10")
+        XCTAssertNil(automations.chat(forSession: "automation-100"))
+        XCTAssertNil(automations.chat(forSession: "automation-1x"))
+        XCTAssertNil(automations.chat(forSession: "\(first.sessionKey)-automation-10"))
+        XCTAssertNil(automations.chat(forSession: first.sessionKey))
+        XCTAssertNil(automations.chat(forSession: "42-1"))
+        XCTAssertTrue(agents.remove(id: second.id))
+        XCTAssertNil(automations.chat(forSession: "\(second.sessionKey)-automation-10"))
+        XCTAssertEqual(automations.chat(forSession: "automation-10"), "42-10")
+    }
+
     func testOverdueMinuteWatchRunsOnceAndKeepsItsOriginalCadence() throws {
         let automations = make()
         let watch = try automations.watch(chat: "fixture", instructions: "Summarize", everyMinutes: 1, reportTo: "1-1").get()
