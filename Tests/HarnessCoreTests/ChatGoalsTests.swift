@@ -210,6 +210,51 @@ final class ChatGoalsTests: XCTestCase {
         XCTAssertTrue(fake.read { fake.evaluations[0] }.contains("tools used: bash"))
     }
 
+    func testAStreamedTurnOnlyUpdatesItsOriginalGoal() throws {
+        enum Outcome { case reply, error, stopped }
+        for outcome in [Outcome.reply, .error, .stopped] {
+            for original in ["first", nil, "unchanged"] {
+                let journal = Journal(url: nil)
+                let goals = ChatGoals(url: nil, journal: journal)
+                goals.isBusy = { _ in true }
+                goals.schedule = { _, _ in }
+                if let original {
+                    goals.set(chat: "7", key: "7", agent: nil, condition: original, turns: 5, seconds: 600)
+                }
+                let hermes = FakeHermes()
+                let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: journal, connect: hermes.connect)
+                XCTAssertTrue(link.waitUntilReady(timeout: 5))
+                let unchanged = original == "unchanged"
+                link.memoryContext = { [weak link] _, _, _, _ in
+                    if !unchanged {
+                        goals.set(chat: "7", key: "7", agent: nil, condition: "second", turns: 5, seconds: 600)
+                    }
+                    if outcome == .stopped {
+                        link?.cancel(chat: "7")
+                    }
+                    return nil
+                }
+                hermes.failing = { _ in outcome == .error }
+                let server = ClientServer(socketURL: FileManager.default.temporaryDirectory.appendingPathComponent("unused.sock"), link: link, model: "m", journal: journal)
+                server.goals = goals
+                let body = #"{"chat":"7","text":"update","stream":true}"#
+                let response = exchange("POST /v1/message HTTP/1.1\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)", serve: server.serve)
+                XCTAssertTrue(response.body.contains("\"\(outcome)\""))
+                let goal = goals.goal(chat: "7")
+                if unchanged && outcome == .stopped {
+                    XCTAssertNil(goal)
+                } else {
+                    XCTAssertEqual(goal?.condition, unchanged ? "unchanged" : "second")
+                    XCTAssertEqual(goal?.turns, unchanged && outcome == .reply ? 1 : 0)
+                    XCTAssertEqual(goal?.retries, unchanged && outcome == .error ? 1 : 0)
+                    if !unchanged {
+                        XCTAssertEqual(goal?.log.count, 0)
+                    }
+                }
+            }
+        }
+    }
+
     func testACheckOfAReplacedGoalNeverTouchesTheNewGoal() {
         for verdict in ["{\"verdict\":\"met\",\"reason\":\"old goal done\"}", "{\"verdict\":\"not_met\",\"reason\":\"old goal needs more\"}"] {
             let fake = Fake()
