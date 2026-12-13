@@ -230,6 +230,24 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertEqual(UserMemory.keywords("abc\u{0D4E}\ndef ghi"), ["abc\u{0D4E} def", "ghi"])
     }
 
+    func testRememberKeepsDistinctProjectsAndExtendsWholePhrases() throws {
+        let directory = FileManager.default.temporaryDirectory
+        let url = directory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let memory = make(url)
+        let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil), memory: memory)
+        let facts = ["Review project 1", "Preview project 1", "Review project 10", "Review project 100"]
+        for fact in facts {
+            XCTAssertNotNil(server.command("/remember \(fact)"))
+        }
+        memory.flush()
+        XCTAssertEqual(make(url).all.map(\.text), facts)
+        let original = try XCTUnwrap(memory.all.first)
+        let expanded = try memory.remember("Weekly: review project 1, on Monday", source: "chat").get()
+        XCTAssertEqual(expanded.id, original.id)
+        XCTAssertEqual(memory.all.map(\.text), [expanded.text] + facts.dropFirst())
+    }
+
     func testNormalizationPreservesASCIIAndUnicodeMatching() {
         XCTAssertEqual(UserMemory.normalized("  PART-42\r\n\tNext... "), "part 42 next")
         XCTAssertEqual(UserMemory.normalized("\u{00}\t---"), "")

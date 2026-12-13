@@ -32,7 +32,8 @@ A change that loosens security (a looser rule, Full Access, auto-approval,
 unblocking a chat, a higher limit, a new MCP server, turning internet on) still has to be approved on the Mac. Secret values are typed on the Mac, never in chat.
 
 Local memory search and deduplication normalize ASCII text directly. Text with non-ASCII characters uses Unicode
-letter and number matching.
+letter and number matching. When you use `/remember` to expand a saved fact, the existing phrase must match
+whole words after normalization. For example, “Review project 10” no longer replaces “Review project 1”.
 
 Resetting an assistant conversation clears both its current goal and its last finished goal from the local goal store.
 

@@ -271,7 +271,7 @@ public final class UserMemory {
         lock.lock()
         if let index = stored.items.firstIndex(where: { item in
             let existing = UserMemory.normalized(item.text)
-            return existing == key || (existing.count > 12 && key.contains(existing))
+            return existing == key || (existing.count > 12 && " \(key) ".contains(" \(existing) "))
         }) {
             stored.items[index].text = text
             stored.items[index].kind = kind
