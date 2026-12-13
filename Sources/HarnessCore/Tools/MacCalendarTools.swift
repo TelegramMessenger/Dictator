@@ -125,11 +125,15 @@ public final class MacCalendarTools: CalendarToolBackend {
                 } else {
                     ids = [try calendar(arguments.optionalString("calendar_id") ?? "primary").id]
                 }
-                let matches = ids.isEmpty ? [] : try store.events(in: range, calendars: ids)
-                let events = matches.filter { event in
-                    guard let text else { return true }
-                    return [event.title, event.location, event.notes].compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(text) }
-                }.sorted {
+                var events = ids.isEmpty ? [] : try store.events(in: range, calendars: ids)
+                if let text {
+                    events = events.filter { event in
+                        event.title.localizedCaseInsensitiveContains(text)
+                            || event.location?.localizedCaseInsensitiveContains(text) == true
+                            || event.notes?.localizedCaseInsensitiveContains(text) == true
+                    }
+                }
+                events.sort {
                     ($0.time.range.start, $0.id ?? "") < ($1.time.range.start, $1.id ?? "")
                 }
                 let formats = CalendarEventTime.Formats()

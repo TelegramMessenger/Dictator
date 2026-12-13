@@ -331,6 +331,22 @@ final class MacCalendarTests: XCTestCase {
         XCTAssertTrue(prompts.isEmpty)
     }
 
+    func testCalendarSearchKeepsTitleMatchesAndSortsTiesByID() throws {
+        var later = try record("c", "work", "2027-03-15", "2027-03-16")
+        later.title = "Workshop"
+        var second = try record("b", "work", "2027-03-14", "2027-03-15")
+        second.notes = "Workshop"
+        var first = try record("a", "work", "2027-03-14", "2027-03-15")
+        first.location = "Workshop"
+        store.records = [later, second, first, try record("d", "work", "2027-03-14", "2027-03-15")]
+        var query: [String: Any] = ["start": "2027-03-13T00:00:00Z", "end": "2027-03-17T00:00:00Z"]
+        let all = try XCTUnwrap(result("calendar_list_events", query)["items"] as? [[String: Any]])
+        XCTAssertEqual(all.compactMap { $0["id"] as? String }, ["a", "b", "d", "c"])
+        query["text"] = "workshop"
+        let matches = try XCTUnwrap(result("calendar_list_events", query)["items"] as? [[String: Any]])
+        XCTAssertEqual(matches.compactMap { $0["id"] as? String }, ["a", "b", "c"])
+    }
+
     func testSearchAcrossAllCalendarsAndBoundedDescriptions() throws {
         var first = try record("a", "work", "2027-03-14", "2027-03-15")
         first.notes = String(repeating: "x", count: 10000) + " Workshop"
