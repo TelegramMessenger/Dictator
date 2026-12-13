@@ -98,9 +98,9 @@ final class StatusPanelBrainView: NSView {
     }
 
     private static func mindColor() -> NSColor {
-        let theme = DictatorLoomTheme.theme()
-        let key = SettingsTheme.monochrome ? "text" : "accent"
-        return NSColor(cgColor: theme.color(nil, default: key)) ?? .labelColor
+        let palette = SettingsTheme.palette
+        let color = SettingsTheme.monochrome ? palette.text : palette.accent
+        return NSColor(cgColor: color.cgColor) ?? .labelColor
     }
 
     private func syncMind(animated: Bool) {
@@ -448,9 +448,9 @@ final class StatusPanelLoomView: NSView {
     }
 
     private func applyBorderColor() {
-        let theme = DictatorLoomTheme.theme()
-        let text = NSColor(cgColor: theme.color(nil, default: "text")) ?? .labelColor
-        layer?.borderColor = text.withAlphaComponent(theme.isDark ? 0.12 : 0.08).cgColor
+        let palette = SettingsTheme.palette
+        let text = NSColor(cgColor: palette.text.cgColor) ?? .labelColor
+        layer?.borderColor = text.withAlphaComponent(palette.isDark ? 0.12 : 0.08).cgColor
     }
 
     private static func tileWidth(forCount count: Int) -> CGFloat {

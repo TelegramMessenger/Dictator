@@ -416,6 +416,14 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
         XCTAssertNotNil(view.brainView.mind)
         XCTAssertTrue(view.brainView.iconView.isHidden)
 
+        view.updateTheme()
+        let theme = DictatorLoomTheme.theme()
+        let key = SettingsTheme.monochrome ? "text" : "accent"
+        let mindColor = NSColor(cgColor: theme.color(nil, default: key)) ?? .labelColor
+        XCTAssertEqual(view.brainView.mind?.color, mindColor)
+        let text = NSColor(cgColor: theme.color(nil, default: "text")) ?? .labelColor
+        XCTAssertEqual(view.layer?.borderColor, text.withAlphaComponent(theme.isDark ? 0.12 : 0.08).cgColor)
+
         view.removeFromSuperview()
         XCTAssertNil(view.brainView.mind, "removing the panel leaves no brain running")
         XCTAssertFalse(view.brainView.iconView.isHidden)
