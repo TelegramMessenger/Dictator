@@ -34,6 +34,7 @@ unblocking a chat, a higher limit, a new MCP server, turning internet on) still 
 Local memory search and deduplication normalize ASCII text directly. Text with non-ASCII characters uses Unicode
 letter and number matching.
 
+If you replace a goal while a chat reply is streaming, the old turn cannot spend the new goal’s budget, retry it or cancel it.
 Resetting an assistant conversation clears both its current goal and its last finished goal from the local goal store.
 
 The scheduler checks for work at startup and waits 15 seconds after each check. Restarting it replaces the previous timer so checks stay on a single schedule.
