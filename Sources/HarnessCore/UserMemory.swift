@@ -647,10 +647,12 @@ public final class UserMemory {
         guard done.wait(timeout: .now() + wait) == .success, let scores = found else {
             return wait < UserMemory.contextTimeout ? keywordContextLines(for: text) : []
         }
+        let memoryLines = items.indices.filter { scores[$0] >= UserMemory.contextFloor }.sorted { scores[$0] > scores[$1] }.prefix(5).map { "- #\(items[$0].id) \(items[$0].text)" }
+        let selectedTurns = turns.indices.filter { scores[items.count + $0] >= UserMemory.contextFloor }.sorted { scores[items.count + $0] > scores[items.count + $1] }.prefix(2)
+        guard !selectedTurns.isEmpty else { return memoryLines }
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
-        let memoryLines = items.indices.filter { scores[$0] >= UserMemory.contextFloor }.sorted { scores[$0] > scores[$1] }.prefix(5).map { "- #\(items[$0].id) \(items[$0].text)" }
-        let turnLines = turns.indices.filter { scores[items.count + $0] >= UserMemory.contextFloor }.sorted { scores[items.count + $0] > scores[items.count + $1] }.prefix(2).map { offset -> String in
+        let turnLines = selectedTurns.map { offset -> String in
             let turn = turns[offset]
             let said = "- \(formatter.string(from: turn.date)), another chat: the user said “\(turn.user.prefix(300))”"
             return turn.isTainted ? said : said + "; you replied “\(turn.reply.prefix(300))”"

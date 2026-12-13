@@ -221,6 +221,21 @@ final class MemoryIndexTests: XCTestCase {
         XCTAssertEqual(index.count, 1)
     }
 
+    func testLocalContextKeepsFactsWhenNoConversationQualifies() throws {
+        let journal = Journal(url: nil)
+        let memory = UserMemory(url: nil, journal: journal, now: { Date(timeIntervalSince1970: 0) })
+        memory.index = MemoryIndex(url: nil, journal: journal, embedder: MemoryIndexTests.fakeEmbedder())
+        let fact = try memory.remember("A dog is a pet", source: "fixture").get()
+        memory.record(chat: "1-1", user: "Travel by train", reply: "Trip plan")
+        memory.index?.waitForWarmUp()
+
+        XCTAssertEqual(memory.localContextLines(for: "dog", chat: "1-2"), ["- #\(fact.id) \(fact.text)"])
+        XCTAssertTrue(memory.localContextLines(for: "sushi", chat: "1-2").isEmpty)
+        let lines = memory.localContextLines(for: "travel", chat: "1-2")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertTrue(lines.first?.contains("1970-01-01") == true)
+    }
+
     func testOldEmbeddingCannotFillTheIndexAfterChangingModels() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("memory-model-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: file) }
