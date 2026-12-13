@@ -179,6 +179,13 @@ final class TelegramRouterTests: XCTestCase {
         XCTAssertFalse(TelegramRouter.considers(String(repeating: "Work ", count: 50)))
     }
 
+    func testExactChatTokensKeepAccentsAndStripASCIIPunctuation() {
+        let words = TelegramChatNames.tokens("BUILD'S 42 Café Cafe\u{301} 東京")
+        XCTAssertEqual(words.map(\.exact), ["builds", "42", "café", "café", "東京"])
+        XCTAssertEqual(words.map(\.folded), ["builds", "42", "cafe", "cafe", "東京"])
+        XCTAssertEqual(words.first?.parts, ["build", "s"])
+    }
+
     func testRoutingLimitsCountWholeCharactersAfterTrimming() {
         let prefix = "search messages for "
         let query = String(repeating: "e\u{301}", count: TelegramRouter.maximumText - prefix.count - 2)

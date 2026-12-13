@@ -267,7 +267,7 @@ public final class TelegramChatNames {
             let capitalized = piece.text.first?.isUppercase == true
             let word = Word(
                 folded: folded,
-                exact: TextLanguage.exact(piece.text),
+                exact: piece.text.utf8.allSatisfy { $0 < 128 } ? folded : TextLanguage.exact(piece.text),
                 parts: parts.count > 1 ? parts : [],
                 script: piece.script,
                 capitalized: capitalized,
