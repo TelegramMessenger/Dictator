@@ -4,6 +4,23 @@ import XCTest
 final class DictationRaceSettleTests: XCTestCase {
     let ms = DictationClock.millisecond
 
+    func testFinalizingTheSameWordsStillUpdatesConfidenceAndStability() throws {
+        var race = DictationLanguageRace(locales: ["en-GB", "ru-RU"])
+        let text = "The meeting starts at nine"
+        _ = race.update(0, committed: "", volatile: text, confidence: 0.25, at: ms)
+        let initial = try XCTUnwrap(race.candidates[0].plausibility)
+        _ = race.update(0, committed: text, volatile: "", confidence: 0.75, at: 2 * ms)
+        let candidate = race.candidates[0]
+        XCTAssertEqual(candidate.committed, text)
+        XCTAssertEqual(candidate.volatile, "")
+        XCTAssertEqual(candidate.plausibility, initial)
+        XCTAssertEqual(try XCTUnwrap(candidate.confidence), 0.45, accuracy: 0.000001)
+        XCTAssertEqual(candidate.stability.value, 1)
+
+        _ = race.update(0, committed: "Hi", volatile: "", confidence: nil, at: 3 * ms)
+        XCTAssertNil(race.candidates[0].plausibility)
+    }
+
     func testTheLanguageThatHeardTheSpeechWinsOverAnEmptyFirstLanguage() {
         var race = DictationLanguageRace(locales: ["ru-RU", "en-GB"])
         var now: UInt64 = 1_000 * ms

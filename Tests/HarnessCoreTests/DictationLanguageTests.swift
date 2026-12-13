@@ -272,6 +272,18 @@ final class DictationLanguageTests: XCTestCase {
 }
 
 final class DictationRangeTranscriptTests: XCTestCase {
+    func testJoinedRangesKeepPunctuationAndStopCommittingAtFirstPartial() {
+        var transcript = DictationRangeTranscript()
+        let parts = ["Test", "(", "cafe\u{301}", ")", ",", "東京", "later", "!"]
+        for (index, part) in parts.enumerated() {
+            transcript.add(part, start: Double(index), end: Double(index) + 0.5, final: index != 6, confidence: nil)
+        }
+        let expected = "Test (cafe\u{301}), 東京"
+        XCTAssertTrue(transcript.committed.utf8.elementsEqual(expected.utf8))
+        XCTAssertEqual(transcript.volatile, "later!")
+        XCTAssertTrue(transcript.text.utf8.elementsEqual((expected + " later!").utf8))
+    }
+
     func testAnEmptyFinalKeepsTheWordsItsRangeShowed() {
         var transcript = DictationRangeTranscript()
         transcript.add("please send the report", start: 0, end: 2, final: false, confidence: nil)
