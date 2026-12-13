@@ -33,6 +33,9 @@ state showWhisperLanguages = false
 state canAddWhisperLanguage = false
 state whisperLanguages = []
 
+state whisperModelTitle = ""
+state whisperModelDetail = ""
+state whisperModelEnabled = false
 state whisperSubtitle = ""
 state whisperMode = "none"
 state whisperButtonTitle = ""
@@ -232,6 +235,11 @@ SettingsPage {
                     }
                 }.fillWidth()
             }
+        }
+
+        RowDivider(inset: 52)
+        SettingsRow(icon: "icon:cpu:violet", title: l10n("dictationPage.whisper.model"), subtitle: whisperModelDetail) {
+            MenuButton(title: whisperModelTitle).disabled(!whisperModelEnabled).onTap { emit("openWhisperModelMenu") }.accessibilityLabel(l10n("dictationPage.whisper.model")).accessibilityValue(whisperModelTitle).id("whisper-model")
         }
 
         RowDivider(inset: 52)

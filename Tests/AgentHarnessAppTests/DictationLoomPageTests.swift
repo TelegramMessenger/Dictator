@@ -717,6 +717,48 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertGreaterThan(invalidations, 0)
     }
 
+    func testWhisperModelSwitchRequiresExplicitInstallAndKeepsSelectionForRetry() throws {
+        var preview = try previewState(named: "ready")
+        preview.provisioned = true
+        let controller = HarnessController.preview(preview)
+        let store = makeStore()
+        var installs: [WhisperModel] = []
+        var busy = false
+        var providers = DictationPageProviders()
+        providers.whisper = { .installed }
+        providers.installWhisper = { installs.append($0) }
+        providers.isDictating = { busy }
+        store.providers = providers
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        var menu: [DictatorLoomMenuItem] = []
+        page.presentMenu = { menu = $0 }
+        let view = try DictatorLoomPageView(page: page)
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+        page.handle(event: "openWhisperModelMenu", args: [])
+        XCTAssertEqual(menu.count, WhisperModel.allCases.count)
+        XCTAssertEqual(menu.filter(\.selected).map(\.title).first?.hasPrefix("base"), true)
+        let tiny = try XCTUnwrap(menu.first { $0.title.hasPrefix("tiny") })
+        tiny.action()
+        view.syncState()
+        XCTAssertEqual(view.loomView.runtime.value(of: "whisperModelTitle"), .string("tiny"))
+        XCTAssertEqual(view.loomView.runtime.value(of: "whisperMode"), .string("button"))
+        XCTAssertTrue(installs.isEmpty)
+        busy = true
+        page.handle(event: "whisperAction", args: [])
+        XCTAssertTrue(installs.isEmpty)
+        busy = false
+        page.handle(event: "whisperAction", args: [])
+        page.handle(event: "retryInstall", args: [.string("whisper")])
+        XCTAssertEqual(installs, [.tiny, .tiny])
+        page.readInstallProgress = { _ in PluginInstallProgress(plugin: "whisper", name: "Whisper", stage: .model) }
+        page.handle(event: "whisperAction", args: [])
+        menu = []
+        page.handle(event: "openWhisperModelMenu", args: [])
+        XCTAssertTrue(menu.isEmpty)
+        XCTAssertEqual(installs.count, 2)
+    }
+
     func testSpeechEngineLanguageWhisperTinyasrAndInstallProgress() throws {
         var preview = try previewState(named: "ready")
         preview.provisioned = true
@@ -747,7 +789,7 @@ final class DictationLoomPageTests: XCTestCase {
             ]
         }
         providers.engineLanguages = { "English, Russian" }
-        providers.installWhisper = { installWhisperCalls += 1 }
+        providers.installWhisper = { _ in installWhisperCalls += 1 }
         providers.installTiny = { installTinyCalls.append($0) }
         providers.retryTiny = { retryTinyCalls += 1 }
         providers.startAgent = { startAgentCalls += 1 }

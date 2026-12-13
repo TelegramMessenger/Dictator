@@ -56,7 +56,7 @@ struct DictationPageProviders {
     var engineLanguages: @MainActor () -> String? = { nil }
     var speechRecognitionNeeded: @MainActor () -> Bool = { ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 26 }
     var isDictating: @MainActor () -> Bool = { false }
-    var installWhisper: @MainActor () -> Void = {}
+    var installWhisper: @MainActor (WhisperModel) -> Void = { _ in }
     var installTiny: @MainActor (Bool) -> Void = { _ in }
     var retryTiny: @MainActor () -> Void = {}
     var startAgent: @MainActor () -> Void = {}

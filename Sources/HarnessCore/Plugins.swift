@@ -17,15 +17,58 @@ public struct HarnessPlugin {
     public var guide: String = ""
     public var failureLog: String?
     public var startsRunning: String?
+    public var whisperModel: WhisperModel?
 
     public var json: [String: Any] {
         ["id": id, "name": name, "summary": summary, "capability": capability, "downloadMB": downloadMB]
     }
 }
 
+public enum WhisperModel: String, CaseIterable, Sendable {
+    case tiny
+    case base
+    case small
+    case medium
+    case turbo = "large-v3-turbo"
+    case large = "large-v3"
+
+    public var modelMB: Int {
+        switch self {
+        case .tiny: return 78
+        case .base: return 148
+        case .small: return 486
+        case .medium: return 1531
+        case .turbo: return 1622
+        case .large: return 3091
+        }
+    }
+
+    public var minimumMemoryMB: UInt64 {
+        switch self {
+        case .tiny, .base: return 4096
+        case .small: return 5120
+        case .medium, .turbo: return 6144
+        case .large: return 8192
+        }
+    }
+
+    var serviceMemoryMB: Int {
+        switch self {
+        case .tiny, .base: return 1200
+        case .small: return 2048
+        case .medium, .turbo: return 4096
+        case .large: return 6144
+        }
+    }
+
+    public func fits(memoryMB: UInt64) -> Bool {
+        minimumMemoryMB <= max(memoryMB, WhisperModel.base.minimumMemoryMB)
+    }
+}
+
 public enum HarnessPlugins {
     public static let whisperPort: UInt32 = 8643
-    public static let whisperModelBytes: Int64 = 148_000_000
+    public static let whisperModelBytes = Int64(WhisperModel.base.modelMB) * 1_000_000
     public static let maximumAudioBytes = 25 * 1024 * 1024
     static let maximumHints = 100
     static let maximumHintBytes = 800
@@ -198,17 +241,28 @@ class Handler(BaseHTTPRequestHandler):
 ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
 """#
 
-    static let whisper = HarnessPlugin(
-        id: "whisper",
-        name: "Whisper",
-        summary: "Understands voice messages.",
-        detail: "Installs faster-whisper with the multilingual base model inside the VM. Voice messages you send to the assistant are transcribed on this Mac, offline, and the text goes to the agent.",
-        capability: "voice",
-        symbol: "waveform",
-        downloadMB: 250,
-        version: 3,
-        minimumMemoryMB: 4096,
-        installScript: """
+    static let whisper = whisper(model: .base)
+
+    public static func whisper(model: WhisperModel) -> HarnessPlugin {
+        HarnessPlugin(
+            id: "whisper",
+            name: "Whisper",
+            summary: "Understands voice messages.",
+            detail: "Installs faster-whisper with a multilingual model inside the VM. Voice messages you send to the assistant are transcribed on this Mac, offline, and the text goes to the agent.",
+            capability: "voice",
+            symbol: "waveform",
+            downloadMB: model.modelMB + 102,
+            version: 3,
+            minimumMemoryMB: model.minimumMemoryMB,
+            installScript: whisperInstallScript(model),
+            previousSignatures: model == .base ? ["c1e5fd6f9edf1e1b", "8ce55fa3f039f313"] : [],
+            whisperModel: model
+        )
+    }
+
+    private static func whisperInstallScript(_ model: WhisperModel) -> String {
+        let whisperModelBytes = Int64(model.modelMB) * 1_000_000
+        return """
         progress() { report "plugin whisper: \(PluginInstallProgress.marker) $*"; }
         watcher=""
         watch_size() {
@@ -219,6 +273,7 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         report "plugin whisper: installing python packages"
         progress "stage=environment"
         apt-get install -y python3-venv >>"$LOG" 2>&1 || fail "python3-venv"
+        systemctl stop harness-whisper.service >/dev/null 2>&1 || true
         rm -rf /opt/harness-whisper
         python3 -m venv /opt/harness-whisper >>"$LOG" 2>&1 || fail "venv"
         progress "stage=pip"
@@ -229,7 +284,7 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         progress "stage=model bytes=0 total=\(whisperModelBytes)"
         mkdir -p /opt/harness-whisper/models
         watch_size model /opt/harness-whisper/models \(whisperModelBytes)
-        HF_HUB_DISABLE_TELEMETRY=1 /opt/harness-whisper/bin/python -c "from faster_whisper import WhisperModel; WhisperModel('base', device='cpu', compute_type='int8', download_root='/opt/harness-whisper/models')" >>"$LOG" 2>&1 || { stop_watch; fail "model download"; }
+        HF_HUB_DISABLE_TELEMETRY=1 /opt/harness-whisper/bin/python -c "from faster_whisper import WhisperModel; WhisperModel('\(model.rawValue)', device='cpu', compute_type='int8', download_root='/opt/harness-whisper/models')" >>"$LOG" 2>&1 || { stop_watch; fail "model download"; }
         stop_watch
         progress "stage=service"
         cat > /opt/harness-whisper/server.py <<'HARNESS_WHISPER_SERVER'
@@ -241,7 +296,8 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         [Service]
         User=nobody
         Environment=HF_HUB_OFFLINE=1
-        MemoryMax=1200M
+        Environment=WHISPER_MODEL=\(model.rawValue)
+        MemoryMax=\(model.serviceMemoryMB)M
         ExecStart=/opt/harness-whisper/bin/python /opt/harness-whisper/server.py
         Restart=always
         RestartSec=2
@@ -262,7 +318,7 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         chmod -R a+rX /opt/harness-whisper
         systemctl daemon-reload
         systemctl enable harness-whisper.service harness-whisper-listener.service >>"$LOG" 2>&1 || fail "enable services"
-        systemctl start harness-whisper.service
+        systemctl restart harness-whisper.service >>"$LOG" 2>&1 || fail "start service"
         ready=0
         for attempt in $(seq 1 90); do
           if curl -fsS --max-time 2 http://127.0.0.1:\(whisperPort)/health >/dev/null 2>&1; then ready=1; break; fi
@@ -270,9 +326,8 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         done
         [ "$ready" = 1 ] || { journalctl -u harness-whisper.service -n 30 --no-pager >>"$LOG"; fail "whisper service did not start"; }
         report "plugin whisper: transcription service ready"
-        """,
-        previousSignatures: ["c1e5fd6f9edf1e1b"]
-    )
+        """
+    }
 
     public static let desktopId = "desktop"
     public static let desktopMarker = "/var/lib/harness/desktop"
@@ -706,6 +761,7 @@ public struct PluginStore: Equatable {
         public var installedAt: Date
         public var signature: String?
         public var diskOnly: Bool?
+        public var whisperModelID: String?
     }
 
     public var installed: [String: Record] = [:]
@@ -734,8 +790,13 @@ public struct PluginStore: Equatable {
         HarnessPlugins.all.filter { isInstalled($0.id) }.map(\.capability)
     }
 
+    public var whisperModel: WhisperModel {
+        installed["whisper"]?.whisperModelID.flatMap(WhisperModel.init(rawValue:)) ?? .base
+    }
+
     public var minimumMemoryMB: UInt64 {
-        HarnessPlugins.all.filter { isInstalled($0.id) }.map(\.minimumMemoryMB).max() ?? 0
+        let floor = HarnessPlugins.all.filter { isInstalled($0.id) }.map(\.minimumMemoryMB).max() ?? 0
+        return isInstalled("whisper") ? max(floor, whisperModel.minimumMemoryMB) : floor
     }
 }
 

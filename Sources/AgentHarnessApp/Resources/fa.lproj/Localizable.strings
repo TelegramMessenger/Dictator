@@ -245,6 +245,11 @@
 "dictationPage.try.a.language.name.or.a.code.like" = "نام زبان یا کدی مانند en-US را امتحان کنید.";
 "dictationPage.turns.your.speech.into.text.on.this.mac" = "گفتار شما را روی این Mac به متن تبدیل می‌کند.";
 "dictationPage.type.as.you.speak" = "تایپ هنگام صحبت";
+"dictationPage.whisper.change" = "%1$@. نصب، عامل را دوباره راه‌اندازی می‌کند و مدل گفتارنویسی و پیام‌های صوتی را تغییر می‌دهد.";
+"dictationPage.whisper.current" = "مدل نصب‌شده: %1$@";
+"dictationPage.whisper.model" = "مدل Whisper";
+"dictationPage.whisper.shared" = "%1$@. برای گفتارنویسی و پیام‌های صوتی.";
+"dictationPage.whisper.size" = "حدود %1$@ مگابایت · %2$@ گیگابایت رم ماشین مجازی";
 "dictationPage.update.to.latest" = "به‌روزرسانی به جدیدترین نسخه";
 "dictationPage.use.the.mac.s.microphone.instead.of.bluetooth" = "استفاده از میکروفون Mac به‌جای Bluetooth";
 "dictationPage.vocabulary.import.add" = "افزودن موارد انتخاب‌شده";
