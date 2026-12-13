@@ -30,6 +30,10 @@ public struct LocalAgentInviteLink: Equatable {
     }
 
     public var json: [String: Any] {
+        return self.json(dateFormatter: ISO8601DateFormatter())
+    }
+
+    fileprivate func json(dateFormatter: @autoclosure () -> ISO8601DateFormatter) -> [String: Any] {
         var object: [String: Any] = ["link": link, "joined": joined]
         if let title, !title.isEmpty {
             object["title"] = title
@@ -45,7 +49,7 @@ public struct LocalAgentInviteLink: Equatable {
             object["revoked"] = true
         }
         if let expires, expires > 0 {
-            object["expires"] = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(expires)))
+            object["expires"] = dateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(expires)))
             if TimeInterval(expires) < Date().timeIntervalSince1970 {
                 object["expired"] = true
             }
@@ -121,7 +125,9 @@ extension LocalAgentActionDispatcher {
                     guard let found = self.environment.inviteLinks(chat, revoked: revoked) else {
                         return .failure(.failed(L.inviteLinks.actionsInviteLinksLoadFailed(chat.title)))
                     }
-                    return .success(["chat": chat.json, "revoked": revoked, "total": found.total, "links": found.links.map(\.json), "note": revoked ? "delete_invite_link removes revoked links for good." : "invite_link creates one; edit_invite_link changes name, expiry, limit or approval; revoke_invite_link stops one; invite_link_joins shows who joined."])
+                    lazy var formatter = ISO8601DateFormatter()
+                    let links = found.links.map { $0.json(dateFormatter: formatter) }
+                    return .success(["chat": chat.json, "revoked": revoked, "total": found.total, "links": links, "note": revoked ? "delete_invite_link removes revoked links for good." : "invite_link creates one; edit_invite_link changes name, expiry, limit or approval; revoke_invite_link stops one; invite_link_joins shows who joined."])
                 }
             }
         case "edit_invite_link":

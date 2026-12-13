@@ -2781,6 +2781,26 @@ final class LocalAgentEngineActionTests: LocalAgentTestCase {
     }
 }
 
+final class LocalAgentInviteLinkListTests: LocalAgentTestCase {
+    func testInviteListPreservesExpiryAndOrder() throws {
+        let environment = EngineEnvironment()
+        environment.chatLinks = [
+            LocalAgentInviteLink(link: "primary", isPermanent: true),
+            LocalAgentInviteLink(link: "old", expires: 1),
+            LocalAgentInviteLink(link: "unset", expires: 0),
+            LocalAgentInviteLink(link: "later", expires: .max, usageLimit: 5)
+        ]
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        let result = try XCTUnwrap(dispatcher.perform(action: "invite_links", params: ["chat": "-100"]).get() as? [String: Any])
+        let links = try XCTUnwrap(result["links"] as? [[String: Any]])
+        XCTAssertEqual(links.compactMap { $0["link"] as? String }, ["primary", "old", "unset", "later"])
+        XCTAssertEqual(links.compactMap { $0["expires"] as? String }, ["1970-01-01T00:00:01Z", "2038-01-19T03:14:07Z"])
+        XCTAssertEqual(links.first?["primary"] as? Bool, true)
+        XCTAssertEqual(links.first { $0["link"] as? String == "old" }?["expired"] as? Bool, true)
+        XCTAssertEqual(links.last?["usage_limit"] as? Int, 5)
+    }
+}
+
 extension Result {
     var failureValue: Failure? {
         if case let .failure(error) = self {
