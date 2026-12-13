@@ -133,6 +133,34 @@ final class DictationVocabularyImportTests: XCTestCase {
         XCTAssertEqual(DictationVocabulary(entries: DictationVocabularyImport.adding(shown, to: existing)).rejected, [])
     }
 
+    func testHintPreviewChecksHeardAndWrittenPhrasesAtBothValidationStages() {
+        let terms = [own("target beta", heard: ["foo alpha"]), own("beta destination", heard: ["bar charlie"])]
+        XCTAssertEqual(DictationVocabulary.rejectedLines(in: terms), ["bar charlie"])
+        let rows = DictationVocabularyImport.candidates(found(["new bar charlie", "new target beta", "bar charlie", "other"]), existing: terms)
+        XCTAssertEqual(rows.map(\.term.written), ["bar charlie", "other", "new bar charlie", "new target beta"])
+        XCTAssertEqual(rows.map(\.checked), [true, true, false, false])
+        XCTAssertEqual(rows.map(\.reason), [nil, nil, DictationVocabularyImport.conflict, DictationVocabularyImport.conflict])
+    }
+
+    func testHintPreviewCountsEverySpokenVariantAndKeepsConflictsAfterFilling() {
+        let terms = (0 ..< DictationVocabulary.maximumLines - 3).map { own("item\($0)") } + [own("brand", heard: ["spoken", "other"])]
+        let rows = DictationVocabularyImport.candidates(found(["First", "Second", "new spoken"]), existing: terms)
+        XCTAssertEqual(rows.map(\.checked), [true, false, false])
+        XCTAssertEqual(rows.map(\.reason), [nil, DictationVocabularyImport.full, DictationVocabularyImport.conflict])
+    }
+
+    func testHintOnlyPreviewCountsRejectedLinesAndKeepsCapacityReasons() {
+        let terms = (0 ..< DictationVocabulary.maximumLines - 2).map { own("item\($0)") } + [own(" ")]
+        let result = DictationVocabularyImport.candidates(found(["First", "Second", "item0", "a->b"]), existing: terms)
+        XCTAssertEqual(result.map(\.checked), [true, false, false, false])
+        XCTAssertEqual(result.map(\.reason), [nil, DictationVocabularyImport.full, DictationVocabularyImport.existing, DictationVocabularyImport.unfit])
+
+        let full = terms + [own("Last")]
+        let blocked = DictationVocabularyImport.candidates(found(["Other"]), existing: full)
+        XCTAssertEqual(blocked.first?.reason, DictationVocabularyImport.conflict)
+        XCTAssertEqual(blocked.first?.checked, false)
+    }
+
     func testCandidatesThatConflictWithEachOtherAreNotBothChecked() throws {
         let shown = DictationVocabularyImport.candidates([pair("k8s", "Kubernetes"), pair("кубер", "k8s")], existing: [])
         XCTAssertEqual(shown.map(\.checked), [true, false])

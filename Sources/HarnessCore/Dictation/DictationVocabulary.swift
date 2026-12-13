@@ -72,7 +72,7 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
     }
 
-    private struct TokenIndex {
+    fileprivate struct TokenIndex {
         var items: [(owner: Int, words: [String])] = []
         var buckets: [String: [Int]] = [:]
 
@@ -84,6 +84,10 @@ public struct DictationVocabulary: Equatable, Sendable {
             }
         }
 
+        func blocks(_ words: [String]) -> Bool {
+            near(words).contains { DictationVocabulary.overlaps(words, $0.words) }
+        }
+
         func near(_ words: [String]) -> [(owner: Int, words: [String])] {
             var seen = Set<Int>()
             var found: [(owner: Int, words: [String])] = []
@@ -93,6 +97,17 @@ public struct DictationVocabulary: Equatable, Sendable {
                 }
             }
             return found
+        }
+    }
+
+    struct HintRules {
+        let availableLines: Int
+        fileprivate let heards: TokenIndex
+        fileprivate let alternatives: TokenIndex
+
+        func blocks(_ hint: String) -> Bool {
+            let words = DictationVocabulary.words(hint)
+            return heards.blocks(words) || alternatives.blocks(words)
         }
     }
 
@@ -111,7 +126,7 @@ public struct DictationVocabulary: Equatable, Sendable {
         terms.isEmpty && pairs.isEmpty
     }
 
-    private static func validate(_ entries: [DictationTerm]) -> (terms: [String], kept: [Row], rejected: [String], reasons: [Rejection]) {
+    private static func validate(_ entries: [DictationTerm]) -> (terms: [String], kept: [Row], rejected: [String], reasons: [Rejection], hintRules: HintRules) {
         var rejected: [String] = []
         var reasons: [Rejection] = []
         func reject(_ text: String, _ reason: Rejection) {
@@ -209,13 +224,9 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
         rows = kept
 
-        var heards = TokenIndex()
-        for (index, row) in rows.enumerated() {
-            heards.add(row.heard, owner: index)
-        }
         terms = terms.filter { term in
             let words = Self.words(term)
-            let blocked = heards.near(words).contains { Self.overlaps(words, $0.words) }
+            let blocked = accepted.blocks(words)
             if blocked { reject(term, .overlap) }
             return !blocked
         }
@@ -242,12 +253,17 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
         terms = terms.filter { term in
             let words = Self.words(term)
-            let blocked = alternatives.near(words).contains { Self.overlaps(words, $0.words) }
+            let blocked = alternatives.blocks(words)
             if blocked { reject(term, .conflict) }
             return !blocked
         }
 
-        return (terms, kept, rejected, reasons)
+        let rules = HintRules(availableLines: maximumLines - lines.count, heards: accepted, alternatives: alternatives)
+        return (terms, kept, rejected, reasons, rules)
+    }
+
+    static func hintRules(in entries: [DictationTerm]) -> HintRules {
+        validate(entries).hintRules
     }
 
     static func rejectedLines(in entries: [DictationTerm]) -> [String] {
@@ -255,7 +271,7 @@ public struct DictationVocabulary: Equatable, Sendable {
     }
 
     public init(entries: [DictationTerm]) {
-        let (terms, kept, rejected, reasons) = Self.validate(entries)
+        let (terms, kept, rejected, reasons, _) = Self.validate(entries)
         self.terms = terms
         self.pairs = kept.map(\.pair)
         self.rejected = rejected
