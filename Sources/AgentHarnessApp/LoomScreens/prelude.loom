@@ -121,10 +121,10 @@ component RowIcon(image) {
     Image(image).frame(width: 26, height: 26)
 }
 
-component RowText(title, subtitle = "", prominentTitle = false) {
+component RowText(title, subtitle = "", prominentTitle = false, titleLines = 2) {
     VStack(spacing: 2, alignment: .leading) {
         if title != "" {
-            Text(title).font(size: prominentTitle ? 14 : 13, weight: prominentTitle ? .medium : .regular).color(.text).lineLimit(2).fillWidth()
+            Text(title).font(size: prominentTitle ? 14 : 13, weight: prominentTitle ? .medium : .regular).color(.text).lineLimit(titleLines).fillWidth()
         }
         if subtitle != "" {
             Text(subtitle).font(.callout).color(.secondary).fillWidth()
@@ -132,14 +132,14 @@ component RowText(title, subtitle = "", prominentTitle = false) {
     }.padding(v: 10)
 }
 
-component SettingsRow(icon = "", title = "", subtitle = "", indented = false, prominentTitle = false) {
+component SettingsRow(icon = "", title = "", subtitle = "", indented = false, prominentTitle = false, titleLines = 2) {
     HStack(spacing: 12, alignment: .center) {
         if icon != "" {
             RowIcon(image: icon)
         } else if indented {
             Spacer().frame(width: 26, height: 1)
         }
-        RowText(title: title, subtitle: subtitle, prominentTitle: prominentTitle).grow(1)
+        RowText(title: title, subtitle: subtitle, prominentTitle: prominentTitle, titleLines: titleLines).grow(1)
         content
     }.padding(h: rowPadH).frame(minHeight: 44).fillWidth()
 }

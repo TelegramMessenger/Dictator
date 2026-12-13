@@ -257,12 +257,16 @@ final class MemoryLoomPage: DictatorLoomPage {
                 self?.invalidate()
             }
 
+        case "editQuestion":
+            guard let text = args.first?.asString else { return }
+            state.question = text
+
         case "askMemory":
             guard canAskMemory(),
                   let rawQuestion = args.first?.asString else { return }
             let trimmed = rawQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
-            state.question = trimmed
+            state.question = rawQuestion
             askMemory(trimmed)
             invalidate()
 

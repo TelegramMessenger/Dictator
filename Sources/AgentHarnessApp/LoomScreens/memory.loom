@@ -48,9 +48,8 @@ func submitNewMemory() {
 }
 
 func submitQuestion() {
-    let text = trim(question)
-    if canAsk && text != "" {
-        emit("askMemory", text)
+    if canAsk && trim(question) != "" {
+        emit("askMemory", question)
     }
 }
 
@@ -71,22 +70,26 @@ SettingsPage {
     PageHeader(icon: "icon:brain.head.profile.fill:memory", title: l10n("computerPage.memory"), subtitle: l10n("memoryPage.what.the.agent.knows.about.you.every.chat"))
 
     SettingsCard {
-        SettingsRow(icon: "icon:brain:violet", title: deepTitle, subtitle: deepSubtitle) {
-            if deepMode == "spinner" {
-                SettingsSpinner().id("deep-spinner")
-            } else if deepMode == "retry" {
-                SecondaryButton(title: retryTitle).onTap { emit("retryDeepMemoryInstall") }.accessibilityLabel(retryTitle).id("deep-retry")
-            } else if deepMode == "install" {
-                SecondaryButton(title: installTitle, enabled: deepCanInstall).onTap { emit("setDeepMemory", true) }.accessibilityLabel(installTitle).id("deep-install")
-            } else {
-                SettingsSwitch(value: deepOn).onChange { emit("setDeepMemory", newValue) }.accessibilityLabel(deepTitle).id("deep-toggle")
+        ZStack(alignment: .bottomLeading) {
+            SettingsRow(icon: "icon:brain:violet", title: deepTitle, subtitle: deepSubtitle) {
+                if deepMode == "spinner" {
+                    SettingsSpinner().id("deep-spinner")
+                } else if deepMode == "retry" {
+                    SecondaryButton(title: retryTitle).onTap { emit("retryDeepMemoryInstall") }.accessibilityLabel(retryTitle).id("deep-retry")
+                } else if deepMode == "install" {
+                    SecondaryButton(title: installTitle, enabled: deepCanInstall).onTap { emit("setDeepMemory", true) }.accessibilityLabel(installTitle).id("deep-install")
+                } else {
+                    SettingsSwitch(value: deepOn).onChange { emit("setDeepMemory", newValue) }.accessibilityLabel(deepTitle).id("deep-toggle")
+                }
             }
-        }
-        RowDivider(inset: 52)
-        SettingsRow(icon: "icon:hand.tap:accent", title: usageTitle, subtitle: usageSubtitle) {
-            SettingsSwitch(value: learnUsage).onChange { emit("setLearnUsage", newValue) }.accessibilityLabel(usageTitle).id("learn-usage")
-        }
-        RowDivider(inset: 52)
+            RowDivider(inset: 52)
+        }.fillWidth()
+        ZStack(alignment: .bottomLeading) {
+            SettingsRow(icon: "icon:hand.tap:accent", title: usageTitle, subtitle: usageSubtitle) {
+                SettingsSwitch(value: learnUsage).onChange { emit("setLearnUsage", newValue) }.accessibilityLabel(usageTitle).id("learn-usage")
+            }
+            RowDivider(inset: 52)
+        }.fillWidth()
         SettingsRow(icon: "icon:arrow.triangle.2.circlepath:mint", title: l10n("memoryPage.daily.review"), subtitle: reviewSubtitle) {
             SecondaryButton(title: reviewButtonTitle, enabled: canReview).onTap { emit("reviewMemoryNow") }.accessibilityLabel(reviewButtonTitle).id("review-memory")
         }
@@ -103,12 +106,12 @@ SettingsPage {
                 SectionCaption(text: group.caption)
                 SettingsCard {
                     for item, i in slice(group.items, 0, 400) key item.id {
-                        VStack(spacing: 0, alignment: .leading) {
+                        ZStack(alignment: .topLeading) {
+                            SettingsRow(title: item.text, subtitle: item.detail, titleLines: 0) {
+                                DestructiveButton(title: forgetTitle).onTap { emit("forgetMemory", item.id) }.accessibilityLabel("\(forgetTitle) \(item.text)").id("forget-memory-\(item.id)")
+                            }
                             if i > 0 {
                                 RowDivider()
-                            }
-                            SettingsRow(title: item.text, subtitle: item.detail) {
-                                DestructiveButton(title: forgetTitle).onTap { emit("forgetMemory", item.id) }.accessibilityLabel("\(forgetTitle) \(item.text)").id("forget-memory-\(item.id)")
                             }
                         }.fillWidth()
                     }
@@ -117,7 +120,7 @@ SettingsPage {
         }
 
         if moreSavedCount > 0 {
-            SectionGap(height: 16)
+            SectionGap(height: 38)
             SettingsCard {
                 SettingsRow(title: moreSavedTitle) {
                     SecondaryButton(title: showAllTitle).onTap { emit("showAll") }.accessibilityLabel(showAllTitle).id("saved-show-all")
@@ -135,11 +138,10 @@ SettingsPage {
                     }.padding(h: 12, v: 5)
                 }.frame(minHeight: 26).background(.surface).cornerRadius(13).onTap { emit("openKindMenu") }.accessibilityLabel("\(kindTitle): \(selectedKindTitle)").id("memory-kind")
             }
-            RowDivider()
-            HStack(spacing: 8, alignment: .center) {
-                TextField(addPlaceholder, text: $newMemoryText).fillWidth().onTap { submitNewMemory() }.accessibilityLabel(addPlaceholder).id("new-memory-text")
+            SettingsInputRow(leading: rowPadH) {
+                TextField(addPlaceholder, text: $newMemoryText).font(.body).frame(height: 18).fillWidth().onTap { submitNewMemory() }.accessibilityLabel(addPlaceholder).id("new-memory-text")
                 SecondaryButton(title: addTitle).onTap { submitNewMemory() }.accessibilityLabel(addTitle).id("new-memory-add")
-            }.padding(h: rowPadH, v: rowPadV).fillWidth()
+            }
         }
     } else {
         if !deepEnabled {
@@ -147,38 +149,45 @@ SettingsPage {
         } else {
             SectionCaption(text: l10n("memoryPage.ask.your.memory"))
             SettingsCard {
-                HStack(spacing: 8, alignment: .center) {
-                    TextField(askPlaceholder, text: $question).fillWidth().onTap { submitQuestion() }.accessibilityLabel(askPlaceholder).id("memory-question")
+                SettingsInputRow(leading: rowPadH, divider: false) {
+                    TextField(askPlaceholder, text: $question).font(.body).frame(height: 18).fillWidth()
+                        .onChange { emit("editQuestion", newValue) }
+                        .onTap { submitQuestion() }
+                        .accessibilityLabel(askPlaceholder).id("memory-question")
                     SecondaryButton(title: askButtonTitle, enabled: canAsk).onTap { submitQuestion() }.accessibilityLabel(askButtonTitle).id("memory-ask")
-                }.padding(h: rowPadH, v: rowPadV).fillWidth()
+                }
                 if memoryAnswer != "" {
-                    RowDivider()
-                    SettingsRow(title: memoryAnswer).id("memory-answer")
+                    ZStack(alignment: .topLeading) {
+                        SettingsRow(title: memoryAnswer, titleLines: 0).id("memory-answer")
+                        RowDivider()
+                    }.fillWidth()
                 }
             }
 
             SectionCaption(text: patternsCaption)
             SettingsCard {
-                SettingsRow(title: patternsHeaderTitle) {
+                SettingsRow(title: patternsHeaderTitle, titleLines: 0) {
                     SecondaryButton(title: updateNowTitle, enabled: canUpdatePatterns).onTap { emit("syncDeepMemoryNow") }.accessibilityLabel(updateNowTitle).id("patterns-update")
                 }
                 for fact in slice(learnedFacts, 0, 200) key fact.id {
-                    VStack(spacing: 0, alignment: .leading) {
+                    ZStack(alignment: .topLeading) {
+                        SettingsRow(title: fact.text, subtitle: fact.detail, titleLines: 0)
                         RowDivider()
-                        SettingsRow(title: fact.text, subtitle: fact.detail)
                     }.fillWidth()
                 }
                 if moreLearnedCount > 0 {
-                    RowDivider()
-                    SettingsRow(title: moreLearnedTitle) {
-                        SecondaryButton(title: showAllTitle).onTap { emit("showAll") }.accessibilityLabel(showAllTitle).id("learned-show-all")
-                    }
+                    ZStack(alignment: .topLeading) {
+                        SettingsRow(title: moreLearnedTitle) {
+                            SecondaryButton(title: showAllTitle).onTap { emit("showAll") }.accessibilityLabel(showAllTitle).id("learned-show-all")
+                        }
+                        RowDivider()
+                    }.fillWidth()
                 }
             }
         }
     }
 
-    SectionGap(height: 16)
+    SectionGap(height: 38)
     SettingsCard {
         SettingsRow(title: l10n("memoryPage.forget.everything"), subtitle: l10n("memoryPage.removes.saved.memories.everything.deep.memory.learned.and")) {
             DestructiveButton(title: forgetAllTitle, enabled: !allEmpty).onTap { emit("forgetEverything") }.accessibilityLabel(forgetAllTitle).id("forget-everything")
