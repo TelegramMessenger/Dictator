@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import HarnessCore
 import LoomCore
+import LoomUI
 import NeuralActivityViews
 import Virtualization
 
@@ -1572,6 +1573,7 @@ final class HomeLoomPage: DictatorLoomPage {
 final class HomeHeroBrainView: NSView {
     private let onBurst: () -> Void
     private let iconView = NSImageView()
+    private let nameMotion = DictatorHomeNameMotion()
     private var mind: ChatNeuralActivityView?
     private var busy = false
     private var ready = false
@@ -1613,6 +1615,7 @@ final class HomeHeroBrainView: NSView {
         super.viewWillMove(toWindow: newWindow)
         if newWindow == nil {
             play(false)
+            nameMotion.stop()
         }
     }
 
@@ -1668,6 +1671,7 @@ final class HomeHeroBrainView: NSView {
         let shouldShowMind = SettingsMotion.enabled && window != nil
         iconView.isHidden = shouldShowMind
         guard shouldShowMind else {
+            nameMotion.stop()
             mind?.removeFromSuperview()
             mind = nil
             lifted = false
@@ -1685,6 +1689,7 @@ final class HomeHeroBrainView: NSView {
             }
             view.burst = { [weak self] in
                 guard let self else { return }
+                self.nameMotion.bang()
                 if !self.showTipCard() {
                     self.onBurst()
                 }
@@ -1707,6 +1712,14 @@ final class HomeHeroBrainView: NSView {
         let host = window?.contentView
         guard !active || host != nil else { return }
         lifted = active
+        if active {
+            let ancestors = sequence(first: self as NSView) { $0.superview }
+            if let loom = ancestors.lazy.compactMap({ $0 as? LoomView }).first {
+                nameMotion.begin(in: loom) { [weak mind] in mind?.reached }
+            }
+        } else {
+            nameMotion.end()
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if active, let host {

@@ -219,6 +219,44 @@ final class DictatorLoomMotionTests: XCTestCase {
         XCTAssertEqual(mind.layer?.zPosition, 0)
     }
 
+    func testBrainPullSplitsTheLoomTitleAndSpinsTheGlyphOnRelease() throws {
+        guard SettingsMotion.enabled else { throw XCTSkip("Reduce Motion is on") }
+        let (view, _) = try pageView(Self.incidents([]))
+        let loom = view.loomView
+        let title = try XCTUnwrap(loom.element(id: "home-hero-title"))
+        let titleLayer = try XCTUnwrap(title.renderObject as? CALayer)
+        let parent = try XCTUnwrap(titleLayer.superlayer)
+        let motion = DictatorHomeNameMotion()
+        defer { motion.stop() }
+        motion.visible = { _ in true }
+        motion.held = { true }
+        motion.luck = { 0.5 }
+        var point = CGPoint(x: 60, y: 700)
+        motion.begin(in: loom) { point }
+        motion.advance(1.0 / 60)
+        XCTAssertFalse(titleLayer.isHidden)
+
+        point.x += 184
+        for _ in 0 ..< 25 { motion.advance(1.0 / 60) }
+        let stage = try XCTUnwrap(parent.sublayers?.first { $0.name == "home-hero-title-animation" })
+        let glyph = try XCTUnwrap(stage.sublayers?.first { $0.name == "home-hero-title-glyph" })
+        XCTAssertEqual(stage.frame, titleLayer.frame)
+        XCTAssertTrue(titleLayer.isHidden)
+        XCTAssertEqual(stage.sublayers?.count, title.style.text.count + 2)
+        XCTAssertGreaterThan(glyph.opacity, 0)
+
+        motion.end()
+        motion.bang()
+        var rotated = false
+        for _ in 0 ..< 240 {
+            motion.advance(1.0 / 60)
+            rotated = rotated || abs(glyph.transform.m12) > 0.01
+        }
+        XCTAssertTrue(rotated)
+        XCTAssertFalse(titleLayer.isHidden)
+        XCTAssertNil(stage.superlayer)
+    }
+
     func testLeavingTheWindowWhileLiftedTakesTheCloudAlong() throws {
         let brain = HomeHeroBrainView(onBurst: {})
         brain.frame = NSRect(x: 30, y: 40, width: 96, height: 96)

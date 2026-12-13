@@ -192,7 +192,7 @@ SettingsPage(embedded: embedded) {
                 .id("home-hero-brain")
 
             VStack(spacing: 8, alignment: .leading) {
-                Text("Dictator").font(.title).color(.text).lineLimit(1)
+                Text("Dictator").font(.title).color(.text).lineLimit(1).id("home-hero-title")
                 HStack(spacing: 8, alignment: .center) {
                     if heroBusy {
                         Spinner().id("hero-status-spinner")
@@ -252,7 +252,7 @@ SettingsPage(embedded: embedded) {
                     .onTap { emit("openHeroMoreMenu") }
                     .accessibilityLabel(l10n("settingsRows.more"))
                     .id("hero-more")
-            }
+            }.id("home-hero-actions")
         }.padding(h: 16, v: 14).fillWidth()
     }.fillWidth().background(.card).cornerRadius(16).accessibilityLabel(heroAccessibility).id("home-hero")
 
