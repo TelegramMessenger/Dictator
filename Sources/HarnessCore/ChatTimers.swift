@@ -128,8 +128,12 @@ public final class ChatTimers {
         }
         let timer = ChatTimer(id: ids.take(after: items.map(\.id)), chat: chat, message: String(message.prefix(2000)), due: due, created: now)
         items.append(timer)
+        guard saveLocked() else {
+            items.removeLast()
+            lock.unlock()
+            return .failure(HarnessFailure("couldn't save the timer"))
+        }
         lock.unlock()
-        save()
         journal.log("timers", "#\(timer.id) set for \(seconds)s, rings in \(String(format: "%.1f", due.timeIntervalSince(now)))s")
         armIfPending(timer.id)
         return .success(timer)
@@ -234,14 +238,21 @@ public final class ChatTimers {
     }
 
     private func save() {
-        guard let url else {
-            return
-        }
         lock.lock()
         defer { lock.unlock() }
+        _ = saveLocked()
+    }
+
+    private func saveLocked() -> Bool {
+        guard let url else { return true }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try? encoder.encode(items).write(to: url, options: .atomic)
+        do {
+            try encoder.encode(items).write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 }
