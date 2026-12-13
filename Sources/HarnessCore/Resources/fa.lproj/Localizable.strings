@@ -36,6 +36,10 @@
 "cLISignIn.signed.in.but.the.token.couldn.t.be" = "وارد شدید اما توکن ذخیره نشد.";
 "cLISignIn.the.logout.in.the.vm.failed" = "خروج در ماشین مجازی ناموفق بود: %1$@";
 "cLISignIn.the.tools.aren.t.in.the.vm.after" = "ابزارهای %1$@ پس از نصب در ماشین مجازی نیستند.";
+"chatGPTAccount.incompleteSignInResponse" = "پاسخ ورود از ChatGPT ناقص بود. دوباره وارد شوید.";
+"chatGPTAccount.authenticationRequired" = "احراز هویت برای درخواست ورود به ChatGPT کامل نشد (خطای macOS %1$@).";
+"chatGPTAccount.connectionError" = "ورود به ChatGPT ناموفق بود. %1$@ %2$@ (خطای macOS %3$@).";
+"chatGPTAccount.authorizationRefused" = "ChatGPT درخواست ورود را رد کرد.";
 "chatGPTAccount.chatgpt.answered.for.a.different.app.registration.try" = "ChatGPT برای ثبت برنامهٔ دیگری پاسخ داد. دوباره تلاش کنید.";
 "chatGPTAccount.chatgpt.couldn.t.renew.the.sign.in.right" = "ChatGPT نتوانست ورود را تمدید کند (HTTP %1$@). یک دقیقه بعد تلاش کنید.";
 "chatGPTAccount.chatgpt.didn.t.finish.the.sign.in.try" = "ChatGPT ورود را تمام نکرد (%1$@). دوباره تلاش کنید.";

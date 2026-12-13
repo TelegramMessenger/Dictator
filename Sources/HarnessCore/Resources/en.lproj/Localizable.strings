@@ -36,6 +36,10 @@
 "cLISignIn.signed.in.but.the.token.couldn.t.be" = "Signed in, but the token couldn’t be saved.";
 "cLISignIn.the.logout.in.the.vm.failed" = "the logout in the VM failed: %1$@";
 "cLISignIn.the.tools.aren.t.in.the.vm.after" = "The %1$@ tools aren’t in the VM after installing.";
+"chatGPTAccount.incompleteSignInResponse" = "ChatGPT returned an incomplete sign-in response. Try signing in again.";
+"chatGPTAccount.authenticationRequired" = "Authentication for the ChatGPT sign-in request did not complete (macOS error %1$@).";
+"chatGPTAccount.connectionError" = "ChatGPT sign-in failed. %1$@ %2$@ (macOS error %3$@).";
+"chatGPTAccount.authorizationRefused" = "ChatGPT declined the sign-in request.";
 "chatGPTAccount.chatgpt.answered.for.a.different.app.registration.try" = "ChatGPT answered for a different app registration. Try again.";
 "chatGPTAccount.chatgpt.couldn.t.renew.the.sign.in.right" = "ChatGPT couldn't renew the sign-in right now (HTTP %1$@). Try again in a minute.";
 "chatGPTAccount.chatgpt.didn.t.finish.the.sign.in.try" = "ChatGPT didn't finish the sign-in (%1$@). Try again.";

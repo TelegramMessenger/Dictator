@@ -36,6 +36,10 @@
 "cLISignIn.signed.in.but.the.token.couldn.t.be" = "Вход выполнен, но токен не удалось сохранить.";
 "cLISignIn.the.logout.in.the.vm.failed" = "не удалось выйти в ВМ: %1$@";
 "cLISignIn.the.tools.aren.t.in.the.vm.after" = "После установки инструменты %1$@ не найдены в ВМ.";
+"chatGPTAccount.incompleteSignInResponse" = "ChatGPT вернул неполный ответ при входе. Попробуйте войти снова.";
+"chatGPTAccount.authenticationRequired" = "Не удалось пройти аутентификацию для входа в ChatGPT (ошибка macOS %1$@).";
+"chatGPTAccount.connectionError" = "Не удалось войти в ChatGPT. %1$@ %2$@ (ошибка macOS %3$@).";
+"chatGPTAccount.authorizationRefused" = "ChatGPT отклонил запрос на вход.";
 "chatGPTAccount.chatgpt.answered.for.a.different.app.registration.try" = "ChatGPT ответил для другого приложения. Повторите.";
 "chatGPTAccount.chatgpt.couldn.t.renew.the.sign.in.right" = "ChatGPT не смог продлить вход (HTTP %1$@). Повторите через минуту.";
 "chatGPTAccount.chatgpt.didn.t.finish.the.sign.in.try" = "ChatGPT не завершил вход (%1$@). Повторите.";
