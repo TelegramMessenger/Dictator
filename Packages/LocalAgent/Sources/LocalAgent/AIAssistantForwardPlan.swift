@@ -88,6 +88,7 @@ public enum AIAssistantForwardPlan {
         guard string.length > maxText else {
             return [(text, entities)]
         }
+        let newlines = CharacterSet.newlines
         var result: [(String, [MessageTextEntity])] = []
         var start = 0
         while start < string.length {
@@ -111,8 +112,7 @@ public enum AIAssistantForwardPlan {
                 }
                 return MessageTextEntity(range: (lower - start) ..< (upper - start), type: entity.type)
             }
-            let trimmed = piece.trimmingCharacters(in: .newlines)
-            if !trimmed.isEmpty {
+            if piece.unicodeScalars.contains(where: { !newlines.contains($0) }) {
                 result.append((piece, clipped))
             }
             start = end
