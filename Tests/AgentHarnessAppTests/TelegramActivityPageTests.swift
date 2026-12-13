@@ -81,6 +81,30 @@ final class TelegramActivityPageTests: XCTestCase {
         XCTAssertEqual(all["activityMoreCount"], .int(0))
     }
 
+    func testActivityRowsArePreparedOnlyWhenTheirTabIsSelected() throws {
+        let activity = try feed(75)
+        let controller = HarnessController.preview(SettingsPagesTests.states[2].1)
+        let page = TelegramLoomPage(controller: controller, activity: activity, invalidate: {})
+        var lookups = 0
+        page.agentsProvider = {
+            lookups += 1
+            return [:]
+        }
+
+        XCTAssertTrue(activityEntries(from: page.makeState()).isEmpty)
+        XCTAssertEqual(lookups, 0)
+
+        page.handle(event: "selectTab", args: [.int(1)])
+        let visible = page.makeState()
+        XCTAssertEqual(activityEntries(from: visible).count, TelegramActivityPage.pageSize)
+        XCTAssertEqual(visible["activityMoreCount"], .int(15))
+        XCTAssertEqual(lookups, 1)
+
+        page.handle(event: "selectTab", args: [.int(0)])
+        XCTAssertTrue(activityEntries(from: page.makeState()).isEmpty)
+        XCTAssertEqual(lookups, 1)
+    }
+
     func testAnEmptyLogShowsOnlyTheSummary() throws {
         let feed = TelegramActivityFeed(url: URL(fileURLWithPath: "/nonexistent/telegram-actions.log"))
         let state = TelegramPageState()

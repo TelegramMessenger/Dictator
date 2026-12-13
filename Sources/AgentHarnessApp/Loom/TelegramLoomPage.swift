@@ -221,35 +221,9 @@ final class TelegramLoomPage: DictatorLoomPage {
                 ? L10n.tr("telegramActivityPage.1.action.recorded")
                 : L10n.tr("telegramActivityPage.actions.recorded", total)
 
-        let agents = agentsProvider()
-        let titles = TelegramSettingsPage.titles.mapValues(\.0)
-        let timeFormatter = DateFormatter()
-        timeFormatter.dateStyle = .none
-        timeFormatter.timeStyle = .short
-        let dayFormatter = DateFormatter()
-        dayFormatter.dateStyle = .medium
-        dayFormatter.timeStyle = .none
-        dayFormatter.doesRelativeDateFormatting = true
-        let shown = state.showAll ? snapshot.entries : Array(snapshot.entries.prefix(TelegramActivityPage.pageSize))
-        var ordinal = total
-        let activityDays: [Value] = TelegramActivityLog.days(shown).map { day, items in
-            let entryRecords: [Value] = items.map { entry in
-                ordinal -= 1
-                return .record([
-                    "id": .string("entry.\(ordinal)"),
-                    "icon": .string(Self.outcomeIcon(entry.outcome)),
-                    "title": .string(TelegramActivityPage.title(entry, titles: titles)),
-                    "subtitle": .string(TelegramActivityPage.subtitle(entry, agents: agents, time: timeFormatter.string(from:)))
-                ])
-            }
-            return .record([
-                "id": .string("day.\(Int(day.timeIntervalSince1970))"),
-                "title": .string(dayFormatter.string(from: day)),
-                "items": .list(entryRecords)
-            ])
-        }
+        let activityDays = state.activity ? makeActivityDays(snapshot.entries, total: total) : []
 
-        let hidden = max(0, snapshot.entries.count - shown.count)
+        let hidden = state.showAll ? 0 : max(0, snapshot.entries.count - TelegramActivityPage.pageSize)
         let activityMoreTitle = hidden > 0 ? L10n.tr("telegramActivityPage.earlier", hidden) : ""
         let activityOlderNote = (hidden == 0 && total > snapshot.entries.count)
             ? L10n.tr("telegramActivityPage.the.latest.are.shown.export.the.log.to", L10n.argument(snapshot.entries.count), L10n.argument(total))
@@ -315,6 +289,37 @@ final class TelegramLoomPage: DictatorLoomPage {
         }
 
         return values
+    }
+
+    private func makeActivityDays(_ entries: [TelegramActivityEntry], total: Int) -> [Value] {
+        let shown = state.showAll ? entries : Array(entries.prefix(TelegramActivityPage.pageSize))
+        guard !shown.isEmpty else { return [] }
+        let agents = agentsProvider()
+        let titles = TelegramSettingsPage.titles.mapValues(\.0)
+        let timeFormatter = DateFormatter()
+        timeFormatter.dateStyle = .none
+        timeFormatter.timeStyle = .short
+        let dayFormatter = DateFormatter()
+        dayFormatter.dateStyle = .medium
+        dayFormatter.timeStyle = .none
+        dayFormatter.doesRelativeDateFormatting = true
+        var ordinal = total
+        return TelegramActivityLog.days(shown).map { day, items in
+            let entryRecords: [Value] = items.map { entry in
+                ordinal -= 1
+                return .record([
+                    "id": .string("entry.\(ordinal)"),
+                    "icon": .string(Self.outcomeIcon(entry.outcome)),
+                    "title": .string(TelegramActivityPage.title(entry, titles: titles)),
+                    "subtitle": .string(TelegramActivityPage.subtitle(entry, agents: agents, time: timeFormatter.string(from:)))
+                ])
+            }
+            return .record([
+                "id": .string("day.\(Int(day.timeIntervalSince1970))"),
+                "title": .string(dayFormatter.string(from: day)),
+                "items": .list(entryRecords)
+            ])
+        }
     }
 
     func handle(event: String, args: [Value]) {
