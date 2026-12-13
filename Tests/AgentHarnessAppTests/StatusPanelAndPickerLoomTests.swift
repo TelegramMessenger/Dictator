@@ -147,6 +147,23 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
         }
     }
 
+    func testStatusColorKeepsPaddedRGBAndRGBAOnRefresh() {
+        let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 300))
+        var model = sampleModel([[makeCommand(.open)]])
+        let color = NSColor(srgbRed: 0, green: 15.0 / 255, blue: 0.5, alpha: 1)
+        let cases: [(NSColor, String)] = [
+            (color, "#000f80"),
+            (color.withAlphaComponent(1.0 / 255), "#000f8001"),
+            (color.withAlphaComponent(0.999), "#000f80"),
+            (.clear, "#00000000")
+        ]
+        for (input, expected) in cases {
+            model.color = input
+            view.update(model)
+            XCTAssertEqual(view.loomView.runtime.value(of: "statusColor"), .string(expected))
+        }
+    }
+
     func testStatusPanelLoomViewHeightTracksRowsAndShrinksBack() {
         let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 300))
         let short = view.update(sampleModel([[makeCommand(.stop), makeCommand(.open)], [makeCommand(.check), makeCommand(.quit)]]))
