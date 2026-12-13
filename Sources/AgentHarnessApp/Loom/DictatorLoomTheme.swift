@@ -26,7 +26,7 @@ enum DictatorLoomTheme {
             return SettingsTheme.disclosure
         }
         if name == "google-mark" {
-            return SettingsTheme.brand("google", "globe", SettingsColors.accent)
+            return SettingsTheme.googleSignInMark
         }
         if name.hasPrefix("icon:") {
             let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
@@ -67,6 +67,9 @@ enum DictatorLoomTheme {
             "buttonPress": (surface.blended(withFraction: 0.14, of: colors.text) ?? surface).cgColor,
             "primaryHover": (colors.accent.blended(withFraction: 0.12, of: accentText) ?? colors.accent).cgColor,
             "primaryPress": (colors.accent.blended(withFraction: 0.22, of: accentText) ?? colors.accent).cgColor,
+            "googleButtonFill": (isDark ? NSColor(red: 0.075, green: 0.075, blue: 0.078, alpha: 1) : .white).cgColor,
+            "googleButtonBorder": (isDark ? NSColor(red: 0.557, green: 0.569, blue: 0.561, alpha: 1) : NSColor(red: 0.455, green: 0.467, blue: 0.459, alpha: 1)).cgColor,
+            "googleButtonText": (isDark ? NSColor(white: 0.89, alpha: 1) : NSColor(white: 0.12, alpha: 1)).cgColor,
             "background": colors.background.cgColor,
             "groupedBackground": colors.listBackground.cgColor,
             "surface": surface.cgColor,

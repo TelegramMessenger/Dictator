@@ -411,6 +411,22 @@ final class PluginsLoomPageTests: XCTestCase {
         let view = try DictatorLoomPageView(page: page)
         view.layoutSubtreeIfNeeded()
 
+        view.loomView.updateNow()
+        let signIn = try XCTUnwrap(view.loomView.element(id: "gmail-signin"))
+        XCTAssertEqual(view.loomView.absoluteFrame(signIn).height, 30, accuracy: 0.5)
+        XCTAssertEqual(signIn.style.cornerRadius, 15)
+        let mark = try XCTUnwrap(view.loomView.theme.images?("google-mark"))
+        let image = NSBitmapImageRep(cgImage: mark)
+        let colors = (0..<image.pixelsHigh).flatMap { y in
+            (0..<image.pixelsWide).compactMap { x in image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) }
+        }
+        for expected in [NSColor(0xEA4335), NSColor(0x4285F4), NSColor(0xFBBC05), NSColor(0x34A853)] {
+            XCTAssertTrue(colors.contains { color in
+                color.alphaComponent > 0.9 && abs(color.redComponent - expected.redComponent) < 0.03
+                    && abs(color.greenComponent - expected.greenComponent) < 0.03 && abs(color.blueComponent - expected.blueComponent) < 0.03
+            }, "Missing Google brand color \(expected)")
+        }
+
         page.handle(event: "openServicesFilterMenu", args: [])
         XCTAssertEqual(presentedMenus.last?.count, 3)
         presentedMenus.last?[1].action()

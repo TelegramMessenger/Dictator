@@ -20,20 +20,22 @@ SettingsPage {
             RowIcon(image: transportIcon)
             VStack(spacing: 2, alignment: .leading) {
                 Text(transportTitle)
-                    .font(.subheadline)
+                    .font(size: 14, weight: .medium)
                     .color(.text)
-                    .monospaced("digits")
                     .lineLimit(1)
+                    .fillWidth()
                     .id("lab-transport-title")
                 Text(transportSubtitle)
                     .font(.callout)
                     .color(.secondary)
                     .lineLimit(1)
+                    .fillWidth()
                     .id("lab-transport-subtitle")
-            }
-            Spacer()
+            }.grow(1)
             HStack(spacing: 8, alignment: .center) {
                 Segments(titles: ["1×", "5×", "20×"], selected: speedIndex, compact: true)
+                    .frame(width: 186, height: 26)
+                    .background(.surface).cornerRadius(13)
                     .onChange { emit("setSpeed", newValue) }
                     .accessibilityLabel(transportSubtitle)
                     .id("lab-speed")
@@ -46,7 +48,7 @@ SettingsPage {
                     .accessibilityLabel(playButtonTitle)
                     .id("lab-play-toggle")
             }
-        }.padding(h: rowPadH, v: rowPadV).fillWidth().id("lab-transport")
+        }.padding(h: rowPadH, v: 10).frame(minHeight: 44).fillWidth().id("lab-transport")
 
         RowDivider(inset: 52)
 

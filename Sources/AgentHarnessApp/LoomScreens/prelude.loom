@@ -167,9 +167,10 @@ component DictatorMenuButton(title, enabled = true) {
 
 component GoogleSignInButton(title, enabled = true) {
     Button {
-        HStack(spacing: 8, alignment: .center) {
-            Image("google-mark").frame(width: 15, height: 15)
-            Text(title).font(.subheadline).color(.text).lineLimit(1)
-        }.padding(h: 14, v: 5)
-    }.frame(minHeight: 28).background(.card).border(.separator, 1).cornerRadius(14).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+        HStack(spacing: 10, alignment: .center) {
+            Image("google-mark").frame(width: 16, height: 16)
+            Text(title).font(size: 13, weight: .medium).color(.googleButtonText).lineLimit(1)
+        }.padding(h: 12)
+    }.frame(height: 30).background(.googleButtonFill).border(.googleButtonBorder, 1)
+        .cornerRadius(15).opacity(enabled ? 1 : 0.45).disabled(!enabled)
 }
