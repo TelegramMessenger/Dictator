@@ -456,6 +456,25 @@ final class LocalAgentInsightActionTests: LocalAgentTestCase {
         XCTAssertTrue(environment.countTimeouts.allSatisfy { $0 <= LocalAgentActionDispatcher.audienceBudget })
     }
 
+    func testPublicShareDatesStayWithTheirRows() throws {
+        var source = LocalAgentChat(id: "-200", title: "Test", kind: .channel, username: nil, unread: nil)
+        source.lastOutgoing = false
+        source.lastDate = 1
+        environment.shares = [
+            LocalAgentPublicShare(chat: source, storyId: 7, date: .max),
+            LocalAgentPublicShare(chat: nil, storyId: 8, date: 2),
+            LocalAgentPublicShare(chat: source, messageId: 9, date: 0)
+        ]
+        let result = try perform("public_shares", ["chat": "-1001234", "story_id": 3])
+        let rows = try XCTUnwrap(result["shares"] as? [[String: Any]])
+        XCTAssertEqual(result["hidden"] as? Int, 1)
+        XCTAssertEqual(rows.compactMap { $0["date"] as? String }, ["2038-01-19T03:14:07Z", "1970-01-01T00:00:00Z"])
+        XCTAssertEqual(rows.first?["story_id"] as? Int, 7)
+        XCTAssertEqual(rows.last?["message_id"] as? Int, 9)
+        let chat = try XCTUnwrap(rows.first?["chat"] as? [String: Any])
+        XCTAssertEqual((chat["last_message"] as? [String: Any])?["date"] as? String, "1970-01-01T00:00:01Z")
+    }
+
     func testGroupAudienceListsModeratorsWithoutHiddenPeople() throws {
         environment.audienceResult = LocalAgentAudience(kind: "group", periodStart: 0, periodEnd: 0, graphs: [:], topAdmins: [LocalAgentAudienceRanking(person: alice, numbers: ["deleted": 4, "kicked": 1, "banned": 0]), LocalAgentAudienceRanking(person: nil, numbers: ["deleted": 2, "kicked": 0, "banned": 0])], topInviters: [LocalAgentAudienceRanking(person: bob, numbers: ["invited": 9])])
         let guarded = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["8"]) })

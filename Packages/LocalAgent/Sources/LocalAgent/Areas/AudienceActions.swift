@@ -150,12 +150,14 @@ extension LocalAgentActionDispatcher {
                 return self.confirmIfNeeded(rule, self.request(messageId != nil ? L.account.actionsSeePostShares(chat.title) : L.account.actionsSeeStoryShares(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.environment.publicShares(of: chat, messageId: messageId, storyId: storyId, limit: limit, timeout: max(1, deadline.timeIntervalSinceNow)).map { found -> Any in
                         var hidden = 0
+                        lazy var formatter = ISO8601DateFormatter()
                         let rows: [[String: Any]] = found.shares.prefix(limit).compactMap { share in
                             guard let source = share.chat, !LocalAgentActionDispatcher.referenceHidden(source, permissions: permissions) else {
                                 hidden += 1
                                 return nil
                             }
-                            var object: [String: Any] = ["chat": source.json, "date": LocalAgentActionDispatcher.dateText(share.date)]
+                            let date = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(share.date)))
+                            var object: [String: Any] = ["chat": source.json(dateFormatter: formatter), "date": date]
                             if let id = share.messageId {
                                 object["message_id"] = Int(id)
                                 if let link = LocalAgentActionDispatcher.link(source, id) {
