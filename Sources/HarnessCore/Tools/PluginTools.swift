@@ -274,12 +274,19 @@ final class PluginToolHandler: ToolHandler {
         if let exact = candidates.first(where: { $0.id == phrase || $0.id == dashedPhrase || words.contains($0.id) }) {
             return exact.id
         }
+        let summaryWords = words.filter { $0.count > 3 }
         var bestScore = 0
         var bestID: String?
         for candidate in candidates {
             let name = PluginToolHandler.words(candidate.name)
-            let summary = PluginToolHandler.words(candidate.summary)
-            let score = words.reduce(0) { total, word in total + (name.contains(word) ? 3 : 0) + (summary.contains(word) && word.count > 3 ? 1 : 0) }
+            var score = words.reduce(0) { $0 + (name.contains($1) ? 3 : 0) }
+            guard score + summaryWords.count >= bestScore else { continue }
+            if !summaryWords.isEmpty {
+                let summary = PluginToolHandler.words(candidate.summary)
+                for word in summaryWords where summary.contains(word) {
+                    score += 1
+                }
+            }
             if score > bestScore {
                 bestScore = score
                 bestID = candidate.id

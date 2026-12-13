@@ -313,6 +313,18 @@ final class ToolServicesTests: XCTestCase {
         XCTAssertTrue((post(proxy, "/harness/plugins/install_plugin", ["id": "blender"])["error"] as? String)?.contains("add_mac_server") == true)
     }
 
+    func testPluginSearchKeepsPossibleTiesAndRepeatedSummaryTerms() {
+        let candidates = [
+            (id: "alpha", name: "Kit", summary: ""),
+            (id: "beta", name: "Editor", summary: "Draw grid kit")
+        ]
+        XCTAssertEqual(PluginToolHandler.resolve("kit", candidates: candidates), "alpha")
+        XCTAssertEqual(PluginToolHandler.resolve("kit draw grid", candidates: candidates), "alpha")
+        XCTAssertNil(PluginToolHandler.resolve("kit draw grid draw", candidates: candidates))
+        XCTAssertEqual(PluginToolHandler.resolve("kit draw grid draw grid", candidates: candidates), "beta")
+        XCTAssertNil(PluginToolHandler.resolve("kit draw grid draw", candidates: candidates.reversed()))
+    }
+
     func testPluginSearchHandlesPunctuationAndRejectsSharedTopScores() {
         let candidates = [
             (id: "first", name: "Quartz", summary: ""),
