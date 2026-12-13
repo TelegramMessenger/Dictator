@@ -438,11 +438,21 @@ public enum MediaAnalyzer {
         if let animals = result["animals"] as? [[String: Any]], !animals.isEmpty {
             parts.append("animals: " + animals.compactMap { $0["label"] as? String }.joined(separator: ", "))
         }
-        let text = texts.joined(separator: " / ").replacingOccurrences(of: "\n", with: " / ")
         let head = parts.joined(separator: "; ")
+        let room = max(80, limit - head.count - 10 - MediaAnalyzer.cutMark.count)
+        var text = ""
+        for (index, fragment) in texts.enumerated() {
+            if index > 0 {
+                text += " / "
+            }
+            text += fragment.replacingOccurrences(of: "\n", with: " / ")
+            if let end = text.index(text.startIndex, offsetBy: room, limitedBy: text.endIndex), end < text.endIndex {
+                text = String(text[..<end]) + MediaAnalyzer.cutMark
+                break
+            }
+        }
         if !text.isEmpty {
-            let room = max(80, limit - head.count - 10 - MediaAnalyzer.cutMark.count)
-            parts.append("text: \"" + (text.count > room ? String(text.prefix(room)) + MediaAnalyzer.cutMark : text) + "\"")
+            parts.append("text: \"" + text + "\"")
         }
         let line = parts.joined(separator: "; ")
         return line.count > limit ? String(line.prefix(limit)) + MediaAnalyzer.cutMark : line
