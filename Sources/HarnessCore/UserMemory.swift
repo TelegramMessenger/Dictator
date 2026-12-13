@@ -261,14 +261,33 @@ public final class UserMemory {
         return nil
     }
 
+    var reviewGeneration: UInt64 {
+        lock.withLock { recallGeneration }
+    }
+
+    private func lockForChange(generation: UInt64?) -> Bool {
+        lock.lock()
+        guard generation == nil || generation == recallGeneration else {
+            lock.unlock()
+            return false
+        }
+        return true
+    }
+
     @discardableResult
     public func remember(_ rawText: String, kind: MemoryItem.Kind = .fact, source: String) -> Result<MemoryItem, HarnessFailure> {
+        remember(rawText, kind: kind, source: source, generation: nil)
+    }
+
+    private func remember(_ rawText: String, kind: MemoryItem.Kind, source: String, generation: UInt64?) -> Result<MemoryItem, HarnessFailure> {
         if let problem = UserMemory.problem(rawText) {
             return .failure(HarnessFailure(problem))
         }
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = UserMemory.normalized(text)
-        lock.lock()
+        guard lockForChange(generation: generation) else {
+            return .failure(HarnessFailure("memory was cleared during the review"))
+        }
         if let index = stored.items.firstIndex(where: { item in
             let existing = UserMemory.normalized(item.text)
             return existing == key || (existing.count > 12 && key.contains(existing))
@@ -304,10 +323,16 @@ public final class UserMemory {
     }
 
     public func update(id: Int, text: String?, kind: MemoryItem.Kind?) -> Result<MemoryItem, HarnessFailure> {
+        update(id: id, text: text, kind: kind, generation: nil)
+    }
+
+    private func update(id: Int, text: String?, kind: MemoryItem.Kind?, generation: UInt64?) -> Result<MemoryItem, HarnessFailure> {
         if let text, let problem = UserMemory.problem(text) {
             return .failure(HarnessFailure(problem))
         }
-        lock.lock()
+        guard lockForChange(generation: generation) else {
+            return .failure(HarnessFailure("memory was cleared during the review"))
+        }
         guard let index = stored.items.firstIndex(where: { $0.id == id }) else {
             lock.unlock()
             return .failure(HarnessFailure("no memory #\(id); call recall or list_memory"))
@@ -329,7 +354,11 @@ public final class UserMemory {
 
     @discardableResult
     public func forget(id: Int) -> Bool {
-        lock.lock()
+        forget(id: id, generation: nil)
+    }
+
+    private func forget(id: Int, generation: UInt64?) -> Bool {
+        guard lockForChange(generation: generation) else { return false }
         let before = stored.items.count
         stored.items.removeAll { $0.id == id }
         let removed = stored.items.count != before
@@ -811,7 +840,11 @@ public final class UserMemory {
 
     @discardableResult
     public func applyReflection(_ reply: String) -> Int {
-        lock.lock()
+        applyReflection(reply, generation: reviewGeneration)
+    }
+
+    func applyReflection(_ reply: String, generation: UInt64) -> Int {
+        guard lockForChange(generation: generation) else { return 0 }
         stored.lastReflection = now()
         saveLocked()
         lock.unlock()
@@ -827,15 +860,15 @@ public final class UserMemory {
             let text = operation["text"] as? String
             switch operation["op"] as? String {
             case "add":
-                if let text, !UserMemory.isFailureObservation(text), case .success = remember(text, kind: kind ?? .fact, source: "daily review") {
+                if let text, !UserMemory.isFailureObservation(text), case .success = remember(text, kind: kind ?? .fact, source: "daily review", generation: generation) {
                     applied += 1
                 }
             case "update":
-                if let id, text.map(UserMemory.isFailureObservation) != true, case .success = update(id: id, text: text, kind: kind) {
+                if let id, text.map(UserMemory.isFailureObservation) != true, case .success = update(id: id, text: text, kind: kind, generation: generation) {
                     applied += 1
                 }
             case "remove":
-                if let id, forget(id: id) {
+                if let id, forget(id: id, generation: generation) {
                     applied += 1
                 }
             default:

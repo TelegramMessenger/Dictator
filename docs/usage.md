@@ -166,6 +166,7 @@ fails or is slow. `/recall <question>` searches from chat.
 Clearing shared memory also discards pending and already cached recall context on the Mac.
 It resets the local vector cache, including on disk. Earlier lookups and background indexing cannot put those vectors
 back after a reset or a change of embedding model.
+If a memory review is still running when you clear memory, its remaining changes are discarded.
 
 Deep Memory is a default plugin that runs [Hindsight](https://github.com/vectorize-io/hindsight) (MIT), an
 open-source agent memory engine, inside the VM: PostgreSQL with pgvector, multilingual ONNX embeddings
