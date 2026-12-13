@@ -370,6 +370,26 @@ final class LocalAgentStarsSubscriptionsTests: LocalAgentTestCase {
 }
 
 final class LocalAgentDownloadsTests: LocalAgentTestCase {
+    func testDownloadsCountsRowsOutsideTheOutputLimits() throws {
+        let environment = FakeEnvironment()
+        let chat = LocalAgentChat(id: "1", title: "Example", kind: .group, username: nil, unread: nil)
+        environment.downloads = (1 ... 4).map { id in
+            LocalAgentDownload(chat: id == 4 ? nil : chat, messageId: Int32(id), name: "Example \(id).txt", kind: "file", size: 20, date: Int32(id))
+        }
+        environment.inProgress = (1 ... 53).map { id in
+            LocalAgentActiveDownload(chat: id == 53 ? nil : chat, messageId: Int32(id), name: "Example \(id).txt", kind: "file", size: nil, progress: 0.1, isPaused: false)
+        }
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        let result = try XCTUnwrap(dispatcher.perform(action: "downloads", params: ["limit": 1]).get() as? [String: Any])
+        let finished = try XCTUnwrap(result["downloads"] as? [[String: Any]])
+        let active = try XCTUnwrap(result["in_progress"] as? [[String: Any]])
+
+        XCTAssertEqual(result["count"] as? Int, 3)
+        XCTAssertEqual(result["hidden"] as? Int, 2)
+        XCTAssertEqual(finished.compactMap { $0["message_id"] as? Int }, [1])
+        XCTAssertEqual(active.compactMap { $0["message_id"] as? Int }, Array(1 ... 50))
+    }
+
     func testDownloadsListFinishedFilesAndHideProtectedChats() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-200"]) })

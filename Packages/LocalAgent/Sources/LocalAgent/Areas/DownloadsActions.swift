@@ -98,31 +98,37 @@ extension LocalAgentActionDispatcher {
             }
             let formatter = ISO8601DateFormatter()
             var hidden = 0
-            let items = downloads.compactMap { item -> [String: Any]? in
+            var items: [[String: Any]] = []
+            var finishedCount = 0
+            for item in downloads {
                 guard let chat = item.chat, !chat.isNeverAvailable, !permissions.isBlocked(chat) else {
                     hidden += 1
-                    return nil
+                    continue
                 }
+                finishedCount += 1
+                guard items.count < limit else { continue }
                 var object: [String: Any] = ["name": item.name, "kind": item.kind, "size": Int(item.size), "state": "done", "progress": 1, "chat": chat.json, "message_id": Int(item.messageId), "downloaded_at": formatter.string(from: Date(timeIntervalSince1970: TimeInterval(item.date)))]
                 if !item.seen {
                     object["new"] = true
                 }
-                return object
+                items.append(object)
             }
-            let active = (self.environment.activeDownloads() ?? []).compactMap { item -> [String: Any]? in
+            var active: [[String: Any]] = []
+            for item in self.environment.activeDownloads() ?? [] {
                 guard let chat = item.chat, !chat.isNeverAvailable, !permissions.isBlocked(chat) else {
                     hidden += 1
-                    return nil
+                    continue
                 }
+                guard active.count < 50 else { continue }
                 var object: [String: Any] = ["name": item.name, "kind": item.kind, "state": item.isPaused ? "paused" : "downloading", "progress": (item.progress * 100).rounded() / 100, "chat": chat.json, "message_id": Int(item.messageId)]
                 if let size = item.size {
                     object["size"] = Int(size)
                 }
-                return object
+                active.append(object)
             }
-            var result: [String: Any] = ["count": items.count, "downloads": Array(items.prefix(limit)), "note": L.downloadsActions.finishedDownloadsNote]
+            var result: [String: Any] = ["count": finishedCount, "downloads": items, "note": L.downloadsActions.finishedDownloadsNote]
             if !active.isEmpty {
-                result["in_progress"] = Array(active.prefix(50))
+                result["in_progress"] = active
             }
             if hidden > 0 {
                 result["hidden"] = hidden
