@@ -99,6 +99,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
 - The Dictation settings page and its onboarding sheet each hold one permission watcher while open.
   Leaving the page or closing Settings releases the page's watcher even if several refreshes were queued.
   Polling stops when the last watcher leaves.
+- Switching to Tap checks the dictation shortcut against the saved Cancel shortcut. Other modes let
+  users change the main shortcut while Cancel is hidden. A conflict would discard the recording on the second tap.
 - When the macOS user session becomes inactive, Dictator suspends the dictation shortcut and microphone readiness. Dictation uses its usual availability checks when the session becomes active again.
 - Dictation releases its audio players after five idle minutes. When tones overlap, the countdown starts when the last sound ends.
 - Apple dictation cancels its pending timer when recognition succeeds or fails. If the deadline expires first,
