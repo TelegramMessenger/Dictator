@@ -2,6 +2,21 @@ import XCTest
 @testable import LocalAgent
 
 final class LocalAgentMessageTests: XCTestCase {
+    func testBatchJSONUsesUTCAtCalendarBoundaries() {
+        let dates: [Int32] = [-1, 0, 1_704_067_199, 1_704_067_200, 1_709_164_800]
+        let messages = dates.enumerated().map { index, date in
+            LocalAgentMessage(id: Int32(index), date: date, from: "", outgoing: false, text: "")
+        }
+
+        XCTAssertEqual(LocalAgentMessage.jsonArray(messages).compactMap { $0["date"] as? String }, [
+            "1969-12-31T23:59:59Z",
+            "1970-01-01T00:00:00Z",
+            "2023-12-31T23:59:59Z",
+            "2024-01-01T00:00:00Z",
+            "2024-02-29T00:00:00Z"
+        ])
+    }
+
     func testBatchJSONPreservesDatesOrderAndOptionalFields() throws {
         let messages = [
             LocalAgentMessage(id: 3, date: .max, from: "me", outgoing: true, text: "last",
