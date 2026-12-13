@@ -443,7 +443,9 @@ final class DictationLoomPage: DictatorLoomPage {
             let modes = DictationShortcutMode.allCases
             let current = store.settings.mode
             presentMenu(modes.map { mode in
-                DictatorLoomMenuItem(mode.title, selected: mode == current) { [weak self] in
+                let conflict = shortcutConflict(for: mode)
+                let title = conflict.map { "\(mode.title) (\(store.settings.shortcut.display) — \($0))" } ?? mode.title
+                return DictatorLoomMenuItem(title, selected: mode == current, enabled: conflict == nil) { [weak self] in
                     self?.selectShortcutMode(mode)
                 }
             })
@@ -776,7 +778,13 @@ final class DictationLoomPage: DictatorLoomPage {
 
     // MARK: - Selection helpers
 
+    private func shortcutConflict(for mode: DictationShortcutMode) -> String? {
+        guard mode.toggle else { return nil }
+        return ShortcutValidation.error(for: store.settings.shortcut, role: .dictation, others: [store.settings.cancel])
+    }
+
     private func selectShortcutMode(_ mode: DictationShortcutMode) {
+        guard shortcutConflict(for: mode) == nil else { return }
         store.update { $0.mode = mode }
         invalidate()
     }

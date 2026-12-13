@@ -738,6 +738,37 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(view.loomView.runtime.value(of: "permissions"), .list([]))
     }
 
+    func testTapModeRequiresDistinctStartAndCancelShortcuts() throws {
+        let store = makeStore()
+        let binding = ShortcutBinding(modifiers: ShortcutModifiers(shift: .either), keyCode: 49, keyLabel: "Space")
+        store.update {
+            $0.mode = .hold
+            $0.cancel = binding
+            $0.shortcut = binding
+        }
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        var menu: [DictatorLoomMenuItem] = []
+        page.presentMenu = { menu = $0 }
+        let tap = try XCTUnwrap(DictationShortcutMode.allCases.firstIndex(of: .tap))
+        page.handle(event: "openShortcutModeMenu", args: [])
+        XCTAssertFalse(menu[tap].enabled)
+        XCTAssertTrue(menu[tap].title.contains(binding.display))
+        page.handle(event: "selectShortcutMode", args: [.int(tap)])
+        let saved = DictationSettings.load(from: store.url)
+        XCTAssertEqual(saved.mode, .hold)
+        XCTAssertEqual(saved.shortcut, binding)
+        XCTAssertEqual(saved.cancel, binding)
+
+        store.update { $0.shortcut = .option }
+        page.handle(event: "openShortcutModeMenu", args: [])
+        XCTAssertTrue(menu[tap].enabled)
+        menu[tap].action()
+        let restored = DictationSettings.load(from: store.url)
+        XCTAssertEqual(restored.mode, .tap)
+        XCTAssertEqual(restored.cancel, binding)
+    }
+
     func testShortcutRecorderSideModeAndCancelFlows() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let store = makeStore()
