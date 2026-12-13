@@ -19,6 +19,32 @@ final class UsageLogCalendarTests: XCTestCase {
         )
     }
 
+    func testDigestKeepsGroupRankingAndTheFirstEventMetadata() {
+        let start = Date(timeIntervalSince1970: 0)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let log = UsageLog(url: nil, journal: Journal(url: nil), calendar: calendar, now: { start })
+        let events = [0, 3, 1, 2, 4].flatMap { minute -> [UsageEvent] in
+            let date = start.addingTimeInterval(Double(minute * 60))
+            let popular = UsageEvent(kind: .chat, name: "Gamma", type: minute == 0 ? "group" : "channel", date: date)
+            if minute == 4 {
+                return [popular]
+            }
+            return [
+                popular,
+                UsageEvent(kind: .chat, name: "Beta", date: date),
+                UsageEvent(kind: .chat, name: "Alpha", date: date),
+                UsageEvent(kind: .feature, name: "Gamma", type: "tool", date: date)
+            ]
+        }
+
+        XCTAssertEqual(log.digest(events, day: "1970-01-01"), [
+            "On Thursday 1970-01-01 the user used Telegram between 00:00 and 00:04.",
+            "Chats opened: Gamma (group) at 5× between 00:00 and 00:04; Alpha at 00:00, 00:03, 00:01, 00:02; Beta at 00:00, 00:03, 00:01, 00:02.",
+            "Features used: Gamma (tool) at 00:00, 00:03, 00:01, 00:02."
+        ].joined(separator: "\n"))
+    }
+
     func testDigestsUseLocalMidnightsAcrossADaylightSavingChange() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))

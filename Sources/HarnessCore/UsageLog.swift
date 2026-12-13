@@ -144,17 +144,24 @@ public final class UsageLog {
         let weekdayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][(weekday - 1) % 7]
         var lines = ["On \(weekdayName) \(day) the user used Telegram between \(time(events[0].date)) and \(time(events[events.count - 1].date))."]
         for kind in [UsageEvent.Kind.chat, .feature] {
-            var groups: [String: [UsageEvent]] = [:]
-            for event in events where event.kind == kind {
-                groups[event.name, default: []].append(event)
+            var groups: [String: [Int]] = [:]
+            for index in events.indices where events[index].kind == kind {
+                groups[events[index].name, default: []].append(index)
             }
             guard !groups.isEmpty else {
                 continue
             }
             let ranked = groups.sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }.prefix(25)
             let parts = ranked.map { name, opened -> String in
-                let label = opened[0].type.map { "\(name) (\($0))" } ?? name
-                let times = opened.count <= 4 ? opened.map { time($0.date) }.joined(separator: ", ") : "\(opened.count)× between \(time(opened[0].date)) and \(time(opened[opened.count - 1].date))"
+                let first = events[opened[0]]
+                let label = first.type.map { "\(name) (\($0))" } ?? name
+                let times: String
+                if opened.count <= 4 {
+                    times = opened.map { time(events[$0].date) }.joined(separator: ", ")
+                } else {
+                    let last = events[opened[opened.count - 1]]
+                    times = "\(opened.count)× between \(time(first.date)) and \(time(last.date))"
+                }
                 return "\(label) at \(times)"
             }
             lines.append((kind == .chat ? "Chats opened: " : "Features used: ") + parts.joined(separator: "; ") + ".")
