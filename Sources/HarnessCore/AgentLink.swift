@@ -1044,7 +1044,21 @@ public final class AgentLink {
         }
     }
 
+    private static func containsMediaMarker(_ text: String) -> Bool {
+        var bytes = text.utf8[...]
+        while let start = bytes.firstIndex(of: UInt8(ascii: "M")) {
+            if bytes[start...].starts(with: "MEDIA:".utf8) {
+                return true
+            }
+            bytes = bytes[bytes.index(after: start)...]
+        }
+        return false
+    }
+
     static func mediaLines(_ text: String) -> (text: String, paths: [String]) {
+        guard containsMediaMarker(text) else {
+            return (text, [])
+        }
         var paths: [String] = []
         var kept: [Substring] = []
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
