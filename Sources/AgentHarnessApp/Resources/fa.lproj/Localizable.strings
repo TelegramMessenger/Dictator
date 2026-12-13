@@ -271,6 +271,8 @@
 "dictationPage.volume" = "بلندی صدا";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "آنچه کپی کرده‌اید، کمی پس از جای‌گذاری واژه‌ها بازمی‌گردد.";
 "dictationPage.which.key.starts.dictation" = "کدام کلید %1$@ گفتارنویسی را شروع کند.";
+"dictationPage.whisper.languages" = "زبان‌های دیگر";
+"dictationPage.whisper.languageChoice" = "برای هر گفتارنویسی، Whisper یکی از زبان‌های انتخاب‌شده را برمی‌گزیند. برای استفاده از همهٔ زبان‌ها، «خودکار» را انتخاب کنید.";
 "dictationPage.words.appear.where.you.type.while.you.talk" = "واژه‌ها هنگام صحبت در محل تایپ ظاهر می‌شوند و پس از پایان در همان‌جا اصلاح می‌شوند. در مرورگرها پس از اصلاح جای‌گذاری می‌شوند.";
 "dictationPage.words.appear.where.you.type.while.you.talk.372" = "واژه‌ها هنگام صحبت در محل تایپ ظاهر می‌شوند و با تشخیص بهتر Dictator تغییر می‌کنند. در مرورگرها فقط واژه‌های قطعی تایپ می‌شوند؛ متن رمز عبور در پایان وارد می‌شود.";
 "dictationPage.works.in.every.app" = "در همهٔ برنامه‌ها کار می‌کند.";

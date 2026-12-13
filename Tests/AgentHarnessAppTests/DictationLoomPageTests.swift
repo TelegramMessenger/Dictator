@@ -873,6 +873,58 @@ final class DictationLoomPageTests: XCTestCase {
         XCTAssertEqual(installWhisperCalls, 2)
     }
 
+    func testWhisperLanguageShortlistAndAutomaticReset() throws {
+        let store = makeStore()
+        var providers = DictationPageProviders()
+        providers.languages = {
+            [DictationChoice(id: "ru-RU", title: "Russian"), DictationChoice(id: "uk-UA", title: "Ukrainian"),
+             DictationChoice(id: "en-US", title: "English (US)"), DictationChoice(id: "en-GB", title: "English (UK)")]
+        }
+        store.providers = providers
+        store.update { $0.engine = .whisper }
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        var choices: [String] = []
+        var select: ((String) -> Void)?
+        page.presentLanguagePicker = { _, options, _, _, choose in
+            choices = options.map(\.id)
+            select = choose
+        }
+        let view = try DictatorLoomPageView(page: page)
+        XCTAssertEqual(page.makeState()["showWhisperLanguages"], .bool(false))
+        page.handle(event: "selectLanguage", args: [.string("ru-RU")])
+        XCTAssertEqual(page.makeState()["showWhisperLanguages"], .bool(true))
+        page.handle(event: "addWhisperLanguage", args: [])
+        XCTAssertEqual(choices, ["uk", "en"])
+        select?("ru")
+        select?("xx")
+        XCTAssertTrue(store.settings.whisperLanguages.isEmpty)
+        select?("uk")
+        select?("uk")
+        page.handle(event: "addWhisperLanguage", args: [])
+        XCTAssertEqual(choices, ["en"])
+        select?("en")
+        view.syncState()
+        XCTAssertEqual(view.loomView.runtime.value(of: "canAddWhisperLanguage"), .bool(false))
+        XCTAssertEqual(DictationSettings.load(from: store.url).whisperLanguages, ["uk", "en"])
+        page.handle(event: "removeWhisperLanguage", args: [.string("en")])
+        XCTAssertEqual(store.settings.whisperLanguages, ["uk"])
+        store.update { $0.engine = .tinyasr }
+        XCTAssertEqual(page.makeState()["showWhisperLanguages"], .bool(false))
+        select?("en")
+        XCTAssertEqual(store.settings.whisperLanguages, ["uk"])
+        store.update { $0.engine = .whisper }
+        page.handle(event: "selectLanguage", args: [.string("uk-UA")])
+        XCTAssertTrue(store.settings.whisperLanguages.isEmpty)
+        page.handle(event: "addWhisperLanguage", args: [])
+        select?("ru")
+        XCTAssertEqual(store.settings.whisperLanguages, ["ru"])
+        page.handle(event: "selectLanguage", args: [.string("")])
+        XCTAssertNil(store.settings.locale)
+        XCTAssertTrue(store.settings.whisperLanguages.isEmpty)
+        XCTAssertEqual(page.makeState()["whisperLanguages"], .list([]))
+    }
+
     func testCleanUpMoreOptionsRevealMicrophoneFeedbackAndPasting() throws {
         var preview = try previewState(named: "ready")
         preview.model = "gpt-5"

@@ -13,7 +13,6 @@ public final class WhisperVMRecognizer: DictationRecognizer, @unchecked Sendable
     private let lock = NSLock()
     private var samples: [Float] = []
     private var cancelled = false
-    private var preferred: String?
 
     public init(languages: [String], hints: [String] = [], transcribe: @escaping Transcribe) {
         self.languages = languages
@@ -21,12 +20,29 @@ public final class WhisperVMRecognizer: DictationRecognizer, @unchecked Sendable
         self.transcribe = transcribe
     }
 
-    public static func languages(locale: String?, extra: [String]) -> [String] {
-        var result: [String] = []
-        for code in [locale.flatMap { Locale(identifier: $0).language.languageCode?.identifier }].compactMap({ $0 }) + extra where !code.isEmpty && !result.contains(code) {
-            result.append(code)
+    public static func languageCode(_ id: String) -> String? {
+        guard let code = Locale(identifier: id).language.languageCode?.identifier,
+              (2...3).contains(code.count), code.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+        switch code {
+        case "nb": return "no"
+        case "fil": return "tl"
+        case "jv": return "jw"
+        default: return code
         }
-        return result
+    }
+
+    public static func languages(locale: String?, extra: [String]) -> [String] {
+        var seen = Set<String>()
+        return ((locale.map { [$0] } ?? []) + extra).compactMap(languageCode).filter { seen.insert($0).inserted }
+    }
+
+    public static func languages(settings: DictationSettings, planned: [String]) -> [String] {
+        if let locale = settings.locale, !locale.isEmpty {
+            return languages(locale: locale, extra: settings.engine == .whisper ? settings.whisperLanguages : [])
+        }
+        guard settings.engine == .automatic else { return [] }
+        let candidates = languages(locale: nil, extra: planned)
+        return candidates.count > 1 ? candidates : []
     }
 
     public static func timeout(samples: Int) -> TimeInterval {
@@ -34,8 +50,6 @@ public final class WhisperVMRecognizer: DictationRecognizer, @unchecked Sendable
     }
 
     public func prepare(locale: Locale) async throws {
-        let code = locale.language.languageCode?.identifier
-        lock.withLock { preferred = code }
     }
 
     public func begin() {
@@ -57,10 +71,7 @@ public final class WhisperVMRecognizer: DictationRecognizer, @unchecked Sendable
             throw DictationRecognitionError.failed("The dictation is too long for Whisper.")
         }
         let wav = DictationClip.wav(clip)
-        let languages = lock.withLock { () -> [String] in
-            guard let preferred, !preferred.isEmpty else { return self.languages }
-            return [preferred] + self.languages.filter { $0 != preferred }
-        }
+        let languages = languages
         let transcribe = transcribe
         let hints = hints
         let timeout = Self.timeout(samples: clip.count)

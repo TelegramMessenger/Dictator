@@ -271,6 +271,8 @@
 "dictationPage.volume" = "Гучність";
 "dictationPage.what.you.copied.comes.back.a.moment.after" = "Скопійовані дані повернуться невдовзі після вставлення слів.";
 "dictationPage.which.key.starts.dictation" = "Яка клавіша %1$@ запускає диктування.";
+"dictationPage.whisper.languages" = "Додаткові мови";
+"dictationPage.whisper.languageChoice" = "Для кожного диктування Whisper обирає одну з вибраних мов. Виберіть «Автоматично», щоб дозволити всі мови.";
 "dictationPage.words.appear.where.you.type.while.you.talk" = "Слова з’являються в полі введення, поки ви говорите, і виправляються на місці, коли завершите. У браузерах текст вставляється після виправлення.";
 "dictationPage.words.appear.where.you.type.while.you.talk.372" = "Слова з’являються в полі введення, поки ви говорите, й уточнюються під час розпізнавання. У браузерах вводяться лише впевнено розпізнані слова, у паролях текст вставляється в кінці.";
 "dictationPage.works.in.every.app" = "Працює в усіх застосунках.";
