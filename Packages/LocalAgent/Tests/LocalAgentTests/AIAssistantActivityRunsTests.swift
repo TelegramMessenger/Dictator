@@ -67,6 +67,17 @@ final class AIAssistantActivityRunsTests: LocalAgentTestCase {
         XCTAssertEqual(AIAssistantActivityRuns.taskMember([(1, done), (2, running), (3, later)]), 1)
     }
 
+    func testTaskMemberPrefersTheCurrentRunBeforeFallingBack() {
+        let earlier = #"{"state":"running","task":1}"#
+        let current = #"{"state":"running"}"#
+        let currentWithTask = #"{"state":"running","task":null}"#
+        let finished = #"{"state":"done","task":3}"#
+
+        XCTAssertEqual(AIAssistantActivityRuns.taskMember([(1, earlier), (2, currentWithTask), (3, finished)]), 2)
+        XCTAssertEqual(AIAssistantActivityRuns.taskMember([(1, earlier), (2, current), (3, finished)]), 3)
+        XCTAssertEqual(AIAssistantActivityRuns.taskMember([(1, earlier), (2, current)]), 1)
+    }
+
     func testASingleCardPassesThrough() {
         let only = #"{"state":"done","steps":[]}"#
         XCTAssertEqual(AIAssistantActivityRuns.merge([only]), only)
