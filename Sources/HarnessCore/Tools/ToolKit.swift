@@ -112,9 +112,9 @@ public struct ToolArguments {
 }
 
 public enum ToolCatalog {
-    public static var services: [ToolService] {
-        return [telegram, mac, secrets, tasks, widgets, plugins, macMCP, harness, memory, web, media, gmail, phone]
-    }
+    public static let services: [ToolService] = [
+        telegram, mac, secrets, tasks, widgets, plugins, macMCP, harness, memory, web, media, gmail, phone
+    ]
 
     public static func service(_ id: String) -> ToolService? {
         return services.first { $0.id == id }

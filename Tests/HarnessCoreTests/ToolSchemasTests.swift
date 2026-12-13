@@ -2,6 +2,17 @@ import XCTest
 @testable import HarnessCore
 
 final class ToolSchemasTests: XCTestCase {
+    func testCatalogLookupPreservesTelegramAndMacToolDefinitions() throws {
+        for service in [ToolCatalog.telegram, ToolCatalog.mac] {
+            let expected = try JSONSerialization.data(withJSONObject: service.tools, options: .sortedKeys)
+            let listed = try XCTUnwrap(ToolCatalog.service(service.id))
+            XCTAssertEqual(try JSONSerialization.data(withJSONObject: listed.tools, options: .sortedKeys), expected)
+            XCTAssertEqual(listed.parallelTools, service.parallelTools)
+            XCTAssertEqual(listed.timeout, service.timeout)
+        }
+        XCTAssertNil(ToolCatalog.service("missing-service"))
+    }
+
     func testServedSchemasHaveNoHardBoundsButSayThem() throws {
         let tool = ToolCatalog.tool("search", "Search.", ["limit": ["type": "integer", "minimum": 1, "maximum": 50, "description": "How many."], "ids": ["type": "array", "maxItems": 3, "items": ["type": "object", "properties": ["n": ["type": "integer", "maximum": 9]]]]], required: [])
         let relaxed = ToolSchemas.relaxed(tool)
