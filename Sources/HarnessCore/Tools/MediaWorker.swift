@@ -11,7 +11,7 @@ public final class MediaWorker: @unchecked Sendable {
     private var process: Process?
     private var input: FileHandle?
     private var output: FileHandle?
-    private var buffer = Data()
+    private var buffer = LineBuffer()
     private var nextId = 1
     private var idleTimer: DispatchWorkItem?
     private let idleTimeout: TimeInterval
@@ -107,9 +107,7 @@ public final class MediaWorker: @unchecked Sendable {
         }
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if let newline = buffer.firstIndex(of: 0x0a) {
-                let reply = buffer[buffer.startIndex ..< newline]
-                buffer.removeSubrange(buffer.startIndex ... newline)
+            if let reply = buffer.take() {
                 if let object = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any], (object["id"] as? NSNumber)?.intValue == id {
                     return .reply(object)
                 }
@@ -160,7 +158,7 @@ public final class MediaWorker: @unchecked Sendable {
         lock.withLock { self.process = process }
         input = stdin.fileHandleForWriting
         output = stdout.fileHandleForReading
-        buffer = Data()
+        buffer = LineBuffer()
         return true
     }
 
@@ -173,7 +171,7 @@ public final class MediaWorker: @unchecked Sendable {
         try? output?.close()
         input = nil
         output = nil
-        buffer = Data()
+        buffer = LineBuffer()
         if let running, running.isRunning {
             running.terminate()
         }
@@ -200,19 +198,39 @@ public final class MediaWorker: @unchecked Sendable {
         }
     }
 
+    struct LineBuffer {
+        private var pending = Data()
+        private var scannedBytes = 0
+
+        mutating func append(_ chunk: Data) {
+            pending.append(chunk)
+        }
+
+        mutating func take() -> Data? {
+            let start = pending.startIndex
+            let from = start + scannedBytes
+            guard let newline = pending[from...].firstIndex(of: 0x0a) else {
+                scannedBytes = pending.count
+                return nil
+            }
+            let line = pending[start ..< newline]
+            pending.removeSubrange(start ... newline)
+            scannedBytes = 0
+            return line
+        }
+    }
+
     public static func serve() -> Never {
         let input = FileHandle.standardInput
         let output = FileHandle.standardOutput
-        var pending = Data()
+        var pending = LineBuffer()
         while true {
             let chunk = autoreleasepool { input.availableData }
             guard !chunk.isEmpty else {
                 exit(0)
             }
             pending.append(chunk)
-            while let newline = pending.firstIndex(of: 0x0a) {
-                let line = pending[pending.startIndex ..< newline]
-                pending.removeSubrange(pending.startIndex ... newline)
+            while let line = pending.take() {
                 let reply = autoreleasepool { handle(line) }
                 if var data = try? JSONSerialization.data(withJSONObject: reply) {
                     data.append(0x0a)
