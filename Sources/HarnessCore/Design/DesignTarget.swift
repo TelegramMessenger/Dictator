@@ -175,7 +175,12 @@ enum DesignTarget {
         let lines = source.lowercased().components(separatedBy: "\n")
         var best = 0
         var total = 0
-        for (index, line) in lines.enumerated() where needles.contains(where: { line.contains($0) }) && views.contains(where: { line.contains($0) }) {
+        for (index, line) in lines.enumerated() {
+            guard line.utf8.contains(UInt8(ascii: "(")),
+                  needles.contains(where: { line.contains($0) }),
+                  views.contains(where: { line.contains($0) }) else {
+                continue
+            }
             var value = 2
             let window = lines[max(0, index - 2) ... min(lines.count - 1, index + 2)]
             if !neighbours.isEmpty, window.contains(where: { near in near.contains("text(") && neighbours.contains { near.contains($0) } }) {
