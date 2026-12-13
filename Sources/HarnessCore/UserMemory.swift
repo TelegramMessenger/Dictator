@@ -452,23 +452,21 @@ public final class UserMemory {
         } else {
             scored = rank(query, items.map(\.text), dates: items.map(\.updated), index: snapshot).prefix(limit).map { (items[$0.offset], $0.semantic) }
         }
-        let hits = scored.map(\.item)
-        guard !hits.isEmpty else {
-            return []
-        }
+        guard !scored.isEmpty else { return [] }
         lock.lock()
-        guard generation == recallGeneration else {
-            lock.unlock()
-            return []
+        defer { lock.unlock() }
+        guard generation == recallGeneration else { return [] }
+        var results: [(item: MemoryItem, relevance: Double?)] = []
+        for hit in scored {
+            guard let index = stored.items.firstIndex(where: { $0.id == hit.item.id }),
+                  stored.items[index].text.utf8.elementsEqual(hit.item.text.utf8) else { continue }
+            results.append((stored.items[index], hit.relevance))
+            stored.items[index].uses += 1
         }
-        for hit in hits {
-            if let index = stored.items.firstIndex(where: { $0.id == hit.id }) {
-                stored.items[index].uses += 1
-            }
+        if !results.isEmpty {
+            scheduleSaveLocked()
         }
-        scheduleSaveLocked()
-        lock.unlock()
-        return scored
+        return results
     }
 
     public func searchConversations(_ query: String, limit: Int = 3, excluding chat: String? = nil) -> [ConversationTurn] {

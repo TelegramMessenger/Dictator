@@ -167,6 +167,8 @@ Clearing shared memory also discards pending and already cached recall context o
 It resets the local vector cache, including on disk. Earlier lookups and background indexing cannot put those vectors
 back after a reset or a change of embedding model.
 
+If you delete a fact or change its text while `/recall` ranks matches, it skips that fact for this search.
+
 Deep Memory is a default plugin that runs [Hindsight](https://github.com/vectorize-io/hindsight) (MIT), an
 open-source agent memory engine, inside the VM: PostgreSQL with pgvector, multilingual ONNX embeddings
 (`multilingual-e5-small`) and a FlashRank reranker, all local. The VM never downloads the models itself: Dictator takes
