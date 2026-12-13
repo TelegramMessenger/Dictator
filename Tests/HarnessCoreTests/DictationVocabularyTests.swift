@@ -153,6 +153,16 @@ extension DictationVocabularyTests {
         XCTAssertEqual(vocabulary.apply("гит"), "git")
     }
 
+    func testWholeWordsSortsUnicodeAlternativesByCharacterCount() throws {
+        let regex = try XCTUnwrap(DictationVocabulary.wholeWords(["café", "café lait", "👩🏽\u{200D}🚀", "zeta", "beta"]))
+        XCTAssertTrue(regex.pattern.contains("(?:café\\h+lait|beta|café|zeta|👩🏽\u{200D}🚀)"))
+
+        let text = "café\tlait café 👩🏽\u{200D}🚀"
+        let source = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: source.length))
+        XCTAssertEqual(matches.map { source.substring(with: $0.range) }, ["café\tlait", "café", "👩🏽\u{200D}🚀"])
+    }
+
     func testEmptyVocabularyIsIdentity() {
         let text = "Строка с\nпереводом   и эмодзи 🎙️ и «порт 3»"
         XCTAssertEqual(DictationVocabulary(entries: []).apply(text), text)

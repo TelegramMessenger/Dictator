@@ -282,8 +282,9 @@ public struct DictationVocabulary: Equatable, Sendable {
         let keys = phrases.filter { !$0.isEmpty }
         guard !keys.isEmpty else { return nil }
         let body = keys
-            .sorted { $0.count != $1.count ? $0.count > $1.count : $0 < $1 }
-            .map { NSRegularExpression.escapedPattern(for: $0).replacingOccurrences(of: " ", with: "\\h+") }
+            .map { (text: $0, length: $0.count) }
+            .sorted { $0.length != $1.length ? $0.length > $1.length : $0.text < $1.text }
+            .map { NSRegularExpression.escapedPattern(for: $0.text).replacingOccurrences(of: " ", with: "\\h+") }
             .joined(separator: "|")
         let letter = "\\p{L}\\p{N}\\p{M}\\u200C\\u200D"
         let before = "(?<![\(letter)_@])(?<![\(letter)][.,\\-/:'’])"
