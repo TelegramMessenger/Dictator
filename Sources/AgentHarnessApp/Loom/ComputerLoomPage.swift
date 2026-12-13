@@ -186,10 +186,7 @@ final class ComputerLoomPage: DictatorLoomPage {
     func makeState() -> [String: Value] {
         syncActivityLogObservation()
 
-        if state.base != controller.resources {
-            state.base = controller.resources
-            state.resources = controller.resources
-        }
+        syncResourcesBaseIfNeeded()
 
         let actions = moreMenuActions()
         let hasMoreActions = actions.contains(where: \.enabled)
@@ -700,10 +697,18 @@ final class ComputerLoomPage: DictatorLoomPage {
     }
 
     private func syncResourcesBaseIfNeeded() {
-        if state.base != controller.resources {
-            state.base = controller.resources
-            state.resources = controller.resources
+        let current = controller.resources
+        guard state.base != current else { return }
+        if state.base?.cpus != current.cpus {
+            state.resources.cpus = current.cpus
         }
+        if state.base?.memoryMB != current.memoryMB {
+            state.resources.memoryMB = current.memoryMB
+        }
+        if state.base?.diskGB != current.diskGB {
+            state.resources.diskGB = current.diskGB
+        }
+        state.base = current
     }
 
     private func stepResource(kind: String, direction: Int) -> Bool {

@@ -214,6 +214,45 @@ final class ComputerLoomPageTests: XCTestCase {
         XCTAssertEqual(controller.computerTab, .activity)
     }
 
+    func testDiskGrowthKeepsPendingCPUAndMemoryEdits() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let current = controller.resources
+        var previous = current
+        previous.diskGB = current.diskGB - min(current.diskGB, GuestHealth.growStepGB)
+        var expected = current
+        expected.cpus = 1
+        expected.memoryMB = 2048
+
+        let untouched = ComputerPageState()
+        untouched.base = previous
+        untouched.resources = previous
+        let cleanPage = ComputerLoomPage(controller: controller, state: untouched, invalidate: {})
+        XCTAssertEqual(cleanPage.makeState()["resourcesDirty"], .bool(false))
+        XCTAssertEqual(untouched.resources, current)
+
+        for refreshFirst in [true, false] {
+            let state = ComputerPageState()
+            state.base = previous
+            state.resources = previous
+            state.resources.cpus = expected.cpus
+            state.resources.memoryMB = expected.memoryMB
+            let page = ComputerLoomPage(controller: controller, state: state, invalidate: {})
+            var applied: [HarnessResources] = []
+            page.applyResources = { applied.append($0) }
+
+            if refreshFirst {
+                XCTAssertEqual(page.makeState()["resourcesDirty"], .bool(true))
+                XCTAssertEqual(state.resources, expected)
+            }
+            page.handle(event: "applyResources", args: [])
+            XCTAssertEqual(applied, [expected])
+            XCTAssertEqual(state.base, current)
+            page.handle(event: "revertResources", args: [])
+            XCTAssertEqual(state.resources, current)
+            XCTAssertEqual(page.makeState()["resourcesDirty"], .bool(false))
+        }
+    }
+
     func testResourceEditingSteppingRevertAndApply() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         SettingsSections.override = true

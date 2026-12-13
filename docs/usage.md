@@ -211,6 +211,9 @@ client):
 - `sessions.json`: maps chats to Hermes sessions;
 - `telegram-permissions.json` and `mac-permissions.json`: the policies.
 
+In Computer → Virtual Machine, automatic disk growth keeps your pending CPU and memory edits.
+Apply uses the updated disk size. Revert restores the latest saved settings.
+
 The app starts provisioning in the background when it opens without a VM, so it runs while the user connects
 Telegram and chooses a model. Removing the VM turns that off until the user sets one up again.
 
