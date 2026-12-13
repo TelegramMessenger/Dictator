@@ -93,6 +93,7 @@ public final class UsageLog {
             return 0
         }
         let current = now()
+        let previousCount = stored.events.count
         var added = 0
         for event in events.sorted(by: { $0.date < $1.date }) {
             let name = event.name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
@@ -100,7 +101,14 @@ public final class UsageLog {
                 continue
             }
             let clean = UsageEvent(kind: event.kind, name: String(name.prefix(UsageLog.maximumNameLength)), type: event.type.map { String($0.prefix(16)) }, date: event.date)
-            if let last = stored.events.last(where: { $0.kind == clean.kind && $0.name == clean.name }), abs(clean.date.timeIntervalSince(last.date)) < UsageLog.repeatWindow {
+            func matches(_ prior: UsageEvent) -> Bool {
+                return prior.kind == clean.kind && prior.name == clean.name
+            }
+            let last = stored.events[previousCount...].last(where: matches)
+                ?? stored.events[..<previousCount].reversed().lazy
+                    .prefix(while: { clean.date.timeIntervalSince($0.date) < UsageLog.repeatWindow })
+                    .first(where: matches)
+            if let last, abs(clean.date.timeIntervalSince(last.date)) < UsageLog.repeatWindow {
                 continue
             }
             stored.events.append(clean)

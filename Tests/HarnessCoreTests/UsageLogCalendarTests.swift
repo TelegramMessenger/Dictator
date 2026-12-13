@@ -75,6 +75,23 @@ final class UsageLogCalendarTests: XCTestCase {
         }
     }
 
+    func testRepeatFilteringKeepsBatchOrderAndExactWindowBoundaries() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let log = UsageLog(url: nil, journal: Journal(url: nil), now: { now })
+        log.setEnabled(true)
+        func opened(_ name: String, _ seconds: TimeInterval, kind: UsageEvent.Kind = .chat) -> UsageEvent {
+            return UsageEvent(kind: kind, name: name, date: now.addingTimeInterval(seconds))
+        }
+
+        XCTAssertEqual(log.record([opened("Alpha", -100), opened("Alpha", -500)]), 2)
+        XCTAssertEqual(log.record([opened("Alpha", -501), opened("Alpha", -502), opened("Alpha", -101)]), 2)
+        XCTAssertEqual(log.record([opened("Alpha", -101), opened("Beta", -400)]), 1)
+        XCTAssertEqual(log.record([opened("Alpha", -220)]), 1)
+        XCTAssertEqual(log.record([opened("Alpha", -219)]), 0)
+        XCTAssertEqual(log.record([opened("Alpha", -100, kind: .feature)]), 1)
+        XCTAssertEqual(log.count, 7)
+    }
+
     func testUnsortedLogExpiresEntriesOnOpenAndWhileIdle() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
