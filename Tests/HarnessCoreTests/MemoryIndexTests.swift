@@ -220,6 +220,33 @@ final class MemoryIndexTests: XCTestCase {
         XCTAssertNotNil(reopened.similarities("food", to: ["sushi"]))
     }
 
+    func testSearchSkipsFactsForgottenOrRewrittenDuringRanking() throws {
+        let journal = Journal(url: nil)
+        let memory = UserMemory(url: nil, journal: journal)
+        let removed = try memory.remember("A corgi", source: "fixture").get()
+        let edited = try memory.remember("A puppy", source: "fixture").get()
+        let renamed = try memory.remember("Dog caf\u{E9}", source: "fixture").get()
+        let kept = try memory.remember("A dog", source: "fixture").get()
+        let embedder = MemoryIndexTests.fakeEmbedder(calls: { [weak memory] texts in
+            guard texts.contains("pet"), let memory else { return }
+            XCTAssertTrue(memory.forget(id: removed.id))
+            _ = memory.update(id: edited.id, text: "Sushi", kind: nil)
+            _ = memory.update(id: renamed.id, text: "Dog cafe\u{301}", kind: nil)
+            _ = memory.update(id: kept.id, text: nil, kind: .preference)
+        })
+        memory.index = MemoryIndex(url: nil, journal: journal, embedder: embedder)
+
+        let results = memory.searchScored("pet")
+        XCTAssertEqual(results.map(\.item.id), [kept.id])
+        XCTAssertEqual(results.first?.item.kind, .preference)
+        XCTAssertNotNil(results.first?.relevance)
+        XCTAssertEqual(memory.all.first { $0.id == renamed.id }?.uses, 0)
+        let replacement = try XCTUnwrap(memory.all.first { $0.id == edited.id })
+        XCTAssertEqual(replacement.text, "Sushi")
+        XCTAssertEqual(replacement.uses, 0)
+        XCTAssertEqual(memory.all.first { $0.id == kept.id }?.uses, 1)
+    }
+
     func testClearDuringSearchDropsKeywordMatchesToo() throws {
         for conversations in [false, true] {
             let journal = Journal(url: nil)
