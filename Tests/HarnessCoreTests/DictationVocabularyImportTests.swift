@@ -105,6 +105,22 @@ final class DictationVocabularyImportTests: XCTestCase {
         XCTAssertEqual(DictationVocabularyImport.summary(DictationVocabularyImport.candidates(unchecked + [wanted], existing: [])).adding, 1)
     }
 
+    func testRejectionPreviewKeepsTextAndOrderForMixedInvalidEntries() {
+        let tooLong = String(repeating: "x", count: 101)
+        let entries = [
+            own("plain term"),
+            own(tooLong),
+            own("accepted", heard: ["spoken"]),
+            own("second spelling", heard: ["SPOKEN"]),
+            own(" "),
+            own("one two three four five six")
+        ]
+        XCTAssertEqual(
+            DictationVocabulary.rejectedLines(in: entries),
+            [tooLong, " ", "one two three four five six", "SPOKEN"]
+        )
+    }
+
     func testAddingNeverExceedsWhatFits() throws {
         let existing = (0 ..< 299).map { own("existing\($0)") }
         let shown = DictationVocabularyImport.candidates(found(["Alpha", "Beta", "Gamma"]), existing: existing)
