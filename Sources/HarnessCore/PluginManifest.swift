@@ -48,7 +48,8 @@ public struct PluginManifest: Equatable {
     public static let setupFenceInfo = "bash setup"
 
     public static func parse(_ text: String) -> Result<PluginManifest, HarnessFailure> {
-        var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        let normalized = text.utf8.contains(UInt8(ascii: "\r")) ? text.replacingOccurrences(of: "\r\n", with: "\n") : text
+        var lines = normalized.components(separatedBy: "\n")
         while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty {
             lines.removeFirst()
         }
@@ -159,7 +160,13 @@ public struct PluginManifest: Equatable {
 
     static func extractSetup(_ body: ArraySlice<String>) -> (guide: String, setup: String) {
         var lines = body
+        let tick = UInt8(ascii: "`")
+        func mayContainFence(_ line: String) -> Bool {
+            guard let first = line.utf8.first(where: { $0 != UInt8(ascii: " ") && $0 != UInt8(ascii: "\t") }) else { return false }
+            return first == tick || first >= 128
+        }
         guard let start = lines.firstIndex(where: { line in
+            guard mayContainFence(line) else { return false }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             let fence = trimmed.prefix { $0 == "`" }
             return fence.count >= 3 && trimmed.dropFirst(fence.count).trimmingCharacters(in: .whitespaces) == setupFenceInfo
@@ -167,7 +174,9 @@ public struct PluginManifest: Equatable {
             return (body.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), "")
         }
         let fence = String(lines[start].trimmingCharacters(in: .whitespaces).prefix { $0 == "`" })
-        let end = lines[(start + 1)...].firstIndex { $0.trimmingCharacters(in: .whitespaces) == fence } ?? lines.endIndex
+        let end = lines[(start + 1)...].firstIndex { line in
+            mayContainFence(line) && line.trimmingCharacters(in: .whitespaces) == fence
+        } ?? lines.endIndex
         let setup = lines[(start + 1) ..< end].joined(separator: "\n")
         lines.removeSubrange(start ..< min(end + 1, lines.endIndex))
         var heading = start - 1

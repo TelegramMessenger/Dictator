@@ -82,6 +82,51 @@ final class PluginManifestTests: XCTestCase {
         XCTAssertEqual(unfinished.setup, "prepare")
     }
 
+    func testSetupFenceStillParsesInCRLFGuidesWithInlineBackticks() throws {
+        let source = """
+        ---
+        id: fixture
+        name: Fixture
+        ---
+        Use the ``` marker in prose.
+
+        ## Setup
+        \u{2003}````bash setup
+        printf sample
+        ```
+        printf more
+        \t````
+
+        Last guide line.
+        """
+        for text in [source, source.replacingOccurrences(of: "\n", with: "\r\n")] {
+            let manifest = try PluginManifest.parse(text).get()
+            XCTAssertEqual(manifest.setup, "printf sample\n```\nprintf more")
+            XCTAssertEqual(manifest.guide, "Use the ``` marker in prose.\n\n\nLast guide line.")
+        }
+    }
+
+    func testSetupFenceAcceptsCanonicalBacktickSpellings() throws {
+        let ascii = "```"
+        let greek = String(repeating: "\u{1FEF}", count: 3)
+        for (opening, closing) in [(ascii, greek), (greek, ascii)] {
+            let text = """
+            ---
+            id: fixture
+            name: Fixture
+            ---
+            Guide.
+            \(opening)bash setup
+            printf sample
+            \(closing)
+            After.
+            """
+            let manifest = try PluginManifest.parse(text).get()
+            XCTAssertEqual(manifest.setup, "printf sample")
+            XCTAssertEqual(manifest.guide, "Guide.\nAfter.")
+        }
+    }
+
     func testBundledPluginsAllLoad() throws {
         let directory = try XCTUnwrap(PluginLibrary.directory)
         let names = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".md") && $0 != "README.md" }
