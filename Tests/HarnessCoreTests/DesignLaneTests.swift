@@ -397,6 +397,19 @@ final class DesignLaneTests: XCTestCase {
         print("design prompts: synthetic 1,000-line screen \(prompt.bytes) bytes; \(sizes.count) real screens, median \(sizes.isEmpty ? 0 : sizes[sizes.count / 2]) bytes, largest \(sizes.last ?? 0) bytes, slowest build \(Int(slowest * 1000)) ms; cheat sheet \(sheet.utf8.count) bytes")
     }
 
+    func testRenderFitsTheExactByteBudgetAfterIndentationIsCompressed() {
+        for unit in [2, 4] {
+            let indent = String(repeating: " ", count: unit)
+            let source = DesignSource(["Title", indent + "東京", indent + indent + "café", indent + " ", indent + " \u{301}"].joined(separator: "\n"))
+            XCTAssertEqual(source.unit, unit)
+            let full = source.numbered(1...source.lines.count)
+            let rendered = source.render(budget: full.utf8.count + 1)
+            XCTAssertEqual(rendered.text, full)
+            XCTAssertTrue(rendered.hidden.isEmpty)
+            XCTAssertFalse(source.render(budget: full.utf8.count).hidden.isEmpty)
+        }
+    }
+
     func testBlocksKeepSourceOrderAndStopAtDedentsAndPeers() {
         let lines = [
             "on appear {",

@@ -133,8 +133,17 @@ public struct DesignSource {
         return "…|\(range.lowerBound + 1)-\(range.upperBound + 1) hidden"
     }
 
+    private func shownByteCount(_ index: Int) -> Int {
+        let line = lines[index]
+        guard let unit else {
+            return line.utf8.count
+        }
+        let tabs = DesignSource.indent(Substring(line)) / unit
+        return line.utf8.count - tabs * (unit - 1)
+    }
+
     public func render(budget: Int, keep: [ClosedRange<Int>] = []) -> (text: String, hidden: [ClosedRange<Int>]) {
-        let sizes = lines.indices.map { "\($0 + 1)|".utf8.count + shown($0).utf8.count + 1 }
+        let sizes = lines.indices.map { "\($0 + 1)|".utf8.count + shownByteCount($0) + 1 }
         var forced = [Bool](repeating: false, count: lines.count)
         for range in keep {
             let lower = max(0, range.lowerBound - 1)
