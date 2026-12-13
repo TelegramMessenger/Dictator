@@ -82,6 +82,20 @@ final class MacContactTests: XCTestCase {
         XCTAssertTrue(try fixture.catalog().isEmpty)
     }
 
+    func testMatchesSearchesFieldsWithoutIncludingLabels() {
+        let card = MacContact(names: ["given_name": "Café", "family_name": "Test", "nickname": "Sample", "prefix": ""],
+                              phones: [["label": "internal"], ["value": "12 (34)"]],
+                              emails: [["label": "secondary"], ["value": "fixture"]])
+        XCTAssertTrue(card.matches("cafe test"))
+        XCTAssertTrue(card.matches("sample"))
+        XCTAssertTrue(card.matches("fixture"))
+        XCTAssertTrue(card.matches("(34)"))
+        XCTAssertTrue(card.matches("1234"))
+        XCTAssertFalse(card.matches("internal"))
+        XCTAssertFalse(card.matches("secondary"))
+        XCTAssertFalse(card.matches("x1234"))
+    }
+
     func testSearchOrdersTiedDisplayNamesAcrossPages() throws {
         let ids = (0..<26).map { "row-\($0)" }.sorted()
         store.records = ids.reversed().map { MacContact(id: $0, names: ["given_name": "Match"]) }

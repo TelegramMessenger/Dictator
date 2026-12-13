@@ -49,7 +49,13 @@ struct MacContact: Equatable {
     }
 
     func matches(_ query: String) -> Bool {
-        if ([name] + Array(names.values) + emails.compactMap { $0["value"] } + phones.compactMap { $0["value"] }).contains(where: { $0.localizedStandardContains(query) }) { return true }
+        if name.localizedStandardContains(query) || names.values.contains(where: { !$0.isEmpty && $0.localizedStandardContains(query) }) {
+            return true
+        }
+        if emails.contains(where: { $0["value"]?.localizedStandardContains(query) == true }) ||
+            phones.contains(where: { $0["value"]?.localizedStandardContains(query) == true }) {
+            return true
+        }
         guard query.allSatisfy({ $0.isNumber || "+-(). ".contains($0) }) else { return false }
         let digits = query.filter(\.isNumber)
         return !digits.isEmpty && phones.contains { $0["value"]?.filter(\.isNumber).contains(digits) == true }
