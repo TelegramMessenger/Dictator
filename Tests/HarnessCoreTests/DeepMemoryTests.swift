@@ -161,6 +161,19 @@ final class DeepMemoryTests: XCTestCase {
         XCTAssertEqual(Set(ids).count, ids.count)
     }
 
+    func testInterleavedConversationGroupsKeepTheirOwnTimestamps() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = ConversationTurn(chat: "1:5", user: "start", reply: "one", date: start)
+        let second = ConversationTurn(chat: "1:6", user: "other", reply: "two", date: start.addingTimeInterval(60))
+        let last = ConversationTurn(chat: "1:5", user: "later", reply: "three", date: start.addingTimeInterval(120))
+        func contents(_ turns: [ConversationTurn]) -> [String] {
+            DeepMemory.conversationItems(turns) { $0 }.compactMap { $0["content"] as? String }
+        }
+        let grouped = contents([first, second, last])
+        XCTAssertEqual(grouped.count, 2)
+        XCTAssertEqual(grouped, contents([first, last]) + contents([second]))
+    }
+
     func testFewFreshTurnsWaitForABatch() {
         let server = FakeHindsight()
         let deep = makeDeep(server)

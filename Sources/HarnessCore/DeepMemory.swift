@@ -731,10 +731,7 @@ public final class DeepMemory {
         return !EvalChats.contains(chat) && !chat.hasPrefix("memory-review")
     }
 
-    static func transcript(_ turns: [ConversationTurn], redact: (String) -> String) -> [String] {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+    private static func transcript(_ turns: [ConversationTurn], formatter: DateFormatter, redact: (String) -> String) -> [String] {
         var blocks: [String] = []
         var current = ""
         for turn in turns {
@@ -763,9 +760,12 @@ public final class DeepMemory {
             }
             groups[key, default: []].append(turn)
         }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
         return order.flatMap { key -> [[String: Any]] in
             let group = groups[key] ?? []
-            return transcript(group, redact: redact).enumerated().map { part, content in
+            return transcript(group, formatter: formatter, redact: redact).enumerated().map { part, content in
                 ["content": content, "timestamp": iso.string(from: group[0].date), "context": "A conversation between the user and their AI assistant in Telegram", "document_id": part == 0 ? key : "\(key)-\(part + 1)", "update_mode": "append", "tags": ["conversation"]]
             }
         }
