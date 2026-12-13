@@ -328,9 +328,8 @@ SettingsPage {
                 if storageMoving {
                     RowDivider(inset: 52)
                     VStack(spacing: 0) {
-                        Progress(storageProgress).tint(.accent).fillWidth().animation(duration: 0.25, curve: "easeInOut")
-                            .id("computer-storage-progress")
-                    }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                        SettingsProgress(fraction: storageProgress).id("computer-storage-progress")
+                    }.padding(h: rowPadH).fillWidth()
                 }
 
                 if resourcesDirty {

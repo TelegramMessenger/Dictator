@@ -1034,7 +1034,9 @@ SettingsPage {
                     if plugin.progressMode == "active" {
                         if plugin.progressHasFraction {
                             RowDivider(inset: 52)
-                            Progress(plugin.progressFraction).tint(.accent).fillWidth().padding(top: 8, bottom: 8, leading: 52, trailing: rowPadH).accessibilityLabel(plugin.progressLabel).id("addon-progress-bar-\(plugin.id)")
+                            VStack(spacing: 0) {
+                                SettingsProgress(fraction: plugin.progressFraction).accessibilityLabel(plugin.progressLabel).id("addon-progress-bar-\(plugin.id)")
+                            }.padding(h: rowPadH).fillWidth()
                         }
                         RowDivider(inset: 52)
                         SingleLineSettingsRow(title: plugin.progressLabel, subtitle: plugin.progressStep, indented: true) {

@@ -361,11 +361,8 @@ SettingsPage(embedded: embedded) {
                 }
 
                 if journeyHasProgress {
-                    VStack(spacing: 8, alignment: .leading) {
-                        Progress(journeyProgress)
-                            .tint(.accent)
-                            .fillWidth()
-                            .animation(duration: 0.25, curve: "easeInOut")
+                    VStack(spacing: 2, alignment: .leading) {
+                        SettingsProgress(fraction: journeyProgress)
                             .id("journey-progress-bar")
                         HStack(spacing: 8, alignment: .center) {
                             Text(journeyActivity).font(.footnote).color(.secondary).monospaced("digits").lineLimit(1).id("journey-activity")
@@ -375,7 +372,7 @@ SettingsPage(embedded: embedded) {
                                 .accessibilityLabel(journeyShowSteps ? l10n("setupJourney.hide.steps") : l10n("setupJourney.show.steps"))
                                 .id("journey-toggle-steps")
                         }.fillWidth()
-                    }.padding(top: 12, bottom: 0, leading: 40, trailing: 0).fillWidth()
+                    }.padding(top: 8, bottom: 0, leading: 40, trailing: 0).fillWidth()
                 }
             }.padding(h: 16, v: 16).fillWidth()
         }.id("home-journey")
@@ -449,13 +446,13 @@ SettingsPage(embedded: embedded) {
 
             VStack(spacing: 0, alignment: .leading) {
                 if progressFailed {
-                    Progress(progressFraction).tint(.meterRose).fillWidth().animation(duration: 0.25, curve: "easeInOut").id("progress-bar")
+                    SettingsProgress(fraction: progressFraction, tint: .meterRose).id("progress-bar")
                 } else if progressFinished {
-                    Progress(progressFraction).tint(.meterMint).fillWidth().animation(duration: 0.25, curve: "easeInOut").id("progress-bar")
+                    SettingsProgress(fraction: progressFraction, tint: .meterMint).id("progress-bar")
                 } else {
-                    Progress(progressFraction).tint(.accent).fillWidth().animation(duration: 0.25, curve: "easeInOut").id("progress-bar")
+                    SettingsProgress(fraction: progressFraction).id("progress-bar")
                 }
-            }.padding(top: 0, bottom: 10, leading: 52, trailing: rowPadH).fillWidth()
+            }.padding(h: rowPadH).fillWidth()
 
             if progressExpanded {
                 for item in slice(progressStepRows, 0, 20) key item.id {

@@ -243,7 +243,9 @@ SettingsPage {
             SettingsCard {
                 if item.mode == "active" {
                     if item.hasFraction {
-                        Progress(item.fraction).tint(.accent).fillWidth().padding(h: rowPadH, v: 8).accessibilityLabel(item.label).id("install-\(item.id)-bar")
+                        VStack(spacing: 0) {
+                            SettingsProgress(fraction: item.fraction).accessibilityLabel(item.label).id("install-\(item.id)-bar")
+                        }.padding(h: rowPadH).fillWidth()
                         RowDivider()
                     }
                     SettingsRow(title: item.label, subtitle: item.step) {

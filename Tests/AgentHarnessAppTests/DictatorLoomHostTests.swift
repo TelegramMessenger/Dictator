@@ -101,6 +101,43 @@ final class DictatorLoomHostTests: XCTestCase {
         XCTAssertEqual(fields.filter { $0 is NSSecureTextField }.count, 1)
     }
 
+    func testSettingsProgressKeepsTheLegacyTrackAndUpdatesInPlace() throws {
+        let source = """
+        state fraction = 0.4
+        VStack(spacing: 0) {
+            SettingsProgress(fraction: fraction).id("progress").accessibilityLabel("Installing")
+        }.padding(h: 14).fillWidth()
+        """
+        let document = try LoomCompiler.compile(source, prelude: DictatorLoomCatalog.preludeSource(), libraries: nil, trust: .app)
+        let loom = LoomView(
+            document: document,
+            context: DictatorLoomTheme.context(),
+            initialState: [:],
+            frame: NSRect(x: 0, y: 0, width: 280, height: 44),
+            trust: .app
+        )
+        loom.updateNow()
+        let element = try XCTUnwrap(loom.element(id: "progress"))
+        let native = try XCTUnwrap(loom.nativeView(for: element) as? DictatorGrainProgressView)
+        loom.layoutSubtreeIfNeeded()
+        let track = try XCTUnwrap(native.layer?.sublayers?.first)
+        let fill = try XCTUnwrap(track.sublayers?.first)
+        XCTAssertEqual(native.frame.minX, 14, accuracy: 0.5)
+        XCTAssertEqual(native.bounds.size, CGSize(width: 252, height: 22))
+        XCTAssertEqual(track.frame, CGRect(x: 0, y: 5, width: 252, height: 12))
+        XCTAssertEqual(track.cornerRadius, 6)
+        XCTAssertEqual(fill.bounds.width, 100.8, accuracy: 0.5)
+        XCTAssertEqual(native.accessibilityRole(), .progressIndicator)
+        XCTAssertEqual(native.accessibilityLabel(), "Installing")
+        XCTAssertEqual(native.accessibilityValue() as? Double, 0.4)
+
+        loom.runtime.set("fraction", .double(1))
+        loom.updateNow()
+        XCTAssertTrue(loom.nativeView(for: element) === native)
+        XCTAssertEqual(fill.bounds.width, 252, accuracy: 0.5)
+        XCTAssertEqual(native.accessibilityValue() as? Double, 1)
+    }
+
     func testLoomPagesResolveLocalizedStringsInsteadOfRawKeys() throws {
         let controller = HarnessController.preview(SettingsPagesTests.states[2].1)
         let page = UpdatesLoomPage(controller: controller, invalidate: {})

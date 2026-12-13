@@ -488,7 +488,7 @@ final class SettingsGrainRenderer {
         return layer
     }
 
-    func draw(_ uniforms: SettingsGrainUniforms, grains: UnsafeRawBufferPointer, count: Int, into layer: CAMetalLayer) {
+    func draw(_ uniforms: SettingsGrainUniforms, grains: [Float], into layer: CAMetalLayer) {
         guard layer.drawableSize.width >= 1, layer.drawableSize.height >= 1, let drawable = layer.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
@@ -498,8 +498,9 @@ final class SettingsGrainRenderer {
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         var values = uniforms
         let length = MemoryLayout<SettingsGrainUniforms>.stride
-        let size = count * SettingsGrainField.stride * MemoryLayout<Float>.stride
-        if count > 0, size <= grains.count, let base = grains.baseAddress, let store = device.makeBuffer(bytes: base, length: size, options: .storageModeShared) {
+        let count = grains.count / SettingsGrainField.stride
+        let size = grains.count * MemoryLayout<Float>.stride
+        if count > 0, let store = device.makeBuffer(bytes: grains, length: size, options: .storageModeShared) {
             encoder.setRenderPipelineState(pipeline)
             encoder.setVertexBytes(&values, length: length, index: 0)
             encoder.setVertexBuffer(store, offset: 0, index: 1)

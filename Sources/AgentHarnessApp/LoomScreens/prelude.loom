@@ -69,6 +69,10 @@ component SettingsCard {
     }.fillWidth().background(.card).cornerRadius(cardRadius)
 }
 
+component SettingsProgress(fraction, tint = .accent) {
+    Progress(fraction).tint(tint).frame(height: 22).fillWidth()
+}
+
 component SettingsSpinner(side = 16, strong = false) {
     let line = side < 16 ? 1.5 : 2
     let span = side - line - 1

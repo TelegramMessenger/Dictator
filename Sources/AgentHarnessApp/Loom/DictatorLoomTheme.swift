@@ -123,10 +123,16 @@ enum DictatorLoomTheme {
             localize: { key in
                 L10n.tr(key)
             },
-            nativeControls: [.textField],
+            nativeControls: [.textField, .progress],
             makeNativeControl: { element, changed in
-                guard element.kind == .textField else { return nil }
-                return DictatorNativeTextField(secure: element.style.secure, changed: changed)
+                switch element.kind {
+                case .textField:
+                    return DictatorNativeTextField(secure: element.style.secure, changed: changed)
+                case .progress:
+                    return DictatorGrainProgressView()
+                default:
+                    return nil
+                }
             }
         )
     }
