@@ -519,7 +519,7 @@ SettingsPage {
 
                 RowDivider(inset: 52)
                 SettingsRow(title: l10n("computerPage.packages.from"), indented: true) {
-                    Segments(titles: ["Debian", "Python"], selected: softwarePip ? 1 : 0, compact: true)
+                    SettingsChoice(titles: ["Debian", "Python"], selected: softwarePip ? 1 : 0)
                         .onChange { emit("setSoftwarePip", newValue == 1) }
                         .accessibilityLabel(l10n("computerPage.packages.from"))
                         .id("computer-software-source")

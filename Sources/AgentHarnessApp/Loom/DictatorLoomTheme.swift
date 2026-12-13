@@ -80,6 +80,7 @@ enum DictatorLoomTheme {
             "background": colors.background.cgColor,
             "groupedBackground": colors.listBackground.cgColor,
             "surface": surface.cgColor,
+            "compactSegmentSelection": (isDark ? colors.text.withAlphaComponent(0.16) : colors.background).cgColor,
             "card": colors.background.cgColor,
             "heroBorder": colors.text.withAlphaComponent(isDark ? 0.08 : 0.06).cgColor,
             "heroStatusFill": colors.text.withAlphaComponent(isDark ? 0.09 : 0.06).cgColor,
@@ -125,6 +126,11 @@ enum DictatorLoomTheme {
             }
         })
         result.imageScale = SettingsTheme.backingScale
+        result.compactSegmentStyle = LoomCompactSegmentStyle(
+            height: 26, fontSize: 12, minimumSlotWidth: 62, titleInset: 11, selectionInset: 2, springDuration: 0.35,
+            track: .token("surface"), selection: .token("compactSegmentSelection"), inactiveText: .token("secondary"),
+            rightToLeft: SettingsTheme.isRTL
+        )
         return result
     }
 

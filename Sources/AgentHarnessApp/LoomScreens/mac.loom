@@ -44,7 +44,7 @@ SettingsPage {
                     RowDivider()
                 }
                 SettingsRow(title: item.title, subtitle: item.subtitle) {
-                    Segments(titles: ruleTitles, selected: item.selected, compact: true).onChange { emit("setScriptRule", item.id, newValue) }.accessibilityLabel(item.title).id("script-\(item.id)")
+                    SettingsChoice(titles: ruleTitles, selected: item.selected).onChange { emit("setScriptRule", item.id, newValue) }.accessibilityLabel(item.title).id("script-\(item.id)")
                 }
             }.fillWidth()
         }

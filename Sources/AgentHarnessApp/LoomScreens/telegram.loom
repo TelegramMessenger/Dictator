@@ -282,7 +282,7 @@ SettingsPage {
                             RowDivider()
                         }
                         SettingsRow(title: item.title, subtitle: item.subtitle) {
-                            Segments(titles: ruleTitles, selected: item.selected, compact: true).onChange { emit("setActionRule", item.id, newValue) }.accessibilityLabel(item.title).id("action-\(item.id)")
+                            SettingsChoice(titles: ruleTitles, selected: item.selected).onChange { emit("setActionRule", item.id, newValue) }.accessibilityLabel(item.title).id("action-\(item.id)")
                         }
                     }.fillWidth()
                 }
@@ -318,7 +318,7 @@ SettingsPage {
         SectionCaption(text: l10n("settingsWindow.saved.messages")).id("saved-caption")
         SettingsCard {
             SettingsRow(icon: "icon:bookmark.fill:accent", title: l10n("settingsWindow.saved.messages.read"), subtitle: l10n("settingsWindow.saved.messages.subtitle")) {
-                Segments(titles: ruleTitles, selected: savedMessagesIndex, compact: true).onChange { emit("setSavedMessages", newValue) }.accessibilityLabel(l10n("settingsWindow.saved.messages.read")).id("saved-messages")
+                SettingsChoice(titles: ruleTitles, selected: savedMessagesIndex).onChange { emit("setSavedMessages", newValue) }.accessibilityLabel(l10n("settingsWindow.saved.messages.read")).id("saved-messages")
             }
         }
 

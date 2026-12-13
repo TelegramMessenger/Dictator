@@ -183,7 +183,7 @@ SettingsPage {
         if showsShortcutSide {
             RowDivider(inset: 52)
             SettingsRow(icon: "icon:arrow.left.and.right:gray", title: l10n("shortcutRecorder.side"), subtitle: shortcutSideSubtitle) {
-                Segments(titles: shortcutSideTitles, selected: shortcutSideIndex, compact: true).onChange { emit("setShortcutSide", newValue) }.accessibilityLabel(l10n("shortcutRecorder.side")).id("shortcut-side")
+                SettingsChoice(titles: shortcutSideTitles, selected: shortcutSideIndex).onChange { emit("setShortcutSide", newValue) }.accessibilityLabel(l10n("shortcutRecorder.side")).id("shortcut-side")
             }
         }
 

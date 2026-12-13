@@ -97,6 +97,11 @@ component SettingsSwitch(value) {
     Toggle(value: value).tint(.switchOn)
 }
 
+component SettingsChoice(titles, selected) {
+    Segments(titles: titles, selected: selected, compact: true).cornerRadius(13)
+        .onPress { emit("controlPress", pressed, x, y, false) }
+}
+
 component RowDivider(inset = 14) {
     Divider().padding(leading: inset)
 }

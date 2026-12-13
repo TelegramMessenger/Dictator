@@ -612,7 +612,7 @@ SettingsPage {
                                     VStack(spacing: 0, alignment: .leading) {
                                         RowDivider(inset: 52)
                                         SingleLineSettingsRow(title: tool.name, subtitle: tool.description, indented: true) {
-                                            Segments(titles: ruleTitles, selected: tool.ruleIndex, compact: true)
+                                            SettingsChoice(titles: ruleTitles, selected: tool.ruleIndex)
                                                 .onChange { emit("setMCPRule", server.id, tool.name, newValue) }
                                                 .accessibilityLabel(tool.name)
                                                 .id("app-tool-rule-\(server.id)-\(tool.id)")

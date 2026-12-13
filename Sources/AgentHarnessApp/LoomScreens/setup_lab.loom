@@ -33,7 +33,7 @@ SettingsPage {
                     .id("lab-transport-subtitle")
             }.grow(1)
             HStack(spacing: 8, alignment: .center) {
-                Segments(titles: ["1×", "5×", "20×"], selected: speedIndex, compact: true)
+                SettingsChoice(titles: ["1×", "5×", "20×"], selected: speedIndex)
                     .frame(width: 186, height: 26)
                     .background(.surface).cornerRadius(13)
                     .onChange { emit("setSpeed", newValue) }

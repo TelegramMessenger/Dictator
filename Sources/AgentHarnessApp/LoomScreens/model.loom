@@ -111,7 +111,7 @@ SettingsPage {
 
                         RowDivider(inset: 52)
                         SettingsRow(title: l10n("modelPage.api"), indented: true) {
-                            Segments(titles: formApiTitles, selected: formApiIndex, compact: true).onChange { emit("setFormApi", newValue) }.accessibilityLabel(l10n("modelPage.api")).id("custom-api-\(item.id)")
+                            SettingsChoice(titles: formApiTitles, selected: formApiIndex).onChange { emit("setFormApi", newValue) }.accessibilityLabel(l10n("modelPage.api")).id("custom-api-\(item.id)")
                         }
 
                         RowDivider(inset: 52)
@@ -125,7 +125,7 @@ SettingsPage {
 
                         RowDivider(inset: 52)
                         SettingsRow(title: l10n("modelPage.context"), indented: true) {
-                            Segments(titles: item.contextModeTitles, selected: formAutomaticContext ? 0 : 1, compact: true).onChange { emit("setFormAutomaticContext", newValue == 0) }.accessibilityLabel(l10n("modelPage.context")).id("custom-context-mode-\(item.id)")
+                            SettingsChoice(titles: item.contextModeTitles, selected: formAutomaticContext ? 0 : 1).onChange { emit("setFormAutomaticContext", newValue == 0) }.accessibilityLabel(l10n("modelPage.context")).id("custom-context-mode-\(item.id)")
                         }
 
                         if !formAutomaticContext {

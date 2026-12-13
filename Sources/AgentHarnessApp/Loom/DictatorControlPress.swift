@@ -23,7 +23,8 @@ final class DictatorControlPress {
         effects.setObject(glow, forKey: layer)
         active?.release()
         active = glow
-        glow.press(at: CGPoint(x: x, y: y), radius: element.style.cornerRadius, accent: accent)
+        glow.press(at: CGPoint(x: x, y: y), radius: element.style.cornerRadius, accent: accent,
+                   depth: element.kind == .segments ? 0.97 : 0.95)
     }
 }
 
@@ -36,6 +37,7 @@ private final class DictatorPressGlow {
     private let stroke = CAShapeLayer()
     private var generation = 0
     private var downAt: CFTimeInterval?
+    private var depth: CGFloat = 0.95
 
     init(layer: CALayer) {
         target = layer
@@ -64,8 +66,9 @@ private final class DictatorPressGlow {
         box.addSublayer(rim)
     }
 
-    func press(at point: CGPoint, radius: CGFloat, accent: Bool) {
+    func press(at point: CGPoint, radius: CGFloat, accent: Bool, depth: CGFloat) {
         guard let target, !target.bounds.isEmpty else { return }
+        self.depth = depth
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if box.superlayer !== target { target.addSublayer(box) }
@@ -157,7 +160,7 @@ private final class DictatorPressGlow {
         if SettingsMotion.enabled, let target {
             let spring = CASpringAnimation(keyPath: "transform")
             spring.fromValue = (target.presentation() ?? target).transform
-            spring.toValue = down ? CATransform3DConcat(target.transform, target.settingsScale(0.95)) : target.transform
+            spring.toValue = down ? CATransform3DConcat(target.transform, target.settingsScale(depth)) : target.transform
             spring.mass = 1
             spring.stiffness = down ? 620 : 400
             spring.damping = down ? 34 : 19
