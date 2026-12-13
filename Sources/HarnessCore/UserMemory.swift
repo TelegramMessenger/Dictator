@@ -369,8 +369,13 @@ public final class UserMemory {
     static let stopwords: Set<String> = ["the", "and", "for", "you", "your", "are", "was", "what", "which", "who", "whom", "when", "where", "why", "how", "did", "does", "can", "could", "should", "would", "will", "have", "has", "had", "not", "but", "with", "about", "this", "that", "these", "those", "there", "from", "into", "set", "get", "got", "any", "all", "some", "my", "me", "mine", "our", "its", "his", "her", "him", "they", "them", "their", "please", "tell", "know", "remember"]
 
     static func keywords(_ text: String) -> [String] {
-        let words = normalizedASCII(text)?.split(separator: " ") ?? normalizedUnicodeWords(text)
-        return words.map(String.init).filter { $0.count > 2 && !stopwords.contains($0) }
+        keywordTokens(text).words
+    }
+
+    private static func keywordTokens(_ text: String) -> (words: [String], ascii: Bool) {
+        let ascii = normalizedASCII(text)
+        let words = ascii?.split(separator: " ") ?? normalizedUnicodeWords(text)
+        return (words.map(String.init).filter { $0.count > 2 && !stopwords.contains($0) }, ascii != nil)
     }
 
     static func turnText(_ turn: ConversationTurn) -> String {
@@ -382,13 +387,33 @@ public final class UserMemory {
     }
 
     private func rank(_ query: String, _ texts: [String], dates: [Date], index: MemoryIndex.Snapshot?) -> [(offset: Int, keyword: Int, semantic: Double?)] {
-        let words = Set(UserMemory.keywords(query)).subtracting(TextLanguage.functionWords(in: query)).map { word in
+        let queryTokens = UserMemory.keywordTokens(query)
+        let words = Set(queryTokens.words).subtracting(TextLanguage.functionWords(in: query)).map { word in
             let length = word.count
             return (text: word, allowsPrefix: length > 3, weight: length > 5 ? 3 : 2)
         }
+        let byInitial: [UInt8: [Int]] = queryTokens.ascii && words.count >= 8
+            ? Dictionary(grouping: words.indices) { words[$0].text.utf8.first ?? 0 }
+            : [:]
         let keywords = texts.map { text -> Int in
             guard !words.isEmpty else { return 0 }
-            let tokens = UserMemory.keywords(text)
+            let document = UserMemory.keywordTokens(text)
+            let tokens = document.words
+            if !byInitial.isEmpty, document.ascii {
+                var matched = [Bool](repeating: false, count: words.count)
+                var total = 0
+                for token in tokens {
+                    guard let initial = token.utf8.first, let candidates = byInitial[initial] else { continue }
+                    for index in candidates where !matched[index] {
+                        let word = words[index]
+                        if token == word.text || (word.allowsPrefix && token.hasPrefix(word.text)) {
+                            matched[index] = true
+                            total += word.weight
+                        }
+                    }
+                }
+                return total
+            }
             return words.reduce(0) { total, word in
                 let matches = tokens.contains { $0 == word.text || (word.allowsPrefix && $0.hasPrefix(word.text)) }
                 return total + (matches ? word.weight : 0)
