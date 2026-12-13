@@ -68,6 +68,24 @@ final class MissionsTests: XCTestCase {
         XCTAssertEqual((done.summary["by_status"] as? [String: Int])?["replied"], 1)
     }
 
+    func testMissionSummaryCountsStatusesAndShowsTheEarliestFollowUp() throws {
+        let clock = Clock()
+        let missions = Missions(url: nil, journal: Journal(url: nil), now: { clock.date })
+        var mission = try missions.create(title: "Fixture", goal: "Compare entries", kind: "other", chat: "1").get()
+        XCTAssertNil(mission.summary["by_status"])
+        XCTAssertNil(mission.summary["next_follow_up"])
+
+        mission.contacts = [
+            .init(id: 1, name: "Fixture A", status: "new", followUpAt: clock.date.addingTimeInterval(60)),
+            .init(id: 2, name: "Fixture B", status: "new"),
+            .init(id: 3, name: "Fixture C", status: "contacted", followUpAt: clock.date)
+        ]
+        let summary = mission.summary
+        XCTAssertEqual(summary["contacts"] as? Int, 3)
+        XCTAssertEqual(summary["by_status"] as? [String: Int], ["new": 2, "contacted": 1])
+        XCTAssertEqual(summary["next_follow_up"] as? String, ISO8601DateFormatter().string(from: clock.date))
+    }
+
     func testARejectedContactLeavesTheMissionAndItsSavedFileAlone() throws {
         let clock = Clock()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

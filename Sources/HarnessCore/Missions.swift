@@ -87,12 +87,19 @@ public struct Mission: Codable, Equatable {
 
     func summary(using formatter: ISO8601DateFormatter) -> [String: Any] {
         var json: [String: Any] = ["id": id, "title": title, "kind": kind, "status": status.rawValue, "contacts": contacts.count]
-        let counts = Dictionary(grouping: contacts, by: \.status).mapValues(\.count)
+        var counts: [String: Int] = [:]
+        var nextFollowUp: Date?
+        for contact in contacts {
+            counts[contact.status, default: 0] += 1
+            if let date = contact.followUpAt, nextFollowUp.map({ date < $0 }) ?? true {
+                nextFollowUp = date
+            }
+        }
         if !counts.isEmpty {
             json["by_status"] = counts
         }
-        if let next = contacts.compactMap(\.followUpAt).min() {
-            json["next_follow_up"] = formatter.string(from: next)
+        if let nextFollowUp {
+            json["next_follow_up"] = formatter.string(from: nextFollowUp)
         }
         json["deadline"] = deadline.map(formatter.string)
         return json
