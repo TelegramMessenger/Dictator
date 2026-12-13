@@ -136,7 +136,10 @@ public struct DesignPatch: Equatable {
     }
 
     static func loose(_ old: String, new: String, in text: String, hint: Int?) -> (range: Range<String.Index>, replacement: String)? {
-        var oldLines = old.components(separatedBy: "\n")
+        func lines(_ value: String) -> [Substring] {
+            value.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
+        }
+        var oldLines = lines(old)
         while let first = oldLines.first, first.trimmingCharacters(in: .whitespaces).isEmpty {
             oldLines.removeFirst()
         }
@@ -147,7 +150,7 @@ public struct DesignPatch: Equatable {
             return nil
         }
         let wanted = oldLines.map { $0.trimmingCharacters(in: .whitespaces) }
-        let textLines = text.components(separatedBy: "\n")
+        let textLines = lines(text)
         guard textLines.count >= wanted.count else {
             return nil
         }
@@ -167,13 +170,9 @@ public struct DesignPatch: Equatable {
         } else {
             return nil
         }
-        var offsets: [String.Index] = [text.startIndex]
-        for (index, character) in zip(text.indices, text) where character == "\n" {
-            offsets.append(text.index(after: index))
-        }
-        let lower = offsets[start]
-        let upper = lineEnd(offsets[start + wanted.count - 1], in: text)
-        let delta = DesignSource.indent(Substring(textLines[start])) - DesignSource.indent(Substring(oldLines[0]))
+        let lower = textLines[start].startIndex
+        let upper = textLines[start + wanted.count - 1].endIndex
+        let delta = DesignSource.indent(textLines[start]) - DesignSource.indent(oldLines[0])
         let replacement = new.components(separatedBy: "\n").map { line -> String in
             guard !line.trimmingCharacters(in: .whitespaces).isEmpty else {
                 return line
