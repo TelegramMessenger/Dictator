@@ -114,25 +114,12 @@ component UsageMeter(hasValue, fraction, percent, barColor) {
 
 component StepperPill(valueText, canDecrease, canIncrease, kind, label) {
     HStack(spacing: 0, alignment: .center) {
-        Button {
-            ZStack(alignment: .center) {
-                Text("−").font(size: 14, weight: .medium).color(.text)
-            }.frame(width: 30, height: 26)
-        }.frame(width: 30, height: 26).background(.clear).hoverColor("text@0.08").pressColor("text@0.16")
-            .pressOpacity(1).pressScale(0.95).opacity(canDecrease ? 1 : 0.35).disabled(!canDecrease)
+        SettingsStepButton(symbol: "−", enabled: canDecrease)
             .onTap { emit("stepResource", kind, -1) }
             .accessibilityLabel("\(l10n("settingsRows.decrease")) \(label)")
             .id("computer-\(kind)-decrease")
-        ZStack(alignment: .center) {
-            Text(valueText).font(size: 13, weight: .medium).color(.text).textAlign(.center).lineLimit(1)
-                .contentTransition("pushNumeric").id("computer-\(kind)-value")
-        }.frame(width: 40, height: 26).clip()
-        Button {
-            ZStack(alignment: .center) {
-                Text("+").font(size: 14, weight: .medium).color(.text)
-            }.frame(width: 30, height: 26)
-        }.frame(width: 30, height: 26).background(.clear).hoverColor("text@0.08").pressColor("text@0.16")
-            .pressOpacity(1).pressScale(0.95).opacity(canIncrease ? 1 : 0.35).disabled(!canIncrease)
+        SettingsStepValue(valueText: valueText, id: "computer-\(kind)-value")
+        SettingsStepButton(symbol: "+", enabled: canIncrease)
             .onTap { emit("stepResource", kind, 1) }
             .accessibilityLabel("\(l10n("settingsRows.increase")) \(label)")
             .id("computer-\(kind)-increase")
