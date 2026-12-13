@@ -679,9 +679,13 @@ public final class UserMemory {
         var chosen: [MemoryItem] = []
         var total = 0
         for kind in MemoryItem.Kind.allCases {
-            let group = items.filter { $0.kind == kind }.sorted { ($0.uses, $0.updated) > ($1.uses, $1.updated) }
+            let prefixBytes = "- [\(kind.rawValue)] ".utf8.count
+            let available = limit - total - (chosen.isEmpty ? 0 : 1)
+            guard available >= prefixBytes else { continue }
+            let group = items.filter { $0.kind == kind && $0.text.utf8.count <= available - prefixBytes }
+                .sorted { ($0.uses, $0.updated) > ($1.uses, $1.updated) }
             for item in group {
-                let length = "- [\(kind.rawValue)] \(item.text)".utf8.count + (chosen.isEmpty ? 0 : 1)
+                let length = prefixBytes + item.text.utf8.count + (chosen.isEmpty ? 0 : 1)
                 guard total + length <= limit else {
                     continue
                 }

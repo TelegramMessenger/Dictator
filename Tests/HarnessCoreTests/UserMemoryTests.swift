@@ -216,6 +216,18 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertEqual(UserMemory.normalized("Prefers answers in Russian!"), UserMemory.normalized("prefers answers in russian"))
     }
 
+    func testCardBudgetIncludesTheKindAndNewlineAndSkipsOversizedEntries() throws {
+        let memory = make()
+        _ = try memory.remember("First", kind: .profile, source: "fixture").get()
+        _ = try memory.remember("東京", kind: .fact, source: "fixture").get()
+        clock.addTimeInterval(1)
+        _ = try memory.remember("Too long for the remaining space", kind: .fact, source: "fixture").get()
+        let expected = "- [profile] First\n- [fact] 東京"
+        XCTAssertEqual(memory.card(limit: expected.utf8.count), expected)
+        XCTAssertEqual(memory.card(limit: expected.utf8.count - 1), "- [profile] First")
+        XCTAssertNil(memory.card(limit: 0))
+    }
+
     func testNormalizationKeepsCombiningMarksNextToSeparators() {
         let input = "\r\n\u{0345}π — Cafe\u{301} / 東京 ٤١"
         let expected = " \u{0345}π cafe\u{301} 東京 ٤١"
