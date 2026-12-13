@@ -104,6 +104,10 @@ public enum AIShortcutScript {
     """
 
     public static func parse(_ script: String) -> Result<[AIShortcutLine], AIShortcutScriptError> {
+        return parse(script, recordRunParameters: nil)
+    }
+
+    private static func parse(_ script: String, recordRunParameters: ((Int, [String: Any]) -> Void)?) -> Result<[AIShortcutLine], AIShortcutScriptError> {
         var lines: [AIShortcutLine] = []
         var defined = builtinVariables
         for (index, raw) in script.components(separatedBy: .newlines).enumerated() {
@@ -143,9 +147,10 @@ public enum AIShortcutScript {
                     return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.runNeedsAction))
                 }
                 let params = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : "{}"
-                guard let data = params.data(using: .utf8), (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else {
+                guard let data = params.data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
                     return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.invalidParameters(action)))
                 }
+                recordRunParameters?(number, object)
                 step = .run(action: action, params: params)
             case "send":
                 guard !argument.isEmpty else {
@@ -199,7 +204,10 @@ public enum AIShortcutScript {
 
     public static func check(_ script: String, tools: [LocalAgentTool]) -> AIShortcutScriptError? {
         let lines: [AIShortcutLine]
-        switch parse(script) {
+        var parametersByLine: [Int: Set<String>] = [:]
+        switch parse(script, recordRunParameters: { number, object in
+            parametersByLine[number] = Set(object.keys)
+        }) {
         case let .failure(error):
             return error
         case let .success(value):
@@ -207,18 +215,18 @@ public enum AIShortcutScript {
         }
         lazy var indexByName = Dictionary(tools.indices.lazy.map { (tools[$0].name, $0) }, uniquingKeysWith: { first, _ in first })
         for line in lines {
-            guard case let .run(action, params) = line.step else {
+            guard case let .run(action, _) = line.step else {
                 continue
             }
             guard let index = indexByName[LocalAgentActionDispatcher.actionName(action)] else {
                 return AIShortcutScriptError(line: line.number, message: L.aiShortcut.unknownAction(action))
             }
             let tool = tools[index]
-            let object = (params.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
-            if let unknown = object.keys.sorted().first(where: { !tool.parameters.contains($0) }) {
+            let parameters = parametersByLine[line.number] ?? []
+            if let unknown = parameters.lazy.filter({ !tool.parameters.contains($0) }).min() {
                 return AIShortcutScriptError(line: line.number, message: L.aiShortcut.unknownParameter(action, unknown, tool.signature))
             }
-            if let missing = tool.required.first(where: { object[$0] == nil }) {
+            if let missing = tool.required.first(where: { !parameters.contains($0) }) {
                 return AIShortcutScriptError(line: line.number, message: L.aiShortcut.missingParameter(action, missing, tool.signature))
             }
         }
