@@ -342,11 +342,25 @@ final class ComputerLoomPageTests: XCTestCase {
             .string(L10n.tr("computerPage.up.updates.every.5.seconds", L10n.argument(ComputerSettingsPage.duration(stats.uptime))))
         )
 
+        let percent = NumberFormatter()
+        percent.locale = L10n.formatLocale()
+        percent.numberStyle = .percent
+        percent.maximumFractionDigits = 0
+        for (slot, fraction) in [("cpuPercent", 0.375), ("memoryPercent", 0.5), ("diskPercent", 0.5)] {
+            let expected = try XCTUnwrap(percent.string(from: NSNumber(value: fraction)))
+            XCTAssertEqual(view.loomView.runtime.value(of: slot), .string(expected))
+        }
+
         // Processes exclude service process (pid 202) and populate servicesNote.
         guard case let .list(procs)? = view.loomView.runtime.value(of: "processes") else {
             return XCTFail("Expected processes list")
         }
         XCTAssertEqual(procs.count, 2)
+        for (record, fraction) in zip(procs, [0.125, 0.042]) {
+            guard case let .record(row) = record else { return XCTFail("Expected process record") }
+            let expected = try XCTUnwrap(percent.string(from: NSNumber(value: fraction))) + " CPU"
+            XCTAssertTrue(row["detail"]?.asString?.hasPrefix(expected) == true)
+        }
         if case let .string(note)? = view.loomView.runtime.value(of: "servicesNote") {
             XCTAssertFalse(note.isEmpty)
         } else {
