@@ -13,11 +13,11 @@ public struct LocalAgentProfilePhoto: Equatable {
         self.video = video
     }
 
-    static func day(_ date: Int32) -> String {
+    static func makeDayFormatter() -> (Int32) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
         formatter.timeZone = .current
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(date)))
+        return { formatter.string(from: Date(timeIntervalSince1970: TimeInterval($0))) }
     }
 }
 
@@ -49,18 +49,19 @@ extension LocalAgentActionDispatcher {
         guard let photos = environment.profilePhotos() else {
             return .failure(.failed(L.profilePhotosActions.photosLoadFailed))
         }
-        let listed: [[String: Any]] = photos.enumerated().map { index, photo in
-            var item: [String: Any] = ["number": index + 1, "date": LocalAgentProfilePhoto.day(photo.date)]
-            if photo.video {
-                item["video"] = true
-            }
-            if index == 0 {
-                item["main"] = true
-            }
-            return item
-        }
         let task = LocalAgentActionDispatcher.string(params["action"]) ?? "list"
-        guard task != "list" else {
+        lazy var day = LocalAgentProfilePhoto.makeDayFormatter()
+        if task == "list" {
+            let listed: [[String: Any]] = photos.enumerated().map { index, photo in
+                var item: [String: Any] = ["number": index + 1, "date": day(photo.date)]
+                if photo.video {
+                    item["video"] = true
+                }
+                if index == 0 {
+                    item["main"] = true
+                }
+                return item
+            }
             return .success(["photos": listed, "count": photos.count, "note": "profile_photo shows what is on the main one; set_photo adds a new one."])
         }
         guard ["delete", "make_main"].contains(task) else {
@@ -69,7 +70,7 @@ extension LocalAgentActionDispatcher {
         guard let number = LocalAgentActionDispatcher.optionalInt(params["number"]), number >= 1, photos.indices.contains(number - 1) else {
             return .failure(.invalid(photos.isEmpty ? "you have no profile photos" : "number is 1 to \(photos.count), from action list"))
         }
-        let date = LocalAgentProfilePhoto.day(photos[number - 1].date)
+        let date = day(photos[number - 1].date)
         if task == "make_main" {
             guard number > 1 else {
                 return .success(["main": 1, "note": "It already is the main photo."])

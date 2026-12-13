@@ -447,6 +447,22 @@ final class LocalAgentDownloadsTests: LocalAgentTestCase {
 }
 
 final class LocalAgentProfilePhotoTests: LocalAgentTestCase {
+    func testListAndSelectedPhotoUseTheSameLocalDay() throws {
+        let environment = FakeEnvironment()
+        environment.photos = [LocalAgentProfilePhoto(date: 172_800, video: false), LocalAgentProfilePhoto(date: 0, video: true)]
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        let list = try XCTUnwrap(dispatcher.perform(action: "my_profile_photos", params: [:]).get() as? [String: Any])
+        let rows = try XCTUnwrap(list["photos"] as? [[String: Any]])
+        XCTAssertEqual(rows.compactMap { $0["number"] as? Int }, [1, 2])
+        XCTAssertEqual(rows.first?["main"] as? Bool, true)
+        XCTAssertNil(rows.last?["main"])
+        let day = try XCTUnwrap(rows.last?["date"] as? String)
+        XCTAssertNotEqual(rows.first?["date"] as? String, day)
+        let selected = try dispatcher.perform(action: "my_profile_photos", params: ["action": "make_main", "number": 2]).get()
+        XCTAssertEqual((selected as? [String: Any])?["main"] as? String, day)
+        XCTAssertEqual(environment.photoChanges, ["main 1"])
+    }
+
     func testProfilePhotosListDeleteAndMakeMainAskFirst() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
