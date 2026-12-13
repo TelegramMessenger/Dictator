@@ -1,6 +1,20 @@
 import XCTest
 @testable import LocalAgent
 
+final class LocalAgentMarkdownExportTests: XCTestCase {
+    func testMarkdownIndentsContinuationLinesAndKeepsSingleLinesIntact() throws {
+        let chat = LocalAgentChat(id: "1", title: "Test", kind: .group, username: nil, unread: nil)
+        let messages = [
+            LocalAgentMessage(id: 1, date: 0, from: "A", outgoing: false, text: "Café 東京"),
+            LocalAgentMessage(id: 2, date: 0, from: "B", outgoing: true, text: "one\n\ntwo\r\nthree\n")
+        ]
+        let data = try LocalAgentActionDispatcher.export(messages, chat: chat, format: "markdown")
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(text.contains(": Café 東京\n**B**"))
+        XCTAssertTrue(text.hasSuffix(": one\n    \n    two\r\n    three\n    \n"))
+    }
+}
+
 final class LocalAgentMessageTests: XCTestCase {
     func testBatchJSONPreservesDatesOrderAndOptionalFields() throws {
         let messages = [

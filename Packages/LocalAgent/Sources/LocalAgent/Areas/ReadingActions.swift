@@ -169,7 +169,8 @@ extension LocalAgentActionDispatcher {
                 day = String(stamp.prefix(10))
                 lines += ["## \(day)", ""]
             }
-            lines.append("**\(message.from)** \(stamp.suffix(5)): \(message.text.replacingOccurrences(of: "\n", with: "\n    "))")
+            let text = message.text.utf8.contains(10) ? message.text.replacingOccurrences(of: "\n", with: "\n    ") : message.text
+            lines.append("**\(message.from)** \(stamp.suffix(5)): \(text)")
         }
         return Data((lines.joined(separator: "\n") + "\n").utf8)
     }
