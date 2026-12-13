@@ -307,6 +307,42 @@ final class PluginsLoomPageTests: XCTestCase {
         XCTAssertEqual(refreshedTabs, [.services])
     }
 
+    func testForYouSearchShowsTheCurrentSummaryInEachProfile() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        controller.mcpPresets = [
+            MacMCPServer(id: "notion", name: "Fixture app", command: "fixture", args: [], setupHint: "Résumé 東京. Additional details.")
+        ]
+        let state = PluginsPageState()
+        state.tab = .forYou
+        let page = makePage(controller: controller, state: state)
+
+        func rows(_ query: String) throws -> [(id: String, subtitle: String)] {
+            state.query = query
+            guard case let .list(profiles)? = page.makeState()["forYouProfiles"] else {
+                XCTFail("Missing profiles")
+                return []
+            }
+            return try profiles.flatMap { profile -> [(id: String, subtitle: String)] in
+                guard case let .list(items)? = recordField("items", in: profile) else { return [] }
+                return try items.filter { recordField("itemId", in: $0) == .string("notion") }.map {
+                    (try XCTUnwrap(recordField("id", in: $0)?.asString),
+                     try XCTUnwrap(recordField("subtitle", in: $0)?.asString))
+                }
+            }
+        }
+
+        let initial = try rows("Résumé")
+        XCTAssertEqual(initial.map(\.id), ["profile.writer.notion", "profile.manager.notion"])
+        XCTAssertTrue(initial.allSatisfy { $0.subtitle.contains(" · Résumé 東京.") })
+        XCTAssertTrue(try rows("Additional details").isEmpty)
+
+        controller.mcpPresets[0].setupHint = "Nueva descripción. Details."
+        let updated = try rows("descripción")
+        XCTAssertEqual(updated.map(\.id), initial.map(\.id))
+        XCTAssertTrue(updated.allSatisfy { $0.subtitle.contains(" · Nueva descripción.") })
+        XCTAssertTrue(try rows("Résumé").isEmpty)
+    }
+
     func testCustomMCPServerValidationAndConnect() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let state = PluginsPageState()

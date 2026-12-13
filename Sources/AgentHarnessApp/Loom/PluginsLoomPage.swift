@@ -668,13 +668,21 @@ final class PluginsLoomPage: DictatorLoomPage {
         }
         let ordered = AddonProfiles.all.filter { selected.contains($0.id) }
             + AddonProfiles.all.filter { !selected.contains($0.id) }
+        var summaries: [String: String] = [:]
+        func summary(for item: AddonItem) -> String {
+            let id = item.id
+            if let cached = summaries[id] { return cached }
+            let summary = item.summary
+            summaries[id] = summary
+            return summary
+        }
         var profiles: [Value] = []
         for profile in ordered {
             let items = profile.picks
                 .compactMap(controller.addonItem)
-                .filter { matches(query, $0.name, $0.summary) }
+                .filter { matches(query, $0.name, summary(for: $0)) }
             guard !items.isEmpty else { continue }
-            let records = items.map { makeForYouItemRecord(profileID: profile.id, item: $0) }
+            let records = items.map { makeForYouItemRecord(profileID: profile.id, item: $0, summary: summary(for: $0)) }
             profiles.append(.record([
                 "id": .string(profile.id),
                 "title": .string(profile.title),
@@ -684,7 +692,7 @@ final class PluginsLoomPage: DictatorLoomPage {
         return (chips, profiles)
     }
 
-    private func makeForYouItemRecord(profileID: String, item: AddonItem) -> Value {
+    private func makeForYouItemRecord(profileID: String, item: AddonItem, summary: @autoclosure () -> String) -> Value {
         let rowID = "profile.\(profileID).\(item.id)"
         if case let .service(plugin) = item, Self.isMacAppIntegration(plugin.id) {
             return makeMacAppRecord(plugin: plugin, rowID: rowID)
@@ -694,7 +702,7 @@ final class PluginsLoomPage: DictatorLoomPage {
         let needsSetup = controller.addonNeedsSetup(item)
         let blocked = controller.addonBlocked(item)
         var isApp = false
-        var subtitle = "\(item.place.title) · \(item.summary)"
+        var subtitle = "\(item.place.title) · \(summary())"
         if case let .app(server) = item {
             isApp = true
             if let error = server.environmentIssue?.localizedMessage ?? controller.mcpErrors[server.id] {
