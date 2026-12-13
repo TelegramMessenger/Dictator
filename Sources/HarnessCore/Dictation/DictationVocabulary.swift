@@ -102,7 +102,7 @@ public struct DictationVocabulary: Equatable, Sendable {
     public let hints: [String]
     let pairs: [Pair]
     private let table: [String: String?]
-    private let phrases: [[String]]
+    private let phrasesByFirstWord: [String: [[String]]]
     private let regex: NSRegularExpression?
 
     private static let sentenceStart = try! NSRegularExpression(pattern: "(?:^|[.!?…]\\h+|\\n\\h*)$")
@@ -264,7 +264,8 @@ public struct DictationVocabulary: Equatable, Sendable {
             table[row.heardKey] = .some(row.pair.written)
         }
         self.table = table
-        phrases = table.keys.map { $0.split(separator: " ").map(String.init) }.filter { $0.count > 1 }
+        let phrases = table.keys.map { $0.split(separator: " ").map(String.init) }.filter { $0.count > 1 }
+        phrasesByFirstWord = Dictionary(grouping: phrases) { Self.strip($0[0]) }
         regex = Self.wholeWords(Set(table.keys))
     }
 
@@ -331,11 +332,12 @@ public struct DictationVocabulary: Equatable, Sendable {
     }
 
     public func holdBack(_ stable: String) -> String {
-        guard !phrases.isEmpty else { return stable }
+        guard !phrasesByFirstWord.isEmpty else { return stable }
         var words = stable.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         for count in stride(from: min(words.count, Self.maximumWords), through: 1, by: -1) {
             let tail = words.suffix(count).map { $0.lowercased() }
-            if phrases.contains(where: { $0.count > count && Self.holds(tail, $0) }) {
+            if let candidates = phrasesByFirstWord[Self.strip(tail[0])],
+               candidates.contains(where: { $0.count > count && Self.holdsAfterMatchingFirstWord(tail, $0) }) {
                 words.removeLast(count)
                 return words.joined(separator: " ")
             }
@@ -343,11 +345,11 @@ public struct DictationVocabulary: Equatable, Sendable {
         return stable
     }
 
-    private static func holds(_ tail: [String], _ phrase: [String]) -> Bool {
+    private static func holdsAfterMatchingFirstWord(_ tail: [String], _ phrase: [String]) -> Bool {
         tail.indices.allSatisfy { index in
             let heard = tail[index]
             let word = phrase[index]
-            guard strip(heard) == strip(word) else { return false }
+            if index > 0, strip(heard) != strip(word) { return false }
             return index == tail.count - 1 || heard == word || !(heard.last.map { ".,!?;:".contains($0) } ?? false)
         }
     }

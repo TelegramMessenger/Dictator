@@ -212,6 +212,17 @@ extension DictationVocabularyTests {
         XCTAssertEqual(vocabulary.holdBack("открыл. Порт"), "открыл.")
     }
 
+    func testHoldBackChecksPunctuationWithinIndexedPhrases() {
+        let vocabulary = DictationVocabulary(entries: [
+            Self.word("project branch green"), Self.word("project, branch blue")
+        ])
+        XCTAssertEqual(vocabulary.holdBack("choose  Project."), "choose")
+        XCTAssertEqual(vocabulary.holdBack("choose  Project, branch"), "choose")
+        XCTAssertEqual(vocabulary.holdBack("choose  Project. branch"), "choose  Project. branch")
+        XCTAssertEqual(vocabulary.holdBack("choose  Project branch"), "choose")
+        XCTAssertEqual(vocabulary.holdBack("choose  Project noise"), "choose  Project noise")
+    }
+
     func testLiveTypingMatchesFinal() {
         let vocabulary = DictationVocabulary(entries: Self.fixture)
         var live = DictationLiveTyping(previous: nil)
