@@ -199,7 +199,9 @@ final class DictatorLoomPageView: NSView {
         if anchor != nil || filtersPlugins {
             loomView.structuralAnimation = 0
         }
-        loomView.updateNow(quietAppears: anchor != nil || filtersPlugins)
+        DictatorPageMotion.updateCheckmarks(in: loomView, animated: animatesStructure && anchor == nil && !filtersPlugins && DictatorPageMotion.active(self)) {
+            loomView.updateNow(quietAppears: anchor != nil || filtersPlugins)
+        }
         syncMotion()
         if let previousResults {
             DictatorPageMotion.fadeNewFilterResults(in: loomView, previous: previousResults)

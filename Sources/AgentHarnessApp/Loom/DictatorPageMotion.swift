@@ -40,12 +40,16 @@ final class DictatorPageGhost: NSView {
     }
 }
 
+private final class DictatorCheckArtwork: CALayer {}
+
 @MainActor
 enum DictatorPageMotion {
     static let contentID = "page-content"
     static let headerIconID = "page-header-icon"
     static let flightDuration: CFTimeInterval = 0.26
     private static let holdKey = "headerHold"
+    private static let completedIcon = "icon:checkmark:mint"
+    private static let blankCheckKey = "settings-check-blank"
     private static weak var flying: CALayer?
 
     struct Turn {
@@ -72,6 +76,79 @@ enum DictatorPageMotion {
     static func active(_ view: NSView) -> Bool {
         guard SettingsMotion.enabled, let window = view.window else { return false }
         return window.isVisible && window.occlusionState.contains(.visible)
+    }
+
+    static func updateCheckmarks(in loom: LoomView, animated: Bool, update: () -> Void) {
+        guard animated else {
+            update()
+            return
+        }
+        let visible = loom.visibleRect
+        let tiles = loom.elements(where: { element in
+            guard element.kind == .image, element.style.image.hasPrefix("icon:"),
+                  let layer = element.renderObject as? CALayer, layer.superlayer != nil,
+                  layer.bounds.size == CGSize(width: SettingsTheme.iconSize, height: SettingsTheme.iconSize) else { return false }
+            return loom.renderedFrame(element).intersects(visible)
+        }, limit: .max).map { ($0, $0.style.image) }
+        update()
+        for (element, previous) in tiles where previous != element.style.image {
+            guard let icon = element.renderObject as? CALayer, icon.superlayer != nil else { continue }
+            if element.style.image == completedIcon, loom.renderedFrame(element).intersects(visible) {
+                drawCheck(on: element, icon: icon, in: loom)
+            } else if previous == completedIcon, let artwork = icon.sublayers?.first(where: { $0 is DictatorCheckArtwork }) {
+                icon.removeAnimation(forKey: blankCheckKey)
+                icon.removeAnimation(forKey: "pop")
+                artwork.removeFromSuperlayer()
+            }
+        }
+    }
+
+    private static func drawCheck(on element: Element, icon: CALayer, in loom: LoomView) {
+        guard let contents = icon.contents, let blank = SettingsTheme.blank(SettingsColors.mint) else { return }
+        let artwork = DictatorCheckArtwork()
+        artwork.frame = icon.bounds
+        artwork.contents = contents
+        artwork.contentsScale = icon.contentsScale
+        artwork.contentsGravity = icon.contentsGravity
+
+        let side = icon.bounds.width
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: side * 0.29, y: side * 0.52))
+        path.addLine(to: CGPoint(x: side * 0.43, y: side * 0.67))
+        path.addLine(to: CGPoint(x: side * 0.72, y: side * 0.32))
+        let mask = CAShapeLayer()
+        mask.frame = artwork.bounds
+        mask.path = path
+        mask.fillColor = nil
+        mask.strokeColor = NSColor.white.cgColor
+        mask.lineWidth = side * 0.36
+        mask.lineCap = .round
+        mask.lineJoin = .round
+        artwork.mask = mask
+
+        let draw = CABasicAnimation(keyPath: "strokeEnd")
+        draw.fromValue = 0
+        draw.toValue = 1
+        draw.duration = 0.42
+        draw.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.2, 1)
+        let blankTile = CABasicAnimation(keyPath: "contents")
+        blankTile.fromValue = blank
+        blankTile.toValue = blank
+        blankTile.duration = draw.duration
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if loom.attachImagePlaceholder(artwork, to: element, clip: LoomImageOptions()) {
+            CATransaction.setCompletionBlock { [weak artwork] in
+                artwork?.removeFromSuperlayer()
+            }
+            icon.add(blankTile, forKey: blankCheckKey)
+            mask.add(draw, forKey: "draw")
+        }
+        CATransaction.commit()
+        if artwork.superlayer === icon {
+            icon.settingsPop(from: 0.7, stiffness: 360, damping: 15)
+        }
     }
 
     static func capture(_ area: NSRect, in root: NSView) -> CGImage? {

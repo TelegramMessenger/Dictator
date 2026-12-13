@@ -1,4 +1,5 @@
 import AppKit
+import LoomCompiler
 import LoomCore
 import LoomUI
 import XCTest
@@ -91,6 +92,54 @@ final class DictatorPageMotionTests: XCTestCase {
         XCTAssertTrue(root.layer?.sublayers?.allSatisfy { $0.delegate is NSView } ?? true)
         let (_, icon) = try XCTUnwrap(DictatorPageMotion.headerIcon(of: view))
         XCTAssertNil((icon.renderObject as? CALayer)?.animationKeys())
+    }
+
+    func testCheckmarkDrawStaysOnTheExistingIconAndDoesNotReplayForInsertedRows() throws {
+        let source = """
+        state completed = false
+        state showHistory = false
+        VStack {
+            Image(completed ? "icon:checkmark:mint" : "icon:lock.fill:amber").frame(width: 26, height: 26).id("action")
+            if showHistory {
+                Image("icon:checkmark:mint").frame(width: 26, height: 26).id("history")
+            }
+        }
+        """
+        let frame = NSMakeRect(0, 0, 300, 300)
+        let loom = LoomView(document: try LoomCompiler.compile(source), context: DictatorLoomTheme.context(), frame: frame, trust: .app)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = loom
+        defer { window.contentView = nil }
+        loom.updateNow()
+        let action = try XCTUnwrap(loom.element(id: "action"))
+        let tile = try XCTUnwrap(action.renderObject as? CALayer)
+
+        DictatorPageMotion.updateCheckmarks(in: loom, animated: true) {
+            loom.runtime.set("completed", .bool(true))
+            loom.runtime.set("showHistory", .bool(true))
+            loom.updateNow()
+        }
+        XCTAssertTrue(action.renderObject === tile)
+        let artwork = try XCTUnwrap(tile.sublayers?.first { $0.mask is CAShapeLayer })
+        XCTAssertTrue(artwork.superlayer === tile)
+        XCTAssertEqual(artwork.frame, tile.bounds)
+        let draw = try XCTUnwrap(artwork.mask?.animation(forKey: "draw") as? CABasicAnimation)
+        XCTAssertEqual(draw.keyPath, "strokeEnd")
+        XCTAssertEqual(draw.duration, 0.42, accuracy: 0.001)
+        let history = try XCTUnwrap(loom.element(id: "history")?.renderObject as? CALayer)
+        XCTAssertNil(history.animation(forKey: "settings-check-blank"))
+
+        DictatorPageMotion.updateCheckmarks(in: loom, animated: true) {
+            loom.runtime.set("completed", .bool(false))
+            loom.updateNow()
+        }
+        XCTAssertNil(artwork.superlayer)
+        XCTAssertNil(tile.animation(forKey: "settings-check-blank"))
+        DictatorPageMotion.updateCheckmarks(in: loom, animated: false) {
+            loom.runtime.set("completed", .bool(true))
+            loom.updateNow()
+        }
+        XCTAssertNil(tile.animation(forKey: "settings-check-blank"))
     }
 
     private final class PageRoot: NSView {
