@@ -341,13 +341,20 @@ public struct DictationVocabulary: Equatable, Sendable {
 
     public func holdBack(_ stable: String) -> String {
         guard !phrasesByFirstWord.isEmpty else { return stable }
-        var words = stable.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        for count in stride(from: min(words.count, Self.maximumWords), through: 1, by: -1) {
-            let tail = words.suffix(count).map { $0.lowercased() }
+        var remaining = stable[...]
+        var reversedWords: [String] = []
+        while reversedWords.count < Self.maximumWords - 1 {
+            while remaining.last?.isWhitespace == true { remaining.removeLast() }
+            guard !remaining.isEmpty else { break }
+            let start = remaining.lastIndex(where: \.isWhitespace).map { remaining.index(after: $0) } ?? remaining.startIndex
+            reversedWords.append(String(remaining[start...]).lowercased())
+            remaining = remaining[..<start]
+        }
+        for count in stride(from: reversedWords.count, through: 1, by: -1) {
+            let tail = Array(reversedWords.prefix(count).reversed())
             if let candidates = phrasesByFirstWord[Self.strip(tail[0])],
                candidates.contains(where: { $0.count > count && Self.holdsAfterMatchingFirstWord(tail, $0) }) {
-                words.removeLast(count)
-                return words.joined(separator: " ")
+                return stable.split(whereSeparator: \.isWhitespace).dropLast(count).map(String.init).joined(separator: " ")
             }
         }
         return stable
