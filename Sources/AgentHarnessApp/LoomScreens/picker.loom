@@ -18,11 +18,6 @@ func onRowHover(idx, isHovering) {
     }
 }
 
-func clearQuery() {
-    query = ""
-    emit("search", "")
-}
-
 VStack(spacing: 0, alignment: .leading) {
     let activeCloseLabel = closeLabel != "" ? closeLabel : l10n("settingsAbout.close")
 
@@ -55,35 +50,22 @@ VStack(spacing: 0, alignment: .leading) {
     .frame(height: 56)
     .fillWidth()
 
-    HStack(spacing: 6, alignment: .center) {
-        Image("magnifyingglass").color(.secondary).frame(width: 13, height: 13)
-        TextField(searchPlaceholder, text: $query)
-            .font(.body)
-            .frame(height: 18)
-            .fillWidth()
-            .onChange { emit("search", newValue) }
-            .onTap { emit("submit") }
-            .accessibilityLabel(searchPlaceholder)
-            .id("picker-search")
-        if query != "" {
-            Button {
-                ZStack(alignment: .center) {
-                    Image("xmark.circle.fill").color(.secondary).frame(width: 13, height: 13)
-                }
-                .frame(width: 20, height: 20)
-            }
-            .frame(width: 20, height: 20)
-            .onTap { clearQuery() }
-            .accessibilityLabel(activeCloseLabel)
-            .id("picker-clear")
+    VStack(spacing: 0, alignment: .leading) {
+        ZStack(alignment: .center) {
+            SearchField(searchPlaceholder, text: $query)
+                .background(.clear)
+                .frame(height: 30)
+                .fillWidth()
+                .onChange { emit("search", newValue) }
+                .accessibilityLabel(searchPlaceholder)
+                .id("picker-search")
         }
+        .glass(radius: 15, shadow: true, border: true)
+        .fillWidth()
+        .id("picker-search-capsule")
     }
-    .padding(h: 10)
-    .frame(height: 30)
-    .fillWidth()
-    .background(.surface)
-    .cornerRadius(8)
     .padding(top: 2, bottom: 12, leading: 20, trailing: 20)
+    .fillWidth()
 
     if count(options) == 0 {
         VStack(spacing: 0, alignment: .center) {

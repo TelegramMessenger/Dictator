@@ -297,7 +297,7 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
             window.makeKeyAndOrderFront(nil)
         }
 
-        focusSearchField()
+        loomView.focusField(id: "picker-search")
     }
 
     func close() {
@@ -459,8 +459,6 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
             if case let .string(id)? = args.first {
                 select(id: id)
             }
-        case "submit":
-            _ = activateHighlighted()
         case "close":
             close()
         default:
@@ -472,24 +470,5 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         let theme = DictatorLoomTheme.theme()
         let text = NSColor(cgColor: theme.color(nil, default: "text")) ?? .labelColor
         hostView.layer?.borderColor = text.withAlphaComponent(theme.isDark ? 0.14 : 0.1).cgColor
-    }
-
-    private func focusSearchField() {
-        guard let panel else { return }
-        if let field = Self.findTextField(in: loomView) {
-            panel.makeFirstResponder(field)
-        }
-    }
-
-    private static func findTextField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField, field.isEditable {
-            return field
-        }
-        for child in view.subviews {
-            if let found = findTextField(in: child) {
-                return found
-            }
-        }
-        return nil
     }
 }

@@ -161,6 +161,43 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
         )
     }
 
+    func testStatusPanelRestoresLegacyInsetsAndPulsesWhileBusy() throws {
+        let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 400))
+        let groups = [[makeCommand(.open)], [makeCommand(.quit)]]
+        let height = view.update(sampleModel(groups, ready: false, busy: true))
+        view.setFrameSize(NSSize(width: StatusPanelLoomView.width, height: height))
+        let loom = view.loomView
+        XCTAssertNil(loom.element(id: "status-pulse"))
+
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        loom.updateNow()
+
+        func frame(_ id: String) throws -> NSRect {
+            loom.absoluteFrame(try XCTUnwrap(loom.element(id: id)))
+        }
+        XCTAssertEqual(loom.convert(view.brainView.bounds, from: view.brainView), NSRect(x: 2, y: 2, width: 68, height: 68))
+        XCTAssertEqual(try frame("status-title").minX, 68, accuracy: 0.5)
+        XCTAssertEqual(try frame("status-dot").midX, 73, accuracy: 0.5)
+        XCTAssertEqual(try frame("status-text").minX, 82, accuracy: 0.5)
+        XCTAssertEqual(try frame("status-stat-0").width, 93, accuracy: 0.01)
+        XCTAssertEqual(try frame("status-stat-2").minX, 214, accuracy: 0.01)
+        XCTAssertEqual(try frame("status-cmd-label-open").minX - frame("status-cmd-open").minX, 43, accuracy: 0.5)
+
+        if SettingsMotion.enabled {
+            let pulse = try XCTUnwrap(loom.element(id: "status-pulse"))
+            let layer = try XCTUnwrap(pulse.renderObject as? CALayer)
+            let scale = try XCTUnwrap(layer.animation(forKey: "loom.kf.scale"))
+            let opacity = try XCTUnwrap(layer.animation(forKey: "loom.kf.opacity"))
+            XCTAssertEqual(scale.duration, 1.2)
+            XCTAssertEqual(opacity.duration, 1.2)
+            XCTAssertGreaterThan(scale.repeatCount, 1)
+        }
+        _ = view.update(sampleModel(groups))
+        XCTAssertNil(loom.element(id: "status-pulse"))
+    }
+
     func testStatusPanelLoomViewKeyboardNavigationSkipsDisabledRowsAndWraps() {
         let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 320))
         var ran: [StatusPanelCommand.Role] = []
@@ -305,6 +342,34 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
     }
 
     // MARK: - PickerLoomPanel
+
+    func testPickerSearchUsesTheLegacyCapsuleAndNativeClear() throws {
+        let picker = PickerLoomPanel(
+            title: "Model",
+            options: [.init(id: "alpha", title: "Alpha"), .init(id: "beta", title: "Beta")],
+            selectedID: nil,
+            copy: Self.modelPickerCopy,
+            choose: { _ in }
+        )
+        let window = NSWindow(contentRect: picker.hostView.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = picker.hostView
+        let loom = picker.loomView
+        loom.updateNow()
+        let capsule = try XCTUnwrap(loom.element(id: "picker-search-capsule"))
+        let field = try XCTUnwrap(loom.element(id: "picker-search"))
+        let search = try XCTUnwrap(loom.nativeView(for: field) as? LoomSearchView)
+        let rectangle = NSRect(x: 20, y: 58, width: 360, height: 30)
+        XCTAssertEqual(loom.absoluteFrame(capsule), rectangle)
+        XCTAssertEqual(loom.absoluteFrame(field), rectangle)
+        XCTAssertTrue(loom.focusField(id: "picker-search"))
+        XCTAssertTrue(window.firstResponder === search.textInput)
+
+        search.textInput.string = "beta"
+        search.textDidChange(Notification(name: NSText.didChangeNotification, object: search.textInput))
+        XCTAssertEqual(picker.results.map(\.id), ["beta"])
+        search.cancelSearch()
+        XCTAssertEqual(picker.results.map(\.id), ["alpha", "beta"])
+    }
 
     func testPickerLoomPanelRendersOptionsDeduplicatesAndSelectsCurrentOptionFirst() throws {
         var chosen: [String] = []

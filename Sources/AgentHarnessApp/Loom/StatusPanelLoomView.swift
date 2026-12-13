@@ -224,6 +224,16 @@ final class StatusPanelLoomView: NSView {
         updateTheme()
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        loomView.runtime.set("motionEnabled", .bool(playsMotion))
+        loomView.updateNow()
+    }
+
+    private var playsMotion: Bool {
+        window != nil && SettingsMotion.enabled
+    }
+
     static func height(for model: StatusPanelModel) -> CGFloat {
         var total = headerHeight
         if !model.stats.isEmpty {
@@ -303,8 +313,10 @@ final class StatusPanelLoomView: NSView {
         loomView.runtime.set("busy", .bool(model.busy))
         loomView.runtime.set("ready", .bool(model.ready))
         loomView.runtime.set("working", .bool(model.working))
+        loomView.runtime.set("motionEnabled", .bool(playsMotion))
         loomView.runtime.set("headerLabel", .string(headerLabel))
         loomView.runtime.set("stats", .list(statValues))
+        loomView.runtime.set("tileWidth", .double(Double(tileWidth)))
         loomView.runtime.set("groups", .list(groupValues))
         loomView.runtime.set("selectedIndex", .int(selectedIndex))
         loomView.runtime.set("hoveredIndex", .int(-1))

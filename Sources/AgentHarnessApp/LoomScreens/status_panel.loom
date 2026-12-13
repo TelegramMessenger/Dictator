@@ -4,8 +4,10 @@ state statusColor = "#8e8e93"
 state busy = false
 state ready = false
 state working = false
+state motionEnabled = false
 state headerLabel = "Dictator"
 state stats = []
+state tileWidth = 93
 state groups = []
 state selectedIndex = -1
 state hoveredIndex = -1
@@ -28,30 +30,33 @@ VStack(spacing: 0, alignment: .leading) {
     HStack(spacing: 0, alignment: .center) {
         Media("status-brain")
             .frame(width: 68, height: 68)
-            .padding(top: 2, bottom: 2, leading: 2, trailing: 0)
+            .margin(leading: 2, trailing: -2)
             .id("status-brain")
 
-        VStack(spacing: 2, alignment: .leading) {
+        VStack(spacing: 0, alignment: .leading) {
             Text("Dictator")
                 .font(size: 14, weight: .medium)
                 .color(.text)
                 .lineLimit(1)
                 .id("status-title")
 
-            HStack(spacing: 5, alignment: .center) {
+            Spacer().frame(height: 3)
+            HStack(spacing: 4, alignment: .center) {
                 ZStack(alignment: .center) {
-                    if busy {
+                    if busy && motionEnabled {
                         Circle()
                             .fill(statusColor)
-                            .opacity(0.28)
-                            .frame(width: 12, height: 12)
-                            .transition(.fade)
+                            .frame(width: 8, height: 8)
+                            .opacity(0)
+                            .keyframes(scale: [1, 2.6], opacity: [0.55, 0], duration: 1.2, repeat: true, curve: "easeOut")
+                            .id("status-pulse")
                     }
                     Circle()
                         .fill(statusColor)
                         .frame(width: 8, height: 8)
+                        .animation(0.2)
                 }
-                .frame(width: 12, height: 12)
+                .frame(width: 10, height: 8)
                 .id("status-dot")
 
                 Text(status)
@@ -62,6 +67,7 @@ VStack(spacing: 0, alignment: .leading) {
                     .id("status-text")
             }
 
+            Spacer().frame(height: 1)
             Text(detail)
                 .font(size: 11.5)
                 .color(.secondary)
@@ -70,7 +76,7 @@ VStack(spacing: 0, alignment: .leading) {
                 .contentTransition("fade")
                 .id("status-detail")
         }
-        .padding(leading: 2, trailing: 14)
+        .padding(trailing: 14)
         .grow(1)
         .fillWidth()
     }
@@ -113,9 +119,7 @@ VStack(spacing: 0, alignment: .leading) {
                     .frame(height: 54)
                     .fillWidth()
                 }
-                .frame(height: 54)
-                .grow(1)
-                .fillWidth()
+                .frame(width: tileWidth, height: 54)
                 .background(.card)
                 .cornerRadius(12)
                 .onTap { emit("selectStat", stat.index) }
@@ -148,12 +152,15 @@ VStack(spacing: 0, alignment: .leading) {
                                 }
                                 HStack(spacing: 10, alignment: .center) {
                                     Image(item.icon).frame(width: 26, height: 26)
+                                        .opacity(item.enabled ? 1 : 0.4)
                                     Text(item.title)
                                         .font(size: 13)
                                         .color(.text)
                                         .lineLimit(1)
                                         .grow(1)
                                         .fillWidth()
+                                        .opacity(item.enabled ? 1 : 0.4)
+                                        .id("status-cmd-label-\(item.role)")
                                     if item.shortcut != "" {
                                         Text(item.shortcut)
                                             .font(size: 12)
@@ -161,9 +168,8 @@ VStack(spacing: 0, alignment: .leading) {
                                             .lineLimit(1)
                                     }
                                 }
-                                .padding(h: 10)
+                                .padding(leading: 7, trailing: 10)
                                 .fillWidth()
-                                .opacity(item.enabled ? 1 : 0.4)
                             }
                             .frame(height: 36)
                             .fillWidth()
