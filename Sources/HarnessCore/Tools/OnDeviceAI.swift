@@ -184,14 +184,14 @@ public enum OnDeviceAI {
                 try await request.downloadAndInstall()
             }
             try Task.checkCancellation()
-            let audioURL = try await audioFile(for: url)
+            let (audioURL, opened) = try await audioFile(for: url)
             defer {
                 if audioURL != url {
                     try? FileManager.default.removeItem(at: audioURL)
                 }
             }
             try Task.checkCancellation()
-            let file = try AVAudioFile(forReading: audioURL)
+            let file = try opened ?? AVAudioFile(forReading: audioURL)
             let analyzer = SpeechAnalyzer(modules: [transcriber])
             let collector = Task { () -> [(Double, String)] in
                 var parts: [(Double, String)] = []
@@ -216,9 +216,9 @@ public enum OnDeviceAI {
         }
     }
 
-    static func audioFile(for url: URL) async throws -> URL {
-        if (try? AVAudioFile(forReading: url)) != nil {
-            return url
+    static func audioFile(for url: URL) async throws -> (url: URL, opened: AVAudioFile?) {
+        if let file = try? AVAudioFile(forReading: url) {
+            return (url, file)
         }
         let asset = AVURLAsset(url: url)
         guard !(try await asset.loadTracks(withMediaType: .audio)).isEmpty else {
@@ -230,7 +230,7 @@ public enum OnDeviceAI {
         }
         do {
             try await export.export(to: output, as: .m4a)
-            return output
+            return (output, nil)
         } catch {
             try? FileManager.default.removeItem(at: output)
             throw error

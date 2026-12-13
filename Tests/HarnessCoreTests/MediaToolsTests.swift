@@ -60,6 +60,31 @@ final class MediaToolsTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: replacement), second)
     }
 
+    func testPreparingLocalAudioReturnsAnOpenFileAtTheStart() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("audio-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 80))
+        buffer.frameLength = 80
+        let channel = try XCTUnwrap(buffer.floatChannelData).pointee
+        for frame in 0..<80 {
+            channel[frame] = 0
+        }
+        do {
+            let writer = try AVAudioFile(forWriting: url, settings: format.settings)
+            try writer.write(from: buffer)
+        }
+
+        let (audioURL, opened) = try await OnDeviceAI.audioFile(for: url)
+        XCTAssertEqual(audioURL, url)
+        let file = try XCTUnwrap(opened)
+        XCTAssertEqual(file.url, url)
+        XCTAssertEqual(file.framePosition, 0)
+        XCTAssertEqual(file.processingFormat.sampleRate, 16_000)
+        try file.read(into: buffer)
+        XCTAssertEqual(buffer.frameLength, 80)
+    }
+
     static func textImage(_ lines: [String], size: NSSize = NSSize(width: 900, height: 400)) -> Data {
         let image = NSImage(size: size)
         image.lockFocus()
