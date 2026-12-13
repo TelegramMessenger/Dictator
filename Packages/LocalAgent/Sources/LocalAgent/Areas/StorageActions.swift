@@ -97,6 +97,20 @@ enum LocalAgentStorage {
         return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
+    static func topChats(_ chats: [(chat: LocalAgentChat, size: Int64)], limit: Int, permissions: LocalAgentPermissions) -> [(chat: LocalAgentChat, size: Int64)] {
+        guard limit > 0 else {
+            return []
+        }
+        let visible = chats.indices.compactMap { index -> (index: Int, size: Int64)? in
+            let item = chats[index]
+            guard !item.chat.isNeverAvailable, !permissions.isBlocked(item.chat) else {
+                return nil
+            }
+            return (index, item.size)
+        }.sorted { $0.size > $1.size }
+        return visible.prefix(limit).map { chats[$0.index] }
+    }
+
     static func json(_ settings: LocalAgentCacheSettings) -> [String: Any] {
         var keep: [String: Any] = [:]
         for category in keepCategories {
@@ -135,8 +149,7 @@ extension LocalAgentActionDispatcher {
                     result["chat"] = chat.json
                 } else {
                     result["free_disk_space"] = LocalAgentStorage.size(usage.freeSpace)
-                    let visible = usage.chats.filter { !$0.chat.isNeverAvailable && !permissions.isBlocked($0.chat) }.sorted { $0.size > $1.size }
-                    result["chats"] = visible.prefix(top).map { item -> [String: Any] in
+                    result["chats"] = LocalAgentStorage.topChats(usage.chats, limit: top, permissions: permissions).map { item -> [String: Any] in
                         var object = item.chat.json
                         object["cache"] = LocalAgentStorage.size(item.size)
                         object["cache_bytes"] = item.size

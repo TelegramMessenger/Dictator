@@ -75,6 +75,31 @@ final class LocalAgentPermissionsTests: LocalAgentTestCase {
     }
 }
 
+final class LocalAgentStorageTests: LocalAgentTestCase {
+    func testTopChatsKeepsSourceOrderForTiesAndFiltersBeforeApplyingTheLimit() {
+        func item(_ id: String, _ size: Int64, kind: LocalAgentChat.Kind = .user, username: String? = nil) -> (chat: LocalAgentChat, size: Int64) {
+            return (LocalAgentChat(id: id, title: "Test chat", kind: kind, username: username, unread: nil), size)
+        }
+
+        let chats = [
+            item("1", 10),
+            item("2", 30, kind: .secret),
+            item("3", 40, username: "Ab"),
+            item("5", 20),
+            item("4", 20),
+            item("6", 50),
+            item("7", 60, kind: .service)
+        ]
+        var permissions = LocalAgentPermissions(blockedChats: ["@ab"])
+        permissions.allowedChats = ["1", "2", "3", "4", "5", "7"]
+
+        XCTAssertTrue(LocalAgentStorage.topChats(chats, limit: 0, permissions: permissions).isEmpty)
+        XCTAssertTrue(LocalAgentStorage.topChats([], limit: 50, permissions: permissions).isEmpty)
+        XCTAssertEqual(LocalAgentStorage.topChats(chats, limit: 1, permissions: permissions).map { $0.chat.id }, ["5"])
+        XCTAssertEqual(LocalAgentStorage.topChats(chats, limit: 50, permissions: permissions).map { $0.chat.id }, ["5", "4", "1"])
+    }
+}
+
 final class LocalAgentDispatcherTests: LocalAgentTestCase {
     private var environment: FakeEnvironment!
     private var permissions = LocalAgentPermissions()
