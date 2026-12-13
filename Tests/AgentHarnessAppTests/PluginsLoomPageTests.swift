@@ -388,18 +388,29 @@ final class PluginsLoomPageTests: XCTestCase {
         let view = try DictatorLoomPageView(page: page)
         view.layoutSubtreeIfNeeded()
 
+        func currentServerRecord() throws -> Value {
+            guard case let .list(connected)? = view.loomView.runtime.value(of: "connectedApps") else {
+                return try XCTUnwrap(nil as Value?, "Expected connected server list")
+            }
+            return try XCTUnwrap(connected.first)
+        }
+
+        let collapsed = try currentServerRecord()
+        XCTAssertEqual(recordField("expanded", in: collapsed), .bool(false))
+        XCTAssertEqual(recordField("hasTools", in: collapsed), .bool(true))
+        XCTAssertEqual(recordField("tools", in: collapsed), .list([]))
+        XCTAssertEqual(recordField("subtitle", in: collapsed), .string(L10n.tr("pluginsPage.tools.allowed.ask.first", L10n.argument(2), L10n.argument(1), L10n.argument(1))))
+
         page.handle(event: "toggleAppExpanded", args: [.string(server.id)])
         view.syncState()
 
         XCTAssertTrue(state.expandedApps.contains(server.id))
-        guard case let .list(connected)? = view.loomView.runtime.value(of: "connectedApps"),
-              let serverRecord = connected.first else {
-            return XCTFail("Expected connected server record")
-        }
+        let serverRecord = try currentServerRecord()
+        XCTAssertEqual(recordField("subtitle", in: serverRecord), recordField("subtitle", in: collapsed))
         XCTAssertEqual(recordField("expanded", in: serverRecord), .bool(true))
         XCTAssertEqual(recordField("hasTools", in: serverRecord), .bool(true))
         if case let .list(tools)? = recordField("tools", in: serverRecord) {
-            XCTAssertEqual(tools.count, 2)
+            XCTAssertEqual(tools.map { recordField("ruleIndex", in: $0) }, [.int(0), .int(1)])
         } else {
             XCTFail("Expected tools list")
         }
