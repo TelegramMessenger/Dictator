@@ -1,4 +1,6 @@
 import XCTest
+import Postbox
+import TelegramCore
 @testable import LocalAgent
 
 final class LocalAgentBackgroundAccountTests: LocalAgentTestCase {
@@ -494,6 +496,30 @@ final class LocalAgentFolderOrderTests: LocalAgentTestCase {
 }
 
 final class LocalAgentSavedStickersTests: LocalAgentTestCase {
+    func testSavedFileLookupUsesTheFirstMatchingFileAcrossBothEntryTypes() throws {
+        func file(_ id: Int64, size: Int64) -> TelegramMediaFile {
+            return TelegramMediaFile(
+                fileId: MediaId(namespace: 0, id: id), partialReference: nil,
+                resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [],
+                immediateThumbnailData: nil, mimeType: "video/mp4", size: size, attributes: [], alternativeRepresentations: []
+            )
+        }
+
+        let first = file(7, size: 10)
+        let duplicate = file(7, size: 20)
+        let other = file(9, size: 30)
+        let entries = [
+            OrderedItemListEntry(id: RecentMediaItemId(other.fileId).rawValue, contents: try XCTUnwrap(CodableEntry(RecentMediaItem(other)))),
+            OrderedItemListEntry(id: RecentMediaItemId(first.fileId).rawValue, contents: try XCTUnwrap(CodableEntry(SavedStickerItem(file: first, stringRepresentations: [])))),
+            OrderedItemListEntry(id: RecentMediaItemId(duplicate.fileId).rawValue, contents: try XCTUnwrap(CodableEntry(RecentMediaItem(duplicate))))
+        ]
+
+        XCTAssertEqual(TelegramAgentEnvironment.findSavedFile("0:7", in: entries)?.size, 10)
+        XCTAssertEqual(TelegramAgentEnvironment.findSavedFile("0:9", in: entries)?.size, 30)
+        XCTAssertNil(TelegramAgentEnvironment.findSavedFile("0:11", in: entries))
+        XCTAssertNil(TelegramAgentEnvironment.findSavedFile("0:07", in: entries))
+    }
+
     func testListSendRemoveAndClear() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })

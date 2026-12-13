@@ -113,16 +113,22 @@ extension TelegramAgentEnvironment {
         }
     }
 
+    private static func savedFile(_ entry: OrderedItemListEntry) -> TelegramMediaFile? {
+        if let item = entry.contents.get(SavedStickerItem.self) {
+            return item.file._parse()
+        }
+        return entry.contents.get(RecentMediaItem.self)?.media._parse()
+    }
+
     private func savedFiles(_ list: LocalAgentSavedStickerList) -> [TelegramMediaFile]? {
         let collection = TelegramAgentEnvironment.collection(list)
         return wait(context.account.postbox.transaction { transaction -> [TelegramMediaFile] in
-            transaction.getOrderedListItems(collectionId: collection).compactMap { entry in
-                if let item = entry.contents.get(SavedStickerItem.self) {
-                    return item.file._parse()
-                }
-                return entry.contents.get(RecentMediaItem.self)?.media._parse()
-            }
+            transaction.getOrderedListItems(collectionId: collection).compactMap(TelegramAgentEnvironment.savedFile)
         }, timeout: 20)
+    }
+
+    private static func savedStickerId(_ file: TelegramMediaFile) -> String {
+        return "\(file.fileId.namespace):\(file.fileId.id)"
     }
 
     private static func savedSticker(_ file: TelegramMediaFile) -> LocalAgentSavedSticker {
@@ -132,11 +138,23 @@ extension TelegramAgentEnvironment {
                 emoji = displayText
             }
         }
-        return LocalAgentSavedSticker(id: "\(file.fileId.namespace):\(file.fileId.id)", emoji: emoji, animated: file.isAnimatedSticker || file.isVideoSticker || file.isVideo)
+        return LocalAgentSavedSticker(id: savedStickerId(file), emoji: emoji, animated: file.isAnimatedSticker || file.isVideoSticker || file.isVideo)
+    }
+
+    static func findSavedFile(_ id: String, in entries: [OrderedItemListEntry]) -> TelegramMediaFile? {
+        for entry in entries {
+            if let file = savedFile(entry), savedStickerId(file) == id {
+                return file
+            }
+        }
+        return nil
     }
 
     private func savedFile(_ sticker: LocalAgentSavedSticker, in list: LocalAgentSavedStickerList) -> TelegramMediaFile? {
-        return savedFiles(list)?.first { TelegramAgentEnvironment.savedSticker($0).id == sticker.id }
+        let collection = TelegramAgentEnvironment.collection(list)
+        return wait(context.account.postbox.transaction { transaction in
+            TelegramAgentEnvironment.findSavedFile(sticker.id, in: transaction.getOrderedListItems(collectionId: collection))
+        }, timeout: 20) ?? nil
     }
 
     func savedStickers(_ list: LocalAgentSavedStickerList) -> [LocalAgentSavedSticker]? {
