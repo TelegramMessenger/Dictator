@@ -38,7 +38,7 @@ Resetting an assistant conversation clears both its current goal and its last fi
 
 The scheduler checks for work at startup and waits 15 seconds after each check. Restarting it replaces the previous timer so checks stay on a single schedule.
 
-After a break, recurring automations run once and resume on their original schedule. Whole-day intervals follow the local calendar.
+If recurring automations miss runs while paused or while the app is closed, they run once when they resume and keep their original schedule. Whole-day intervals follow the local calendar.
 
 An automation that is waiting to start uses its current settings. Pausing, removing, or moving it to a later time takes effect before the next run starts. A run that has already started can still finish.
 

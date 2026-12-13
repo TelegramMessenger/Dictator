@@ -74,6 +74,28 @@ final class AutomationsTests: XCTestCase {
         XCTAssertEqual(readAccounts.count, 1)
     }
 
+    func testResumedOverdueScheduleRunsOnceAndKeepsItsOriginalCadence() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("automations-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let automations = make(url: url)
+        let job = try automations.schedule(title: "Digest", prompt: "Summarize", at: nil, inMinutes: nil, everyMinutes: 60, reportTo: "42").get()
+        XCTAssertTrue(automations.setPaused(id: job.id, true))
+        clock = job.nextRun.addingTimeInterval(137 * 60)
+        automations.tick()
+        XCTAssertTrue(prompts.isEmpty)
+        XCTAssertTrue(automations.setPaused(id: job.id, false))
+
+        let resumed = make(url: url)
+        resumed.tick()
+        resumed.tick()
+        XCTAssertEqual(prompts.count, 1)
+        let next = job.nextRun.addingTimeInterval(3 * 3600)
+        XCTAssertEqual(make(url: url).all.first?.nextRun, next)
+        clock = next
+        resumed.tick()
+        XCTAssertEqual(prompts.count, 2)
+    }
+
     func testDailyJobsKeepTheirLocalTimeAcrossClockChanges() throws {
         var berlin = Calendar(identifier: .gregorian)
         berlin.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
