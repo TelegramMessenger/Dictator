@@ -26,7 +26,17 @@ public final class WidgetLibrary {
         }
         lock.lock()
         defer { lock.unlock() }
-        return try? Data(contentsOf: directory.appendingPathComponent("\(name).tar.gz"))
+        do {
+            let file = try FileHandle(forReadingFrom: directory.appendingPathComponent("\(name).tar.gz"))
+            defer { try? file.close() }
+            let size = try file.seekToEnd()
+            guard size <= WidgetLibrary.maxBundleBytes else { return nil }
+            try file.seek(toOffset: 0)
+            let data = try file.read(upToCount: Int(size) + 1) ?? Data()
+            return data.count == size ? data : nil
+        } catch {
+            return nil
+        }
     }
 
     @discardableResult

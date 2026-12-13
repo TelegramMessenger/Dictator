@@ -2,6 +2,23 @@ import XCTest
 @testable import HarnessCore
 
 final class WidgetQuarantineTests: XCTestCase {
+    func testReadingWidgetBackupsHonorsTheSaveLimit() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("widget-size-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = WidgetLibrary(directory: directory)
+        var data = Data([0x1f, 0x8b])
+        data.append(Data(repeating: 0, count: WidgetLibrary.maxBundleBytes - data.count))
+        XCTAssertTrue(library.save("weather", bundle: data))
+        XCTAssertEqual(library.bundle("weather"), data)
+
+        data.append(1)
+        XCTAssertFalse(library.save("weather", bundle: data))
+        let archive = directory.appendingPathComponent("weather.tar.gz")
+        try data.write(to: archive, options: .atomic)
+        XCTAssertNil(library.bundle("weather")?.count)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+    }
+
     func testSavedWidgetArchivesCarryTheQuarantineAttribute() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("widget-quarantine-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }

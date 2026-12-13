@@ -266,6 +266,7 @@ The agent writes simple widgets as one `.loom` file and games or multi-file tool
 
 The agent writes `~/widgets/<name>/widget.loom` directly and sends it by name. The guest attaches the source.
 The guest stops bundling project files once the compressed backup exceeds 4 MiB. The widget source still sends.
+The Mac applies the same 4 MiB limit when reading a saved backup. Larger archives stay on disk and are unavailable for restore.
 A resend uses the same saved file. Standalone checks and previews are available for diagnostics and interaction tests.
 The short guide is `~/.harness/WIDGETS.md`. Examples live in `Sources/LoomWidgetKit/Resources/Examples`.
 Dictator lists the packaged examples once per process and reads an example's source when requested.
