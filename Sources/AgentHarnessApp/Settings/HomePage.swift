@@ -17,11 +17,10 @@ final class HomePageState {
     var copiedAISetup: String?
 
     @MainActor
-    func detect(_ controller: HarnessController) {
-        let found = AddonProfiles.detected()
+    func detect(_ controller: HarnessController, defaults: UserDefaults = .standard, applications: [URL] = AddonProfiles.defaultApplicationFolders) {
+        let found = AddonProfiles.detected(applications: applications)
         detected = Dictionary(found.map { ($0.profile, $0.app) }, uniquingKeysWith: { first, _ in first })
-        let defaults = UserDefaults.standard
-        if (defaults.string(forKey: AddonPreferences.profilesKey) ?? "").isEmpty, !defaults.bool(forKey: "addonProfilesSeeded") {
+        if defaults.object(forKey: AddonPreferences.profilesKey) == nil, !defaults.bool(forKey: "addonProfilesSeeded") {
             defaults.set(true, forKey: "addonProfilesSeeded")
             defaults.set(found.map(\.profile).joined(separator: ","), forKey: AddonPreferences.profilesKey)
         }

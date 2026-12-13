@@ -277,6 +277,35 @@ final class PluginsLoomPageTests: XCTestCase {
         XCTAssertEqual(search.state, .none)
     }
 
+    func testHomeDetectionRespectsAnEmptyForYouSelection() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("Xcode.app"), withIntermediateDirectories: true)
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let state = PluginsPageState()
+        state.tab = .forYou
+        let page = makePage(controller: controller, state: state)
+        let home = HomePageState()
+        let key = AddonPreferences.profilesKey
+
+        page.handle(event: "toggleProfile", args: [.string("design")])
+        home.detect(controller, defaults: testDefaults, applications: [folder])
+        XCTAssertEqual(testDefaults.string(forKey: key), "design")
+        page.handle(event: "toggleProfile", args: [.string("design")])
+        XCTAssertEqual(testDefaults.string(forKey: key), "")
+        home.detect(controller, defaults: testDefaults, applications: [folder])
+        XCTAssertEqual(testDefaults.string(forKey: key), "")
+        guard case let .list(chips)? = page.makeState()["forYouChips"] else {
+            return XCTFail("Missing profile choices")
+        }
+        XCTAssertFalse(chips.contains { recordField("selected", in: $0) == .bool(true) })
+
+        testDefaults.removeObject(forKey: key)
+        testDefaults.removeObject(forKey: "addonProfilesSeeded")
+        home.detect(controller, defaults: testDefaults, applications: [folder])
+        XCTAssertEqual(testDefaults.string(forKey: key), "apple")
+    }
+
     func testForYouProfileToggleAndSetupNavigation() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         let state = PluginsPageState()
