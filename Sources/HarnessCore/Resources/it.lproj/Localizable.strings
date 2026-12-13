@@ -406,6 +406,14 @@
 "dictation.verb.hold" = "tieni premuto";
 "dictation.verb.tap" = "premi";
 "dictation.verb.doubleTap" = "premi due volte";
+"dictation.external.authentication" = "Controlla la chiave API per la trascrizione.";
+"dictation.external.blocked" = "La trascrizione esterna è bloccata.";
+"dictation.external.configuration" = "Le impostazioni di trascrizione non sono valide.";
+"dictation.external.connection" = "Impossibile connettersi al servizio di trascrizione.";
+"dictation.external.request" = "Il servizio di trascrizione ha rifiutato la richiesta.";
+"dictation.external.response" = "Il servizio di trascrizione ha restituito una risposta non valida.";
+"dictation.external.timeout" = "Il servizio di trascrizione non ha risposto in tempo.";
+"dictation.external.tooLong" = "La registrazione è troppo lunga per la trascrizione con un servizio esterno.";
 "dictation.error.noSpeech" = "Dictator non ha sentito parole.";
 "dictation.error.permission" = "Il riconoscimento vocale non è ancora autorizzato.";
 "dictation.error.timeout" = "La trascrizione ha impiegato troppo tempo.";

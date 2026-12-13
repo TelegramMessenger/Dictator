@@ -773,7 +773,12 @@ final class DictationLoomPageTests: XCTestCase {
 
         // Engine menu selection.
         page.handle(event: "openEngineMenu", args: [])
-        XCTAssertEqual(presentedMenu.count, 4)
+        XCTAssertEqual(presentedMenu.count, 5)
+        var configurations = 0
+        page.configureExternal = { configurations += 1 }
+        presentedMenu[4].action()
+        XCTAssertEqual(configurations, 1)
+        XCTAssertEqual(store.settings.engine, .automatic)
         presentedMenu[2].action()
         view.syncState()
         XCTAssertEqual(store.settings.engine, .whisper)

@@ -80,6 +80,36 @@ final class DictationSettingsStore: ObservableObject {
     var onChange: (DictationSettings) -> Void = { _ in }
     var log: (String) -> Void = { _ in }
 
+    private(set) var externalProfile: ExternalDictationProfile?
+    var saveExternalProfile: (ExternalDictationProfile?) throws -> Void = ExternalDictationProfile.save
+
+    func loadExternalProfile() {
+        guard settings.engine == .external else { return }
+        externalProfile = ExternalDictationProfile.load()
+    }
+
+    func configureExternal(_ profile: ExternalDictationProfile?) throws {
+        guard !providers.isDictating() else { throw ExternalTranscriptionError.blocked }
+        var next = settings
+        if let profile {
+            next.engine = .external
+            next.externalProfileID = profile.id
+        } else {
+            if next.engine == .external { next.engine = .automatic }
+            next.externalProfileID = nil
+        }
+        try next.save(to: url)
+        do {
+            try saveExternalProfile(profile)
+        } catch {
+            try? settings.save(to: url)
+            throw error
+        }
+        externalProfile = profile
+        settings = next
+        onChange(next)
+    }
+
     let url: URL
     nonisolated let vocabulary: DictationVocabularyStore
     private let launchPreflight = CGPreflightPostEventAccess()
@@ -118,6 +148,9 @@ final class DictationSettingsStore: ObservableObject {
         var next = settings
         change(&next)
         guard next != settings else { return true }
+        if next.engine != .external {
+            next.externalProfileID = nil
+        }
         settings = next
         let saved = (try? next.save(to: url)) != nil
         onChange(next)

@@ -11,7 +11,7 @@ final class DictationLoomPage: DictatorLoomPage {
     nonisolated static let handyURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/com.pais.handy/settings_store.json")
 
-    private static let engineChoices: [DictationEngineChoice] = [.automatic, .apple, .whisper, .tinyasr]
+    private static let engineChoices: [DictationEngineChoice] = [.automatic, .apple, .whisper, .tinyasr, .external]
 
     private let controller: HarnessController
     let state: DictationPageState
@@ -26,6 +26,7 @@ final class DictationLoomPage: DictatorLoomPage {
     var readInstallProgress: @MainActor (String) -> PluginInstallProgress?
     var onDeviceAIStatus: @MainActor () -> String
 
+    var configureExternal: @MainActor () -> Void
     var setEnabled: @MainActor (Bool) -> Void
     var showOnboarding: @MainActor () -> Void
     var reopenDictation: @MainActor () -> Void
@@ -70,6 +71,9 @@ final class DictationLoomPage: DictatorLoomPage {
         }
         self.onDeviceAIStatus = { OnDeviceAI.modelStatus }
 
+        self.configureExternal = {
+            ExternalDictationSheet.present(store: store, controller: controller, finished: invalidate)
+        }
         self.setEnabled = { [weak dictation] in dictation?.setEnabled($0) }
         self.showOnboarding = { DictationOnboardingState.shared.show() }
         self.reopenDictation = { [weak dictation] in dictation?.reopen() }
@@ -150,7 +154,9 @@ final class DictationLoomPage: DictatorLoomPage {
         let showsCancelDefault = showsCancelShortcut && settings.cancel != .cancelDefault
 
         let engineSubtitle = Self.engineStatus(store)
-        let engineTitle = Self.engineTitle(settings.engine)
+        let engineTitle = settings.engine == .external
+            ? store.externalProfile?.configuration.provider.title ?? Self.engineTitle(.external)
+            : Self.engineTitle(settings.engine)
         let languageTitle = Self.selectedLanguageTitle(store)
 
         let whisper = makeWhisperPresentation()
@@ -198,6 +204,7 @@ final class DictationLoomPage: DictatorLoomPage {
             "cancelButtonEnabled": .bool(cancelRecorder.enabled),
             "cancelRecording": .bool(cancelRecorder.recording),
             "showsCancelDefault": .bool(showsCancelDefault),
+            "external": .bool(settings.engine == .external),
             "engineSubtitle": .string(engineSubtitle),
             "engineTitle": .string(engineTitle),
             "languageTitle": .string(languageTitle),
@@ -445,6 +452,9 @@ final class DictationLoomPage: DictatorLoomPage {
         case "restoreCancelDefault":
             store.update { $0.cancel = .cancelDefault }
             invalidate()
+
+        case "configureExternal":
+            configureExternal()
 
         case "openEngineMenu":
             let current = store.settings.engine
@@ -724,6 +734,10 @@ final class DictationLoomPage: DictatorLoomPage {
     }
 
     private func selectEngine(_ choice: DictationEngineChoice) {
+        if choice == .external {
+            configureExternal()
+            return
+        }
         store.update { $0.engine = choice }
         invalidate()
     }
@@ -1156,6 +1170,8 @@ final class DictationLoomPage: DictatorLoomPage {
             return L10n.tr("dictationOnboardingView.whisper.in.the.agent.s.vm")
         case .tinyasr:
             return L10n.tr("dictationPage.tinyasr.in.the.agent.s.vm")
+        case .external:
+            return L10n.tr("external.title")
         }
     }
 

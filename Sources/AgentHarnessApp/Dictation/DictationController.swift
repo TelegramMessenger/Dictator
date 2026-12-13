@@ -45,6 +45,12 @@ final class DictationLink: @unchecked Sendable {
     let trust = DictationTrustFlag(AXIsProcessTrusted())
     private let lock = NSLock()
     private var settingsValue = DictationSettings()
+    private var externalValue: ExternalDictationProfile?
+
+    var external: ExternalDictationProfile? {
+        get { lock.withLock { externalValue } }
+        set { lock.withLock { externalValue = newValue } }
+    }
     private var localeValue = Locale(identifier: DictationLocalePicker.fallbackIdentifier)
     private var localesValue: [String] = []
     private var tinyLanguagesValue: [String] = []
@@ -240,6 +246,19 @@ final class DictationLink: @unchecked Sendable {
                 recognizer.contextualStrings = hints
                 return recognizer
             }
+        case .external:
+            guard let profile = external, profile.matches(settings), let id = driver?.machine.capture?.id else { return nil }
+            return ExternalTranscriptionRecognizer(configuration: profile.configuration, apiKey: profile.key, language: settings.locale) { [weak self] in
+                guard let self, let driver = self.driver, let target = self.peekTarget(id),
+                      !Self.passwordField(target, secure: false), !DictationPaster.secure(DictationPaster.frontApp()),
+                      self.workspaceSessionActive, !self.stopped, self.harness?.isLockdown == false,
+                      self.settings.enabled, profile.matches(self.settings) else { return false }
+                return driver.queue.sync {
+                    !self.secured.contains(id) && driver.machine.jobs.contains {
+                        $0.id == id && $0.engine == .external && $0.phase == .transcribing
+                    }
+                }
+            }
         case .whisper:
             guard let harness else { return nil }
             let settings = settings
@@ -320,7 +339,7 @@ final class DictationLink: @unchecked Sendable {
         let settings = settings
         let target = takeTarget(id)
         let secure = secured.contains(id)
-        secured = secured.filter { $0 > id }
+        secured.remove(id)
         let vocabulary = self.vocabulary?.current ?? DictationVocabulary(entries: [])
         cleaning.async { [weak self] in
             guard let self else { return }
@@ -417,6 +436,7 @@ final class DictationLink: @unchecked Sendable {
         observe()
         var track = tracks.removeValue(forKey: id) ?? DictationSessionTrack()
         stableWords[id] = nil
+        secured.remove(id)
         track.language = detectedLanguage(id) ?? track.language
         dropTarget(id)
         switch outcome {
@@ -553,7 +573,7 @@ final class DictationController: ObservableObject {
     }
 
     var speechRecognitionNeeded: Bool {
-        Self.osMajor < 26 || speechRecovery
+        settings.engine != .external && (Self.osMajor < 26 || speechRecovery)
     }
 
     var pageEngine: DictationPageEngineStatus {
@@ -579,6 +599,8 @@ final class DictationController: ObservableObject {
         link.vocabulary = store.vocabulary
         link.stopped = false
         DictationHistory.shared.limit = store.settings.historyLimit
+        store.loadExternalProfile()
+        link.external = store.externalProfile
         previous = store.settings
         link.settings = store.settings
         DictationKeyLayoutCache.shared.start()
@@ -1289,12 +1311,14 @@ final class DictationController: ObservableObject {
 
     private func replan() {
         options = DictationEngineSurvey.options(probes, downloads: downloads, probeFailed: probeFailed)
-        let next = DictationEnginePlan.choose(store.settings.engine, apple: options, whisperEligible: whisperEligible, tiny: tinyLanguages)
+        let profile = store.externalProfile
+        let next = DictationEnginePlan.choose(store.settings.engine, apple: options, whisperEligible: whisperEligible, tiny: tinyLanguages,
+                                              externalReady: profile?.matches(store.settings) == true, localFallback: profile?.fallback)
         link.tinyLanguages = tinyLanguages ?? []
         if next != plan {
             plan = next
             link.locale = Locale(identifier: next.locale ?? store.settings.locale ?? DictationLocalePicker.fallbackIdentifier)
-            link.locales = next.primary?.isLive == true ? next.locales : []
+            link.locales = next.primary?.isLive == true || next.fallback == .tinyasr ? next.locales : []
             link.send(.plan(next))
             link.log("dictation engine \(next.primary?.title ?? "none")\(next.fallback.map { " then \($0.title)" } ?? "")\(next.locales.isEmpty ? "" : " for \(next.locales.joined(separator: ", "))")")
         }
@@ -1303,7 +1327,7 @@ final class DictationController: ObservableObject {
     }
 
     private func downloadIfNeeded() {
-        guard #available(macOS 26.0, *), store.settings.enabled || tryingOut || DictationOnboardingState.shared.shown, !isRecording, let candidate = DictationEngineSurvey.downloadCandidate(options), let id = candidate.locale else { return }
+        guard #available(macOS 26.0, *), settings.engine != .external, store.settings.enabled || tryingOut || DictationOnboardingState.shared.shown, !isRecording, let candidate = DictationEngineSurvey.downloadCandidate(options), let id = candidate.locale else { return }
         let key = DictationEngineSurvey.downloadKey(candidate.kind, locale: id)
         guard !installing.contains(key) else { return }
         if let attempt = downloadAttempts[key] {
@@ -1367,6 +1391,7 @@ final class DictationController: ObservableObject {
         DictationHistory.shared.limit = settings.historyLimit
         let delta = DictationSettingsDelta.between(previous, settings)
         previous = settings
+        link.external = settings.engine == .external ? store.externalProfile : nil
         link.settings = settings
         guard started, !delta.isEmpty else { return }
         if delta.gesture {
@@ -1385,6 +1410,7 @@ final class DictationController: ObservableObject {
             DictationHUD.shared.handle(.reset)
         }
         if delta.engine {
+            replan()
             probedLocale = nil
             probeFailed = false
             resurvey()

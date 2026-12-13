@@ -406,6 +406,14 @@
 "dictation.verb.hold" = "نگه دارید";
 "dictation.verb.tap" = "بزنید";
 "dictation.verb.doubleTap" = "دو بار بزنید";
+"dictation.external.authentication" = "کلید API تبدیل گفتار به متن را بررسی کنید.";
+"dictation.external.blocked" = "تبدیل گفتار به متن با سرویس خارجی مسدود است.";
+"dictation.external.configuration" = "تنظیمات تبدیل گفتار به متن نامعتبر است.";
+"dictation.external.connection" = "اتصال به سرویس تبدیل گفتار به متن ممکن نشد.";
+"dictation.external.request" = "سرویس تبدیل گفتار به متن درخواست را رد کرد.";
+"dictation.external.response" = "پاسخ سرویس تبدیل گفتار به متن نامعتبر است.";
+"dictation.external.timeout" = "سرویس تبدیل گفتار به متن به‌موقع پاسخ نداد.";
+"dictation.external.tooLong" = "این ضبط برای تبدیل گفتار به متن با سرویس خارجی بیش از حد طولانی است.";
 "dictation.error.noSpeech" = "Dictator هیچ کلمه‌ای نشنید.";
 "dictation.error.permission" = "دسترسی به تشخیص گفتار هنوز داده نشده است.";
 "dictation.error.timeout" = "تبدیل گفتار به متن بیش از حد طول کشید.";

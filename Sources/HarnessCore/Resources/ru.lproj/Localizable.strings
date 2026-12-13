@@ -406,6 +406,14 @@
 "dictation.verb.hold" = "удерживайте";
 "dictation.verb.tap" = "нажмите";
 "dictation.verb.doubleTap" = "нажмите дважды";
+"dictation.external.authentication" = "Проверьте ключ API для распознавания речи.";
+"dictation.external.blocked" = "Распознавание речи во внешнем сервисе заблокировано.";
+"dictation.external.configuration" = "Неверные настройки распознавания речи.";
+"dictation.external.connection" = "Не удалось подключиться к сервису распознавания речи.";
+"dictation.external.request" = "Сервис распознавания речи отклонил запрос.";
+"dictation.external.response" = "Сервис распознавания речи вернул некорректный ответ.";
+"dictation.external.timeout" = "Сервис распознавания речи не ответил вовремя.";
+"dictation.external.tooLong" = "Запись слишком длинная для распознавания во внешнем сервисе.";
 "dictation.error.noSpeech" = "Dictator не услышал слов.";
 "dictation.error.permission" = "Доступ к распознаванию речи ещё не разрешён.";
 "dictation.error.timeout" = "Распознавание заняло слишком много времени.";

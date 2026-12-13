@@ -41,6 +41,34 @@ final class DictationSessionDriverTests: XCTestCase {
         var recognizers: [FakeRecognizer] = []
     }
 
+    func testExternalTranscriptionExcludesSamplesOutsideThePressEvenAcrossAudioBuffers() {
+        let press = 20 * DictationClock.second
+        let ms = DictationClock.millisecond
+        let engine = FakeRecognizer(kind: .external, reply: .success("hello"))
+        let pasted = expectation(description: "pasted")
+        let dependencies = DictationSessionDependencies(
+            now: { press + 2 * DictationClock.second },
+            locale: { Locale(identifier: "ru-RU") },
+            makeRecognizer: { _ in engine },
+            insert: { _, _, done in
+                done(.pasted, press + 2 * DictationClock.second)
+                pasted.fulfill()
+            }
+        )
+        let plan = DictationEnginePlan(choice: .external, primary: .external)
+        let driver = DictationSessionDriver(machine: DictationSessionMachine(plan: plan), dependencies: dependencies)
+        let speech: [Float] = (0..<8000).map { $0.isMultiple(of: 2) ? 0.25 : -0.25 }
+        let before = [Float](repeating: 0.75, count: 1600)
+        let after = [Float](repeating: 0.5, count: 4800)
+        driver.ingest(before, at: press - 200 * ms)
+        driver.gesture(.start, at: press)
+        driver.ingest(before + speech, at: press - 100 * ms)
+        driver.gesture(.finish, at: press + DictationClock.second)
+        driver.ingest(speech + after, at: press + 500 * ms)
+        wait(for: [pasted], timeout: 5)
+        XCTAssertEqual(engine.lock.withLock { engine.received }, speech + speech)
+    }
+
     func testTheDriverRunsAPressThroughAFallbackToAPaste() throws {
         let ms = DictationClock.millisecond
         let t0: UInt64 = 20 * DictationClock.second
