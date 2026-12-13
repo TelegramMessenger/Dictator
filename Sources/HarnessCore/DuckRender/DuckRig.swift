@@ -205,23 +205,26 @@ final class DuckRig {
         let low = Int(clamped.rounded(.down))
         let high = min(low + 1, samples - 1)
         let t = Float(clamped - Double(low))
-        let a = row(part, low)
-        let b = row(part, high)
-        var values = [Float](repeating: 0, count: 12)
-        for i in 0 ..< 12 {
-            values[i] = a[i] + (b[i] - a[i]) * t
-        }
-        return simd_float4x4(rows: [
-            SIMD4<Float>(values[0], values[1], values[2], values[3]),
-            SIMD4<Float>(values[4], values[5], values[6], values[7]),
-            SIMD4<Float>(values[8], values[9], values[10], values[11]),
-            SIMD4<Float>(0, 0, 0, 1),
-        ])
+        let a = rows(part, low)
+        let b = rows(part, high)
+        return simd_float4x4(columns: (
+            a.0 + (b.0 - a.0) * t,
+            a.1 + (b.1 - a.1) * t,
+            a.2 + (b.2 - a.2) * t,
+            SIMD4<Float>(0, 0, 0, 1)
+        )).transpose
     }
 
-    private func row(_ part: DuckRigPart, _ sample: Int) -> [Float] {
+    private func rows(_ part: DuckRigPart, _ sample: Int) -> (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) {
         return blob.withUnsafeBytes { raw in
-            (0 ..< 12).map { DuckRig.half(raw.loadUnaligned(fromByteOffset: part.matrices + (sample * 12 + $0) * 2, as: UInt16.self)) }
+            func value(_ index: Int) -> Float {
+                DuckRig.half(raw.loadUnaligned(fromByteOffset: part.matrices + (sample * 12 + index) * 2, as: UInt16.self))
+            }
+            return (
+                SIMD4(value(0), value(1), value(2), value(3)),
+                SIMD4(value(4), value(5), value(6), value(7)),
+                SIMD4(value(8), value(9), value(10), value(11))
+            )
         }
     }
 
