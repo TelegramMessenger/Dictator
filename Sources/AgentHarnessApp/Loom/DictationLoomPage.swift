@@ -341,11 +341,21 @@ final class DictationLoomPage: DictatorLoomPage {
     private func addImport() {
         flushVocabulary()
         let chosen = state.importCandidates ?? []
-        var saved = store.vocabulary.update { DictationVocabularyImport.adding(chosen, to: $0) }
-        if !saved {
-            saved = store.vocabulary.update { DictationVocabularyImport.adding(chosen, to: $0) }
+        var needsReview = false
+        func add(to entries: [DictationTerm]) -> [DictationTerm] {
+            guard let updated = DictationVocabularyImport.validatedAddition(chosen, to: entries) else {
+                needsReview = true
+                return entries
+            }
+            return updated
         }
-        if saved {
+        var saved = store.vocabulary.update(add)
+        if !saved {
+            saved = store.vocabulary.update(add)
+        }
+        if needsReview {
+            state.importCandidates = DictationVocabularyImport.candidates(chosen, existing: store.vocabulary.entries)
+        } else if saved {
             closeImport()
             let kept = state.vocabularyRejected.map(\.line)
             let text = ([DictationVocabulary.render(store.vocabulary.entries)] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
