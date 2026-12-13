@@ -149,6 +149,35 @@ final class MacLoomPageTests: XCTestCase {
         XCTAssertEqual(rememberedAfter.count, 1)
     }
 
+    func testRememberedPreviewShowsTheNextAnswerAfterForgettingOne() throws {
+        let controller = HarnessController.preview()
+        controller.rememberedAnswers = try (0...100).map { index in
+            try makeRememberedAnswer(
+                key: "fixture-\(index)",
+                script: "fixture",
+                title: "Sommaire \(index) 🧪",
+                allowed: index.isMultiple(of: 2)
+            )
+        }
+        let page = MacLoomPage(controller: controller, invalidate: {})
+        func displayedKeys() -> [String] {
+            guard case let .list(rows)? = page.makeState()["remembered"] else {
+                XCTFail("Expected remembered answers")
+                return []
+            }
+            return rows.compactMap { row in
+                guard case let .record(record) = row else { return nil }
+                return record.dictionary["id"]?.asString
+            }
+        }
+
+        XCTAssertEqual(displayedKeys(), (0..<100).map { "fixture-\($0)" })
+        XCTAssertEqual(controller.rememberedAnswers.count, 101)
+        page.handle(event: "forgetRemembered", args: [.string("fixture-0")])
+        XCTAssertEqual(displayedKeys(), (1...100).map { "fixture-\($0)" })
+        XCTAssertEqual(controller.rememberedAnswers.count, 100)
+    }
+
     private func selectedRuleIndex(for scriptName: String, in view: DictatorLoomPageView) -> Int? {
         guard case let .list(items)? = view.loomView.runtime.value(of: "scripts") else {
             return nil

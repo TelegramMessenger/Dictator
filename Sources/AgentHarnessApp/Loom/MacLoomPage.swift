@@ -36,10 +36,10 @@ final class MacLoomPage: DictatorLoomPage {
             ])
         }
 
-        let remembered: [Value] = controller.rememberedAnswers.map { answer in
-            let prefix = answer.allowed
-                ? L10n.tr("permissionPages.always.allowed")
-                : L10n.tr("permissionPages.never.allowed")
+        lazy var alwaysAllowed = L10n.tr("permissionPages.always.allowed")
+        lazy var neverAllowed = L10n.tr("permissionPages.never.allowed")
+        let remembered: [Value] = controller.rememberedAnswers.prefix(100).map { answer in
+            let prefix = answer.allowed ? alwaysAllowed : neverAllowed
             let subtitle = prefix + " · " + answer.at.formatted(.relative(presentation: .named))
             let icon = answer.allowed ? "icon:checkmark.circle.fill:mint" : "icon:xmark.circle.fill:rose"
             return .record([
