@@ -1241,14 +1241,14 @@ final class HomeLoomPage: DictatorLoomPage {
             subtitle = L10n.tr("homePage.picked.for.your.work.change.it.anytime")
         }
 
-        let chips: [Value] = AddonProfiles.all.map { profile in
+        let chips: [Value] = open ? AddonProfiles.all.map { profile in
             .record([
                 "id": .string(profile.id),
                 "title": .string(profile.title),
                 "symbol": .string(profile.symbol),
                 "selected": .bool(selected.contains(profile.id))
             ])
-        }
+        } : []
 
         var summary: String?
         var allSetTitle = ""
@@ -1259,12 +1259,12 @@ final class HomeLoomPage: DictatorLoomPage {
 
         if !selected.isEmpty {
             let pending = AddonProfiles.picks(for: selected).compactMap(controller.addonItem).filter { !controller.isAddonInstalled($0) }
-            let work = ListFormatter.localizedString(byJoining: AddonProfiles.all.filter { selected.contains($0.id) }.map(\.title))
-            summary = pending.isEmpty
-                ? L10n.tr("homePage.everything.for.is.set.up", L10n.argument(work))
-                : L10n.tr("home.plugins.forWork", pending.count, work)
-
-            if pending.isEmpty {
+            if !open {
+                let work = ListFormatter.localizedString(byJoining: AddonProfiles.all.filter { selected.contains($0.id) }.map(\.title))
+                summary = pending.isEmpty
+                    ? L10n.tr("homePage.everything.for.is.set.up", L10n.argument(work))
+                    : L10n.tr("home.plugins.forWork", pending.count, work)
+            } else if pending.isEmpty {
                 allSetTitle = L10n.tr("homePage.everything.for.is.set.up.543", L10n.argument(selected.count == 1 ? L10n.tr("common.work.singular") : L10n.tr("common.work.plural")))
             } else {
                 let visible = state.showAllAddons ? pending : Array(pending.prefix(4))

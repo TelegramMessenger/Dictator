@@ -493,6 +493,36 @@ final class HomeLoomPageTests: XCTestCase {
         XCTAssertTrue(SettingsSections.isOpen("aiSetup"))
     }
 
+    func testCollapsedRecommendationsKeepTheSummaryWithoutBuildingRows() throws {
+        let defaults = UserDefaults.standard
+        defaults.set(false, forKey: AddonPreferences.hiddenKey)
+        defaults.set("apple", forKey: AddonPreferences.profilesKey)
+
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        controller.mcpPresets = []
+        controller.integrations = []
+        let page = makePage(controller: controller)
+        let profile = try XCTUnwrap(AddonProfiles.profile("apple"))
+
+        SettingsSections.override = false
+        let collapsed = page.makeState()
+        XCTAssertEqual(collapsed["showRecommendations"], .bool(true))
+        XCTAssertEqual(collapsed["recommendedOpen"], .bool(false))
+        XCTAssertEqual(collapsed["recommendedHeaderSubtitle"], .string(L10n.tr("home.plugins.forWork", 1, profile.title)))
+        XCTAssertEqual(collapsed["profileChips"], .list([]))
+        XCTAssertEqual(collapsed["visibleAddons"], .list([]))
+
+        SettingsSections.override = true
+        let expanded = page.makeState()
+        XCTAssertEqual(expanded["recommendedOpen"], .bool(true))
+        guard case let .list(chips)? = expanded["profileChips"],
+              case let .list(addons)? = expanded["visibleAddons"] else {
+            return XCTFail("Expected recommendation rows")
+        }
+        XCTAssertEqual(chips.count, AddonProfiles.all.count)
+        XCTAssertEqual(addons.count, 1)
+    }
+
     func testCrashReportsIncidentsAndTips() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         var dismissedCrash = 0
