@@ -155,12 +155,15 @@ final class HomeLoomPage: DictatorLoomPage {
         self.snippetsProvider = { AISetupSnippets.current }
     }
 
-    func celebrateLink() {
-        heroBrainView?.excite()
+    func celebrateLink(in view: DictatorLoomPageView?) {
+        DictatorHeroMotion.paired(in: view) { [weak self] in
+            self?.heroBrainView?.spark()
+        }
     }
 
-    func celebrateReady() {
-        heroBrainView?.excite()
+    func celebrateReady(in view: DictatorLoomPageView?) {
+        heroBrainView?.rejoice()
+        DictatorHeroMotion.ready(in: view)
     }
 
     func makeMedia(name: String) -> NSView? {
@@ -1570,22 +1573,29 @@ final class HomeLoomPage: DictatorLoomPage {
 
 @MainActor
 private final class HomeHeroBrainView: NSView {
+    private struct ClipState {
+        weak var view: NSView?
+        let clips: Bool
+        let masks: Bool
+    }
+
     private let onBurst: () -> Void
     private let iconView = NSImageView()
     private var mind: ChatNeuralActivityView?
     private var busy = false
     private var ready = false
     private var working = false
+    private var playing = false
+    private var unclipped: [ClipState] = []
     private var occlusionObserver: NSObjectProtocol?
 
     init(onBurst: @escaping () -> Void) {
         self.onBurst = onBurst
-        super.init(frame: NSRect(x: 0, y: 0, width: 96, height: 96))
+        super.init(frame: NSRect(x: 0, y: 0, width: 116, height: 116))
         wantsLayer = true
         layer?.masksToBounds = false
         iconView.imageScaling = .scaleProportionallyUpOrDown
-        iconView.autoresizingMask = [.width, .height]
-        iconView.frame = bounds.insetBy(dx: 10, dy: 10)
+        iconView.frame = NSRect(x: 20, y: 20, width: 76, height: 76)
         addSubview(iconView)
         refreshIcon()
     }
@@ -1602,8 +1612,13 @@ private final class HomeHeroBrainView: NSView {
 
     override func layout() {
         super.layout()
-        iconView.frame = bounds.insetBy(dx: 10, dy: 10)
-        mind?.stretch(to: bounds, cloudCenter: nil)
+        iconView.frame.origin = CGPoint(x: bounds.midX - 38, y: bounds.midY - 38)
+        seatMind()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { play(false) }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     override func viewDidMoveToWindow() {
@@ -1627,15 +1642,29 @@ private final class HomeHeroBrainView: NSView {
     }
 
     func update(busy: Bool, ready: Bool, working: Bool) {
+        let started = ready && !self.ready || working && !self.working
         self.busy = busy
         self.ready = ready
         self.working = working
         refreshIcon()
         syncMind()
+        if started { spark() }
     }
 
-    func excite() {
+    func spark() {
+        guard isWindowVisible, SettingsMotion.enabled else { return }
         mind?.excite()
+        mind?.layer?.settingsPop(from: 1.12, stiffness: 260, damping: 14)
+    }
+
+    func rejoice() {
+        guard isWindowVisible, SettingsMotion.enabled else { return }
+        spark()
+        mind?.layer?.settingsPop(from: 1.3, stiffness: 200, damping: 11)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.isWindowVisible else { return }
+            self.mind?.excite()
+        }
     }
 
     private func refreshIcon() {
@@ -1658,25 +1687,82 @@ private final class HomeHeroBrainView: NSView {
         let shouldShowMind = SettingsMotion.enabled && window != nil
         iconView.isHidden = shouldShowMind
         guard shouldShowMind else {
+            play(false)
             mind?.removeFromSuperview()
             mind = nil
             return
         }
         let view = mind ?? ChatNeuralActivityView(frame: bounds)
-        view.color = SettingsTheme.monochrome ? NSColor.labelColor : SettingsColors.accent
+        view.color = SettingsTheme.palette.accent
         view.isQuiet = !(working || busy)
         view.isHidden = !isWindowVisible
-        if mind == nil {
-            view.cloudSide = min(bounds.width, bounds.height)
+        let fresh = mind == nil
+        if fresh {
+            view.cloudSide = 116
             view.isInteractive = true
+            view.interactionChanged = { [weak self] active in self?.play(active) }
             view.burst = { [weak self] in
                 self?.onBurst()
             }
-            view.autoresizingMask = [.width, .height]
             addSubview(view)
             mind = view
+            seatMind()
         }
-        view.layer?.opacity = ready ? 1 : busy ? 0.72 : 0.42
+        updateMindLevel(duration: fresh ? 0 : 0.5)
+    }
+
+    private func seatMind() {
+        guard let mind else { return }
+        if playing, let root = window?.contentView {
+            let area = convert(root.bounds, from: root)
+            mind.stretch(to: area, cloudCenter: CGPoint(x: bounds.midX - area.minX, y: bounds.midY - area.minY))
+        } else {
+            mind.stretch(to: bounds, cloudCenter: nil)
+        }
+    }
+
+    private func play(_ active: Bool) {
+        guard playing != active else { return }
+        playing = active
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if active {
+            var ancestor: NSView? = self
+            while let node = ancestor, node !== window?.contentView {
+                unclipped.append(ClipState(view: node, clips: node.clipsToBounds, masks: node.layer?.masksToBounds ?? false))
+                node.clipsToBounds = false
+                node.layer?.masksToBounds = false
+                ancestor = node.superview
+            }
+        } else {
+            for state in unclipped {
+                state.view?.clipsToBounds = state.clips
+                state.view?.layer?.masksToBounds = state.masks
+            }
+            unclipped.removeAll()
+        }
+        layer?.zPosition = active ? 1 : 0
+        seatMind()
+        CATransaction.commit()
+        updateMindLevel(duration: active ? 0.18 : 0.6)
+    }
+
+    private func updateMindLevel(duration: Double) {
+        guard let layer = mind?.layer else { return }
+        let level: Float = playing || ready ? 1 : busy ? 0.72 : 0.42
+        guard layer.opacity != level else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if duration > 0, isWindowVisible {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
+            fade.toValue = level
+            fade.duration = duration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "level")
+        }
+        layer.opacity = level
+        CATransaction.commit()
     }
 }
 

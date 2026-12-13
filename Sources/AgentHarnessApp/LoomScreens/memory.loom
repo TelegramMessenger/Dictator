@@ -73,7 +73,7 @@ SettingsPage {
     SettingsCard {
         SettingsRow(icon: "icon:brain:violet", title: deepTitle, subtitle: deepSubtitle) {
             if deepMode == "spinner" {
-                Spinner().id("deep-spinner")
+                SettingsSpinner().id("deep-spinner")
             } else if deepMode == "retry" {
                 SecondaryButton(title: retryTitle).onTap { emit("retryDeepMemoryInstall") }.accessibilityLabel(retryTitle).id("deep-retry")
             } else if deepMode == "install" {

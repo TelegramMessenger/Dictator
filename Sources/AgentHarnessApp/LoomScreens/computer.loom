@@ -477,7 +477,7 @@ SettingsPage {
                             RowDivider(inset: 52)
                             SingleLineRow(title: proc.command, subtitle: proc.detail, indented: true) {
                                 if proc.stopping {
-                                    Spinner().id("computer-process-stopping-\(proc.pid)")
+                                    SettingsSpinner().id("computer-process-stopping-\(proc.pid)")
                                 } else {
                                     SecondaryButton(title: stopTitle)
                                         .onTap { emit("stopProcess", proc.pid) }
@@ -566,7 +566,7 @@ SettingsPage {
                     subtitle: desktopOfferSubtitle
                 ) {
                     if desktopOfferMode == "spinner" {
-                        Spinner().id("computer-desktop-spinner")
+                        SettingsSpinner().id("computer-desktop-spinner")
                     } else if desktopOfferMode == "install" {
                         PrimaryButton(title: l10n("computerPage.install.desktop"), enabled: desktopOfferReady)
                             .onTap { emit("installDesktop") }

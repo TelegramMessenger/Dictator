@@ -965,7 +965,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             track.linked = nil
             if Date().timeIntervalSince(linked) < 300 {
                 if let homePage = loomPageView?.page as? HomeLoomPage {
-                    homePage.celebrateLink()
+                    homePage.celebrateLink(in: loomPageView)
                 } else if let labPage = loomPageView?.page as? SetupLabLoomPage {
                     labPage.celebrateLink()
                 }
@@ -978,7 +978,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         guard section == .overview || section == .setupLab, window.isVisible, window.occlusionState.contains(.visible), !SettingsWindowMorph.busy, !stage.readyCelebrated, HomeSettingsPage.setupDone(stage), HomeSettingsPage.showsReady(stage), !HomeSettingsPage.finishing(stage) else { return }
         stage.readyCelebrated = true
         if let homePage = loomPageView?.page as? HomeLoomPage {
-            homePage.celebrateReady()
+            homePage.celebrateReady(in: loomPageView)
             playReadySweep(in: loomPageView)
         } else if let labPage = loomPageView?.page as? SetupLabLoomPage {
             labPage.celebrateReady()

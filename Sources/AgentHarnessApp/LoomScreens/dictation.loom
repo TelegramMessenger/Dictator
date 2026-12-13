@@ -178,7 +178,7 @@ SettingsPage {
         RowDivider(inset: 52)
         SettingsRow(icon: "icon:waveform.badge.mic:violet", title: l10n("dictationOnboardingView.whisper.backup"), subtitle: whisperSubtitle) {
             if whisperMode == "spinner" {
-                Spinner().id("whisper-spinner")
+                SettingsSpinner().id("whisper-spinner")
             } else if whisperMode == "mark" {
                 Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("whisper-installed")
             } else if whisperMode == "button" {
@@ -189,7 +189,7 @@ SettingsPage {
         RowDivider(inset: 52)
         SettingsRow(icon: "icon:waveform:accent", title: "tinyasr", subtitle: tinySubtitle) {
             if tinyMode == "spinner" {
-                Spinner().id("tinyasr-spinner")
+                SettingsSpinner().id("tinyasr-spinner")
             } else if tinyMode == "button" {
                 SecondaryButton(title: tinyButtonTitle, enabled: tinyButtonEnabled).onTap { emit("tinyAction") }.accessibilityLabel(tinyButtonTitle).id("tinyasr-action")
             }
@@ -208,7 +208,7 @@ SettingsPage {
                     SettingsRow(title: item.label, subtitle: item.step) {
                         HStack(spacing: 8, alignment: .center) {
                             if !item.hasFraction {
-                                Spinner().id("install-\(item.id)-spinner")
+                                SettingsSpinner().id("install-\(item.id)-spinner")
                             }
                             Text(item.elapsed).font(.body).color(.secondary)
                             if item.canCancel {

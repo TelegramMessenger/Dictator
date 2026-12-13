@@ -71,6 +71,8 @@ enum DictatorLoomTheme {
             "groupedBackground": colors.listBackground.cgColor,
             "surface": surface.cgColor,
             "card": colors.background.cgColor,
+            "heroBorder": colors.text.withAlphaComponent(isDark ? 0.08 : 0.06).cgColor,
+            "heroStatusFill": colors.text.withAlphaComponent(isDark ? 0.09 : 0.06).cgColor,
             "separator": colors.border.cgColor,
             "track": colors.grayForeground.cgColor,
             "overlay": NSColor.black.withAlphaComponent(isDark ? 0.55 : 0.35).cgColor,

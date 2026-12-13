@@ -8,18 +8,15 @@ VStack(spacing: 0, alignment: .center) {
     let activeCancelTitle = cancelTitle != "" ? cancelTitle : l10n("hUDLabView.cancel")
     let activeOkTitle = okTitle != "" ? okTitle : l10n("pluginsPage.ok")
 
-    Text(title).font(size: 15, weight: .semibold).color(.text).textAlign(.center).fillWidth().id("alert-title")
+    Text(title).font(size: 15, weight: .medium).color(.text).textAlign(.center).fillWidth().id("alert-title")
     if info != "" {
         Spacer().frame(height: 6)
-        Text(info).font(.body).color(.secondary).textAlign(.center).fillWidth().id("alert-info")
+        Text(info).font(.body).color(.muted).textAlign(.center).fillWidth().id("alert-info")
     }
     Spacer()
     HStack(spacing: 10, alignment: .center) {
-        SecondaryButton(title: activeCancelTitle).fillWidth().grow(1).frame(height: 40).cornerRadius(20).onTap { emit("cancel") }.accessibilityLabel(activeCancelTitle).id("alert-cancel")
-        if destructive {
-            DestructiveButton(title: activeOkTitle).fillWidth().grow(1).frame(height: 40).cornerRadius(20).onTap { emit("confirm") }.accessibilityLabel(activeOkTitle).id("alert-confirm")
-        } else {
-            PrimaryButton(title: activeOkTitle).fillWidth().grow(1).frame(height: 40).cornerRadius(20).onTap { emit("confirm") }.accessibilityLabel(activeOkTitle).id("alert-confirm")
-        }
+        GlassActionButton(title: activeCancelTitle, height: 40, ink: .muted).fillWidth().grow(1).onTap { emit("cancel") }.accessibilityLabel(activeCancelTitle).id("alert-cancel")
+        GlassActionButton(title: activeOkTitle, height: 40, tint: destructive ? "red" : "buttonInk", ink: destructive ? .white : .accentText)
+            .fillWidth().grow(1).onTap { emit("confirm") }.accessibilityLabel(activeOkTitle).id("alert-confirm")
     }.fillWidth()
 }.padding(20).fillWidth().fillHeight().background(.background)

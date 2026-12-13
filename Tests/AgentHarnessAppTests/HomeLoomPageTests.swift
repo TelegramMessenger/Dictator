@@ -7,6 +7,26 @@ import XCTest
 
 @MainActor
 final class HomeLoomPageTests: XCTestCase {
+    func testHeroKeepsThePreLoomStageAndBrainGeometry() throws {
+        let controller = HarnessController.preview(SettingsPagesTests.states[2].1)
+        let page = HomeLoomPage(controller: controller, state: HomePageState(), openSection: { _, _ in }, invalidate: {})
+        let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 760, 680))
+        let loom = view.loomView
+        loom.updateNow()
+        func frame(_ id: String) throws -> CGRect {
+            loom.absoluteFrame(try XCTUnwrap(loom.element(id: id)))
+        }
+        let stage = try frame("home-hero")
+        let brain = try frame("home-hero-brain")
+        XCTAssertEqual(stage.minY, 14, accuracy: 0.5)
+        XCTAssertEqual(stage.height, 124, accuracy: 0.5)
+        XCTAssertEqual(brain.size, CGSize(width: 116, height: 116))
+        XCTAssertEqual(brain.midX - stage.minX, 62, accuracy: 0.5)
+        XCTAssertEqual(brain.midY, stage.midY, accuracy: 0.5)
+        XCTAssertEqual(try frame("home-hero-title").minX - stage.minX, 118, accuracy: 0.5)
+        XCTAssertEqual(stage.maxX - (try frame("hero-more")).maxX, 16, accuracy: 0.5)
+    }
+
     private var savedProfiles: Any?
     private var savedHidden: Any?
     private var savedSeeded: Any?

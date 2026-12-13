@@ -273,7 +273,7 @@ VStack(spacing: 0, alignment: .leading) {
                 HStack(spacing: 8, alignment: .center) {
                     ZStack(alignment: .center) {
                         if statusBusy {
-                            Spinner().id("sidebar-status-spinner")
+                            SettingsSpinner().id("sidebar-status-spinner")
                         } else {
                             SidebarStatusDot(kind: statusColorKind).id("sidebar-status-dot")
                         }

@@ -116,7 +116,7 @@ component SetupStepRow(item) {
                             .animation(duration: 0.25, curve: "easeInOut")
                     }.frame(width: 48, height: 4)
                 } else {
-                    Spinner().id("step-spinner-\(item.id)")
+                    SettingsSpinner().id("step-spinner-\(item.id)")
                 }
             }
             if item.duration != "" {
@@ -136,7 +136,7 @@ component JourneyNode(step) {
         } else if step.state == "working" {
             ZStack(alignment: .center) {
                 Rect().frame(width: 28, height: 28).background(.surface).cornerRadius(14)
-                Spinner().id("journey-spinner-\(step.id)")
+                SettingsSpinner().id("journey-spinner-\(step.id)")
             }.frame(width: 28, height: 28)
         } else if step.state == "failed" {
             ZStack(alignment: .center) {
@@ -166,6 +166,10 @@ component StatusDot(kind) {
     }.frame(width: 8, height: 8)
 }
 
+component HeroButton(title, enabled = true, primary = false) {
+    GlassActionButton(title: title, tint: primary ? "buttonInk" : "", ink: primary ? .accentText : .buttonInk, enabled: enabled)
+}
+
 component BlockedActionButton(action, prefix) {
     HStack(spacing: 0, alignment: .center) {
         if action.kind == "rebuild" {
@@ -186,58 +190,62 @@ SettingsPage(embedded: embedded) {
     SectionGap(height: 14)
 
     VStack(spacing: 0, alignment: .leading) {
-        HStack(spacing: 14, alignment: .center) {
+        HStack(spacing: 0, alignment: .center) {
             Media("home-hero-brain")
-                .frame(width: 96, height: 96)
+                .frame(width: 116, height: 116)
+                .margin(trailing: -2)
                 .id("home-hero-brain")
 
             VStack(spacing: 8, alignment: .leading) {
-                Text("Dictator").font(.title).color(.text).lineLimit(1)
-                HStack(spacing: 8, alignment: .center) {
-                    if heroBusy {
-                        Spinner().id("hero-status-spinner")
-                    } else {
-                        StatusDot(kind: heroStatusColor).id("hero-status-dot")
-                    }
-                    Text(heroStatus).font(.callout).color(.text).lineLimit(1).id("hero-status-text")
-                }.padding(h: 10, v: 4).background(.surface).cornerRadius(12)
+                Text("Dictator").font(size: 24, weight: .bold).color(.text).lineLimit(1).id("home-hero-title")
+                HStack(spacing: 6, alignment: .center) {
+                    ZStack(alignment: .center) {
+                        if heroBusy {
+                            SettingsSpinner(side: 12).transition(.fade).animation(0.22).id("hero-status-spinner")
+                        } else {
+                            StatusDot(kind: heroStatusColor).transition(.fade).animation(0.22).id("hero-status-dot")
+                        }
+                    }.frame(width: 12, height: 12)
+                    Text(heroStatus).font(size: 12, weight: .medium).color("text@0.82").lineLimit(1).contentTransition("fade").id("hero-status-text")
+                }.padding(leading: 8, trailing: 11).frame(height: 24).background(.heroStatusFill).cornerRadius(12)
+                    .margin(leading: -2).animation(["stiffness": 300, "damping": 26, "mass": 1])
             }
 
-            Spacer()
+            Spacer().frame(minWidth: 12).grow(1)
 
             HStack(spacing: 8, alignment: .center) {
                 if heroDone {
                     if heroPrimaryKind == "pairingRequested" {
-                        Spinner().id("hero-pairing-spinner")
+                        SettingsSpinner().id("hero-pairing-spinner")
                         Text(l10n("homePage.accept.in.telegram")).font(.callout).color(.secondary)
-                        SecondaryButton(title: l10n("hUDLabView.cancel"))
+                        HeroButton(title: l10n("hUDLabView.cancel"))
                             .onTap { emit("cancelPairing") }
                             .accessibilityLabel(l10n("hUDLabView.cancel"))
                             .id("hero-cancel-pairing")
                     } else if heroPrimaryKind == "connect" {
-                        PrimaryButton(title: l10n("homePage.connect.to.telegram"))
+                        HeroButton(title: l10n("homePage.connect.to.telegram"), primary: true)
                             .onTap { emit("connect") }
                             .accessibilityLabel(l10n("homePage.connect.to.telegram"))
                             .id("hero-connect")
                     } else if heroPrimaryKind == "spinner" {
-                        Spinner().id("hero-busy-spinner")
+                        SettingsSpinner().id("hero-busy-spinner")
                         Text(heroPrimaryTitle).font(.callout).color(.secondary)
                     } else if heroPrimaryKind == "blocked" {
                         for action in slice(heroBlockedActions, 0, 4) key action.id {
                             BlockedActionButton(action: action, prefix: "hero-blocked")
                         }
                     } else if heroPrimaryKind == "stop" {
-                        SecondaryButton(title: l10n("computerPage.stop"))
+                        HeroButton(title: l10n("computerPage.stop"))
                             .onTap { emit("stop") }
                             .accessibilityLabel(l10n("computerPage.stop"))
                             .id("hero-stop")
                     } else if heroPrimaryKind == "setup" {
-                        PrimaryButton(title: l10n("dictationPage.set.up"), enabled: heroPrimaryEnabled)
+                        HeroButton(title: l10n("dictationPage.set.up"), enabled: heroPrimaryEnabled, primary: true)
                             .onTap { emit("provisionThenStart") }
                             .accessibilityLabel(l10n("dictationPage.set.up"))
                             .id("hero-setup")
                     } else if heroPrimaryKind == "start" {
-                        PrimaryButton(title: l10n("desktopView.start"), enabled: heroPrimaryEnabled)
+                        HeroButton(title: l10n("desktopView.start"), enabled: heroPrimaryEnabled, primary: true)
                             .onTap { emit("start") }
                             .accessibilityLabel(l10n("desktopView.start"))
                             .id("hero-start")
@@ -246,18 +254,20 @@ SettingsPage(embedded: embedded) {
 
                 Button {
                     ZStack(alignment: .center) {
-                        Image("ellipsis").color(.accent).frame(width: 14, height: 14)
-                    }.frame(width: 28, height: 28)
-                }.frame(width: 28, height: 28).background(.surface).cornerRadius(14)
+                        Image("ellipsis").color(.buttonInk).frame(width: 14, height: 14)
+                    }.frame(width: 30, height: 30)
+                }.frame(width: 30, height: 30).glass(radius: 15, interactive: true).pressOpacity(1)
                     .onTap { emit("openHeroMoreMenu") }
                     .accessibilityLabel(l10n("settingsRows.more"))
                     .id("hero-more")
             }
-        }.padding(h: 16, v: 14).fillWidth()
-    }.fillWidth().background(.card).cornerRadius(16).accessibilityLabel(heroAccessibility).id("home-hero")
+        }.padding(leading: 4, trailing: 16).frame(height: 124).fillWidth()
+    }.fillWidth().background(.card).cornerRadius(18, curve: "continuous").border(.heroBorder, 1).accessibilityLabel(heroAccessibility).id("home-hero")
 
     if heroHinted {
         SectionNote(text: l10n("homePage.drag.the.brain.to.get.a.tip")).id("hero-hint")
+    } else {
+        SectionGap(height: 6)
     }
 
     if tipVisible {
@@ -342,7 +352,7 @@ SettingsPage(embedded: embedded) {
                                     .accessibilityLabel(step.accessoryTitle)
                                     .id("journey-action-\(step.id)")
                             } else if step.accessoryKind == "spinner" {
-                                Spinner().id("journey-accessory-spinner-\(step.id)")
+                                SettingsSpinner().id("journey-accessory-spinner-\(step.id)")
                             } else if step.accessoryKind == "text" {
                                 Text(step.accessoryTitle).font(.subheadline).color(.secondary).monospaced("digits").id("journey-percent-\(step.id)")
                             }
@@ -518,7 +528,7 @@ SettingsPage(embedded: embedded) {
                                 .accessibilityLabel(l10n("homePage.try.again"))
                                 .id("bg-retry-\(install.id)")
                         } else {
-                            Spinner().id("bg-spinner-\(install.id)")
+                            SettingsSpinner().id("bg-spinner-\(install.id)")
                         }
                     }.id("background-\(install.id)")
                 }.fillWidth()
@@ -751,9 +761,9 @@ SettingsPage(embedded: embedded) {
                                         if addon.accessoryKind == "checkmark" {
                                             Image("mark:checkmark.circle.fill:mint").frame(width: 18, height: 18)
                                         } else if addon.accessoryKind == "spinner" {
-                                            Spinner().id("addon-spinner-\(addon.id)")
+                                            SettingsSpinner().id("addon-spinner-\(addon.id)")
                                         } else if addon.accessoryKind == "spinnerCancel" {
-                                            Spinner().id("addon-spinner-\(addon.id)")
+                                            SettingsSpinner().id("addon-spinner-\(addon.id)")
                                             SecondaryButton(title: l10n("hUDLabView.cancel"))
                                                 .onTap { emit("addonAction", addon.id, "cancel") }
                                                 .accessibilityLabel(l10n("hUDLabView.cancel"))

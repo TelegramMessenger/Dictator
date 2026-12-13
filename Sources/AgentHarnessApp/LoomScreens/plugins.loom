@@ -137,7 +137,7 @@ component SingleLineSettingsRow(icon = "", title = "", subtitle = "", indented =
 
 component MacAppAccessory(item) {
     if item.actionMode == "spinner" {
-        Spinner().id("macapp-spinner-\(item.itemId)")
+        SettingsSpinner().id("macapp-spinner-\(item.itemId)")
     } else if item.actionMode == "disconnect" {
         DestructiveButton(title: l10n("homePage.disconnect"))
             .onTap { emit("macAppAction", item.itemId, "disconnect") }
@@ -162,7 +162,7 @@ component MacAppAccessory(item) {
         }
     } else if item.actionMode == "googleSigningIn" {
         HStack(spacing: 8, alignment: .center) {
-            Spinner().id("macapp-spinner-\(item.itemId)")
+            SettingsSpinner().id("macapp-spinner-\(item.itemId)")
             SecondaryButton(title: l10n("hUDLabView.cancel"))
                 .onTap { emit("macAppAction", item.itemId, "cancel") }
                 .accessibilityLabel(l10n("hUDLabView.cancel"))
@@ -180,7 +180,7 @@ component PresetAppRow(server, prefix) {
     SettingsRow(icon: server.icon, title: server.title, subtitle: server.subtitle) {
         if server.mode == "signingIn" {
             HStack(spacing: 8, alignment: .center) {
-                Spinner().id("\(prefix)-spinner-\(server.id)")
+                SettingsSpinner().id("\(prefix)-spinner-\(server.id)")
                 Text(l10n("pluginsPage.finish.in.your.browser")).font(.callout).color(.secondary)
                 SecondaryButton(title: l10n("hUDLabView.cancel"))
                     .onTap { emit("cancelAppSignIn", server.id) }
@@ -189,7 +189,7 @@ component PresetAppRow(server, prefix) {
             }
         } else if server.mode == "busy" {
             HStack(spacing: 8, alignment: .center) {
-                Spinner().id("\(prefix)-spinner-\(server.id)")
+                SettingsSpinner().id("\(prefix)-spinner-\(server.id)")
                 Text(l10n("pluginsPage.connecting")).font(.callout).color(.secondary)
             }
         } else {
@@ -322,7 +322,7 @@ SettingsPage {
                                     if item.status == "installed" {
                                         Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("addon-installed-\(item.id)")
                                     } else if item.status == "busy" {
-                                        Spinner().id("addon-busy-\(item.id)")
+                                        SettingsSpinner().id("addon-busy-\(item.id)")
                                     } else if item.status == "needsSetup" {
                                         SecondaryButton(title: l10n("homePage.set.up"))
                                             .onTap { emit("openAddonSetup") }
@@ -415,7 +415,7 @@ SettingsPage {
             SettingsCard {
                 BoldSettingsRow(icon: "icon:terminal.fill:amber", title: "Claude Code", subtitle: claudeSubtitle) {
                     if claudeMode == "spinner" {
-                        Spinner().id("claude-spinner")
+                        SettingsSpinner().id("claude-spinner")
                     } else if claudeMode == "get" {
                         SecondaryButton(title: l10n("pluginsPage.get.claude.code"))
                             .onTap { emit("signInClaudeCode") }
@@ -497,7 +497,7 @@ SettingsPage {
                             RowDivider(inset: 52)
                             SingleLineSettingsRow(title: job.title, subtitle: job.subtitle, indented: true) {
                                 HStack(spacing: 8, alignment: .center) {
-                                    Spinner().id("claude-job-spinner-\(job.id)")
+                                    SettingsSpinner().id("claude-job-spinner-\(job.id)")
                                     SecondaryButton(title: l10n("computerPage.stop"))
                                         .onTap { emit("stopClaudeJob", job.id) }
                                         .accessibilityLabel("\(l10n("computerPage.stop")) \(job.title)")
@@ -523,7 +523,7 @@ SettingsPage {
                             HStack(spacing: 8, alignment: .center) {
                                 HStack(spacing: 8, alignment: .center) {
                                     if server.busy {
-                                        Spinner().id("app-spinner-\(server.id)")
+                                        SettingsSpinner().id("app-spinner-\(server.id)")
                                     }
                                     if server.signingIn {
                                         SecondaryButton(title: cancelTitle)
@@ -714,7 +714,7 @@ SettingsPage {
                                         }
                                     } else if item.gmailMode == "signingIn" {
                                         HStack(spacing: 8, alignment: .center) {
-                                            Spinner().id("gmail-spinner")
+                                            SettingsSpinner().id("gmail-spinner")
                                             SecondaryButton(title: cancelTitle)
                                                 .onTap { emit("cancelGmailSignIn") }
                                                 .accessibilityLabel(cancelTitle)
@@ -854,7 +854,7 @@ SettingsPage {
                             } else {
                                 SingleLineSettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
                                     if item.accessoryMode == "spinner" {
-                                        Spinner().id("service-spinner-\(item.id)")
+                                        SettingsSpinner().id("service-spinner-\(item.id)")
                                     } else if item.accessoryMode == "installed" {
                                         HStack(spacing: 8, alignment: .center) {
                                             Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("service-installed-\(item.id)")
@@ -891,7 +891,7 @@ SettingsPage {
                                     RowDivider(inset: 52)
                                     SettingsRow(title: item.signInMessage, indented: true) {
                                         HStack(spacing: 8, alignment: .center) {
-                                            Spinner().id("service-signin-spinner-\(item.id)")
+                                            SettingsSpinner().id("service-signin-spinner-\(item.id)")
                                             SecondaryButton(title: cancelTitle)
                                                 .onTap { emit("cancelBrowserSignIn", item.id) }
                                                 .accessibilityLabel(cancelTitle)
@@ -915,7 +915,7 @@ SettingsPage {
                                     RowDivider(inset: 52)
                                     SettingsRow(title: l10n("pluginsPage.waiting.for.you.to.finish.in.the.browser"), indented: true) {
                                         HStack(spacing: 8, alignment: .center) {
-                                            Spinner().id("service-signin-spinner-\(item.id)")
+                                            SettingsSpinner().id("service-signin-spinner-\(item.id)")
                                             if item.signInHasOpenURL {
                                                 SecondaryButton(title: l10n("pluginsPage.open.again"))
                                                     .onTap { emit("openBrowserSignInPage", item.id) }
@@ -1026,7 +1026,7 @@ SettingsPage {
                             Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("addon-installed-\(plugin.id)")
                         } else if plugin.accessoryMode == "busy" {
                             HStack(spacing: 8, alignment: .center) {
-                                Spinner().id("addon-spinner-\(plugin.id)")
+                                SettingsSpinner().id("addon-spinner-\(plugin.id)")
                                 Text(plugin.busyText).font(.callout).color(.secondary)
                             }
                         } else if plugin.accessoryMode == "install" {
@@ -1046,7 +1046,7 @@ SettingsPage {
                         SingleLineSettingsRow(title: plugin.progressLabel, subtitle: plugin.progressStep, indented: true) {
                             HStack(spacing: 8, alignment: .center) {
                                 if !plugin.progressHasFraction {
-                                    Spinner().id("addon-progress-spinner-\(plugin.id)")
+                                    SettingsSpinner().id("addon-progress-spinner-\(plugin.id)")
                                 }
                                 Text(plugin.progressElapsed).font(.body).color(.secondary)
                                 if plugin.progressCanCancel {

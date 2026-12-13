@@ -74,7 +74,7 @@ SettingsPage {
                 }
                 SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
                     if item.accessoryKind == "working" {
-                        Spinner().id("account-working-\(item.id)")
+                        SettingsSpinner().id("account-working-\(item.id)")
                     } else if item.accessoryKind == "mark" {
                         Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("modelPage.in.use")).id("account-active-\(item.id)")
                     } else if item.accessoryKind == "connected" {
