@@ -125,3 +125,27 @@ final class MediaWorkerTests: XCTestCase {
         XCTAssertEqual((reply?["score"] as? NSNumber)?.doubleValue, 0)
     }
 }
+
+final class MediaWorkerLineBufferTests: XCTestCase {
+    func testSplitLinesKeepUnterminatedBytesAndReturnCompleteRecordsInOrder() throws {
+        var pending = MediaWorker.LineBuffer()
+        let first = try JSONSerialization.data(withJSONObject: ["id": 1, "text": "e\u{301} 🐱\nnext"])
+        let second = Data(#"{"id":2,"text":"sample"}"#.utf8)
+        let third = Data(#"{"id":3}"#.utf8)
+        for byte in first {
+            pending.append(Data([byte]))
+            XCTAssertNil(pending.take())
+        }
+        pending.append(Data([0x0a, 0x0a]) + second + Data([0x0a]) + third.prefix(4))
+        XCTAssertEqual(pending.take(), first)
+        XCTAssertEqual(pending.take(), Data())
+        XCTAssertEqual(pending.take(), second)
+        XCTAssertNil(pending.take())
+        XCTAssertNil(pending.take())
+        pending.append(third.dropFirst(4))
+        XCTAssertNil(pending.take())
+        pending.append(Data([0x0a]))
+        XCTAssertEqual(pending.take(), third)
+        XCTAssertNil(pending.take())
+    }
+}
