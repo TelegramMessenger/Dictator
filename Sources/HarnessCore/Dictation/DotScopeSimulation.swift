@@ -602,33 +602,39 @@ public struct DotScopeSimulation {
         for i in 0..<columns {
             let s0 = max(i - 3, 0) * sub
             let s1 = min((i + 3) * sub, samples - 1)
+            let firstTraceLit = brightness[s0...s1].contains { $0.bitPattern != 0 }
+            let secondTraceLit = brightness[(samples + s0)...(samples + s1)].contains { $0.bitPattern != 0 }
             for j in 0..<rows {
                 let n = j * columns + i
                 var now: Float = 0
                 var total: Float = 0
                 var lit = SIMD2<Float>.zero
                 for k in 0..<2 {
-                    let base = k * samples
-                    var best = Float.greatestFiniteMagnitude
-                    var nearest = i * sub
-                    for s in s0..<s1 {
-                        let ay = ys[base + s]
-                        let dy = ys[base + s + 1] - ay
-                        let px = Float(i) - Float(s) * dx
-                        let py = Float(j) - ay
-                        let t = dotClamp((px * dx + py * dy) / (dx * dx + dy * dy), 0, 1)
-                        let ex = px - t * dx
-                        let ey = py - t * dy
-                        let d2 = ex * ex + ey * ey
-                        if d2 < best {
-                            best = d2
-                            nearest = s
+                    var instant: Float = 0
+                    var core: Float = 0
+                    if k == 0 ? firstTraceLit : secondTraceLit {
+                        let base = k * samples
+                        var best = Float.greatestFiniteMagnitude
+                        var nearest = i * sub
+                        for s in s0..<s1 {
+                            let ay = ys[base + s]
+                            let dy = ys[base + s + 1] - ay
+                            let px = Float(i) - Float(s) * dx
+                            let py = Float(j) - ay
+                            let t = dotClamp((px * dx + py * dy) / (dx * dx + dy * dy), 0, 1)
+                            let ex = px - t * dx
+                            let ey = py - t * dy
+                            let d2 = ex * ex + ey * ey
+                            if d2 < best {
+                                best = d2
+                                nearest = s
+                            }
                         }
+                        let lightness = brightness[base + nearest]
+                        let onBeam = exp(-best / 0.25)
+                        instant = min(onBeam + 0.5 * exp(-best.squareRoot() / 0.8), 1.2) * lightness
+                        core = onBeam * lightness
                     }
-                    let lightness = brightness[base + nearest]
-                    let onBeam = exp(-best / 0.25)
-                    let instant = min(onBeam + 0.5 * exp(-best.squareRoot() / 0.8), 1.2) * lightness
-                    let core = onBeam * lightness
                     let index = k * count + n
                     head[index] = max(head[index] * headKeep, core)
                     tail[index] = max(tail[index] * tailKeep, core)

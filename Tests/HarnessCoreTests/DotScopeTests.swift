@@ -224,6 +224,30 @@ final class DotScopeSimulationTests: XCTestCase {
         XCTAssertEqual(scope.dots[1].x, 0)
     }
 
+    func testAnUnlitBeamStillDecaysBothPhosphorTrails() {
+        var scope = DotScopeSimulation(tuning: fixed())
+        let last = scope.columns - 1
+        let count = scope.dots.count
+        for index in [0, last, count, count + last] {
+            scope.head[index] = 0.5
+            scope.tail[index] = 0.25
+        }
+
+        let interval: Float = 1.0 / 120
+        scope.beam(interval)
+
+        let expectedHead: Float = 0.5 * exp(-interval / DotScopeSimulation.phosphorHead)
+        let expectedTail: Float = 0.25 * exp(-interval / scope.tuning.phosphor)
+        for index in [0, last, count, count + last] {
+            XCTAssertEqual(scope.head[index], expectedHead)
+            XCTAssertEqual(scope.tail[index], expectedTail)
+        }
+        for index in [0, last] {
+            XCTAssertGreaterThan(scope.dots[index].x, 0)
+            XCTAssertEqual(scope.dots[index].y, 0)
+        }
+    }
+
     func testSilenceDrawsARestingBraidAndTheVoiceWidensIt() {
         var quiet = DotScopeSimulation(tuning: fixed())
         run(&quiet, 1.5, recording(0))
