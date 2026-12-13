@@ -68,6 +68,7 @@ public struct BackgroundTask: Equatable, Codable {
     public var source: String?
     public var external: Bool?
     public var backend: String?
+    var retryPrefixLength: Int?
 
     public var isExternal: Bool {
         return external == true
@@ -102,7 +103,15 @@ public struct BackgroundTask: Equatable, Codable {
     }
 
     public var originalPrompt: String {
-        return prompt.components(separatedBy: "\n\nOriginal task:\n").last ?? prompt
+        if let retryPrefixLength {
+            guard retryPrefixLength > 0 else { return prompt }
+            return String(prompt.dropFirst(retryPrefixLength))
+        }
+        guard prompt.hasPrefix("This retries background task #"),
+              let separator = prompt.range(of: "such as sending a finished file.\n\nOriginal task:\n") else {
+            return prompt
+        }
+        return String(prompt[separator.upperBound...])
     }
 
     public var detailJSON: [String: Any] {
@@ -583,7 +592,7 @@ public final class BackgroundTasks {
             }
             delegation = Delegation(agent: agent, caller: previous.delegatedBy ?? BackgroundTasks.mainAssistant, wake: previous.wake ?? true, relay: previous.relay)
         }
-        return start(title: previous.title, prompt: prompt, chat: previous.callerSession, delegation: delegation)
+        return start(title: previous.title, prompt: prompt, chat: previous.callerSession, delegation: delegation, retryPrefixLength: prompt.count - original.count)
     }
 
     public static let mainAssistant = "The user's main assistant"
@@ -604,6 +613,10 @@ public final class BackgroundTasks {
     }
 
     public func start(title rawTitle: String, prompt rawPrompt: String, chat requestedChat: String? = nil, delegation: Delegation? = nil) -> Result<BackgroundTask, HarnessFailure> {
+        return start(title: rawTitle, prompt: rawPrompt, chat: requestedChat, delegation: delegation, retryPrefixLength: 0)
+    }
+
+    private func start(title rawTitle: String, prompt rawPrompt: String, chat requestedChat: String?, delegation: Delegation?, retryPrefixLength: Int) -> Result<BackgroundTask, HarnessFailure> {
         let title = String(rawTitle.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, !prompt.isEmpty else {
@@ -671,6 +684,7 @@ public final class BackgroundTasks {
             return .failure(HarnessFailure("this chain of delegated jobs is already \(depth) levels deep; finish with what you have instead of delegating again"))
         }
         var task = BackgroundTask(id: nextId, title: title, prompt: prompt, chat: chat, startedAt: Date())
+        task.retryPrefixLength = retryPrefixLength
         task.backend = currentBackend
         task.session = session == chat ? nil : session
         if let delegation {
@@ -745,6 +759,7 @@ public final class BackgroundTasks {
         let title = String(rawTitle.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         condition.lock()
         var task = BackgroundTask(id: nextId, title: title, prompt: prompt, chat: chat, startedAt: Date())
+        task.retryPrefixLength = 0
         task.backend = currentBackend
         task.session = session
         task.source = source.isEmpty ? nil : source
