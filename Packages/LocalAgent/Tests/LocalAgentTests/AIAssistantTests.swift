@@ -638,6 +638,20 @@ final class AIAssistantServiceNoteTests: LocalAgentTestCase {
         XCTAssertEqual(checked.note, "✓ Checked by a reviewer agent")
     }
 
+    func testOnlyATerminalNoteMayBeFollowedByWhitespace() {
+        let reply = "Report\n\n_✓ Checked_"
+        for suffix in ["", "\r\n", "\u{00a0}", "\u{2028}\t", "\u{3000}"] {
+            let split = AIAssistantServiceNote.split(reply + suffix)
+            XCTAssertEqual(split.body, "Report")
+            XCTAssertEqual(split.note, "✓ Checked")
+        }
+        for suffix in ["!", "...\n", "\u{301}", "\u{200B}"] {
+            let split = AIAssistantServiceNote.split(reply + suffix)
+            XCTAssertEqual(split.body, reply + suffix)
+            XCTAssertNil(split.note)
+        }
+    }
+
     func testOtherTextIsLeftAlone() {
         for text in ["_✓ Checked by a reviewer agent_", "Use _italic_ here", "Line\n\n_not a note_", "✓ done"] {
             let split = AIAssistantServiceNote.split(text)

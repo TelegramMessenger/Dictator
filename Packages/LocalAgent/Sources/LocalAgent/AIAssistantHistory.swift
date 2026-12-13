@@ -1711,6 +1711,9 @@ public enum AIAssistantServiceNote {
     private static let pattern = try! NSRegularExpression(pattern: "\\n*[ \\t]*_(✓[^_\\n]{1,120})_\\s*\\z")
 
     public static func split(_ text: String) -> (body: String, note: String?) {
+        guard text.unicodeScalars.reversed().first(where: { !$0.properties.isWhitespace }) == "_" else {
+            return (text, nil)
+        }
         let range = NSRange(text.startIndex..., in: text)
         guard let match = pattern.firstMatch(in: text, range: range), let noteRange = Range(match.range(at: 1), in: text), let whole = Range(match.range, in: text) else {
             return (text, nil)
