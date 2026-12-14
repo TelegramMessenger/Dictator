@@ -267,4 +267,15 @@ final class TelegramBotTopicSessionTests: XCTestCase {
         XCTAssertTrue(reply.contains("what's in this topic?"))
         XCTAssertTrue(hermes.requests.contains { $0.header("X-Hermes-Session-Key") == "telegram-chat--268268-topic-7" })
     }
+
+    func testMemoryToolsResolveTheOwnersPrivateBotChatsButNotSharedOnes() {
+        XCTAssertTrue(BackgroundTasks.isAccountChat(TelegramBotRunner.chat))
+        XCTAssertTrue(BackgroundTasks.isAccountChat(TelegramBotRunner.topicChat(77)))
+        XCTAssertTrue(BackgroundTasks.isAccountChat("42-7"))
+        XCTAssertFalse(BackgroundTasks.isAccountChat(TelegramBotRunner.inlineChat))
+        XCTAssertFalse(BackgroundTasks.isAccountChat(TelegramBotRunner.singleUseChat()))
+        XCTAssertFalse(BackgroundTasks.isAccountChat(TelegramBotRunner.groupChat(-1001, thread: nil)))
+        XCTAssertFalse(BackgroundTasks.isAccountChat("agent-1-100"))
+        XCTAssertFalse(BackgroundTasks.isDeliverable(TelegramBotRunner.chat))
+    }
 }

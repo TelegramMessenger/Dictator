@@ -546,7 +546,7 @@ extension Harness {
             proxy.gmailConnector = GmailConnector(isConfigured: { [weak self] in self?.gmail.isConfigured ?? false }, isSignedIn: { [weak self] in self?.gmail.isSignedIn ?? false }, signIn: { [weak self] in self?.signInGmailInBackground() })
             proxy.loops = loops
             proxy.tools.register("memory", AccountMemoryTools { [weak self] tool in
-                guard let self, let origin = self.tasks.reportChat(tool: tool), let chat = self.telegramAccountChat(origin) else { return nil }
+                guard let self, let origin = self.tasks.accountChat(tool: tool), let chat = self.telegramAccountChat(origin) else { return nil }
                 let store = self.accountMemories.store(chat: chat)
                 return MemoryToolHandler(memory: store.memory, deep: store.deep) { [weak self] in
                     self?.reviewMemory(store.memory, usage: store.usage) ?? .failure(HarnessFailure("the agent isn't running"))

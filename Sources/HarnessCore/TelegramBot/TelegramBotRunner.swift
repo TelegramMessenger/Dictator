@@ -127,6 +127,10 @@ public final class TelegramBotRunner {
         return chats.contains(key) || isSingleUse(key) || isGroupChat(key) || isTopicChat(key)
     }
 
+    public static func isOwnerPrivateChat(_ key: String) -> Bool {
+        return key == chat || isTopicChat(key)
+    }
+
     public static func isOwnerSession(_ key: String) -> Bool {
         return key == chat || isGroupChat(key) || isTopicChat(key)
     }
