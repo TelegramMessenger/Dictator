@@ -17,9 +17,9 @@ extension Harness {
         if let session, let handled = telegramBot?.askInPlace(session: session, title: title, text: text) {
             return handled == true ? "once" : "deny"
         }
-        guard let chat, TelegramAccount.id(chat) != nil else { return "deny" }
+        guard let chat, let account = telegramAccountChat(chat) else { return "deny" }
         let always = approval.alwaysChoice != nil && !isLockdown ? CoreL10n.tr("telegramBotConfirm.always.allow") : nil
-        let answer = broker.approve(title: title, text: text, account: chat, always: always)
+        let answer = broker.approve(title: title, text: text, account: account, always: always)
         if answer == .unavailable {
             return confirmMacScript(MacConfirmation(script: "agent-command", title: title, text: text, remembers: false)) ? "once" : "deny"
         }

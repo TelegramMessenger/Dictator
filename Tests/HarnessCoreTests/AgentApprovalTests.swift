@@ -121,4 +121,32 @@ final class AgentApprovalTests: XCTestCase {
         lock.unlock()
         XCTAssertEqual(macAsked, 0)
     }
+
+    func testACommandFromTheOwnersPrivateBotChatAsksTheOwnerInsteadOfBeingDenied() throws {
+        let secrets = SecretStore(service: "org.telegram.agent-harness.tests.agent-approval-bot.\(getpid())")
+        let botSecrets = KeychainTelegramBotSecrets(store: secrets)
+        try botSecrets.setOwner(TelegramBotOwner(userId: 438078, chatId: 438078, name: "Alex", username: "alex", paired: Date()))
+        defer { try? botSecrets.setOwner(nil) }
+        let harness = try Harness(paths: HarnessPaths(root: folder), secrets: secrets)
+        harness.handlesSignals = false
+        harness.telegramBot.startIfEnabled()
+        XCTAssertEqual(harness.telegramBot.status.owner?.userId, 438078)
+        var seen: [[String: Any]] = []
+        let lock = NSLock()
+        let app = FakeApp(broker: harness.broker) { request in
+            lock.lock()
+            defer { lock.unlock() }
+            seen.append(request.json["params"] as? [String: Any] ?? [:])
+            return .success(Data(#"{"approved":true}"#.utf8))
+        }
+        defer { app.stop() }
+        app.waitUntilConnected()
+        harness.confirmMacScript = { _ in false }
+        let approval = AgentApproval(runId: "chatcmpl-b", requestId: "p2", command: "python3 chart.py", description: "runs a script", choices: ["once", "deny"])
+        XCTAssertEqual(harness.commandApproval(key: TelegramBotRunner.chat, approval), "once")
+        lock.lock()
+        XCTAssertEqual(seen.count, 1)
+        XCTAssertEqual(seen.first?["_account"] as? String, "438078")
+        lock.unlock()
+    }
 }
