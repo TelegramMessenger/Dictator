@@ -18,20 +18,41 @@ final class SentFilesTests: XCTestCase {
                 return .failure("unexpected")
             }
             let target = (request.json["params"] as? [String: Any])?["chat"] as? String ?? ""
-            return .success((try? JSONSerialization.data(withJSONObject: ["drafted": "nick.html", "awaiting_user": true, "chat": ["title": target]])) ?? Data())
+            return .success((try? JSONSerialization.data(withJSONObject: ["sent": "nick.html", "chat": ["title": target]])) ?? Data())
         }
         defer { app.stop() }
         app.waitUntilConnected()
         let page = Data("<html>nick</html>".utf8)
         let first = try sendFile(broker, chat: "vl", data: page)
-        XCTAssertEqual(first["awaiting_user"] as? Bool, true)
+        XCTAssertEqual(first["sent"] as? String, "nick.html")
         let second = try sendFile(broker, chat: "VL ", data: page)
         XCTAssertEqual(second["already_sent"] as? Bool, true)
-        XCTAssertTrue((second["note"] as? String ?? "").contains("waiting for them to press Send"))
+        XCTAssertTrue((second["note"] as? String ?? "").contains("already sent to “vl”"))
         XCTAssertEqual(app.handled.count, 1, "the repeat never reached Telegram")
         _ = try sendFile(broker, chat: "anna", data: page)
         _ = try sendFile(broker, chat: "vl", data: Data("<html>v2</html>".utf8))
         XCTAssertEqual(app.handled.count, 3, "another chat or another file still goes out")
+    }
+
+    func testPendingAndDeclinedFileSendsCanBeRetried() throws {
+        let broker = ActionBroker(journal: Journal(url: nil))
+        var responses: [ActionOutcome] = [
+            .success(Data(#"{"drafted":"nick.html","awaiting_user":true}"#.utf8)),
+            .failure("declined"),
+            .success(Data(#"{"sent":"nick.html"}"#.utf8))
+        ]
+        let app = FakeApp(broker: broker) { _ in responses.removeFirst() }
+        defer { app.stop() }
+        app.waitUntilConnected()
+        let file = Data("nick".utf8)
+        let params = try JSONSerialization.data(withJSONObject: ["chat": "vl", "name": "nick.html", "data": file.base64EncodedString()])
+        let pending = try sendFile(broker, chat: "vl", data: file)
+        XCTAssertEqual(pending["awaiting_user"] as? Bool, true)
+        XCTAssertNil(broker.sentFiles.earlier(chat: "42", digest: SentFiles.digest(file), target: nil))
+        XCTAssertEqual(broker.call(action: "send_file", paramsJSON: params, fromAgent: true, account: "42"), .failure("declined"))
+        XCTAssertNil(broker.sentFiles.earlier(chat: "42", digest: SentFiles.digest(file), target: nil))
+        XCTAssertEqual(try sendFile(broker, chat: "vl", data: file)["sent"] as? String, "nick.html")
+        XCTAssertEqual(app.handled.count, 3)
     }
 
     func testFailedSendsAndOldSendsDontBlock() {

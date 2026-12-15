@@ -43,13 +43,12 @@ public final class SentFiles {
 
     static let inChat = "This file is already in the user's chat: it was sent there as an attachment a moment ago. Nothing was sent again; don't send it another way, just mention it's in the chat."
 
-    static func telegramNote(_ body: Data) -> String {
-        let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+    static func telegramNote(_ body: Data) -> String? {
+        guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+              object["awaiting_user"] as? Bool != true,
+              object["sent"] is String || object["sent"] as? Bool == true else { return nil }
         let title = (object["chat"] as? [String: Any])?["title"] as? String
         let place = title.map { "“\($0)”" } ?? "that chat"
-        if object["awaiting_user"] as? Bool == true {
-            return "This file is already in the user's chat as a draft for \(place) with Send and Forward buttons, waiting for them to press Send. Nothing was sent again; don't send it another way, just tell them it's waiting for their Send."
-        }
-        return "This file was already sent to \(place) a moment ago, and its card is in the user's chat. Nothing was sent again; don't send it another way."
+        return "This file was already sent to \(place) a moment ago. Nothing was sent again; don't send it another way."
     }
 }

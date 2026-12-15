@@ -1100,12 +1100,13 @@ extension BackgroundTasksTests {
             return XCTFail("a different file is sent")
         }
         XCTAssertEqual(inbox.files.count, 2)
-        ledger.note(chat: "42", digest: SentFiles.digest(Data("draft".utf8)), target: "vl", text: SentFiles.telegramNote(Data("{\"awaiting_user\":true,\"chat\":{\"title\":\"vl\"}}".utf8)))
-        guard case let .success(draftNote?) = tasks.sendFile(name: "draft.txt", data: Data("draft".utf8), caption: "") else {
-            return XCTFail("a file already drafted for another chat isn't attached here again")
+        let sent = Data("sent".utf8)
+        let telegramNote = try XCTUnwrap(SentFiles.telegramNote(Data(#"{"sent":"file.txt","chat":{"title":"vl"}}"#.utf8)))
+        ledger.note(chat: "42", digest: SentFiles.digest(sent), target: "vl", text: telegramNote)
+        guard case let .success(previous?) = tasks.sendFile(name: "file.txt", data: sent, caption: "") else {
+            return XCTFail("a file already sent to another chat should be recognized")
         }
-        XCTAssertTrue(draftNote.contains("waiting for them to press Send"))
-        XCTAssertTrue(draftNote.contains("“vl”"))
+        XCTAssertEqual(previous, telegramNote)
         XCTAssertEqual(inbox.files.count, 2)
         _ = link.cancel(chat: "42")
     }

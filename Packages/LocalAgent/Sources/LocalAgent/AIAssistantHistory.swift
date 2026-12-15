@@ -131,6 +131,14 @@ public struct AIAssistantRecord: Codable, Equatable {
             return mimeType.hasPrefix("image/") && !mimeType.contains("svg") && !imageMetadataPrepared
         }
 
+        mutating func prepareImageMetadataSynchronously() {
+            guard needsImageMetadata else { return }
+            let size = pixelSize
+            imageWidth = size?.width
+            imageHeight = size?.height
+            imageMetadataPrepared = true
+        }
+
         public func prepareImageMetadata(client: ImageDecodeClient = .shared, completion: @escaping (IncomingFile) -> Void) {
             client.decode(data, options: ImageDecodeOptions(probeOnly: true)) { metadata in
                 var result = self

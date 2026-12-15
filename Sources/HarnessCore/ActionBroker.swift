@@ -303,8 +303,8 @@ public final class ActionBroker {
             return send(action: action, paramsJSON: data, timeout: timeout, transferFiles: transferFiles)
         }
         let outcome = send(action: action, paramsJSON: data, timeout: timeout, transferFiles: transferFiles)
-        if case let .success(body) = outcome {
-            sentFiles.note(chat: file.chat, digest: file.digest, target: file.target, text: SentFiles.telegramNote(body))
+        if case let .success(body) = outcome, let note = SentFiles.telegramNote(body) {
+            sentFiles.note(chat: file.chat, digest: file.digest, target: file.target, text: note)
         }
         return outcome
     }
