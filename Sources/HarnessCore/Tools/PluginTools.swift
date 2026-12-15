@@ -34,9 +34,9 @@ extension ToolCatalog {
     ])
 
     public static let macMCP = ToolService(id: "macmcp", instructions: "MCP servers the user connected in Dictator: apps on their Mac (Blender, a shared folder, a browser) and online apps added by address (remote MCP servers such as Notion or Linear), connected by the user or by you with their approval, and gated by their rules. Their tools are reached only through list_mac_tools and call_mac_tool. Files they create stay on the Mac: bring them into your VM with get_mac_file, then send them to the user with mcp__widgets__send_file. For 3D work (Blender) export .usdz (or .obj/.stl) next to any render so the user gets a model they can rotate in the chat.", unavailable: "Mac MCP servers are not available", timeout: 330, tools: [
-        tool("list_mac_tools", "MCP servers and online apps the user connected in Dictator (for example Blender, a shared folder, a browser on the Mac, or a remote MCP server added by its address), each with its tools, their input schemas and the user's rule: allow runs, confirm asks the user first. Call it before call_mac_tool; servers can be added at any time.", [:]),
-        tool("call_mac_tool", "Call a tool of an MCP server or online app the user connected in Dictator. It runs outside your VM, through the Mac, under the user's rules.",
-             ["server": ["type": "string", "description": "Server id from list_mac_tools."], "tool": ["type": "string", "description": "Tool name from list_mac_tools."], "arguments": ["type": "object", "additionalProperties": true, "description": "Arguments matching the tool's inputSchema."]], required: ["server", "tool"]),
+        tool("list_mac_tools", "MCP servers and online apps the user connected in Dictator (for example Blender, a shared folder, a browser on the Mac, or a remote MCP server added by its address), each with its tools, their input schemas and the user's rule: allow runs, confirm asks the user first. After outside input, a tool that can make changes also needs confirmation. Check the installed plugin ids here before offering add_mac_server. disabled_tools lists names set to Never.", [:]),
+        tool("call_mac_tool", "Call a tool of an MCP server or online app the user connected in Dictator. It runs outside your VM, through the Mac, under the user's rules. If confirmation is pending, check the returned request id to collect the original call.",
+             ["request": ["type": "string", "description": "Check the existing request with this id. Omit arguments when checking."], "server": ["type": "string", "description": "Server id from list_mac_tools."], "tool": ["type": "string", "description": "Tool name from list_mac_tools."], "arguments": ["type": "object", "additionalProperties": true, "description": "Arguments matching the tool's inputSchema."]], required: ["server", "tool"]),
         tool("get_mac_file", "Copy a file from the user's Mac into your VM (~/mac-files), for example a render, export or screenshot a Mac tool just made, so you can send it to the user with mcp__widgets__send_file, read or edit it. Every file needs the user's approval on the Mac, even one a Mac tool just made or named. Up to 40 MB; ~/Library and key folders are never available.",
              ["path": ["type": "string", "description": "Full path on the Mac, e.g. /Users/name/blender-output/cat.png."]], required: ["path"]),
         tool("render_on_mac", "Render a Blender scene on the user's Mac with its GPU (Metal) instead of in your VM, which has no GPU and renders slowly on the CPU. Give a .blend saved in your VM, or a .py script that builds the scene with bpy (a script asks the user on the Mac before it runs; a .blend runs with its scripts disabled). Waits up to 4.5 minutes and returns the image in ~/mac-files; longer renders return a job to wait for with mac_render_status. Prefer it over rendering in the VM for anything beyond a quick preview. Send the image with mcp__widgets__send_file.",
@@ -487,13 +487,16 @@ final class PluginToolHandler: ToolHandler {
 
 final class MacMCPToolHandler: ToolHandler {
     private let servers: MacMCPServers
+    private let requests = MacToolRequests()
+    private let lockdown: () -> Bool
 
     private let calendar: () -> CalendarToolBackend?
 
     private let apps: () -> [MacAppPlugin: MacAppTools]
 
-    init(servers: MacMCPServers, apps: @escaping () -> [MacAppPlugin: MacAppTools] = { [:] }, calendar: @escaping () -> CalendarToolBackend? = { nil }) {
+    init(servers: MacMCPServers, lockdown: @escaping () -> Bool = { false }, apps: @escaping () -> [MacAppPlugin: MacAppTools] = { [:] }, calendar: @escaping () -> CalendarToolBackend? = { nil }) {
         self.servers = servers
+        self.lockdown = lockdown
         self.apps = apps
         self.calendar = calendar
     }
@@ -528,7 +531,7 @@ final class MacMCPToolHandler: ToolHandler {
             if let entry = calendar()?.catalogEntry {
                 catalog.append(entry)
             }
-            var result: [String: Any] = ["servers": catalog]
+            var result: [String: Any] = ["installed_plugin_ids": catalog.compactMap { $0["id"] as? String }, "servers": catalog]
             if catalog.isEmpty {
                 result["note"] = "No MCP servers are connected yet. Offer one from list_plugins (mac_servers) and add it with mcp__harness__add_mac_server, or the user adds one in Dictator → Plugins."
             }
@@ -539,6 +542,14 @@ final class MacMCPToolHandler: ToolHandler {
             guard !server.isEmpty, !name.isEmpty else {
                 return .fail("expected {server, tool, arguments}")
             }
+            let session = arguments.optionalString(MacToolRequests.sessionParameter)
+            let owner = session.map { MacToolRequests.Owner(session: $0, server: server, tool: name) }
+            if arguments["request"] != nil {
+                guard let request = arguments.optionalString("request"), let owner else {
+                    return .fail("Expected a Mac tool request id in its original conversation.")
+                }
+                return requests.status(request, owner: owner)
+            }
             let input = arguments["arguments"] as? [String: Any] ?? [:]
             if let app = MacAppPlugin(rawValue: server) {
                 guard arguments["arguments"] == nil || arguments["arguments"] is [String: Any] else { return .fail(MacToolField.invalid("arguments").message) }
@@ -547,11 +558,19 @@ final class MacMCPToolHandler: ToolHandler {
             if server == GoogleCalendarTools.serverID {
                 return calendar()?.call(name, ToolArguments(input)) ?? .fail("Open Dictator → Plugins → Calendar → Connect.")
             }
-            switch servers.call(server: server, tool: name, arguments: input, askAllowed: MacMCPToolHandler.hostTrust(arguments).forcesAsking) {
-            case let .success(text):
-                return .ok(text)
-            case let .failure(error):
-                return .fail(error.message)
+            do {
+                let call = try servers.prepareCall(server: server, tool: name, arguments: input, askAllowed: Self.hostTrust(arguments).forcesAsking)
+                if let prompt = call.prompt {
+                    if let owner {
+                        return requests.start(call, prompt: prompt, owner: owner, confirm: servers.confirm, lockdown: lockdown)
+                    }
+                    guard servers.confirm(prompt) else { return .fail(call.declined().message) }
+                }
+                return MacToolRequests.perform(call.run)
+            } catch let error as MacMCPServers.LookupFailure {
+                return MacToolRequests.refusal(error)
+            } catch {
+                return .fail(String(describing: error))
             }
         case "render_on_mac":
             guard let data = Data(base64Encoded: arguments.string("data")), !data.isEmpty else {

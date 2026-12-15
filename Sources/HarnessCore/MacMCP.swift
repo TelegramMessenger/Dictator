@@ -797,6 +797,7 @@ public final class MacMCPServers {
             return racing
         }
         clients[server.id] = client
+        toolCache[server.id] = nil
         startFailures.removeValue(forKey: server.id)
         lock.unlock()
         journal.log("mcp", "\(server.id) \(server.isRemote ? "connected" : "started")")
@@ -973,8 +974,13 @@ public final class MacMCPServers {
             return .failure(HarnessFailure("\(server.name) is turned off in Dictator"))
         }
         do {
-            let tools = try client(for: server).tools()
+            let connection = try client(for: server)
+            let tools = try connection.tools()
             lock.lock()
+            guard clients[server.id] === connection else {
+                lock.unlock()
+                throw HarnessFailure(CoreL10n.message("mcp.configurationChanged"))
+            }
             toolCache[server.id] = tools
             lastChallenge[server.id] = nil
             lock.unlock()
@@ -1000,6 +1006,7 @@ public final class MacMCPServers {
             }
             switch tools(server.id) {
             case let .success(tools):
+                json["disabled_tools"] = tools.filter { server.rule(for: $0.name) == "deny" }.map(\.name)
                 json["tools"] = tools.filter { server.rule(for: $0.name) != "deny" }.map { tool -> [String: Any] in
                     var value = tool.json
                     value["rule"] = server.rule(for: tool.name)
@@ -1013,22 +1020,61 @@ public final class MacMCPServers {
     }
 
     public func call(server id: String, tool: String, arguments: [String: Any], askAllowed: Bool = false) -> Result<String, HarnessFailure> {
+        do {
+            let call = try prepareCall(server: id, tool: tool, arguments: arguments, askAllowed: askAllowed)
+            if let prompt = call.prompt, !confirm(prompt) {
+                throw call.declined()
+            }
+            return .success(try call.run())
+        } catch {
+            return .failure((error as? HarnessFailure) ?? HarnessFailure(error))
+        }
+    }
+
+    struct Call {
+        let prompt: MacConfirmation?
+        let declined: () -> HarnessFailure
+        let execute: (@escaping (ToolProgressUpdate) -> Void) throws -> String
+
+        func run() throws -> String {
+            try execute { ToolProgress.report(MCPProgress.tools, $0) }
+        }
+    }
+
+    struct LookupFailure: Error, CustomStringConvertible {
+        let status: String
+        let description: String
+    }
+
+    func prepareCall(server id: String, tool: String, arguments: [String: Any], askAllowed: Bool) throws -> Call {
         var arguments = arguments
         arguments.removeValue(forKey: MacControl.agentArgument)
         guard let server = find(id) else {
-            return .failure(HarnessFailure("no MCP server \(id); call list_mac_tools"))
+            throw LookupFailure(status: "unknown_server", description: "No such MCP server \(id). Call list_mac_tools.")
         }
         guard server.enabled else {
-            return .failure(HarnessFailure("\(server.name) is turned off in Dictator"))
-        }
-        if let issue = server.environmentIssue {
-            journal.log("mcp", "\(server.id) refused to start: \(issue.message)")
-            return .failure(issue)
+            throw LookupFailure(status: "server_disabled", description: "\(server.name) is turned off in Dictator.")
         }
         let rule = server.rule(for: tool)
         if rule == "deny" {
             journal.log("mcp", "\(server.id).\(tool) denied by the user's rule")
-            return .failure(HarnessFailure(MacMCPServers.neverMessage(server: server, tool: tool)))
+            throw LookupFailure(status: "disabled_by_rule", description: Self.neverMessage(server: server, tool: tool))
+        }
+        if let issue = server.environmentIssue {
+            journal.log("mcp", "\(server.id) refused to start: \(issue.message)")
+            throw issue
+        }
+        let listedConnection: MCPConnection?
+        let inventory: [MacMCPTool]
+        if !server.isRemote, server.command == MacControl.selfCommand, server.args == [MacControl.serveArgument] {
+            listedConnection = nil
+            inventory = MCPResults.tools(["tools": MacControl.tools])
+        } else {
+            listedConnection = try client(for: server)
+            inventory = try cachedTools(server.id) ?? tools(server.id).get()
+        }
+        guard let declared = inventory.first(where: { $0.name == tool }) else {
+            throw LookupFailure(status: "unknown_tool", description: "No such tool \(tool) on \(server.id). Call list_mac_tools.")
         }
         if MacMCPServers.needsAccessibility(server, tool: tool), !hasAccessibility() {
             accessibilityLock.lock()
@@ -1036,40 +1082,56 @@ public final class MacMCPServers {
             accessibilityLock.unlock()
             guard granted else {
                 journal.log("mcp", "\(server.id).\(tool) needs Accessibility for Dictator")
-                return .failure(HarnessFailure("Dictator doesn't have Accessibility permission yet, so \(server.name) can't see or use apps. Dictator asked the user and opened System Settings → Privacy & Security → Accessibility. Tell the user to turn on \(AppName.listed()) there, and try again once they say it's on."))
+                throw HarnessFailure("Dictator doesn't have Accessibility permission yet, so \(server.name) can't see or use apps. Dictator asked the user and opened System Settings → Privacy & Security → Accessibility. Tell the user to turn on \(AppName.listed()) there, and try again once they say it's on.")
             }
             journal.log("mcp", "Accessibility is on for Dictator")
         }
-        let declaredReadOnly = cachedTools(server.id)?.first { $0.name == tool }?.readOnly ?? false
-        if rule == "confirm" || (askAllowed && !declaredReadOnly) {
-            let summary = (try? JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-            guard confirm(MacConfirmation(script: "mcp:\(server.id).\(tool)", title: "\(server.name): \(tool)", text: summary, remembers: !askAllowed)) else {
-                journal.log("mcp", "\(server.id).\(tool) declined")
-                return .failure(HarnessFailure("the user declined \(server.name) → \(tool)"))
-            }
+        let connection = try listedConnection ?? client(for: server)
+        let prompt: MacConfirmation?
+        if rule == "confirm" || (askAllowed && !declared.readOnly) {
+            let summary = try JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys])
+            prompt = MacConfirmation(script: "mcp:\(server.id).\(tool)", title: "\(server.name): \(tool)", text: String(decoding: summary, as: UTF8.self), remembers: !askAllowed)
+        } else {
+            prompt = nil
         }
-        do {
-            let client = try self.client(for: server)
-            journal.log("mcp", "\(server.id).\(tool) called")
-            var forwarded = arguments
-            if MacMCPServers.needsAccessibility(server, tool: tool), let caller = caller() {
-                forwarded[MacControl.agentArgument] = ["id": caller.id, "label": caller.title ?? ""]
-            }
-            let title = "\(server.name) · \(MCPProgress.humanize(tool))"
-            ToolProgress.report(MCPProgress.tools, ToolProgressUpdate(text: "", title: title))
-            var result = try MCPProgress.with({ update in
-                ToolProgress.report(MCPProgress.tools, ToolProgressUpdate(text: update.text, title: title, fraction: update.fraction, done: update.done, total: update.total))
-            }) {
-                try callApproving(client, server: server, tool: tool, arguments: forwarded)
-            }
-            if result.isError, XcodeAutopilot.handles(server), tool == XcodeAutopilot.openTool, XcodeAutopilot.stillResolving(result.text) {
-                result = ("Opened. Xcode is still loading the project; the other Xcode tools work now.", false)
-            }
-            let text = Self.clippedResult(result.text)
-            return result.isError ? .failure(HarnessFailure(text.isEmpty ? "\(tool) failed" : text)) : .success(text)
-        } catch {
-            return .failure((error as? HarnessFailure) ?? HarnessFailure(error))
+        if MacMCPServers.needsAccessibility(server, tool: tool), let caller = caller() {
+            arguments[MacControl.agentArgument] = ["id": caller.id, "label": caller.title ?? ""]
         }
+        return Call(prompt: prompt, declined: { [journal] in
+            journal.log("mcp", "\(server.id).\(tool) declined")
+            return HarnessFailure("the user declined \(server.name) → \(tool)")
+        }, execute: { [self] report in
+            try execute(connection, server: server, tool: tool, arguments: arguments, approved: prompt != nil, report: report)
+        })
+    }
+
+    private func execute(_ connection: MCPConnection, server: MacMCPServer, tool: String, arguments: [String: Any], approved: Bool, report: @escaping (ToolProgressUpdate) -> Void) throws -> String {
+        let current = lock.withLock {
+            clients[server.id] === connection ? stored.servers.first { $0.id == server.id } : nil
+        }
+        guard let current, current.enabled, current.hasSameLaunch(as: server) else {
+            throw HarnessFailure(CoreL10n.message("mcp.configurationChanged"))
+        }
+        if current.rule(for: tool) == "deny" {
+            throw LookupFailure(status: "disabled_by_rule", description: Self.neverMessage(server: current, tool: tool))
+        }
+        guard approved || current.rule(for: tool) == "allow" else {
+            throw HarnessFailure(CoreL10n.message("mcp.configurationChanged"))
+        }
+        journal.log("mcp", "\(server.id).\(tool) called")
+        let title = "\(server.name) · \(MCPProgress.humanize(tool))"
+        report(ToolProgressUpdate(text: "", title: title))
+        var result = try MCPProgress.with({ update in
+            report(ToolProgressUpdate(text: update.text, title: title, fraction: update.fraction, done: update.done, total: update.total))
+        }) {
+            try callApproving(connection, server: server, tool: tool, arguments: arguments)
+        }
+        if result.isError, XcodeAutopilot.handles(server), tool == XcodeAutopilot.openTool, XcodeAutopilot.stillResolving(result.text) {
+            result = ("Opened. Xcode is still loading the project; the other Xcode tools work now.", false)
+        }
+        let text = Self.clippedResult(result.text)
+        if result.isError { throw HarnessFailure(text.isEmpty ? "\(tool) failed" : text) }
+        return text
     }
 
     private static func clippedResult(_ text: String) -> String {
@@ -1153,7 +1215,7 @@ public final class MacMCPServers {
     }
 
     public static func neverMessage(server: MacMCPServer, tool: String) -> String {
-        return "\(server.name) → \(tool) is set to Never by the user, so it was refused without asking. Don't retry it; tell the user they can change it in Dictator → Plugins → \(server.name), where each tool is set to Allow, Ask or Never."
+        return "\(server.name) → \(tool) is disabled by rule (set to Never). The user can change it in Dictator → Plugins → \(server.name), where each tool is set to Allow, Ask or Never."
     }
 
     public func fetchFile(_ path: String) -> Result<[String: Any], HarnessFailure> {

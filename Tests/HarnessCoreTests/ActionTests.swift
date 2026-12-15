@@ -777,6 +777,40 @@ final class TelegramMCPServerTests: WidgetCompilerTestCase {
         XCTAssertEqual((replies[3]["error"] as? [String: Any])?["code"] as? Int, -32601)
     }
 
+    func testMacGatewayLookupRefusalsDoNotCountTowardTheHermesPause() throws {
+        let servers = MacMCPServers(url: nil, journal: Journal(url: nil))
+        defer { servers.stopAll() }
+        _ = try servers.save(MacMCPServer(id: "echo", name: "Echo", command: "python3", args: ["-c", MacMCPServerProcessTests.server], rules: ["echo": "allow", "token": "deny", "broken": "allow", "missing": "allow"])).get()
+        servers.confirm = { _ in XCTFail("These calls must not ask for confirmation"); return false }
+        proxy.macMCP = servers
+        let names = ["token", "missing", "token", "missing", "echo", "broken", "broken", "broken"]
+        let calls: [[String: Any]] = names.enumerated().map { index, name in
+            ["id": index + 1, "method": "tools/call", "params": ["name": "call_mac_tool", "arguments": ["server": "echo", "tool": name, "arguments": ["text": "hello"]]]]
+        }
+        let replies = try runServer(calls, service: "macmcp")
+        XCTAssertEqual(replies.count, names.count)
+        var consecutiveErrors = 0
+        for (name, reply) in zip(names, replies) {
+            let (content, isError) = text(reply)
+            consecutiveErrors = isError ? consecutiveErrors + 1 : 0
+            switch name {
+            case "token", "missing":
+                let status = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(content.utf8)) as? [String: String])
+                XCTAssertFalse(isError)
+                XCTAssertNil(status["error"])
+                XCTAssertEqual(status["status"], name == "token" ? "disabled_by_rule" : "unknown_tool")
+                XCTAssertTrue(status["message"]?.contains(name == "token" ? "set to Never" : "Call list_mac_tools") == true)
+            case "echo":
+                XCTAssertEqual(consecutiveErrors, 0)
+                XCTAssertEqual(content, #""hello""#)
+            default:
+                XCTAssertTrue(isError)
+                XCTAssertEqual(content, "broken on purpose")
+            }
+        }
+        XCTAssertEqual(consecutiveErrors, 3)
+    }
+
     private func answering(_ chat: String, _ text: String) -> AgentLink {
         let hermes = FakeHermes()
         hermes.hang = true

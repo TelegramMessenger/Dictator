@@ -386,7 +386,6 @@ final class ClaudeCodeHostRunTests: XCTestCase {
             print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
         """.write(to: script, atomically: true, encoding: .utf8)
         _ = try servers.save(MacMCPServer(id: "box", name: "Box", command: "python3", args: [script.path], rules: ["run": "allow", "peek": "allow"])).get()
-        _ = try servers.tools("box").get()
     }
 
     private func macTool(_ name: String, _ extra: [String: Any] = [:], fromUser: Bool = false) -> [String: Any]? {
@@ -394,6 +393,15 @@ final class ClaudeCodeHostRunTests: XCTestCase {
         extra.forEach { arguments[$0.key] = $0.value }
         let data = try! JSONSerialization.data(withJSONObject: arguments)
         return router.call(service: "macmcp", tool: "call_mac_tool", body: data, fromUser: fromUser)?.body
+    }
+
+    func testAllowedReadOnlyMacToolUsesItsDeclarationOnTheFirstGatewayCall() throws {
+        try macToolServer()
+        defer { servers.stopAll() }
+        taint(session)
+        XCTAssertNil(servers.cachedTools("box"))
+        XCTAssertEqual(macTool("peek")?["result"] as? String, "done peek")
+        XCTAssertTrue(prompts.isEmpty)
     }
 
     func testAnAllowedMacToolThatChangesThingsAsksInATaintedConversation() throws {

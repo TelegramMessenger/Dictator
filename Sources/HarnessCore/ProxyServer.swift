@@ -138,7 +138,7 @@ public final class ProxyServer {
 
     public var macMCP: MacMCPServers? {
         didSet {
-            tools.register("macmcp", macMCP.map { servers in MacMCPToolHandler(servers: servers, apps: { [weak self] in self?.macApps ?? [:] }, calendar: { [weak self] in self?.activeCalendar }) })
+            tools.register("macmcp", macMCP.map { servers in MacMCPToolHandler(servers: servers, lockdown: { [weak self] in self?.tools.lockdown() ?? true }, apps: { [weak self] in self?.macApps ?? [:] }, calendar: { [weak self] in self?.activeCalendar }) })
         }
     }
 
@@ -786,6 +786,12 @@ public final class ProxyServer {
                 return
             }
             var json = tools.lockdown() ? LockdownPolicy.json(service) : service.json
+            if service.id == "macmcp", var listed = json["tools"] as? [[String: Any]],
+               let index = listed.firstIndex(where: { $0["name"] as? String == "list_mac_tools" }),
+               let description = listed[index]["description"] as? String, let servers = macMCP?.all, !servers.isEmpty {
+                listed[index]["description"] = description + " Installed plugin ids include " + servers.map(\.id).sorted().joined(separator: ", ") + "."
+                json["tools"] = listed
+            }
             if service.id == "telegram", let offered = tools.appTools(), let listed = json["tools"] as? [[String: Any]] {
                 json["tools"] = listed.filter { tool in
                     guard let name = tool["name"] as? String, TelegramCatalog.tool(name) != nil else { return true }
