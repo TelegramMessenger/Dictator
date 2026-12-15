@@ -404,6 +404,33 @@ final class AIAssistantConnectionTests: LocalAgentTestCase {
         XCTAssertEqual(launches, 2, "dying again right after that relaunch waits again")
     }
 
+    func testAHarnessThatQuitIsNotRelaunchedByALeftoverSharedSocketButACrashedOneIs() {
+        let leftoverShared = ScriptedAgentServer("quit-shared")
+        defer { leftoverShared.stop() }
+        let crashed = ScriptedAgentServer("quit-primary")
+        defer { crashed.stop() }
+        var primary = NSTemporaryDirectory() + "absent-\(UUID().uuidString).sock"
+        let defaults = UserDefaults(suiteName: "ai-assistant-tests-\(UUID().uuidString)")!
+        let service = AIAssistantService(defaults: defaults, passcodeGate: LocalAgentPasscodeGate(locked: false), makeClient: {
+            LocalAgentClient(socketPath: [primary, leftoverShared.path].first(where: LocalAgentClient.isSocket) ?? primary, requirement: nil)
+        })
+        service.primarySocket = { primary }
+        service.isEnabled = true
+        var launches = 0
+        service.relaunchHarness = { launches += 1 }
+
+        service.poll()
+        drainMain()
+        XCTAssertEqual(service.currentConnection, .notRunning)
+        XCTAssertEqual(launches, 0, "a quit removes the harness socket; a shared socket it never served refuses but is no crash")
+
+        primary = crashed.path
+        service.poll()
+        drainMain()
+        XCTAssertEqual(service.currentConnection, .notRunning)
+        XCTAssertEqual(launches, 1, "a crash leaves the harness socket behind, and that still brings the harness back")
+    }
+
     func testTheSwitchSurvivesAnUnverifiedPairing() {
         let unverified = LocalAgentStatus(["phase": "ready", "paired": false, "pairing": "unverified"])
         XCTAssertTrue(unverified.assistantEnabled(current: true))
