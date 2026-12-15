@@ -12,6 +12,28 @@ final class DictationAudioTests: XCTestCase {
         XCTAssertNoThrow(try HarnessObjC.catching {})
     }
 
+    func testARebuildKeepsTheOldEngineUntilDeviceChangesSettle() {
+        let microphone = DictationMicrophone()
+        microphone.retirementDelay = .milliseconds(400)
+        weak var old: AVAudioEngine?
+        microphone.queue.sync {
+            autoreleasepool {
+                microphone.prepare()
+                microphone.rebuild()
+                old = microphone.retiredEngines.first
+            }
+        }
+        XCTAssertNotNil(old)
+        Thread.sleep(forTimeInterval: 0.25)
+        microphone.queue.sync { microphone.devicesChanged("device list changed") }
+        Thread.sleep(forTimeInterval: 0.25)
+        microphone.queue.sync { XCTAssertEqual(microphone.retiredEngines.count, 1) }
+        XCTAssertNotNil(old)
+        let released = expectation(for: NSPredicate { _, _ in microphone.queue.sync { microphone.retiredEngines.isEmpty } }, evaluatedWith: nil)
+        wait(for: [released], timeout: 5)
+        XCTAssertNil(old)
+    }
+
     let ms = DictationClock.millisecond
 
     func tone(_ amplitude: Float, _ count: Int, frequency: Float = 220, rate: Float = 16_000) -> [Float] {

@@ -704,6 +704,9 @@ public final class DictationMicrophone: @unchecked Sendable {
     public var isCapturing: () -> Bool = { false }
     private let statsLock = OSAllocatedUnfairLock(initialState: DictationMicrophoneStats())
     private var engine: AVAudioEngine?
+    var retirementDelay = DispatchTimeInterval.seconds(5)
+    private(set) var retiredEngines: [AVAudioEngine] = []
+    private var retirementGeneration = 0
     private var resampler: DictationResampler?
     private var observer: NSObjectProtocol?
     private var tapInstalled = false
@@ -804,12 +807,30 @@ public final class DictationMicrophone: @unchecked Sendable {
             NotificationCenter.default.removeObserver(observer)
         }
         observer = nil
+        if let engine {
+            retiredEngines.append(engine)
+            releaseRetiredEnginesWhenQuiet()
+        }
         engine = nil
         resampler = nil
         startedUID = nil
         startedFormat = nil
         failures = 0
         statsLock.withLock { $0.rebuilds += 1 }
+    }
+
+    private func releaseRetiredEnginesWhenQuiet() {
+        guard !retiredEngines.isEmpty else {
+            return
+        }
+        retirementGeneration += 1
+        let generation = retirementGeneration
+        queue.asyncAfter(deadline: .now() + retirementDelay) { [weak self] in
+            guard let self, self.retirementGeneration == generation else {
+                return
+            }
+            self.retiredEngines.removeAll()
+        }
     }
 
     public func needsRebuild(preferredUID: String?, avoidBluetooth: Bool) -> Bool {
@@ -1073,7 +1094,8 @@ public final class DictationMicrophone: @unchecked Sendable {
         }
     }
 
-    private func devicesChanged(_ what: String) {
+    func devicesChanged(_ what: String) {
+        releaseRetiredEnginesWhenQuiet()
         onDevicesChanged?()
         guard wanted, let engine else {
             return
