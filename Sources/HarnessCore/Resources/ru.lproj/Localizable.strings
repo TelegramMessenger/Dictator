@@ -1450,6 +1450,7 @@
 "agentUpdate.reason.to.start.the.update" = "начало обновления";
 "agentUpdate.reason.the.update.command.exit" = "команду обновления (код %1$@)";
 "agentUpdate.reason.the.update.command.which.didn.t.finish.in" = "команду обновления, не завершившуюся за %1$@ минут";
+"agentUpdate.reason.the.update.command.made.no.progress.for" = "команду обновления, не продвигавшуюся %1$@ минут";
 "agentUpdate.reason.the.version.check.hermes.didn.t.answer" = "проверку версии (Hermes не ответил)";
 "agentUpdate.reason.the.version.check.it.reports" = "проверку версии (указана %1$@)";
 "agentUpdate.reason.the.tools.check.missing" = "проверку инструментов (нет %1$@)";

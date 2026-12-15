@@ -339,6 +339,13 @@ extension Harness {
         return .failure(HarnessFailure(CoreL10n.message("agentUpdate.couldNotRemoveRecoveryMarker", url.lastPathComponent, String(cString: strerror(errno)))))
     }
 
+    public func agentAnswersHealth() -> Bool {
+        stateLock.lock()
+        let link = currentLink
+        stateLock.unlock()
+        return link?.probe(timeout: 10) ?? false
+    }
+
     public func smokeTurn() -> Result<Void, HarnessFailure> {
         stateLock.lock()
         let link = currentLink
@@ -415,6 +422,10 @@ public final class HarnessUpdateDriver: AgentUpdateDriver {
 
     public func smokeTurn() -> Result<Void, HarnessFailure> {
         return harness.smokeTurn()
+    }
+
+    public func agentAnswersHealth() -> Bool? {
+        return harness.agentAnswersHealth()
     }
 
     public func pause(_ seconds: TimeInterval) {

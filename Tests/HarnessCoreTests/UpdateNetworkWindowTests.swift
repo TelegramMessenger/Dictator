@@ -50,10 +50,10 @@ private final class UnitUpdateDriver: AgentUpdateDriver {
             events.append("legacy launch")
         } else if command == AgentUpdater.prepareCommand {
             events.append("prepare")
-        } else if command.hasPrefix("cat ") {
+        } else if command.contains(AgentUpdatePoll.marker) {
             windowOpenWhilePolling.append(guardian.isUpdateWindowOpen)
             updated = updateExit == "0"
-            return .success(VMCommandResult(code: 0, seconds: 0, output: (updateExit ?? "") + "\n"))
+            return .success(VMCommandResult(code: 0, seconds: 0, output: AgentUpdatePoll(code: updateExit ?? "").guestReply))
         }
         return .success(VMCommandResult(code: 0, seconds: 0, output: ""))
     }

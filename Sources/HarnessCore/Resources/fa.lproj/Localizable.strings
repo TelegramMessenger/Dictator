@@ -1450,6 +1450,7 @@
 "agentUpdate.reason.to.start.the.update" = "شروع به‌روزرسانی";
 "agentUpdate.reason.the.update.command.exit" = "فرمان به‌روزرسانی (خروج %1$@)";
 "agentUpdate.reason.the.update.command.which.didn.t.finish.in" = "فرمان به‌روزرسانی که در %1$@ دقیقه تمام نشد";
+"agentUpdate.reason.the.update.command.made.no.progress.for" = "فرمان به‌روزرسانی که %1$@ دقیقه پیشرفتی نداشت";
 "agentUpdate.reason.the.version.check.hermes.didn.t.answer" = "بررسی نسخه (Hermes پاسخ نداد)";
 "agentUpdate.reason.the.version.check.it.reports" = "بررسی نسخه (نسخهٔ %1$@ گزارش شد)";
 "agentUpdate.reason.the.tools.check.missing" = "بررسی ابزارها (فاقد %1$@)";

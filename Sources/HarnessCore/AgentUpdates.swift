@@ -246,19 +246,87 @@ public enum HermesInstaller {
         return arguments
     }
 
+    public static let gitTries = 4
+    public static let gitRetryDelay = 15
+    public static let lowSpeedBytes = 1000
+    public static let lowSpeedSeconds = 60
+
     public static func updateScript(_ release: HermesRelease, channel: String) -> String {
-        guard release.commit != nil else {
-            return """
-            set -o pipefail
-            echo "updating with hermes update (no release commit known)"
-            "$HOME/.local/bin/hermes" update </dev/null
-            """
-        }
+        let tag = isTag(release.tag) ? release.tag : "invalid-tag"
+        let follow = channel == "main"
+        let pin = follow ? "" : (release.commit.flatMap { isCommit($0) ? $0 : nil } ?? "")
+        let refs = "+refs/tags/\(tag):refs/tags/\(tag)" + (follow ? " +refs/heads/main:refs/remotes/origin/main" : "")
+        let target = follow ? "refs/remotes/origin/main^{commit}" : "refs/tags/\(tag)^{commit}"
+        let installerArguments = arguments(channel: channel, release: release)
         return """
         set -o pipefail
-        git -C "\(checkout)" fetch --force --tags origin main || exit 10
-        curl -fsSL --connect-timeout 20 --max-time 180 --retry 3 --retry-delay 5 "\(scriptURL(release))" -o /tmp/hermes-update.sh || exit 11
-        bash /tmp/hermes-update.sh \(arguments(channel: channel, release: release)) </dev/null
+        export GIT_TERMINAL_PROMPT=0 GIT_HTTP_LOW_SPEED_LIMIT=\(lowSpeedBytes) GIT_HTTP_LOW_SPEED_TIME=\(lowSpeedSeconds)
+        say() { echo "dictator: $*"; }
+        retrying() {
+          local label="$1" feed="$2" try
+          shift 2
+          for try in $(seq 1 \(gitTries)); do
+            if [ "$try" = 1 ]; then
+              git "$@" < "$feed" && return 0
+            else
+              git -c http.version=HTTP/1.1 "$@" < "$feed" && return 0
+            fi
+            [ "$try" = \(gitTries) ] && break
+            say "$label failed (try $try of \(gitTries)); trying again over HTTP/1.1 in $((try * \(gitRetryDelay))) s"
+            sleep $((try * \(gitRetryDelay)))
+          done
+          say "$label failed \(gitTries) times"
+          return 1
+        }
+        cd "\(checkout)" || { say "there is no Hermes checkout to update"; exit 10; }
+        depth=""
+        [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ] && depth=--depth=1
+        say "fetching \(tag)${depth:+ without its history (the checkout is shallow)}"
+        retrying "fetching \(tag)" /dev/null fetch --progress --no-tags --force $depth origin \(refs) || exit 10
+        target=$(git rev-parse --verify -q '\(target)') || { say "the fetch didn't bring \(tag)"; exit 10; }
+        pin='\(pin)'
+        if [ -n "$pin" ] && [ "$target" != "$pin" ]; then
+          say "\(tag) points at $target, not at the release commit $pin; installing the release commit"
+          retrying "fetching $pin" /dev/null fetch --progress --no-tags $depth origin "$pin" || exit 10
+          target=$pin
+        fi
+        if [ -n "$(git ls-files --unmerged)" ]; then git reset -q || exit 13; fi
+        if [ -n "$(git status --porcelain)" ]; then
+          stash="hermes-install-autostash-$(date -u +%Y%m%d-%H%M%S)"
+          say "parking local changes in the checkout as $stash"
+          git stash push --include-untracked -m "$stash" || { say "couldn't park the local changes"; exit 13; }
+        fi
+        blobs=$(mktemp) || exit 13
+        git diff-tree -r --no-renames HEAD "$target" 2>/dev/null | awk '$2 != "160000" && $5 != "D" { print $4 }' | sort -u > "$blobs"
+        count=$(awk 'END { print NR }' "$blobs")
+        if [ "$count" -gt 0 ]; then
+          say "downloading the $count files that \(tag) changes"
+          retrying "downloading the changed files" "$blobs" -c fetch.negotiationAlgorithm=noop fetch --progress --no-tags --no-write-fetch-head --recurse-submodules=no --filter=blob:none --stdin origin || exit 10
+        fi
+        rm -f "$blobs"
+        say "checking out \(tag) ($target)"
+        retrying "checking out \(tag)" /dev/null -c advice.detachedHead=false checkout --force --detach "$target" || exit 13
+        installer=$(mktemp) || exit 11
+        if ! cp scripts/install.sh "$installer" 2>/dev/null; then
+          say "\(tag) has no scripts/install.sh; downloading it"
+          curl -fsSL --connect-timeout 20 --max-time 180 --retry 5 --retry-delay 5 --retry-all-errors "\(scriptURL(release))" -o "$installer" || exit 11
+        fi
+        stages=$(bash "$installer" --manifest </dev/null 2>/dev/null | grep -o '"name":"[a-z-]*"' | cut -d '"' -f 4)
+        if printf '%s\\n' $stages | grep -qx repository; then
+          for stage in $stages; do
+            [ "$stage" = repository ] && continue
+            say "installer stage: $stage"
+            bash "$installer" \(installerArguments) --stage "$stage" </dev/null && continue
+            say "the installer's $stage stage failed (exit $?); running it once more in 10 s"
+            sleep 10
+            bash "$installer" \(installerArguments) --stage "$stage" </dev/null || exit $?
+          done
+        else
+          say "this installer lists no stages; running it whole"
+          bash "$installer" \(installerArguments) </dev/null || exit $?
+        fi
+        rm -f "$installer"
+        say "\(tag) is installed"
         """
     }
 
@@ -382,6 +450,8 @@ public protocol AgentUpdateDriver: AnyObject {
     func log(_ text: String)
     func startUpdateCommand(_ command: String) -> Result<Bool, HarnessFailure>
     func updateNetwork(open: Bool)
+    var uptime: TimeInterval { get }
+    func agentAnswersHealth() -> Bool?
 }
 
 extension AgentUpdateDriver {
@@ -393,6 +463,154 @@ extension AgentUpdateDriver {
 
     public func updateNetwork(open: Bool) {
     }
+
+    public var uptime: TimeInterval {
+        return ProcessInfo.processInfo.systemUptime
+    }
+
+    public func agentAnswersHealth() -> Bool? {
+        return nil
+    }
+}
+
+public struct AgentUpdatePoll: Equatable {
+    public var code: String
+    public var size: Int
+    public var received: Int64
+    public var cpu: Int64
+    public var end: Int
+    public var output: String
+
+    public init(code: String = "", size: Int = 0, received: Int64 = 0, cpu: Int64 = 0, end: Int = 0, output: String = "") {
+        self.code = code
+        self.size = size
+        self.received = received
+        self.cpu = cpu
+        self.end = end
+        self.output = output
+    }
+
+    static let prefix = "dictator-update-"
+    static let marker = "dictator-update-output:"
+    static let cpuFile = "/sys/fs/cgroup/system.slice/\(GuestGuardian.updateUnit)/cpu.stat"
+
+    public static func command(offset: Int, limit: Int) -> String {
+        let stop = offset + limit
+        let log = AgentUpdater.logFile
+        return "{ code=$(cat \(AgentUpdater.codeFile)); size=$(stat -c %s \(log) || echo 0); received=0; for counter in /sys/class/net/*/statistics/rx_bytes; do read -r bytes < \"$counter\" && received=$((received + bytes)); done; cpu=$(awk '$1 == \"usage_usec\" { print $2 }' \(cpuFile)); end=$((size < \(stop) ? size : \(stop))); [ \"$end\" -lt \(offset) ] && end=\(offset); echo \"\(prefix)code=$code\"; echo \"\(prefix)size=$size\"; echo \"\(prefix)received=$received\"; echo \"\(prefix)cpu=${cpu:-0}\"; echo \"\(prefix)end=$end\"; echo \(marker); [ \"$end\" -gt \(offset) ] && tail -c +\(offset + 1) \(log) | head -c $((end - \(offset))); true; } 2>/dev/null"
+    }
+
+    public static func parse(_ text: String) -> AgentUpdatePoll? {
+        guard let split = text.range(of: marker + "\n") else {
+            return nil
+        }
+        var fields: [String: String] = [:]
+        for line in text[..<split.lowerBound].split(separator: "\n") where line.hasPrefix(prefix) {
+            let pair = line.dropFirst(prefix.count).split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            if pair.count == 2 {
+                fields[String(pair[0])] = pair[1].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        guard let size = fields["size"].flatMap(Int.init), let end = fields["end"].flatMap(Int.init) else {
+            return nil
+        }
+        return AgentUpdatePoll(code: fields["code"] ?? "", size: size, received: fields["received"].flatMap { Int64($0) } ?? 0, cpu: fields["cpu"].flatMap { Int64($0) } ?? 0, end: end, output: String(text[split.upperBound...]))
+    }
+}
+
+public struct AgentUpdateWatchdog {
+    public static let stallLimit: TimeInterval = 10 * 60
+    public static let limit: TimeInterval = 90 * 60
+    public static let receivedStep: Int64 = 1 << 20
+    public static let cpuStep: Int64 = 15_000_000
+
+    public enum Verdict: Equatable {
+        case running
+        case stalled
+        case tooLong
+    }
+
+    private var mark: AgentUpdatePoll?
+    private var lastProgress: TimeInterval = 0
+
+    public init() {
+    }
+
+    public mutating func note(_ poll: AgentUpdatePoll?, at elapsed: TimeInterval) -> Verdict {
+        if let poll, AgentUpdateWatchdog.moved(from: mark, to: poll) {
+            mark = poll
+            lastProgress = elapsed
+        }
+        if elapsed >= AgentUpdateWatchdog.limit {
+            return .tooLong
+        }
+        return elapsed - lastProgress >= AgentUpdateWatchdog.stallLimit ? .stalled : .running
+    }
+
+    static func moved(from mark: AgentUpdatePoll?, to poll: AgentUpdatePoll) -> Bool {
+        guard let mark else {
+            return true
+        }
+        return poll.size != mark.size
+            || poll.received < mark.received || poll.received - mark.received >= receivedStep
+            || poll.cpu < mark.cpu || poll.cpu - mark.cpu >= cpuStep
+    }
+}
+
+public struct AgentUpdateOutput {
+    public static let readLimit = 16384
+    public static let journalLines = 400
+    public static let lineLength = 240
+    static let pendingLimit = 4096
+
+    public private(set) var offset = 0
+    public private(set) var latest: String?
+    private var pending = ""
+    private var journaled = 0
+
+    public init() {
+    }
+
+    public mutating func take(_ poll: AgentUpdatePoll) -> [String] {
+        if poll.size < offset {
+            offset = 0
+            pending = ""
+            return []
+        }
+        guard poll.end > offset else {
+            return []
+        }
+        offset = poll.end
+        var parts = (pending + poll.output).components(separatedBy: "\n")
+        pending = String(AgentUpdateOutput.lastSegment(parts.removeLast()).suffix(AgentUpdateOutput.pendingLimit))
+        let lines = parts.compactMap(AgentUpdateOutput.clean)
+        if let live = AgentUpdateOutput.clean(pending) ?? lines.last {
+            latest = live
+        }
+        let room = AgentUpdateOutput.journalLines - journaled
+        guard room > 0 else {
+            return []
+        }
+        guard lines.count > room else {
+            journaled += lines.count
+            return lines
+        }
+        journaled = AgentUpdateOutput.journalLines
+        return Array(lines.prefix(room)) + ["… more output is in \(AgentUpdater.logFile) in the VM"]
+    }
+
+    static func lastSegment(_ line: String) -> String {
+        return line.split(separator: "\r", omittingEmptySubsequences: true).last { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.map(String.init) ?? ""
+    }
+
+    static func clean(_ line: String) -> String? {
+        let visible = String(String.UnicodeScalarView(lastSegment(line).unicodeScalars.filter { $0 == "\t" || !CharacterSet.controlCharacters.contains($0) }))
+        let text = visible.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else {
+            return nil
+        }
+        return text.count > lineLength ? String(text.prefix(lineLength)) + "…" : text
+    }
 }
 
 public final class AgentUpdater {
@@ -401,15 +619,20 @@ public final class AgentUpdater {
     public static let idleWait: TimeInterval = 30 * 60
     public static let idlePoll: TimeInterval = 10
     public static let updatePoll: TimeInterval = 5
-    public static let updateTimeout: TimeInterval = 20 * 60
     public static let probeAttempts = 4
     public static let probeRetryDelay: TimeInterval = 15
+    public static let healthWait: TimeInterval = 5 * 60
+    public static let healthFirstDelay: TimeInterval = 2
+    public static let healthLongestDelay: TimeInterval = 30
     public static let nightPause: TimeInterval = 12 * 60 * 60
     static let logFile = "$HOME/.harness/agent-update.log"
     static let codeFile = "$HOME/.harness/agent-update.code"
+    static let tailCommand = "tail -n 60 \(AgentUpdater.logFile)"
+    static let gatewayStateCommand = "systemctl show hermes-gateway.service -p ActiveState -p SubState -p NRestarts -p ExecMainStatus -p ActiveEnterTimestamp --no-pager 2>&1 | tr '\\n' ' '"
 
     private let driver: AgentUpdateDriver
     private var presentationValue: String?
+    private var detail: (String) -> Void = { _ in }
 
     public init(driver: AgentUpdateDriver) {
         self.driver = driver
@@ -422,8 +645,10 @@ public final class AgentUpdater {
         return AgentInstall.parse(result.output)
     }
 
-    public func run(target: HermesRelease, channel: String = "stable", progress: (AgentUpdateStep) -> Void = { _ in }) -> AgentUpdateOutcome {
+    public func run(target: HermesRelease, channel: String = "stable", progress: (AgentUpdateStep) -> Void = { _ in }, detail: @escaping (String) -> Void = { _ in }) -> AgentUpdateOutcome {
         presentationValue = nil
+        self.detail = detail
+        defer { self.detail = { _ in } }
         if let blocker = driver.blocker {
             return aborted(CoreL10n.Message(english: blocker, localized: driver.localizedBlocker ?? blocker))
         }
@@ -482,8 +707,8 @@ public final class AgentUpdater {
         return .updated(from: before.label, to: targetVersion.description)
     }
 
-    public func runReport(target: HermesRelease, channel: String = "stable", progress: (AgentUpdateStep) -> Void = { _ in }) -> (outcome: AgentUpdateOutcome, message: String) {
-        let outcome = run(target: target, channel: channel, progress: progress)
+    public func runReport(target: HermesRelease, channel: String = "stable", progress: (AgentUpdateStep) -> Void = { _ in }, detail: @escaping (String) -> Void = { _ in }) -> (outcome: AgentUpdateOutcome, message: String) {
+        let outcome = run(target: target, channel: channel, progress: progress, detail: detail)
         return (outcome, presentationValue ?? outcome.message)
     }
 
@@ -492,9 +717,9 @@ public final class AgentUpdater {
         return .aborted(reason.english)
     }
 
-    static let setupExits: Set<String> = ["10", "11"]
+    static let setupExits: Set<String> = ["10", "11", "13"]
 
-    static let prepareCommand = "mkdir -p \"$HOME/.harness\" && rm -f \(AgentUpdater.codeFile) && \(HermesInstaller.logMarkCommand) && echo ready"
+    static let prepareCommand = "mkdir -p \"$HOME/.harness\" && rm -f \(AgentUpdater.codeFile) \(AgentUpdater.logFile) && \(HermesInstaller.logMarkCommand) && echo ready"
     static let unitNetworkWait = "for i in $(seq 1 45); do getent hosts github.com >/dev/null 2>&1 && break; sleep 2; done"
 
     static func unitCommand(_ script: String) -> String {
@@ -526,26 +751,92 @@ public final class AgentUpdater {
                 return (CoreL10n.message("agentUpdate.reason.to.start.the.update"), false)
             }
         }
-        var waited: TimeInterval = 0
-        while waited < AgentUpdater.updateTimeout {
+        var watchdog = AgentUpdateWatchdog()
+        var output = AgentUpdateOutput()
+        var shown: String?
+        let started = driver.uptime
+        var paused: TimeInterval = 0
+        while true {
             driver.pause(AgentUpdater.updatePoll)
-            waited += AgentUpdater.updatePoll
-            guard case let .success(poll) = driver.run("cat \(AgentUpdater.codeFile) 2>/dev/null", timeout: 15) else {
+            paused += AgentUpdater.updatePoll
+            let poll = (try? driver.run(AgentUpdatePoll.command(offset: output.offset, limit: AgentUpdateOutput.readLimit), timeout: 15).get()).flatMap { AgentUpdatePoll.parse($0.output) }
+            if let poll {
+                let lines = output.take(poll)
+                if !lines.isEmpty {
+                    driver.log("update output:\n" + lines.joined(separator: "\n"))
+                }
+                if let latest = output.latest, latest != shown {
+                    shown = latest
+                    detail(latest)
+                }
+                let code = poll.code.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !code.isEmpty {
+                    guard code == "0" else {
+                        logTail("the update command ended with exit \(code)")
+                        return (CoreL10n.message("agentUpdate.reason.the.update.command.exit", code), !AgentUpdater.setupExits.contains(code))
+                    }
+                    driver.log("the update command finished in \(AgentUpdater.minutes(max(paused, driver.uptime - started))) min")
+                    _ = driver.run(HermesInstaller.logMarkCommand, timeout: 30)
+                    return nil
+                }
+            }
+            switch watchdog.note(poll, at: max(paused, driver.uptime - started)) {
+            case .running:
                 continue
+            case .stalled:
+                logTail("the update command showed no progress (output, downloads or work) for \(AgentUpdater.minutes(AgentUpdateWatchdog.stallLimit)) min")
+                return (CoreL10n.message("agentUpdate.reason.the.update.command.made.no.progress.for", AgentUpdater.minutes(AgentUpdateWatchdog.stallLimit)), false)
+            case .tooLong:
+                logTail("the update command was still working after \(AgentUpdater.minutes(AgentUpdateWatchdog.limit)) min")
+                return (CoreL10n.message("agentUpdate.reason.the.update.command.which.didn.t.finish.in", AgentUpdater.minutes(AgentUpdateWatchdog.limit)), false)
             }
-            let code = poll.output.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !code.isEmpty else {
-                continue
+        }
+    }
+
+    static func minutes(_ seconds: TimeInterval) -> Int {
+        return Int(seconds / 60)
+    }
+
+    private func logTail(_ reason: String) {
+        let tail = (try? driver.run(AgentUpdater.tailCommand, timeout: 15).get().output) ?? ""
+        driver.log("\(reason); the last lines it printed:\n\(tail.isEmpty ? "(nothing)" : tail)")
+    }
+
+    private func waitForHealth() -> Bool {
+        let started = driver.uptime
+        var paused: TimeInterval = 0
+        var delay = AgentUpdater.healthFirstDelay
+        var tries = 0
+        while let healthy = driver.agentAnswersHealth() {
+            tries += 1
+            let waited = max(paused, driver.uptime - started)
+            if healthy {
+                if tries > 1 {
+                    driver.log("the agent answers /health again after \(Int(waited)) s")
+                }
+                return true
             }
-            let tail = (try? driver.run("tail -n 60 \(AgentUpdater.logFile)", timeout: 15).get().output) ?? ""
-            driver.log("update output:\n\(tail)")
-            guard code == "0" else {
-                return (CoreL10n.message("agentUpdate.reason.the.update.command.exit", code), !AgentUpdater.setupExits.contains(code))
+            if tries == 1 {
+                driver.log("the agent doesn't answer /health; waiting up to \(AgentUpdater.minutes(AgentUpdater.healthWait)) min for its gateway to come back")
             }
-            _ = driver.run(HermesInstaller.logMarkCommand, timeout: 30)
+            guard waited < AgentUpdater.healthWait else {
+                let state = (try? driver.run(AgentUpdater.gatewayStateCommand, timeout: 30).get().output) ?? ""
+                driver.log("the agent didn't answer /health for \(Int(waited)) s (\(tries) tries); its gateway: \(state.isEmpty ? "unknown" : state)")
+                return false
+            }
+            let step = min(delay, AgentUpdater.healthWait - waited)
+            driver.pause(step)
+            paused += step
+            delay = min(delay * 2, AgentUpdater.healthLongestDelay)
+        }
+        return true
+    }
+
+    private func healthFailure() -> CoreL10n.Message? {
+        guard !waitForHealth() else {
             return nil
         }
-        return (CoreL10n.message("agentUpdate.reason.the.update.command.which.didn.t.finish.in", Int(AgentUpdater.updateTimeout / 60)), false)
+        return CoreL10n.message("agentUpdate.reason.a.test.reply", CoreL10n.message("agentUpdate.the.agent.isn.t.answering.health"))
     }
 
     private func probeAfterUpdate() -> AgentInstall? {
@@ -562,6 +853,9 @@ public final class AgentUpdater {
     }
 
     private func check(target: AgentVersion, before: AgentInstall) -> CoreL10n.Message? {
+        if let failure = healthFailure() {
+            return failure
+        }
         guard let after = probeAfterUpdate() else {
             return CoreL10n.message("agentUpdate.reason.the.version.check.hermes.didn.t.answer")
         }
@@ -575,6 +869,9 @@ public final class AgentUpdater {
         if case let .success(scan) = driver.run(HermesInstaller.logScanCommand, timeout: 30), !scan.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             driver.log("Hermes logs after the update:\n\(scan.output)")
             return CoreL10n.message("agentUpdate.reason.the.tools.check.errors.loading.tools")
+        }
+        if let failure = healthFailure() {
+            return failure
         }
         if case let .failure(error) = driver.smokeTurn() {
             return CoreL10n.message("agentUpdate.reason.a.test.reply", error.localizedText)

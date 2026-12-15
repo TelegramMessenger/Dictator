@@ -1459,6 +1459,7 @@
 "agentUpdate.reason.to.start.the.update" = "to start the update";
 "agentUpdate.reason.the.update.command.exit" = "the update command (exit %1$@)";
 "agentUpdate.reason.the.update.command.which.didn.t.finish.in" = "the update command, which didn't finish in %1$@ minutes";
+"agentUpdate.reason.the.update.command.made.no.progress.for" = "the update command, which made no progress for %1$@ minutes";
 "agentUpdate.reason.the.version.check.hermes.didn.t.answer" = "the version check (Hermes didn't answer)";
 "agentUpdate.reason.the.version.check.it.reports" = "the version check (it reports %1$@)";
 "agentUpdate.reason.the.tools.check.missing" = "the tools check (missing %1$@)";

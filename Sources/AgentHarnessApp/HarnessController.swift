@@ -68,6 +68,7 @@ final class HarnessController {
     private(set) var agentInstall: AgentInstall?
     private(set) var latestAgent: HermesRelease?
     private(set) var agentUpdateStep: AgentUpdateStep?
+    private(set) var agentUpdateDetail: String?
     private var startingForUpdate = false
     private(set) var autoUpdateAgent = false
     private(set) var lockdown = false
@@ -2250,9 +2251,14 @@ extension HarnessController {
         harness.journal.log("update", "Hermes \(target.tag) update started (\(trigger.reason))")
         let channel = (try? harness.loadConfig().hermesChannel) ?? "stable"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let report = AgentUpdater(driver: driver).runReport(target: target, channel: channel) { step in
-                DispatchQueue.main.async { self?.agentUpdateStep = step }
-            }
+            let report = AgentUpdater(driver: driver).runReport(target: target, channel: channel, progress: { step in
+                DispatchQueue.main.async {
+                    self?.agentUpdateStep = step
+                    self?.agentUpdateDetail = nil
+                }
+            }, detail: { line in
+                DispatchQueue.main.async { self?.agentUpdateDetail = line }
+            })
             let outcome = report.outcome
             switch outcome {
             case .updated:
@@ -2281,6 +2287,7 @@ extension HarnessController {
                     self.agentUpdatePausedUntil = Date().addingTimeInterval(AgentUpdater.nightPause)
                 }
                 self.agentUpdateStep = nil
+                self.agentUpdateDetail = nil
                 self.message = report.message
                 self.refresh()
             }
