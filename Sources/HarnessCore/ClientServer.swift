@@ -322,7 +322,7 @@ public final class ClientServer {
                 URLComponents(string: "?" + query)?.queryItems?.first(where: { $0.name == "wait" })?.value
             }.flatMap(Double.init) ?? 25
             let features = ActionBroker.features(query: request.query)
-            if let action = broker.next(wait: min(max(wait, 0), 55), peer: writer.peer, features: features) {
+            if let action = broker.next(wait: min(max(wait, 0), 55), peer: writer.peer, features: features, accounts: ActionBroker.accounts(query: request.query)) {
                 var json = action.json
                 if !action.transferFiles.isEmpty, !features.contains(FileTransfer.feature) {
                     guard let inlined = transfer?.inlineParams(action.paramsJSON), let params = try? JSONSerialization.jsonObject(with: inlined) else {

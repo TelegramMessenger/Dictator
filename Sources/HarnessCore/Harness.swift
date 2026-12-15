@@ -236,6 +236,7 @@ public final class Harness {
         vault.onValuesChange = { [weak self] in
             self?.pushSecrets()
         }
+        broker.botOwner = { [weak self] in self?.telegramBot?.status.owner?.userId }
         broker.account = { [weak self] tool in
             guard let self else { return nil }
             self.stateLock.lock()

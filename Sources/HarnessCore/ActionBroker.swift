@@ -44,6 +44,7 @@ public struct ActionRequest: Equatable {
     public let action: String
     public let paramsJSON: Data
     public var transferFiles: [String] = []
+    var targetAccount: String?
 
     public var json: [String: Any] {
         let params = (try? JSONSerialization.jsonObject(with: paramsJSON)) ?? [:]
@@ -67,6 +68,7 @@ public final class ActionBroker {
     private var results: [String: ActionOutcome] = [:]
     private var pending: Set<String> = []
     private var pendingNames: [String: String] = [:]
+    private var unmatched = Set<String>()
     private var takenAt: [String: Date] = [:]
     private var lastPoll: Date?
     private var poller: Int32?
@@ -82,6 +84,14 @@ public final class ActionBroker {
     public var policy: (() -> [String: Any])?
     private var reportedAppTools: Set<String>?
     public var account: ((String) -> String?)?
+    var botOwner: (() -> Int64?)?
+
+    private func resolveAccount(_ chat: String) -> String? {
+        guard TelegramBotRunner.isOwnerPrivateChat(chat) else { return chat }
+        guard let id = botOwner?(), id > 0 else { return nil }
+        return String(id)
+    }
+
     var evaluationAccount: (() -> String?)?
     public var caller: ((String) -> ActionCaller)?
     public var transfer: FileTransfer?
@@ -193,12 +203,13 @@ public final class ActionBroker {
             params["always"] = always
         }
         if let account {
-            params[ActionBroker.accountParameter] = account
+            guard let owner = resolveAccount(account) else { return .declined }
+            params[ActionBroker.accountParameter] = owner
         }
         guard let data = try? JSONSerialization.data(withJSONObject: params) else {
             return .unavailable
         }
-        switch send(action: ActionBroker.approveAction, paramsJSON: data, timeout: 185) {
+        switch send(action: ActionBroker.approveAction, paramsJSON: data, timeout: 185, targetAccount: params[ActionBroker.accountParameter] as? String) {
         case let .success(body):
             let reply = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
             switch reply?["approved"] as? Bool {
@@ -287,7 +298,8 @@ public final class ActionBroker {
             }
         }
         if let explicitAccount {
-            params[ActionBroker.accountParameter] = explicitAccount
+            guard let owner = resolveAccount(explicitAccount) else { return .failure("The remote control bot has no paired Telegram account.") }
+            params[ActionBroker.accountParameter] = owner
         }
         let sent = fromAgent ? ActionBroker.sentFile(action: action, params: params) : nil
         if let file = sent, let earlier = sentFiles.earlier(chat: file.chat, digest: file.digest, target: file.target) {
@@ -300,9 +312,9 @@ public final class ActionBroker {
             return .failure("parameters must be a json object")
         }
         guard let file = sent else {
-            return send(action: action, paramsJSON: data, timeout: timeout, transferFiles: transferFiles)
+            return send(action: action, paramsJSON: data, timeout: timeout, transferFiles: transferFiles, targetAccount: params[ActionBroker.accountParameter] as? String)
         }
-        let outcome = send(action: action, paramsJSON: data, timeout: timeout, transferFiles: transferFiles)
+        let outcome = send(action: action, paramsJSON: data, timeout: timeout, transferFiles: transferFiles, targetAccount: params[ActionBroker.accountParameter] as? String)
         if case let .success(body) = outcome, let note = SentFiles.telegramNote(body) {
             sentFiles.note(chat: file.chat, digest: file.digest, target: file.target, text: note)
         }
@@ -364,13 +376,13 @@ public final class ActionBroker {
         return transfer.offloadParams(&params)
     }
 
-    private func send(action: String, paramsJSON: Data, timeout: TimeInterval, once: Bool = false, transferFiles: [String] = []) -> ActionOutcome {
+    private func send(action: String, paramsJSON: Data, timeout: TimeInterval, once: Bool = false, transferFiles: [String] = [], targetAccount: String? = nil) -> ActionOutcome {
         defer {
             if let transfer {
                 transferFiles.forEach { transfer.remove($0) }
             }
         }
-        let request = ActionRequest(id: UUID().uuidString.lowercased(), action: action, paramsJSON: paramsJSON, transferFiles: transferFiles)
+        let request = ActionRequest(id: UUID().uuidString.lowercased(), action: action, paramsJSON: paramsJSON, transferFiles: transferFiles, targetAccount: TelegramAccount.id(targetAccount))
         condition.lock()
         if !isConnectedLocked, lastPoll != nil, reconnectWait > 0 {
             journal.log("actions", "\(action): waiting for Telegram to reconnect")
@@ -389,8 +401,17 @@ public final class ActionBroker {
             journal.log("actions", "\(action) #\(request.id.prefix(8)) → app")
         }
         let deadline = Date().addingTimeInterval(timeout)
+        let routeDeadline = Date().addingTimeInterval(3)
         while results[request.id] == nil {
-            let check = Date().addingTimeInterval(max(connectionGrace / 4, 0.05))
+            var check = Date().addingTimeInterval(max(connectionGrace / 4, 0.05))
+            if unmatched.contains(request.id) {
+                if Date() >= routeDeadline {
+                    queue.removeAll { $0.id == request.id }
+                    results[request.id] = .failure("No connected Telegram client has the requested account.")
+                    break
+                }
+                check = min(check, routeDeadline)
+            }
             _ = condition.wait(until: Date() >= deadline ? check : min(deadline, check))
             if results[request.id] == nil {
                 if Date() >= deadline || !isConnectedLocked {
@@ -401,6 +422,7 @@ public final class ActionBroker {
                     }
                     let timedOut = Date() >= deadline && isConnectedLocked
                     queue.removeAll(where: { $0.id == request.id })
+                    unmatched.remove(request.id)
                     pending.remove(request.id)
                     pendingNames.removeValue(forKey: request.id)
                     takenAt.removeValue(forKey: request.id)
@@ -414,6 +436,7 @@ public final class ActionBroker {
                 }
             }
         }
+        unmatched.remove(request.id)
         let result = results.removeValue(forKey: request.id)!
         pending.remove(request.id)
         pendingNames.removeValue(forKey: request.id)
@@ -444,7 +467,12 @@ public final class ActionBroker {
         condition.broadcast()
     }
 
-    public func next(wait: TimeInterval, peer: Int32? = nil, features: Set<String> = []) -> ActionRequest? {
+    static func accounts(query: String?) -> Set<String>? {
+        guard let query, let item = URLComponents(string: "?" + query)?.queryItems?.first(where: { $0.name == "accounts" }) else { return nil }
+        return Set((item.value ?? "").split(separator: ",").map(String.init))
+    }
+
+    public func next(wait: TimeInterval, peer: Int32? = nil, features: Set<String> = [], accounts: Set<String>? = nil) -> ActionRequest? {
         condition.lock()
         defer { condition.unlock() }
         if let peer, peer > 0 {
@@ -456,9 +484,18 @@ public final class ActionBroker {
         condition.broadcast()
         let entered = generation
         let deadline = Date().addingTimeInterval(wait)
-        while queue.isEmpty || generation != entered {
-            if generation != entered {
-                return nil
+        while generation == entered {
+            if let index = queue.firstIndex(where: { request in
+                guard let accounts, let target = request.targetAccount else { return true }
+                if accounts.contains(target) { return true }
+                if unmatched.insert(request.id).inserted { condition.broadcast() }
+                return false
+            }) {
+                lastPoll = Date()
+                let request = queue.remove(at: index)
+                unmatched.remove(request.id)
+                takenAt[request.id] = Date()
+                return request
             }
             if !condition.wait(until: deadline) {
                 if generation == entered {
@@ -467,10 +504,7 @@ public final class ActionBroker {
                 return nil
             }
         }
-        lastPoll = Date()
-        let request = queue.removeFirst()
-        takenAt[request.id] = Date()
-        return request
+        return nil
     }
 
     public func requeue(_ action: ActionRequest) {

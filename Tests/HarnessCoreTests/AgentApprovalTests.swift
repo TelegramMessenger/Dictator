@@ -148,5 +148,11 @@ final class AgentApprovalTests: XCTestCase {
         XCTAssertEqual(seen.count, 1)
         XCTAssertEqual(seen.first?["_account"] as? String, "438078")
         lock.unlock()
+        let result = harness.broker.call(action: "list_chats", paramsJSON: Data("{}".utf8), account: TelegramBotRunner.chat)
+        guard case .success = result else { return XCTFail() }
+        lock.lock()
+        XCTAssertEqual(seen.count, 2)
+        XCTAssertEqual(seen.last?["_account"] as? String, "438078")
+        lock.unlock()
     }
 }
