@@ -102,6 +102,7 @@ public final class ClientServer {
     public var modelProbe: ((_ system: String, _ user: String, _ model: String?, _ repeats: Int) -> [String: Any])?
     public var idleProbe: ((_ system: String, _ user: String, _ idle: TimeInterval, _ pings: Bool) -> [String: Any])?
     let groupTurns = GroupTurns()
+    let progressView = ChatProgressView()
     let chatNames: TelegramChatNames?
     private let routingLock = NSLock()
     private var routing: [String: DispatchGroup] = [:]
@@ -796,7 +797,10 @@ public final class ClientServer {
             break
         }
         waitForRouting(chat)
-        let plain = !forwarded && !attached && settingGoal == nil && object["plan"] as? Bool != true && (object["agent"] == nil || object["agent"] is NSNull) && !EvalChats.contains(chat)
+        // Telegram can append screen or peer context after the typed command.
+        let own = (object["own"] as? String ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
+        let continuing = !forwarded && !attached && transcript == nil && own == "/continue"
+        let plain = !continuing && !forwarded && !attached && settingGoal == nil && object["plan"] as? Bool != true && (object["agent"] == nil || object["agent"] is NSNull) && !EvalChats.contains(chat)
         var gate: RouteGate?
         if plain, let broker, hooks.telegramFastPath(), goals?.goal(chat: chat) == nil {
             if !temporary {
@@ -828,7 +832,7 @@ public final class ClientServer {
         if planning {
             journal.log("client", "chat \(chat): plan request")
             text = PlanMode.prompt(text)
-        } else if let expanded = pluginPrompt(text) {
+        } else if !continuing, let expanded = pluginPrompt(text) {
             journal.log("client", "chat \(chat): plugin command \(text.split(separator: " ").first ?? "")")
             text = expanded
         }
@@ -881,14 +885,14 @@ public final class ClientServer {
             if let transcript {
                 turn.emit(["transcript": transcript])
             }
-            if hooks.updating(), agentChat == nil, !EvalChats.contains(chat), !temporary, let pending = hooks.pending {
+            if !continuing, hooks.updating(), agentChat == nil, !EvalChats.contains(chat), !temporary, let pending = hooks.pending {
                 journal.log("client", "chat \(chat): Dictator is updating the agent; the message waits for it")
                 _ = pending.add(chat: chat, key: key, text: text, memoryText: ownText, words: words, remember: true, history: ChatTurn.list(object["history"]), turn: turn.id, clientTurn: turn.clientTurn)
                 turn.finish(["reply": ClientServer.updatingReply], state: .saved)
                 return
             }
             if let modelHealth, !modelHealth.reachable {
-                let saved = agentChat == nil && !EvalChats.contains(chat) && !temporary && hooks.pending != nil
+                let saved = !continuing && agentChat == nil && !EvalChats.contains(chat) && !temporary && hooks.pending != nil
                 journal.log("client", "chat \(chat): \(LocalModelHealth.name(modelHealth.provider)) isn't ready (\(modelHealth.kind.rawValue))\(saved ? "; the message waits for it" : "")")
                 if saved {
                     _ = hooks.pending?.add(chat: chat, key: key, text: text, memoryText: ownText, words: words, remember: true, history: ChatTurn.list(object["history"]), turn: turn.id, clientTurn: turn.clientTurn)
@@ -906,13 +910,13 @@ public final class ClientServer {
                 send = { line in turn.emit(line) }
             }
             let evaluating = EvalChats.contains(chat)
-            let pendingId = agentChat == nil && !evaluating && !temporary ? hooks.pending?.add(chat: chat, key: key, text: text, memoryText: ownText, words: words, remember: true, history: ChatTurn.list(object["history"]), turn: turn.id, clientTurn: turn.clientTurn, answering: true) : nil
+            let pendingId = !continuing && agentChat == nil && !evaluating && !temporary ? hooks.pending?.add(chat: chat, key: key, text: text, memoryText: ownText, words: words, remember: true, history: ChatTurn.list(object["history"]), turn: turn.id, clientTurn: turn.clientTurn, answering: true) : nil
             let asked = Date()
             var firstText = true
             let toolsUsed = ChatGoalTools()
             link.noteUserWords(chat: key, words)
             do {
-                let reply = try link.message(chat: key, text: text, memoryText: ownText, remember: agentChat == nil && !evaluating, record: object["record"] as? Bool ?? true, history: ChatTurn.list(object["history"]), lane: lane, temporary: temporary, onDelta: { delta in
+                let reply = try link.message(chat: key, text: text, memoryText: ownText, remember: agentChat == nil && !evaluating, record: object["record"] as? Bool ?? true, history: ChatTurn.list(object["history"]), lane: lane, temporary: temporary, continuing: continuing, onDelta: { delta in
                     if firstText {
                         firstText = false
                         self.journal.log("client", "chat \(chat): first text after \(String(format: "%.1f", Date().timeIntervalSince(asked)))s")
@@ -920,7 +924,12 @@ public final class ClientServer {
                     send(["delta": delta])
                 }, onProgress: { progress in
                     toolsUsed.note(progress)
-                    send(["progress": progress])
+                    if let pendingId, progress["type"] as? String == "tool" {
+                        self.hooks.pending?.remove(pendingId)
+                    }
+                    if self.progressView.shows(progress, chat: chat) {
+                        send(["progress": progress])
+                    }
                 }, onQueued: { position in
                     self.journal.log("client", "chat \(chat): waits behind \(position == 1 ? "the running turn" : "\(position - 1) other messages")")
                     send(["queued": true, "position": position])
@@ -966,6 +975,12 @@ public final class ClientServer {
                     return
                 }
                 journal.log("client", "chat \(chat): \(error)")
+                if let interruption = error as? TurnInterruption {
+                    pendingId.map { hooks.pending?.remove($0) }
+                    if let goalId { goals?.interrupted(chat: chat, reason: interruption.summary, goal: goalId) }
+                    turn.finish(interruption.line, state: .failed)
+                    return
+                }
                 if let goalId, !(pendingId != nil && PendingRequests.isInterruption(error)) {
                     goals?.turnFailed(chat: chat, error: error, goal: goalId)
                 }
@@ -991,12 +1006,14 @@ public final class ClientServer {
         }
         link.noteUserWords(chat: agentChat ?? chat, words)
         do {
-            let reply = try link.message(chat: agentChat ?? chat, text: text, memoryText: ownText, remember: agentChat == nil, record: object["record"] as? Bool ?? true, history: ChatTurn.list(object["history"]), lane: lane, temporary: temporary)
+            let reply = try link.message(chat: agentChat ?? chat, text: text, memoryText: ownText, remember: agentChat == nil, record: object["record"] as? Bool ?? true, history: ChatTurn.list(object["history"]), lane: lane, temporary: temporary, continuing: continuing)
             var body: [String: Any] = ["reply": CoreL10n.diagnostic(LLMProviders.explain(reply.text, provider: LLMProviders.provider(id: hooks.modelInfo()["provider"] as? String ?? "")))]
             if let transcript {
                 body["transcript"] = transcript
             }
             writer.respondJSON(status: 200, body)
+        } catch let interruption as TurnInterruption {
+            writer.respondJSON(status: 502, interruption.line)
         } catch let error as AgentLinkError {
             journal.log("client", "chat \(chat): \(error)")
             let status: Int

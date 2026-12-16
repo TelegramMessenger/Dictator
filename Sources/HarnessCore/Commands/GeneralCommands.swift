@@ -180,3 +180,35 @@ extension ClientServer {
         }
     }
 }
+
+/// A per-chat display preference. Tool tracking and approvals run upstream.
+final class ChatProgressView {
+    private let lock = NSLock()
+    private var quiet = Set<String>()
+
+    func command(_ input: CommandInput) -> String {
+        guard let chat = input.chat else { return CoreL10n.tr("command.help.quiet") }
+        let enabled = lock.withLock {
+            if input.rest == "on" { quiet.insert(chat) }
+            if input.rest == "off" { quiet.remove(chat) }
+            return quiet.contains(chat)
+        }
+        return enabled ? CoreL10n.tr("turn.quietOn") : CoreL10n.tr("turn.quietOff")
+    }
+
+    func shows(_ progress: [String: Any], chat: String) -> Bool {
+        guard lock.withLock({ quiet.contains(chat) }) else { return true }
+        if let kind = progress["kind"] as? String, !["", "progress", "working", "context"].contains(kind) { return true }
+        if progress["warning"] != nil || progress["security"] != nil || progress["confirmation"] != nil { return true }
+        switch progress["type"] as? String {
+        case "tool":
+            return !["started", "running", "completed"].contains(progress["status"] as? String ?? "")
+        case "tool_progress", "tool_io":
+            return false
+        case "status":
+            return !["progress", "working", "context"].contains(progress["kind"] as? String ?? "")
+        default:
+            return true
+        }
+    }
+}

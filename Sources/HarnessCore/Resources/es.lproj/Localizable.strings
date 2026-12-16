@@ -1253,6 +1253,12 @@
 "agentLink.notConnected" = "La MV no está en marcha";
 "agentLink.notReady" = "El agente aún está iniciando";
 "agentLink.transport" = "Error al conectar con el agente: %1$@";
+"turn.continue" = "Se interrumpió la respuesta. Pasos completados: %1$@. Envíe /continue para reanudar desde el último paso seguro.";
+"turn.retry" = "El modelo dejó de responder. Vuelva a enviar su mensaje.";
+"turn.expired" = "No hay ninguna tarea interrumpida que reanudar en esta sesión. Compruebe qué se completó antes de volver a empezar.";
+"command.help.quiet" = "/quiet on|off: ocultar o mostrar el progreso habitual en este chat";
+"turn.quietOn" = "Vista silenciosa activada. Las confirmaciones y advertencias de seguridad siguen visibles. Envíe /quiet off para ver el progreso.";
+"turn.quietOff" = "El progreso está visible. Envíe /quiet on para ocultar los pasos habituales.";
 "agentLink.error" = "El agente devolvió %1$@: %2$@";
 "agentLink.stopped" = "detenido";
 "command.automation.background.tasks.are.not.available" = "Las tareas en segundo plano no están disponibles.";

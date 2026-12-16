@@ -1253,6 +1253,12 @@
 "agentLink.notConnected" = "La VM non è in esecuzione";
 "agentLink.notReady" = "L’agente è ancora in avvio";
 "agentLink.transport" = "Connessione all’agente non riuscita: %1$@";
+"turn.continue" = "Risposta interrotta. Passaggi completati: %1$@. Invia /continue per riprendere dall’ultimo passaggio sicuro.";
+"turn.retry" = "Il modello ha smesso di rispondere. Invia di nuovo il messaggio.";
+"turn.expired" = "Non ci sono attività interrotte da riprendere in questa sessione. Controlla cosa è stato completato prima di ricominciare.";
+"command.help.quiet" = "/quiet on|off: nascondi o mostra i normali aggiornamenti in questa chat";
+"turn.quietOn" = "Vista silenziosa attiva. Le conferme e gli avvisi di sicurezza restano visibili. Invia /quiet off per mostrare i progressi.";
+"turn.quietOff" = "I progressi sono visibili. Invia /quiet on per nascondere i normali passaggi.";
 "agentLink.error" = "L’agente ha restituito %1$@: %2$@";
 "agentLink.stopped" = "fermato";
 "command.automation.background.tasks.are.not.available" = "Le attività in background non sono disponibili.";

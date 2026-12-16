@@ -171,8 +171,9 @@ when another account is open. Background accounts run everything except the on-s
 `LocalAgentActionDispatcher.foregroundActions`; those fail with a hint to call `switch_account` first. Add a new action
 there when it opens UI in the main window.
 
-Messages to the agent are durable: `PendingRequests` (`pending-requests.json`) keeps each one until its answer is
-delivered, and replays it when the agent comes back after a restart or a crash. An entry belongs to its turn while the
+`PendingRequests` (`pending-requests.json`) keeps unanswered messages for replay after a restart or crash.
+The first tool event removes the message from replay because it may already have caused a write. An interrupted
+turn with tool work requires an explicit `/continue` in the same live session. An entry belongs to its turn while the
 turn runs (`answering: true`); only a cut-off turn hands it to the replay with `release`, so anything new that triggers
 a replay can't send a message twice. Replays back off between tries, and a message that can't be answered within 6
 hours or 3 tries gets a note asking the user to send it again. State files load through `StateFile`,
@@ -207,6 +208,11 @@ Every hop is HTTP/1.1 with JSON bodies, and only the proxy's model calls leave t
   `{"transcript"}` for voice, `{"delta"}` lines, then `{"reply"}` or `{"error"}`; errors found before the agent is
   asked come back as a plain JSON status. `/v1/cancel` stops the chat's turn, `/v1/reset` starts a new session, and
   `/v1/command` answers slash commands without the model (`{"handled": false}` sends the text as a message).
+- **Interrupted replies.** The terminal `error` is the localized summary. An optional `failure` object carries
+  `details`, `completed` and `action` (`continue` or `retry`). Capture `LocalAgentTurnSink.onFailure` on both the
+  initial request and attachment. For that error, call `AIAssistantHistory.appendFailure` once and skip generic
+  error reporting. Show details as collapsed plain text. When `canContinue` is true, send `/continue` as a fresh
+  message and never resubmit the original. `/quiet on` hides routine steps for this chat until `/quiet off` or restart.
 - **Actions.** `GET /v1/actions/next?wait=20&features=…` returns `204` when idle or `{id, action, params,
   permissions}`; Telegram answers with `POST /v1/actions/result {id, ok, result | error}`. When Telegram hasn't polled
   for 40 s an action fails at once with "not connected". Telegram enforces the policy; the VM can't reach it.
