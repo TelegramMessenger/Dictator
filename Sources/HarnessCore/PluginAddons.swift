@@ -36,6 +36,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 import uuid
 import wave
 
@@ -45,6 +46,8 @@ USER_DIR = os.path.expanduser("~/.local/share/harness-voices")
 BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 ATTEMPTS = 6
 CHUNK = 1 << 20
+
+\#(GuestPluginInstall.retryAfter)
 
 
 def guess_language(text):
@@ -56,7 +59,7 @@ def guess_language(text):
 def find(name):
     for folder in (SYSTEM_DIR, USER_DIR):
         path = os.path.join(folder, name + ".onnx")
-        if os.path.isfile(path) and os.path.isfile(path + ".json"):
+        if all(os.path.isfile(file) and os.path.getsize(file) > 0 for file in (path, path + ".json")):
             return path
     return None
 
@@ -89,15 +92,17 @@ def fetch(url, target, attempts=ATTEMPTS, pause=2.0, sleep=time.sleep):
     opener = urllib.request.build_opener(LinkedHeaders(found))
     total = None
     problem = "no answer"
+    delay = 0
     for attempt in range(attempts):
         if attempt:
-            sleep(min(pause * 2 ** (attempt - 1), 30.0))
+            sleep(max(delay, min(pause * 2 ** (attempt - 1), 30.0)))
         have = os.path.getsize(part) if os.path.isfile(part) else 0
         request = urllib.request.Request(url, headers={"User-Agent": "harness-speak"})
         if have:
             request.add_header("Range", "bytes=%d-" % have)
         problem = None
         refused = False
+        delay = 0
         try:
             with opener.open(request, timeout=60) as response:
                 if have and response.getcode() == 206:
@@ -111,7 +116,10 @@ def fetch(url, target, attempts=ATTEMPTS, pause=2.0, sleep=time.sleep):
                 with open(part, mode) as handle:
                     shutil.copyfileobj(response, handle, CHUNK)
         except urllib.error.HTTPError as error:
-            problem = "HTTP %d" % error.code
+            problem = "HTTP %d from %s" % (error.code, urlsplit(error.url).hostname)
+            if error.code == 429:
+                delay = retry_after(error.headers)
+                continue
             refused = error.code == 416
             if 400 <= error.code < 500 and error.code not in (408, 416, 425, 429):
                 raise IOError(problem)
@@ -154,7 +162,8 @@ def download(name):
     for suffix in (".onnx.json", ".onnx"):
         target = os.path.join(folder, name + suffix)
         try:
-            fetch(url + suffix, target)
+            if not os.path.isfile(target) or not os.path.getsize(target):
+                fetch(url + suffix, target)
         except Exception as error:
             raise SystemExit("speak: couldn't download the voice %s (%s)" % (name, error))
     return os.path.join(folder, name + ".onnx")
@@ -194,8 +203,22 @@ def main():
     parser.add_argument("--prepare", nargs="*", metavar="LANGUAGE", help="download the default voices for these languages and exit")
     arguments = parser.parse_args()
     if arguments.prepare is not None:
+        from piper import PiperVoice
         for language in arguments.prepare:
-            print(model(None, language))
+            name = VOICES[language]
+            path = find(name)
+            if path:
+                try:
+                    PiperVoice.load(path)
+                except Exception:
+                    os.remove(path)
+                    os.remove(path + ".json")
+                else:
+                    print(path)
+                    continue
+            path = download(name)
+            PiperVoice.load(path)
+            print(path)
         return
     text = " ".join(arguments.text).strip() or sys.stdin.read().strip()
     if not text:
@@ -233,16 +256,17 @@ if __name__ == "__main__":
             installScript: """
             report "plugin speech: installing Piper"
             export DEBIAN_FRONTEND=noninteractive
-            apt-get install -y --no-install-recommends python3-venv ffmpeg >>"$LOG" 2>&1 || fail "packages"
-            python3 -m venv /opt/harness-voice >>"$LOG" 2>&1 || fail "venv"
-            /opt/harness-voice/bin/pip install --no-cache-dir --disable-pip-version-check piper-tts >>"$LOG" 2>&1 || fail "pip install piper-tts"
+            plugin_apt /opt/harness-voice/.install/apt python3-venv ffmpeg || plugin_fail "voice packages"
+            plugin_venv /opt/harness-voice || fail "venv"
+            plugin_pip /opt/harness-voice/.install/pip /opt/harness-voice/bin/python piper-tts || plugin_fail "pip install piper-tts"
             mkdir -p /opt/harness-voice/voices
             cat > /usr/local/bin/speak <<'HARNESS_SPEAK'
             \(speakScript.replacingOccurrences(of: "{__VOICES__}", with: voices))
             HARNESS_SPEAK
             chmod 755 /usr/local/bin/speak
             report "plugin speech: downloading English and Russian voices"
-            /usr/local/bin/speak --prepare en ru >>"$LOG" 2>&1 || fail "voices"
+            plugin_download /usr/local/bin/speak --prepare en ru || plugin_fail "voices"
+            plugin_mark /opt/harness-voice/.install/models || fail "model marker"
             chmod -R a+rX /opt/harness-voice
             testdir=$(mktemp -d)
             chown hermes "$testdir"
@@ -251,7 +275,7 @@ if __name__ == "__main__":
             rm -rf "$testdir"
             report "plugin speech: ready"
             """,
-            previousSignatures: ["19882269ca423946", "e50d2011943f6a96"],
+            previousSignatures: ["a508445e52ae2b60", "19882269ca423946", "e50d2011943f6a96"],
             guide: """
 
             Voice replies:
@@ -284,15 +308,8 @@ if __name__ == "__main__":
             installScript: """
             report "plugin office: installing LibreOffice"
             export DEBIAN_FRONTEND=noninteractive
-            missing=""
-            if ! apt-get install -y --no-install-recommends \(officeApt.joined(separator: " ")) >>"$LOG" 2>&1; then
-              for package in \(officeApt.joined(separator: " ")); do
-                apt-get install -y --no-install-recommends "$package" >>"$LOG" 2>&1 || missing="$missing $package"
-              done
-            fi
-            command -v soffice >/dev/null || fail "LibreOffice did not install"
-            python3 -m pip install --no-cache-dir --disable-pip-version-check --break-system-packages python-pptx python-docx openpyxl >>"$LOG" 2>&1 || missing="$missing python-pptx"
-            [ -z "$missing" ] || report "plugin office: could not install$missing"
+            plugin_apt /var/lib/harness/install/office/apt \(officeApt.joined(separator: " ")) || plugin_fail "office packages"
+            plugin_pip /var/lib/harness/install/office/pip python3 --break-system-packages python-pptx python-docx openpyxl || plugin_fail "pip install python-pptx python-docx openpyxl"
             report "plugin office: testing a conversion"
             testdir=$(mktemp -d)
             chown hermes "$testdir"
@@ -301,7 +318,7 @@ if __name__ == "__main__":
             rm -rf "$testdir"
             report "plugin office: $(soffice --version 2>/dev/null | head -n 1)"
             """,
-            previousSignatures: ["0f34a00ada71ea69"],
+            previousSignatures: ["252ef3a28d8959f7", "0f34a00ada71ea69"],
             guide: """
 
             Office files:
@@ -329,18 +346,12 @@ if __name__ == "__main__":
             installScript: """
             report "plugin devkit: installing developer tools"
             export DEBIAN_FRONTEND=noninteractive
-            missing=""
-            if ! apt-get install -y --no-install-recommends \(devkitApt.joined(separator: " ")) >>"$LOG" 2>&1; then
-              for package in \(devkitApt.joined(separator: " ")); do
-                apt-get install -y --no-install-recommends "$package" >>"$LOG" 2>&1 || missing="$missing $package"
-              done
-            fi
-            command -v node >/dev/null && command -v git >/dev/null || fail "node and git did not install"
-            python3 -m pip install --no-cache-dir --disable-pip-version-check --break-system-packages uv >>"$LOG" 2>&1 || missing="$missing uv"
-            su - hermes -c 'npm config set prefix "$HOME/.local" && mkdir -p "$HOME/.local/bin"' >>"$LOG" 2>&1 || missing="$missing npm-prefix"
-            [ -z "$missing" ] || report "plugin devkit: could not install$missing"
+            plugin_apt /var/lib/harness/install/devkit/apt \(devkitApt.joined(separator: " ")) || plugin_fail "devkit packages"
+            plugin_pip /var/lib/harness/install/devkit/pip python3 --break-system-packages uv || plugin_fail "pip install uv"
+            su - hermes -c 'npm config set prefix "$HOME/.local" && mkdir -p "$HOME/.local/bin"' >>"$LOG" 2>&1 || report "plugin devkit: could not set the npm prefix"
             report "plugin devkit: node $(node --version 2>/dev/null), npm $(npm --version 2>/dev/null), $(git --version 2>/dev/null), gh $(gh --version 2>/dev/null | head -n 1 | cut -d' ' -f3)"
             """,
+            previousSignatures: ["ad5ec80040464243"],
             guide: """
 
             Developer kit:
@@ -430,8 +441,8 @@ if __name__ == "__main__":
             installScript: """
             report "plugin browser: installing Chromium and Playwright"
             export DEBIAN_FRONTEND=noninteractive
-            apt-get install -y --no-install-recommends \(browserApt.joined(separator: " ")) >>"$LOG" 2>&1 || fail "browser packages"
-            python3 -m pip install --no-cache-dir --disable-pip-version-check --break-system-packages playwright >>"$LOG" 2>&1 || fail "pip install playwright"
+            plugin_apt /var/lib/harness/install/browser/apt \(browserApt.joined(separator: " ")) || plugin_fail "browser packages"
+            plugin_pip /var/lib/harness/install/browser/pip python3 --break-system-packages playwright || plugin_fail "pip install playwright"
             cat > /usr/local/bin/webpage <<'HARNESS_WEBPAGE'
             \(webpageScript)
             HARNESS_WEBPAGE
@@ -448,6 +459,7 @@ if __name__ == "__main__":
             fi
             report "plugin browser: ready"
             """,
+            previousSignatures: ["37400442755a0a9a"],
             guide: """
 
             Web browser:
@@ -697,25 +709,44 @@ if __name__ == "__main__":
             installScript: """
             report "plugin search: installing the search engine"
             export DEBIAN_FRONTEND=noninteractive
-            apt-get install -y --no-install-recommends python3-venv poppler-utils >>"$LOG" 2>&1 || fail "packages"
-            python3 -m venv /opt/harness-search >>"$LOG" 2>&1 || fail "venv"
-            /opt/harness-search/bin/pip install --no-cache-dir --disable-pip-version-check fastembed numpy >>"$LOG" 2>&1 || fail "pip install fastembed"
-            report "plugin search: downloading the embedding model"
-            mkdir -p /opt/harness-search/models
-            HF_HUB_DISABLE_TELEMETRY=1 /opt/harness-search/bin/python - >>"$LOG" 2>&1 <<'HARNESS_MODEL' || fail "embedding model"
+            root=/opt/harness-search
+            plugin_apt "$root/.install/apt" python3-venv poppler-utils || plugin_fail "search packages"
+            plugin_venv "$root" || fail "venv"
+            plugin_pip "$root/.install/pip" "$root/bin/python" fastembed numpy || plugin_fail "pip install fastembed"
+            report "plugin search: checking the embedding model"
+            mkdir -p "$root/models"
+            prepare='import sys
+            from pathlib import Path
             from fastembed import TextEmbedding
-            for name in \(searchModels.map { "\"\($0)\"" }.joined(separator: ", ")):
-                try:
-                    model = TextEmbedding(model_name=name, cache_dir="/opt/harness-search/models")
-                    list(model.embed(["ready"]))
-                    open("/opt/harness-search/model", "w").write(name)
-                    print("model", name)
-                    break
-                except Exception as error:
-                    print("model", name, "failed:", error)
-            else:
-                raise SystemExit(1)
-            HARNESS_MODEL
+            from fastembed.common.model_management import ModelManagement
+
+            name, mode = sys.argv[1:3]
+            cache = "/opt/harness-search/models"
+            if mode == "online":
+                spec = next((entry for entry in TextEmbedding.list_supported_models() if entry["model"] == name), None)
+                if not spec:
+                    raise SystemExit("unsupported embedding model " + name)
+                patterns = [spec["model_file"], *spec.get("additional_files", [])]
+                marker = Path(sys.argv[4])
+                repair = name == sys.argv[3] and marker.is_file()
+                marker.unlink(missing_ok=True)
+                ModelManagement.download_files_from_huggingface(spec["sources"]["hf"], cache, patterns, max_workers=2, force_download=repair)
+            model = TextEmbedding(model_name=name, cache_dir=cache, local_files_only=True)
+            list(model.embed(["ready"]))
+            '
+            selected=$(cat "$root/model" 2>/dev/null) || selected=""
+            if [ -z "$selected" ] || ! HF_HUB_OFFLINE=1 "$root/bin/python" -c "$prepare" "$selected" offline >>"$LOG" 2>&1; then
+              previous=$selected
+              selected=""
+              first_error=""
+              for name in \(searchModels.map(GuestScripts.shellQuote).joined(separator: " ")); do
+                if plugin_model "$root/bin/python" "$prepare" "$name" online "$previous" "$root/.install/models"; then selected=$name; break; fi
+                first_error=${first_error:-$PLUGIN_ERROR}
+              done
+              [ -n "$selected" ] || fail "${first_error:-embedding model}"
+              printf '%s\\n' "$selected" > "$root/model"
+            fi
+            plugin_mark "$root/.install/models" || fail "model marker"
             cat > /usr/local/bin/docsearch <<'HARNESS_DOCSEARCH'
             \(docsearchScript)
             HARNESS_DOCSEARCH
@@ -729,7 +760,7 @@ if __name__ == "__main__":
             rm -rf "$testdir"
             report "plugin search: ready with $(cat /opt/harness-search/model)"
             """,
-            previousSignatures: ["2445a36c1763c624"],
+            previousSignatures: ["4ac6937ddafb7631", "2445a36c1763c624"],
             guide: """
 
             File search:

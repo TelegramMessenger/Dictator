@@ -56,7 +56,8 @@ extension HarnessPlugins {
             downloadMB: 220,
             version: 2,
             minimumMemoryMB: 4096,
-            installScript: settings.joined(separator: "\n") + "\n" + tinyasrInstall
+            installScript: settings.joined(separator: "\n") + "\n" + tinyasrInstall,
+            previousSignatures: latest ? [] : ["8d38a152c6941f76"]
         )
     }
 
@@ -113,7 +114,7 @@ extension HarnessPlugins {
 
     report "plugin tinyasr: installing the Rust toolchain"
     export DEBIAN_FRONTEND=noninteractive
-    apt-get install -y --no-install-recommends build-essential curl xz-utils git ca-certificates socat >>"$LOG" 2>&1 || fail "apt packages"
+    plugin_apt "$ROOT/.install/apt" build-essential curl xz-utils git ca-certificates socat || plugin_fail "apt packages"
     case "$(uname -m)" in aarch64) RUST_TARGET=aarch64-unknown-linux-gnu ;; x86_64) RUST_TARGET=x86_64-unknown-linux-gnu ;; *) fail "no Rust $RUST_VERSION for $(uname -m)" ;; esac
     TOOLCHAIN="$ROOT/rust/$RUST_VERSION"
     if [ "$("$TOOLCHAIN/bin/rustc" --version 2>/dev/null | awk '{print $2}')" != "$RUST_VERSION" ]; then

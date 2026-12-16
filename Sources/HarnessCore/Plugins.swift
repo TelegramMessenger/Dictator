@@ -102,8 +102,6 @@ public enum HarnessPlugins {
     static let toolboxPip = ["yt-dlp", "markdownify"]
 
     public static func toolbox(extras: ToolboxExtras = ToolboxExtras()) -> HarnessPlugin {
-        let apt = toolboxApt + extras.apt.filter { !toolboxApt.contains($0) }
-        let pip = toolboxPip + extras.pip.filter { !toolboxPip.contains($0) }
         return HarnessPlugin(
             id: toolboxId,
             name: "Toolbox",
@@ -117,24 +115,22 @@ public enum HarnessPlugins {
             installScript: """
             report "plugin toolbox: installing system packages"
             export DEBIAN_FRONTEND=noninteractive
-            missing=""
-            if ! apt-get install -y --no-install-recommends \(apt.joined(separator: " ")) >>"$LOG" 2>&1; then
-              for package in \(apt.joined(separator: " ")); do
-                apt-get install -y --no-install-recommends "$package" >>"$LOG" 2>&1 || missing="$missing $package"
-              done
-            fi
+            stages=/var/lib/harness/install/toolbox
+            plugin_apt "$stages/apt" \(toolboxApt.joined(separator: " ")) || plugin_fail "toolbox packages"
             printf '[global]\\nbreak-system-packages = true\\n' > /etc/pip.conf
             report "plugin toolbox: installing python packages"
-            if ! python3 -m pip install --no-cache-dir --disable-pip-version-check \(pip.map(GuestScripts.shellQuote).joined(separator: " ")) >>"$LOG" 2>&1; then
-              for package in \(pip.map(GuestScripts.shellQuote).joined(separator: " ")); do
-                python3 -m pip install --no-cache-dir --disable-pip-version-check "$package" >>"$LOG" 2>&1 || missing="$missing $package"
-              done
-            fi
-            [ -z "$missing" ] || report "plugin toolbox: could not install$missing"
+            plugin_pip "$stages/pip" python3 \(toolboxPip.map(GuestScripts.shellQuote).joined(separator: " ")) || plugin_fail "toolbox Python packages"
+            for package in \(extras.apt.filter { !toolboxApt.contains($0) }.map(GuestScripts.shellQuote).joined(separator: " ")); do
+              plugin_apt "$stages/apt-$package" "$package" || report "plugin toolbox: could not install $package: ${PLUGIN_ERROR:-apt install failed}"
+            done
+            for package in \(extras.pip.filter { !toolboxPip.contains($0) }.map(GuestScripts.shellQuote).joined(separator: " ")); do
+              plugin_pip "$stages/pip-$package" python3 "$package" || report "plugin toolbox: could not install $package: ${PLUGIN_ERROR:-pip install failed}"
+            done
             command -v python >/dev/null || ln -sf /usr/bin/python3 /usr/local/bin/python
             command -v fd >/dev/null || { command -v fdfind >/dev/null && ln -sf "$(command -v fdfind)" /usr/local/bin/fd; }
             report "plugin toolbox: $(python --version 2>&1), ffmpeg $(ffmpeg -version 2>/dev/null | head -n 1 | cut -d' ' -f3)"
-            """
+            """,
+            previousSignatures: extras.apt.allSatisfy { toolboxApt.contains($0) } && extras.pip.allSatisfy { toolboxPip.contains($0) } ? ["bad90e0b3b4c5042"] : []
         )
     }
 
@@ -244,7 +240,16 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
     static let whisper = whisper(model: .base)
 
     public static func whisper(model: WhisperModel) -> HarnessPlugin {
-        HarnessPlugin(
+        let previous: String
+        switch model {
+        case .tiny: previous = "a1cda2a0a335e28d"
+        case .base: previous = "1c028b2f77ea83d3"
+        case .small: previous = "5a89a2dbb8d43e9b"
+        case .medium: previous = "967d16e4dba1665c"
+        case .turbo: previous = "87373cebbe541894"
+        case .large: previous = "c877d50aeff4e9c1"
+        }
+        return HarnessPlugin(
             id: "whisper",
             name: "Whisper",
             summary: "Understands voice messages.",
@@ -255,13 +260,34 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
             version: 3,
             minimumMemoryMB: model.minimumMemoryMB,
             installScript: whisperInstallScript(model),
-            previousSignatures: model == .base ? ["c1e5fd6f9edf1e1b", "8ce55fa3f039f313"] : [],
+            previousSignatures: model == .base ? [previous, "c1e5fd6f9edf1e1b", "8ce55fa3f039f313"] : [previous],
             whisperModel: model
         )
     }
 
     private static func whisperInstallScript(_ model: WhisperModel) -> String {
         let whisperModelBytes = Int64(model.modelMB) * 1_000_000
+        let repository = model == .turbo ? "mobiuslabsgmbh/faster-whisper-large-v3-turbo" : "Systran/faster-whisper-\(model.rawValue)"
+        let verifyModel = """
+        from pathlib import Path
+        from faster_whisper import WhisperModel
+        from faster_whisper.utils import download_model
+        path = Path(download_model("\(repository)", cache_dir='/opt/harness-whisper/models', local_files_only=True))
+        for name in ('config.json', 'model.bin', 'tokenizer.json'):
+            assert (path / name).stat().st_size > 0
+        WhisperModel(str(path), device='cpu', compute_type='int8', local_files_only=True)
+        """
+        let downloadModel = """
+        from pathlib import Path
+        import sys
+        from huggingface_hub import snapshot_download
+        marker = Path(sys.argv[1])
+        repair = marker.is_file()
+        marker.unlink(missing_ok=True)
+        snapshot_download("\(repository)", cache_dir='/opt/harness-whisper/models', max_workers=2,
+                          force_download=repair,
+                          allow_patterns=['config.json', 'model.bin', 'preprocessor_config.json', 'tokenizer.json', 'vocabulary.*'])
+        """
         return """
         progress() { report "plugin whisper: \(PluginInstallProgress.marker) $*"; }
         watcher=""
@@ -272,20 +298,26 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         stop_watch() { if [ -n "$watcher" ]; then kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null; watcher=""; fi; }
         report "plugin whisper: installing python packages"
         progress "stage=environment"
-        apt-get install -y python3-venv >>"$LOG" 2>&1 || fail "python3-venv"
+        root=/opt/harness-whisper
+        stages="$root/.install"
+        plugin_apt "$stages/apt" python3-venv || plugin_fail "python3-venv"
         systemctl stop harness-whisper.service >/dev/null 2>&1 || true
-        rm -rf /opt/harness-whisper
-        python3 -m venv /opt/harness-whisper >>"$LOG" 2>&1 || fail "venv"
+        plugin_venv "$root" || fail "venv"
         progress "stage=pip"
-        watch_size pip /opt/harness-whisper
-        /opt/harness-whisper/bin/pip install --no-cache-dir --disable-pip-version-check faster-whisper >>"$LOG" 2>&1 || { stop_watch; fail "pip install faster-whisper"; }
+        watch_size pip "$root/lib"
+        plugin_pip "$stages/pip" "$root/bin/python" faster-whisper || { stop_watch; plugin_fail "pip install faster-whisper"; }
         stop_watch
-        report "plugin whisper: downloading the speech model"
+        report "plugin whisper: checking the speech model"
         progress "stage=model bytes=0 total=\(whisperModelBytes)"
-        mkdir -p /opt/harness-whisper/models
-        watch_size model /opt/harness-whisper/models \(whisperModelBytes)
-        HF_HUB_DISABLE_TELEMETRY=1 /opt/harness-whisper/bin/python -c "from faster_whisper import WhisperModel; WhisperModel('\(model.rawValue)', device='cpu', compute_type='int8', download_root='/opt/harness-whisper/models')" >>"$LOG" 2>&1 || { stop_watch; fail "model download"; }
-        stop_watch
+        verify_model() { HF_HUB_OFFLINE=1 "$root/bin/python" -c \(GuestScripts.shellQuote(verifyModel)) >>"$LOG" 2>&1; }
+        model_marker="$stages/model-\(model.rawValue)"
+        if ! verify_model; then
+          watch_size model "$root/models/models--\(repository.replacingOccurrences(of: "/", with: "--"))" \(whisperModelBytes)
+          plugin_model "$root/bin/python" \(GuestScripts.shellQuote(downloadModel)) "$model_marker" || { stop_watch; plugin_fail "model download"; }
+          stop_watch
+          verify_model || fail "the downloaded speech model did not load"
+        fi
+        plugin_mark "$model_marker" || fail "model marker"
         progress "stage=service"
         cat > /opt/harness-whisper/server.py <<'HARNESS_WHISPER_SERVER'
         \(whisperServer)
@@ -354,7 +386,7 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         installScript: """
         report "plugin desktop: installing the desktop"
         export DEBIAN_FRONTEND=noninteractive
-        apt-get install -y --no-install-recommends \(desktopApt.joined(separator: " ")) >>"$LOG" 2>&1 || fail "desktop packages"
+        plugin_apt /var/lib/harness/install/desktop/apt \(desktopApt.joined(separator: " ")) || plugin_fail "desktop packages"
         mkdir -p /etc/lightdm/lightdm.conf.d /var/lib/harness /etc/systemd/system/hermes-gateway.service.d /etc/xdg/autostart
         printf '[Seat:*]\\nautologin-user=hermes\\nautologin-user-timeout=0\\nautologin-session=xfce\\nuser-session=xfce\\n' > /etc/lightdm/lightdm.conf.d/50-harness.conf
         printf '[Service]\\nEnvironment=DISPLAY=:0\\nEnvironment=XAUTHORITY=/home/hermes/.Xauthority\\n' > \(GuestAgentAccess.desktopDropIn)
@@ -383,7 +415,7 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         touch \(desktopMarker)
         report "plugin desktop: ready with kernel $generic"
         """,
-        previousSignatures: ["9680dd12f3ffc5e2"]
+        previousSignatures: ["aeba5ac47c728b9f", "9680dd12f3ffc5e2"]
     )
 
     public static func bootScript(internet: Bool, whisper: Bool, desktop: Bool = false) -> String? {
@@ -464,7 +496,7 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
             let job = """
             (
               LOG=/var/log/harness-plugin-\(plugin.id).log
-              fail() { tail -n 30 "$LOG" | /usr/local/bin/harness-log; report "plugin \(plugin.id): failed: $1"; exit 1; }
+              fail() { tail -n 30 "$LOG" | /usr/local/bin/harness-log; printf '%s\\n' "$1" > "$plugin_work/\(plugin.id).failure"; report "plugin \(plugin.id): failed: $1"; exit 1; }
             \(plugin.installScript)
             )
             """
@@ -521,6 +553,7 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         set -uo pipefail
         report() { echo "$*"; echo "$*" | /usr/local/bin/harness-log; }
         export DEBIAN_FRONTEND=noninteractive
+        \(GuestPluginInstall.script)
         \(fastDpkg)
         \(aptFirst(ordered))
         apt-get() { flock /run/harness-apt.lock apt-get "$@"; }
@@ -592,11 +625,16 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
           report "\(GuestScripts.provisionFailed) \(ids): $1"
           exit 1
         }
+        \(GuestPluginInstall.script)
         provision() {
         report "\(subject): waiting for the network"
         \(maintenanceNetwork)
-        apt-get update >>"$LOG" 2>&1 || fail "apt-get update"
+        export DEBIAN_FRONTEND=noninteractive
         \(fastDpkg)
+        restore_dpkg() {
+        \(restoreDpkg)
+        }
+        trap restore_dpkg EXIT
         \(install)
         apt-get clean
         report "\(GuestScripts.provisionSucceeded) \(ids)"
@@ -628,12 +666,15 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         ids=(\(ids))
         failed=""
         for index in "${!pids[@]}"; do
-          wait "${pids[$index]}" || failed="$failed ${ids[$index]}"
+          if ! wait "${pids[$index]}" && [ -z "$failed" ]; then
+            id=${ids[$index]}
+            reason=$(cat "$plugin_work/$id.failure" 2>/dev/null) || reason="the installer stopped without saying why"
+            failed="$id: $reason"
+          fi
         done
         unset -f apt-get
-        \(restoreDpkg)
         if [ -n "$failed" ]; then
-          report "\(GuestScripts.provisionFailed)$failed"
+          report "\(GuestScripts.provisionFailed) $failed"
           exit 1
         fi
         mkdir -p \(addonMarkers)
@@ -646,7 +687,8 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
     public static func backgroundScript(_ plugins: [HarnessPlugin], packs: [HarnessPlugin] = []) -> String {
         let ordered = setupOrder(plugins)
         let checks = ordered.map { plugin in
-            "if [ \"$(cat \(defaultMarkers)/\(plugin.id) 2>/dev/null)\" = \(signature(plugin)) ]; then report \"plugin \(plugin.id): present\"; else todo=\"$todo \(plugin.id)\"; fi"
+            let accepted = ([signature(plugin)] + plugin.previousSignatures.sorted()).joined(separator: "|")
+            return "case \"$(cat \(defaultMarkers)/\(plugin.id) 2>/dev/null)\" in \(accepted)) report \"plugin \(plugin.id): present\" ;; *) todo=\"$todo \(plugin.id)\" ;; esac"
         }.joined(separator: "\n")
         let signatures = ordered.map { "\($0.id)) echo \(signature($0)) ;;" }.joined(separator: "\n")
         let first = ordered.compactMap { plugin in
@@ -711,7 +753,7 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
         done
         [ "$online" = 1 ] || giveup "the VM had no network"
         dpkg --configure -a >>"$LOG" 2>&1 || true
-        apt-get update >>"$LOG" 2>&1 || giveup "the package lists didn't download"
+        \(GuestPluginInstall.script)
         \(fastDpkg)
         \(first)
         apt-get() { flock /run/harness-apt.lock apt-get "$@"; }
@@ -749,7 +791,6 @@ ThreadingHTTPServer(("127.0.0.1", 8643), Handler).serve_forever()
     public static func maintenanceScript(for plugin: HarnessPlugin) -> String {
         maintenanceScript(plugins: [plugin], subject: "plugin \(plugin.id)", log: "/var/log/harness-plugin-\(plugin.id).log", install: """
         \(plugin.installScript)
-        \(restoreDpkg)
         mkdir -p \(addonMarkers) && touch \(addonMarkers)/\(plugin.id)
         """)
     }

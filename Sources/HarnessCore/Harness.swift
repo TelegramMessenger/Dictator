@@ -1549,6 +1549,7 @@ public final class Harness {
     }
 
     func resetDisk() throws {
+        PluginInstallCheckpoint(target: paths.disk).discard()
         try? FileManager.default.removeItem(at: paths.disk)
         try? FileManager.default.removeItem(at: paths.sessions)
         try? FileManager.default.removeItem(at: paths.runningMarker)
