@@ -1247,6 +1247,7 @@ public final class ProxyServer {
                 }
                 return
             }
+            journal.log("llm", "ChatGPT WebSocket unavailable or interrupted; falling back to HTTP")
             translating = ResponsesStreamTranslator(streaming: translator.streaming, model: translator.model, outputLimit: translator.outputLimit, loopGuard: translator.loopGuard)
             if let fresh = translating {
                 mode = .translate(fresh)
@@ -1267,7 +1268,7 @@ public final class ProxyServer {
                 return
             }
             attempt += 1
-            journal.log("llm", "ChatGPT sent nothing for \(Int(ProxyServer.chatGPTFirstByteTimeout))s; retrying (attempt \(attempt))")
+            journal.log("llm", "ChatGPT over HTTP sent nothing for \(Int(ProxyServer.chatGPTFirstByteTimeout))s; retrying (attempt \(attempt))")
             let translator = ResponsesStreamTranslator(streaming: previous.streaming, model: previous.model, outputLimit: previous.outputLimit, loopGuard: previous.loopGuard)
             translating = translator
             result = UpstreamFetcher.fetch(upstream, writer: writer, mode: .translate(translator), firstByteTimeout: ProxyServer.chatGPTFirstByteTimeout, idleTimeout: idleTimeout)
@@ -1286,7 +1287,7 @@ public final class ProxyServer {
             loopCuts.record(loopFingerprint)
         }
         if isCompletion || result.status >= 400 {
-            journal.log("llm", "← ChatGPT \(result.status) \(result.bytes) bytes in \(String(format: "%.1f", Date().timeIntervalSince(started)))s\(translating.map { $0.streaming ? ", streamed" : ", not streamed" } ?? "")\(upstream.value(forHTTPHeaderField: ProxyServer.turnStateHeader) != nil ? ", same route" : "")\(ProxyServer.timing(result, translating))\(result.errorText.map { ": " + redactedText($0).replacingOccurrences(of: "\n", with: " ") } ?? "")")
+            journal.log("llm", "← ChatGPT over HTTP \(result.status) \(result.bytes) bytes in \(String(format: "%.1f", Date().timeIntervalSince(started)))s\(translating.map { $0.streaming ? ", streamed" : ", not streamed" } ?? "")\(upstream.value(forHTTPHeaderField: ProxyServer.turnStateHeader) != nil ? ", same route" : "")\(ProxyServer.timing(result, translating))\(result.errorText.map { ": " + redactedText($0).replacingOccurrences(of: "\n", with: " ") } ?? "")")
         }
     }
 }

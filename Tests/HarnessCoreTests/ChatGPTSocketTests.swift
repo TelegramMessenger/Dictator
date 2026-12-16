@@ -83,10 +83,10 @@ final class ChatGPTSocketTests: XCTestCase {
         ProxyServer.chatGPTFirstByteTimeout = 45
     }
 
-    func makeProxy() -> ProxyServer {
+    func makeProxy(journal: Journal = Journal(url: nil)) -> ProxyServer {
         var config = HarnessConfig.default
         config.use(LLMProviders.provider(id: "chatgpt")!, model: "gpt-6.1-sol")
-        let proxy = ProxyServer(config: config, llmKey: "chatgpt", agentAPIKey: "agent-key-0123456789", journal: Journal(url: nil), usageURL: nil)
+        let proxy = ProxyServer(config: config, llmKey: "chatgpt", agentAPIKey: "agent-key-0123456789", journal: journal, usageURL: nil)
         let credentials = ChatGPTCredentials(clientId: "oaiapp_1", accessToken: "plan-access", refreshToken: "r", expiresAt: Date().addingTimeInterval(3600), scopes: [ChatGPTAccount.planScope])
         proxy.chatGPT = ChatGPTAccount(store: MemoryChatGPTStore(credentials)) { _ in nil }
         return proxy
@@ -151,6 +151,33 @@ final class ChatGPTSocketTests: XCTestCase {
         XCTAssertEqual(server.requests.count, 2, "both answers came over a WebSocket")
     }
 
+    func testBrokenTextFallsBackWithoutCommittingPartialSSE() throws {
+        server = try FakeResponsesServer { _ in Array(Self.answer("discard this").dropLast()) }
+        server.closeAfterAnswer = true
+        setenv("AGENT_HARNESS_CHATGPT_BASE", "http://127.0.0.1:\(server.port)/v1", 1)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let journal = Journal(url: file)
+        let response = completion(makeProxy(journal: journal), "hello")
+        // This server only accepts WebSockets. The HTTP failure must be the only response.
+        XCTAssertFalse(response.body.contains("discard this"))
+        XCTAssertFalse(response.body.contains("HTTP/1.1"))
+        XCTAssertEqual(server.requests.count, 1)
+        journal.flush()
+        let log = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(log.contains("retrying this response over HTTP"), log)
+    }
+
+    func testOnlyToolsSinceTheLastUserMessageForbidRetry() {
+        let user = ["role": "user", "type": "message"]
+        let tool = ["type": "function_call_output"]
+        XCTAssertTrue(ProxyServer.hasTurnTools(["input": [user, tool, ["role": "developer"]]]))
+        XCTAssertFalse(ProxyServer.hasTurnTools(["input": [tool, user]]))
+        let translator = ResponsesStreamTranslator(streaming: false, model: "m")
+        _ = translator.feed(Data("data: {\"type\":\"response.function_call_arguments.delta\"}\n\n".utf8))
+        XCTAssertTrue(translator.sawToolCall)
+    }
+
     func testABrokenAnswerDoesNotBlockADifferentRequestWithTheSamePromptCacheKey() throws {
         server = try FakeResponsesServer { request in
             let input = request["input"] as? [[String: Any]] ?? []
@@ -160,6 +187,7 @@ final class ChatGPTSocketTests: XCTestCase {
                 return [
                     ["type": "response.created", "response": ["id": "r1"]],
                     ["type": "response.output_text.delta", "item_id": "m1", "delta": "partial"],
+                    ["type": "response.output_item.added", "item": ["type": "function_call", "id": "write", "name": "write_file"]],
                 ]
             }
             return ChatGPTSocketTests.answer("pong")

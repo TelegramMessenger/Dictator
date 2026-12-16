@@ -241,6 +241,10 @@ public final class ResponsesStreamTranslator {
     private var pending = Data()
     private var errorBody = Data()
     private var started = false
+    // Until the first call, a WebSocket answer can be replaced by HTTP. Keep
+    // its text in the normal bounded accumulator so no stale SSE head escapes.
+    var deferTextUntilCommit = false
+    private(set) var sawToolCall = false
     private var finished = false
     private var id = "chatcmpl-harness"
     private struct TextPart: Hashable {
@@ -456,6 +460,7 @@ public final class ResponsesStreamTranslator {
         produced += delta.utf8.count
         lastOutput = "text"
         remember(delta)
+        if deferTextUntilCommit && !started { return [] }
         return streaming ? startIfNeeded() + [.chunk(ResponsesStreamTranslator.sse(chunk(delta: ["content": delta], finish: nil)))] : []
     }
 
@@ -469,6 +474,10 @@ public final class ResponsesStreamTranslator {
         lastType = event["type"] as? String ?? "untyped"
         if firstOutput == nil, lastType.hasPrefix("response."), !["response.created", "response.in_progress", "response.queued"].contains(lastType) {
             firstOutput = Date().timeIntervalSince(began)
+        }
+        if lastType.hasPrefix("response.function_call_arguments.") || lastType.hasPrefix("response.custom_tool_call.") ||
+            ((event["item"] as? [String: Any])?["type"] as? String)?.hasSuffix("_call") == true {
+            sawToolCall = true
         }
         switch lastType {
         case "response.created", "response.in_progress":
@@ -619,7 +628,8 @@ public final class ResponsesStreamTranslator {
             return []
         }
         started = true
-        return [.start, .chunk(ResponsesStreamTranslator.sse(chunk(delta: ["role": "assistant", "content": ""], finish: nil)))]
+        let initial = deferTextUntilCommit ? text : ""
+        return [.start, .chunk(ResponsesStreamTranslator.sse(chunk(delta: ["role": "assistant", "content": initial], finish: nil)))]
     }
 
     private func chunk(delta: [String: Any], finish: String?) -> [String: Any] {
