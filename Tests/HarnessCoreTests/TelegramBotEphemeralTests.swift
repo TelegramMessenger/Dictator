@@ -2088,7 +2088,7 @@ final class TelegramBotEphemeralRunnerTests: XCTestCase {
         XCTAssertTrue(preview.contains("https://evil.example/?q=door-code-4512"), "a link hidden behind its label is spelled out")
         XCTAssertTrue(preview.contains("https://notes.example/private"))
         XCTAssertTrue(preview.contains(CoreL10n.tr("telegramBot.guest.approve.links")))
-        transport.push(.success([press(10, data: "g:p:" + token)]))
+        transport.push(.success([press(pressCounter + 1, data: "g:p:" + token)]))
         XCTAssertTrue(transport.wait { [self] in guestEdits($0).contains { buttons($0).isEmpty && ($0.parameters["entities"] as? [[String: Any]])?.isEmpty == false } })
         let posted = guestEdits().last
         XCTAssertEqual((posted?.parameters["link_preview_options"] as? [String: Any])?["is_disabled"] as? Bool, true, "no preview fetches the link when it is posted")
@@ -2099,7 +2099,7 @@ final class TelegramBotEphemeralRunnerTests: XCTestCase {
         let rendered = TelegramBotMarkdown.render(answer)
         let token = try XCTUnwrap(holdAnswer(answer))
         XCTAssertTrue(previewPages(token, count: 1).first?.contains(rendered.text) == true, "the preview shows the answer as it will look")
-        transport.push(.success([press(10, data: "g:p:" + token)]))
+        transport.push(.success([press(pressCounter + 1, data: "g:p:" + token)]))
         XCTAssertTrue(transport.wait { [self] in publicTexts($0).contains(rendered.text) })
         let posted = try XCTUnwrap(guestEdits().last { ($0.parameters["text"] as? String) == rendered.text })
         XCTAssertEqual((posted.parameters["entities"] as? [[String: Any]])?.count, rendered.entities.count)
@@ -2119,7 +2119,7 @@ final class TelegramBotEphemeralRunnerTests: XCTestCase {
         XCTAssertTrue(pages.last?.contains("memory/recall") == true)
         XCTAssertTrue(pages.joined().contains("SECRET-TAIL"), "nothing at the end is hidden from the owner")
         XCTAssertEqual(previewPages(token, count: 1).first, first, "the pages start over")
-        transport.push(.success([press(10, data: "g:p:" + token)]))
+        transport.push(.success([press(pressCounter + 1, data: "g:p:" + token)]))
         XCTAssertTrue(transport.wait { [self] in publicTexts($0).contains(rendered.text) })
     }
 
