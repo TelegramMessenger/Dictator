@@ -262,19 +262,25 @@ public enum HermesInstaller {
         set -o pipefail
         export GIT_TERMINAL_PROMPT=0 GIT_HTTP_LOW_SPEED_LIMIT=\(lowSpeedBytes) GIT_HTTP_LOW_SPEED_TIME=\(lowSpeedSeconds)
         say() { echo "dictator: $*"; }
+        failures=$(mktemp) || exit 10
+        trap 'rm -f "$failures"' EXIT
         retrying() {
           local label="$1" feed="$2" try
           shift 2
           for try in $(seq 1 \(gitTries)); do
             if [ "$try" = 1 ]; then
-              git "$@" < "$feed" && return 0
+              git "$@" < "$feed"
             else
-              git -c http.version=HTTP/1.1 "$@" < "$feed" && return 0
-            fi
+              git -c http.version=HTTP/1.1 "$@" < "$feed"
+            fi 2>&1 | tee "$failures" && return 0
             [ "$try" = \(gitTries) ] && break
             say "$label failed (try $try of \(gitTries)); trying again over HTTP/1.1 in $((try * \(gitRetryDelay))) s"
             sleep $((try * \(gitRetryDelay)))
           done
+          if grep -Eiq "HTTP[^0-9]*404|returned error: 404|couldn't find remote ref|repository .* not found" "$failures"; then
+            say "release unavailable: $label failed for \(tag) (GitHub returned 404 or the ref is missing). Check the release and try again later."
+            return 2
+          fi
           say "$label failed \(gitTries) times"
           return 1
         }
@@ -282,13 +288,21 @@ public enum HermesInstaller {
         depth=""
         [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ] && depth=--depth=1
         say "fetching \(tag)${depth:+ without its history (the checkout is shallow)}"
-        retrying "fetching \(tag)" /dev/null fetch --progress --no-tags --force $depth origin \(refs) || exit 10
-        target=$(git rev-parse --verify -q '\(target)') || { say "the fetch didn't bring \(tag)"; exit 10; }
         pin='\(pin)'
-        if [ -n "$pin" ] && [ "$target" != "$pin" ]; then
-          say "\(tag) points at $target, not at the release commit $pin; installing the release commit"
-          retrying "fetching $pin" /dev/null fetch --progress --no-tags $depth origin "$pin" || exit 10
+        target=""
+        retrying "fetching \(tag)" /dev/null fetch --progress --no-tags --force $depth origin \(refs) || {
+          [ "$?" = 2 ] && [ -n "$pin" ] || exit 10
+          say "trying the pinned release commit $pin instead"
           target=$pin
+          retrying "fetching $pin" /dev/null fetch --progress --no-tags $depth origin "$pin" || exit 10
+        }
+        if [ -z "$target" ]; then
+          target=$(git rev-parse --verify -q '\(target)') || { say "the fetch didn't bring \(tag)"; exit 10; }
+          if [ -n "$pin" ] && [ "$target" != "$pin" ]; then
+            say "\(tag) points at $target, not at the release commit $pin; installing the release commit"
+            retrying "fetching $pin" /dev/null fetch --progress --no-tags $depth origin "$pin" || exit 10
+            target=$pin
+          fi
         fi
         if [ -n "$(git ls-files --unmerged)" ]; then git reset -q || exit 13; fi
         if [ -n "$(git status --porcelain)" ]; then
@@ -297,7 +311,7 @@ public enum HermesInstaller {
           git stash push --include-untracked -m "$stash" || { say "couldn't park the local changes"; exit 13; }
         fi
         blobs=$(mktemp) || exit 13
-        git diff-tree -r --no-renames HEAD "$target" 2>/dev/null | awk '$2 != "160000" && $5 != "D" { print $4 }' | sort -u > "$blobs"
+        git diff-tree -r --no-renames HEAD "$target" 2>/dev/null | awk '$2 != "160000" && $5 != "D" { print $4 }' | sort -u > "$blobs" || { say "couldn't list the changed files"; exit 10; }
         count=$(awk 'END { print NR }' "$blobs")
         if [ "$count" -gt 0 ]; then
           say "downloading the $count files that \(tag) changes"
@@ -308,8 +322,16 @@ public enum HermesInstaller {
         retrying "checking out \(tag)" /dev/null -c advice.detachedHead=false checkout --force --detach "$target" || exit 13
         installer=$(mktemp) || exit 11
         if ! cp scripts/install.sh "$installer" 2>/dev/null; then
-          say "\(tag) has no scripts/install.sh; downloading it"
-          curl -fsSL --connect-timeout 20 --max-time 180 --retry 5 --retry-delay 5 --retry-all-errors "\(scriptURL(release))" -o "$installer" || exit 11
+          url="https://raw.githubusercontent.com/\(HermesReleases.repository)/$target/scripts/install.sh"
+          say "couldn't copy scripts/install.sh; downloading $url"
+          code=$(curl -fsSL --connect-timeout 20 --max-time 180 --retry 2 --retry-delay 5 --retry-all-errors -w '%{http_code}' "$url" -o "$installer") || {
+            if [ "$code" = 404 ]; then
+              say "release unavailable: GitHub returned 404 for \(tag) at $url. Check the release and try again later."
+            else
+              say "couldn't download scripts/install.sh for \(tag) (HTTP $code)"
+            fi
+            exit 11
+          }
         fi
         stages=$(bash "$installer" --manifest </dev/null 2>/dev/null | grep -o '"name":"[a-z-]*"' | cut -d '"' -f 4)
         if printf '%s\\n' $stages | grep -qx repository; then
@@ -772,7 +794,10 @@ public final class AgentUpdater {
                 let code = poll.code.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !code.isEmpty {
                     guard code == "0" else {
-                        logTail("the update command ended with exit \(code)")
+                        let tail = logTail("the update command ended with exit \(code)")
+                        if ["10", "11"].contains(code), tail.split(separator: "\n").last?.hasPrefix("dictator: release unavailable:") == true {
+                            return (CoreL10n.message("agentUpdate.reason.releaseUnavailable", target.tag), false)
+                        }
                         return (CoreL10n.message("agentUpdate.reason.the.update.command.exit", code), !AgentUpdater.setupExits.contains(code))
                     }
                     driver.log("the update command finished in \(AgentUpdater.minutes(max(paused, driver.uptime - started))) min")
@@ -797,9 +822,11 @@ public final class AgentUpdater {
         return Int(seconds / 60)
     }
 
-    private func logTail(_ reason: String) {
+    @discardableResult
+    private func logTail(_ reason: String) -> String {
         let tail = (try? driver.run(AgentUpdater.tailCommand, timeout: 15).get().output) ?? ""
         driver.log("\(reason); the last lines it printed:\n\(tail.isEmpty ? "(nothing)" : tail)")
+        return tail
     }
 
     private func waitForHealth() -> Bool {

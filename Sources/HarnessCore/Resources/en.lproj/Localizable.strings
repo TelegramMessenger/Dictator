@@ -1457,6 +1457,7 @@
 "agentUpdate.reason.to.stop.after.the.update" = "to stop after the update (%1$@)";
 "agentUpdate.reason.to.start" = "to start (%1$@)";
 "agentUpdate.reason.to.start.the.update" = "to start the update";
+"agentUpdate.reason.releaseUnavailable" = "GitHub could not find the Hermes %1$@ release or one of its files. Check for updates again later.";
 "agentUpdate.reason.the.update.command.exit" = "the update command (exit %1$@)";
 "agentUpdate.reason.the.update.command.which.didn.t.finish.in" = "the update command, which didn't finish in %1$@ minutes";
 "agentUpdate.reason.the.update.command.made.no.progress.for" = "the update command, which made no progress for %1$@ minutes";

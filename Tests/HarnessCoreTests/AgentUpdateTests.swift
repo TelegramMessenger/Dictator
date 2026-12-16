@@ -180,7 +180,7 @@ final class AgentUpdateTests: XCTestCase {
         XCTAssertTrue(script.contains("fetch --progress --no-tags --force $depth origin +refs/tags/v0.22.7:refs/tags/v0.22.7 ||"))
         XCTAssertFalse(script.contains("refs/heads/main"), "a stable update never fetches main")
         XCTAssertTrue(script.contains("pin='b200f5bc60e31588ba2cb60e288029c4a54ba5fa'"))
-        XCTAssertTrue(script.contains("v0.22.7/scripts/install.sh"), "the release's own installer is the fallback when the checkout lacks it")
+        XCTAssertTrue(script.contains("hermes-agent/$target/scripts/install.sh"), "the selected commit’s own installer is the fallback when the checkout lacks it")
         XCTAssertTrue(script.contains("--commit b200f5bc60e31588ba2cb60e288029c4a54ba5fa --stage \"$stage\""))
         let unpinned = HermesInstaller.updateScript(HermesRelease(tag: "v0.22.8", commit: nil, url: ""), channel: "stable")
         XCTAssertTrue(unpinned.contains("pin=''"), "without a known commit the tag's own commit is installed")

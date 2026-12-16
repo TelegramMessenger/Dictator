@@ -1448,6 +1448,7 @@
 "agentUpdate.reason.to.stop.after.the.update" = "l’arresto dopo l’aggiornamento (%1$@)";
 "agentUpdate.reason.to.start" = "l’avvio (%1$@)";
 "agentUpdate.reason.to.start.the.update" = "l’avvio dell’aggiornamento";
+"agentUpdate.reason.releaseUnavailable" = "GitHub non ha trovato la versione %1$@ di Hermes o uno dei suoi file. Ricontrolla gli aggiornamenti più tardi.";
 "agentUpdate.reason.the.update.command.exit" = "il comando di aggiornamento (uscita %1$@)";
 "agentUpdate.reason.the.update.command.which.didn.t.finish.in" = "il comando di aggiornamento, non finito in %1$@ minuti";
 "agentUpdate.reason.the.update.command.made.no.progress.for" = "il comando di aggiornamento, fermo senza progressi per %1$@ minuti";

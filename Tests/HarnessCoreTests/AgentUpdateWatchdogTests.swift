@@ -280,7 +280,7 @@ final class AgentUpdateScriptTests: XCTestCase {
         }
     }
 
-    private func run(release: HermesRelease, channel: String = "stable", tagCommit: String, fetchFailures: Int = 0, flakyStage: String = "none") throws -> Run {
+    private func run(release: HermesRelease, channel: String = "stable", tagCommit: String, fetchFailures: Int = 0, flakyStage: String = "none", missing: String = "") throws -> Run {
         let home = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("agent-update-script-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: home) }
         let checkout = home.appendingPathComponent(".hermes/hermes-agent/scripts", isDirectory: true)
@@ -298,6 +298,10 @@ final class AgentUpdateScriptTests: XCTestCase {
             [ "$2" = --is-shallow-repository ] && { echo true; exit 0; }
             echo "$FAKE_TAG_COMMIT" ;;
           fetch)
+            case " $* " in
+              *refs/tags/*) [ "$FAKE_MISSING" != tag ] || { echo "fatal: couldn't find remote ref" >&2; exit 128; } ;;
+              *" --stdin "*) [ "$FAKE_MISSING" != files ] || { echo "error: RPC failed; HTTP 404 curl 22" >&2; exit 128; } ;;
+            esac
             case " $* " in *" --stdin "*) cat > "$HOME/wanted"; exit 0 ;; esac
             failed=$(cat "$HOME/failed" 2>/dev/null || echo 0)
             if [ "$failed" -lt "$FAKE_FETCH_FAILURES" ]; then
@@ -315,7 +319,7 @@ final class AgentUpdateScriptTests: XCTestCase {
         exit 0
         """, to: bin.appendingPathComponent("git"), executable: true)
         try write("#!/bin/bash\necho \"$1\" >> \"$HOME/sleeps\"\n", to: bin.appendingPathComponent("sleep"), executable: true)
-        try write("#!/bin/bash\necho curl >> \"$HOME/git.log\"\nexit 22\n", to: bin.appendingPathComponent("curl"), executable: true)
+        try write("#!/bin/bash\necho curl >> \"$HOME/git.log\"\necho 404\nexit 22\n", to: bin.appendingPathComponent("curl"), executable: true)
         try write("""
         #!/bin/bash
         if [ "$1" = --manifest ]; then
@@ -327,11 +331,14 @@ final class AgentUpdateScriptTests: XCTestCase {
         if [ "$stage" = "$FAKE_FLAKY_STAGE" ] && [ ! -e "$HOME/flaked" ]; then touch "$HOME/flaked"; exit 1; fi
         exit 0
         """, to: checkout.appendingPathComponent("install.sh"))
+        if missing == "installer" {
+            try FileManager.default.removeItem(at: checkout.appendingPathComponent("install.sh"))
+        }
         let process = Process()
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         process.arguments = ["-c", HermesInstaller.updateScript(release, channel: channel)]
-        process.environment = ["HOME": home.path, "PATH": bin.path + ":/usr/bin:/bin", "TMPDIR": temporary.path, "FAKE_TAG_COMMIT": tagCommit, "FAKE_FETCH_FAILURES": String(fetchFailures), "FAKE_FLAKY_STAGE": flakyStage, "FAKE_CHANGED": changed, "FAKE_ADDED": added]
+        process.environment = ["HOME": home.path, "PATH": bin.path + ":/usr/bin:/bin", "TMPDIR": temporary.path, "FAKE_MISSING": missing, "FAKE_TAG_COMMIT": tagCommit, "FAKE_FETCH_FAILURES": String(fetchFailures), "FAKE_FLAKY_STAGE": flakyStage, "FAKE_CHANGED": changed, "FAKE_ADDED": added]
         process.standardOutput = pipe
         process.standardError = pipe
         process.standardInput = FileHandle.nullDevice
@@ -364,6 +371,24 @@ final class AgentUpdateScriptTests: XCTestCase {
         XCTAssertEqual(run.installer, ["prerequisites", "venv", "venv", "complete"].map { "\(arguments) --stage \($0)" }, "every stage but the installer's own git fetch runs, and a failed stage runs once more")
         XCTAssertTrue(run.output.contains("dictator: fetching v0.22.7 failed (try 1 of 4)"))
         XCTAssertTrue(run.output.contains("curl 92 HTTP/2 stream 5"), "git's own error reaches the log")
+    }
+
+    func testMissingReleaseUsesOnlyAPinnedCommitAndMissingFilesExplain404() throws {
+        let release = HermesRelease(tag: "v1.0.4", commit: pin, url: "")
+        let pinned = try run(release: release, tagCommit: pin, missing: "tag")
+        XCTAssertEqual(pinned.code, 0, pinned.output)
+        XCTAssertTrue(pinned.git.contains("fetch --progress --no-tags --depth=1 origin \(pin)"))
+        let unpinned = try run(release: HermesRelease(tag: release.tag, commit: nil, url: ""), tagCommit: pin, missing: "tag")
+        XCTAssertEqual(unpinned.code, 10)
+        XCTAssertTrue(unpinned.output.contains("release unavailable: fetching v1.0.4"))
+        let files = try run(release: release, tagCommit: pin, missing: "files")
+        XCTAssertEqual(files.code, 10)
+        XCTAssertTrue(files.output.contains("release unavailable: downloading the changed files"))
+        XCTAssertEqual(files.sleeps, ["15", "30", "45"])
+        let installer = try run(release: release, tagCommit: pin, missing: "installer")
+        XCTAssertEqual(installer.code, 11)
+        XCTAssertTrue(installer.output.contains("404 for v1.0.4 at https://raw.githubusercontent.com/NousResearch/hermes-agent/\(pin)/scripts/install.sh"), installer.output)
+        XCTAssertTrue(installer.installer.isEmpty)
     }
 
     func testAReleaseThatCantBeFetchedStopsWithTheDownloadExit() throws {

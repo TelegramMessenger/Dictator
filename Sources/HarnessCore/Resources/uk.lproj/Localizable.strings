@@ -1448,6 +1448,7 @@
 "agentUpdate.reason.to.stop.after.the.update" = "зупинку після оновлення (%1$@)";
 "agentUpdate.reason.to.start" = "запуск (%1$@)";
 "agentUpdate.reason.to.start.the.update" = "початок оновлення";
+"agentUpdate.reason.releaseUnavailable" = "GitHub не знайшов версію Hermes %1$@ або один з її файлів. Перевірте оновлення пізніше.";
 "agentUpdate.reason.the.update.command.exit" = "команду оновлення (код %1$@)";
 "agentUpdate.reason.the.update.command.which.didn.t.finish.in" = "команду оновлення, що не завершилася за %1$@ хвилин";
 "agentUpdate.reason.the.update.command.made.no.progress.for" = "команду оновлення, що не просувалася %1$@ хвилин";
