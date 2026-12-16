@@ -1585,7 +1585,7 @@ final class TelegramBotMediaRunnerTests: XCTestCase {
     }
 }
 
-final class TelegramBotDeliveryDivertTests: XCTestCase {
+final class TelegramBotDeliveryDivertTests: WidgetCompilerTestCase {
     func testFilesAndWidgetsForTheBotChatGoToTheBotEvenWithTelegramClosed() throws {
         let hermes = FakeHermes()
         let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
