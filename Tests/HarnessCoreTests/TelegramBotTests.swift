@@ -2458,6 +2458,117 @@ final class TelegramBotConfirmationTests: XCTestCase {
         XCTAssertTrue(waitFor { self.lastEdit(endsWith: .expired) })
     }
 
+    func asksForMessagePresses(_ call: FakeBotTransport.Call) -> Bool {
+        return call.method == "setMySettings" && call.parameters["callback_query_mode"] as? String == TelegramBotAPI.callbackQueryMode
+    }
+
+    func journal() -> String {
+        return (try? String(contentsOf: journalURL, encoding: .utf8)) ?? ""
+    }
+
+    func testAPressThatComesWithoutItsMessageIsRefusedWithItsReasonAndTheBotAsksForPressesWithMessages() throws {
+        transport.script("setMySettings", .failure(.network("offline")))
+        runner.setEnabled(true)
+        XCTAssertTrue(transport.wait { $0.contains { $0.method == "getUpdates" } })
+        XCTAssertTrue(transport.wait { $0.contains(where: self.asksForMessagePresses) }, "on connect the bot asks Telegram to send every press on its own messages with that message")
+        transport.push(.success([BotUpdates.message(1, text: "send mom a hello", extra: ["message_thread_id": 7, "is_topic_message": true])]))
+        XCTAssertEqual(inTurn.wait(timeout: .now() + 5), .success)
+        let desk = TelegramBotConfirmDesk { ask, onAnswer, onUnposted in self.runner.ask(ask, onAnswer: onAnswer, onUnposted: onUnposted) }
+        var reply: (Int, [String: Any])?
+        let finished = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            reply = desk.confirm(["id": "topic-press-0001", "kind": "send_message", "title": "Send as you?", "text": "hello", "action": "Send"])
+            finished.signal()
+        }
+        XCTAssertTrue(waitFor { self.question() != nil })
+        let card = try XCTUnwrap(question())
+        XCTAssertEqual(card.parameters["message_thread_id"] as? Int64, 7)
+        let yes = try XCTUnwrap(buttons(card).first?["callback_data"] as? String)
+        let message = try XCTUnwrap(questionId())
+        let inline = "AQAAAJIDAAAqAAAAZQAAAFqZvXR3bkQx"
+        let owner: [String: Any] = ["id": 42, "is_bot": false, "first_name": "Owner"]
+        transport.push(.success([["update_id": 50, "callback_query": ["id": "q50", "from": owner, "chat_instance": "-4417", "data": yes, "inline_message_id": inline]]]))
+        XCTAssertTrue(waitFor { self.callbackAnswers() == [TelegramBotConfirm.expiredAnswer] }, "Telegram's callback_query_mode auto or inline sends the press with an inline message id instead of the card")
+        XCTAssertTrue(waitFor { self.journal().contains("a button press came for a question that isn't waiting any more (chat: the press came with an inline message id instead of its message)") })
+        XCTAssertTrue(transport.wait { $0.filter(self.asksForMessagePresses).count == 2 }, "the bot asks Telegram again")
+        XCTAssertNil(reply)
+        transport.push(.success([["update_id": 51, "callback_query": ["id": "q51", "from": owner, "chat_instance": "-4417", "data": yes, "message": ["message_id": message, "message_thread_id": 7, "is_topic_message": true, "chat": ["id": 42, "type": "private", "first_name": "Owner"], "date": 0]]]]))
+        XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(reply?.1["answer"] as? String, "approved", "a press on the card in its topic, even as an inaccessible message, is the owner's answer")
+        XCTAssertTrue(waitFor { self.lastEdit(endsWith: .approvedHere) })
+        transport.push(.success([["update_id": 52, "callback_query": ["id": "q52", "from": owner, "chat_instance": "-4417", "data": yes, "message": ["message_id": message, "chat": ["id": 42, "type": "private"], "date": 0]]]]))
+        XCTAssertTrue(waitFor { self.journal().contains("(state: the question is answered already)") })
+        XCTAssertEqual(transport.snapshot().filter(asksForMessagePresses).count, 2, "only a press without its message asks again")
+        let log = journal()
+        XCTAssertFalse(log.contains(String(yes.dropFirst(2))), "the token never reaches the journal")
+        XCTAssertFalse(log.contains(inline))
+    }
+
+    func testARefusalNamesTheCheckThatFailedAndNoIds() throws {
+        let owner = TelegramBotOwner(userId: 42, chatId: 42, name: "Owner", username: "owner", paired: Date(timeIntervalSince1970: 1_800_000_000))
+        let moment = Date()
+        let waiting = TelegramBotRunner.PendingAsk(ask: sendAsk, owner: owner, expires: moment.addingTimeInterval(60), onAnswer: { _ in true }, onUnposted: {}, thread: 7, message: 101)
+        func press(chat: Int64? = 42, message: Int64? = 101, inline: String? = nil) throws -> TelegramBotCallback {
+            var query: [String: Any] = ["id": "q1", "from": ["id": 42, "is_bot": false, "first_name": "Owner"], "chat_instance": "-4417", "data": "y:" + String(repeating: "a", count: 32)]
+            if let chat {
+                query["message"] = ["message_id": message ?? 0, "chat": ["id": chat, "type": "private"], "date": 0]
+            }
+            if let inline {
+                query["inline_message_id"] = inline
+            }
+            return try XCTUnwrap(TelegramBotCallback(["update_id": 1, "callback_query": query]))
+        }
+        func refusal(_ callback: TelegramBotCallback, _ pending: TelegramBotRunner.PendingAsk?, owner: TelegramBotOwner = owner) -> String? {
+            return TelegramBotRunner.refusal(callback, pending: pending, owner: owner, now: moment)
+        }
+        var answered = waiting
+        answered.outcome = .approvedHere
+        var answering = waiting
+        answering.answering = true
+        let expired = TelegramBotRunner.PendingAsk(ask: sendAsk, owner: owner, expires: moment, onAnswer: { _ in true }, onUnposted: {}, thread: 7, message: 101)
+        var unposted = waiting
+        unposted.message = nil
+        var repaired = owner
+        repaired.paired = owner.paired.addingTimeInterval(60)
+        XCTAssertNil(refusal(try press(), waiting))
+        let reasons = [
+            refusal(try press(chat: 7), waiting),
+            refusal(try press(chat: nil), waiting),
+            refusal(try press(chat: nil, inline: "AQAAAJIDAAAqAAAAZQAAAFqZvXR3bkQx"), waiting),
+            refusal(try press(), nil),
+            refusal(try press(), answered),
+            refusal(try press(), answering),
+            refusal(try press(), expired),
+            refusal(try press(), waiting, owner: repaired),
+            refusal(try press(), unposted),
+            refusal(try press(message: 102), waiting),
+        ]
+        XCTAssertEqual(reasons.map { $0?.components(separatedBy: ":").first }, ["chat", "chat", "chat", "token", "state", "state", "state", "owner", "message", "message"])
+        XCTAssertEqual(Set(reasons).count, 9, "each failure says what happened")
+        XCTAssertFalse(reasons.contains { $0?.contains(where: \.isNumber) ?? true }, "no ids or tokens in the reason")
+    }
+
+    func testA64BitOwnersAppRequestIsAskedAndAnsweredInTheBot() throws {
+        let user: Int64 = 7_123_456_789
+        secrets.storedOwner = TelegramBotOwner(userId: user, chatId: user, name: "Owner", username: "owner", paired: Date())
+        runner.setEnabled(true)
+        XCTAssertTrue(transport.wait { $0.contains { $0.method == "getUpdates" } })
+        transport.push(.success([BotUpdates.message(1, from: user, text: "send mom a hello")]))
+        XCTAssertEqual(inTurn.wait(timeout: .now() + 5), .success)
+        var raw = sendAsk
+        raw.account = user
+        XCTAssertNil(runner.ask(raw) { self.record($0) }, "a raw Bot API id of 2^32 or more isn't this owner's Telegram account key")
+        var mine = sendAsk
+        mine.account = try XCTUnwrap(Int64(TelegramAccount.accountId(botUserId: user)))
+        XCTAssertNotEqual(mine.account, user)
+        XCTAssertNotNil(runner.ask(mine) { self.record($0) }, "Telegram names the owner's account by its account key since #556")
+        XCTAssertTrue(waitFor { self.question() != nil })
+        XCTAssertEqual(question()?.parameters["chat_id"] as? Int64, user)
+        let yes = try XCTUnwrap(buttons(question()).first?["callback_data"] as? String)
+        press(yes, from: user, chat: user, message: try XCTUnwrap(questionId()))
+        XCTAssertTrue(waitFor { self.recorded == [true] })
+    }
+
     func testTokensAreUnguessableAndParsedStrictly() {
         let a = TelegramBotConfirm.token()
         let b = TelegramBotConfirm.token()

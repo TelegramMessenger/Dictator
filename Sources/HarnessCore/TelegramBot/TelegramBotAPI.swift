@@ -303,6 +303,7 @@ public struct TelegramBotTopics: Equatable, Codable {
 
 public struct TelegramBotAPI {
     public static let allowedUpdates = ["message", "callback_query", "inline_query", "chosen_inline_result", "guest_message"]
+    public static let callbackQueryMode = "default"
     public let transport: TelegramBotTransport
     public let token: String
 
@@ -424,6 +425,11 @@ public struct TelegramBotAPI {
     @discardableResult
     public func setMySettings(topics: TelegramBotTopics) -> Result<Void, TelegramBotAPIError> {
         return transport.call(token: token, method: "setMySettings", parameters: topics.parameters, timeout: 20).map { _ in () }
+    }
+
+    @discardableResult
+    public func setMySettings(callbackQueryMode mode: String) -> Result<Void, TelegramBotAPIError> {
+        return transport.call(token: token, method: "setMySettings", parameters: ["callback_query_mode": mode], timeout: 20).map { _ in () }
     }
 
     static func target(_ chat: Int64, _ thread: Int64?, _ extra: [String: Any] = [:]) -> [String: Any] {

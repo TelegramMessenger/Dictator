@@ -219,9 +219,10 @@ final class TelegramBotTopicRunnerTests: XCTestCase {
         XCTAssertNotNil(runner.setTopics(TelegramBotTopics(enabled: true)).failureMessage, "nothing is sent while the bot is off")
         XCTAssertFalse(transport.snapshot().contains { $0.method == "setMySettings" })
         start(paired: false)
+        XCTAssertTrue(transport.wait { $0.contains { $0.method == "setMySettings" && $0.parameters["callback_query_mode"] as? String == TelegramBotAPI.callbackQueryMode } })
         XCTAssertEqual(runner.status.topics, TelegramBotTopics(enabled: false, usersCreate: true, sidebar: false))
         XCTAssertNil(runner.setTopics(TelegramBotTopics(enabled: true, usersCreate: false, sidebar: true)).failureMessage)
-        let calls = transport.snapshot().filter { $0.method == "setMySettings" }
+        let calls = transport.snapshot().filter { $0.method == "setMySettings" && $0.parameters["callback_query_mode"] == nil }
         XCTAssertEqual(calls.count, 1)
         XCTAssertEqual(calls.first?.parameters["has_topics_enabled"] as? Bool, true)
         XCTAssertEqual(calls.first?.parameters["allows_users_to_create_topics"] as? Bool, false)

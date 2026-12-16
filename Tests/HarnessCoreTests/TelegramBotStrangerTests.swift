@@ -87,7 +87,7 @@ final class TelegramBotStrangerTests: XCTestCase {
     }
 
     func outgoing() -> [FakeBotTransport.Call] {
-        return transport.snapshot().filter { !TelegramBotStrangerTests.setupMethods.contains($0.method) }
+        return transport.snapshot().filter { !TelegramBotStrangerTests.setupMethods.contains($0.method) && !($0.method == "setMySettings" && $0.parameters.keys.sorted() == ["callback_query_mode"]) }
     }
 
     func deliver(_ updates: [[String: Any]]) {

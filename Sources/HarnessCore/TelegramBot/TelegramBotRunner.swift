@@ -175,6 +175,8 @@ public final class TelegramBotRunner {
     private var inlineRefusals = TelegramBotRefusals()
     private var guestRefusals = TelegramBotRefusals()
     private var pressRefusals = TelegramBotRefusals()
+    private var pressModeRequested: Date?
+    static let pressModeRetry: TimeInterval = 60
     private var suspicious = TelegramBotSecurityThrottle()
     private var turnRunning = false
     private var halted = false
@@ -597,7 +599,7 @@ public final class TelegramBotRunner {
     public func ask(_ ask: TelegramBotAsk, timeout: TimeInterval = TelegramBotConfirm.timeout, onAnswer: @escaping (TelegramBotConfirm.Answer) -> Bool, onUnposted: @escaping () -> Void = {}) -> TelegramBotRemoteAsk? {
         condition.lock()
         let eligible = ask.kind == TelegramBotConfirm.website || (turnRunning && !(activeChat.map(TelegramBotRunner.isSingleUse) ?? false))
-        guard TelegramBotConfirm.allowsRemote(ask.kind), eligible, machine.isRunning, let target = owner, ask.account == nil || ask.account == target.userId, let token else {
+        guard TelegramBotConfirm.allowsRemote(ask.kind), eligible, machine.isRunning, let target = owner, ask.account.map({ String($0) == TelegramAccount.accountId(botUserId: target.userId) }) ?? true, let token else {
             condition.unlock()
             return nil
         }
@@ -709,10 +711,23 @@ public final class TelegramBotRunner {
             condition.unlock()
             return
         }
-        guard callback.chat == target.chatId, let parsed = TelegramBotConfirm.parse(callback.data), let pending = asks[parsed.token], pending.outcome == nil, !pending.answering, pending.owner == target, pending.message != nil, pending.message == callback.message, now() < pending.expires else {
+        let parsed = TelegramBotConfirm.parse(callback.data)
+        let waiting = parsed.flatMap { asks[$0.token] }
+        let refusal = TelegramBotRunner.refusal(callback, pending: waiting, owner: target, now: now())
+        guard refusal == nil, let parsed, let pending = waiting else {
+            let repair = callback.chat == nil && callback.inlineMessage != nil && pressModeRequested.map { now().timeIntervalSince($0) >= TelegramBotRunner.pressModeRetry } ?? true
+            if repair {
+                pressModeRequested = now()
+            }
+            let current = generation
             condition.unlock()
-            journal.log("telegram-bot", "a button press came for a question that isn't waiting any more")
+            journal.log("telegram-bot", "a button press came for a question that isn't waiting any more\(refusal.map { " (\($0))" } ?? "")")
             api.answerCallbackQuery(callback.id, text: TelegramBotConfirm.expiredAnswer)
+            if repair {
+                outbox.async { [weak self] in
+                    self?.requestPressesWithMessages(api: api, generation: current)
+                }
+            }
             return
         }
         let answer: TelegramBotConfirm.Answer = parsed.answer == .always && pending.ask.always == nil ? .approve : parsed.answer
@@ -744,6 +759,41 @@ public final class TelegramBotRunner {
             outbox.async { [weak self] in
                 self?.show(parsed.token, api: api)
             }
+        }
+    }
+
+    static func refusal(_ callback: TelegramBotCallback, pending: PendingAsk?, owner target: TelegramBotOwner, now moment: Date) -> String? {
+        guard callback.chat == target.chatId else {
+            guard callback.chat == nil else {
+                return "chat: the press came from another chat"
+            }
+            return callback.inlineMessage == nil ? "chat: the press came without its message" : "chat: the press came with an inline message id instead of its message"
+        }
+        guard let pending else {
+            return "token: no question has this button"
+        }
+        guard pending.outcome == nil, !pending.answering else {
+            return "state: the question is answered already"
+        }
+        guard moment < pending.expires else {
+            return "state: the question expired"
+        }
+        guard pending.owner == target else {
+            return "owner: the question was asked of an earlier pairing"
+        }
+        guard let message = pending.message else {
+            return "message: the question's card isn't posted yet"
+        }
+        guard message == callback.message else {
+            return "message: the press came from another message"
+        }
+        return nil
+    }
+
+    private func requestPressesWithMessages(api: TelegramBotAPI, generation current: Int) {
+        guard isRunning(generation: current) else { return }
+        if case let .failure(error) = api.setMySettings(callbackQueryMode: TelegramBotAPI.callbackQueryMode) {
+            journal.log("telegram-bot", "couldn't ask Telegram to send button presses with their message: \(error.description)")
         }
     }
 
@@ -825,6 +875,7 @@ public final class TelegramBotRunner {
                     machine.handle(.validated, now: now(), backoff: backoff)
                     journal.log("telegram-bot", "connected as @\(user.username ?? String(user.id))\(user.supportsInline == true ? ", inline mode on" : "")\(user.supportsGuest == true ? ", guest mode on" : "")\(user.canJoinGroups == false ? ", groups not allowed in @BotFather" : "")")
                     outbox.async { [weak self] in
+                        self?.requestPressesWithMessages(api: api, generation: current)
                         self?.registerCommands(api: api, generation: current)
                     }
                 case .failure(.cancelled):
