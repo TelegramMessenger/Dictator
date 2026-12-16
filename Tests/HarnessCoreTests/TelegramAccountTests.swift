@@ -2,6 +2,14 @@ import XCTest
 @testable import HarnessCore
 
 final class TelegramAccountTests: XCTestCase {
+    func testABotUserIdMapsToTheAccountKeyTelegramRegisters() {
+        XCTAssertEqual(TelegramAccount.accountId(botUserId: 438078), "438078")
+        XCTAssertEqual(TelegramAccount.accountId(botUserId: 4_294_967_295), "4294967295")
+        XCTAssertEqual(TelegramAccount.accountId(botUserId: 4_294_967_296), "34359738368")
+        XCTAssertEqual(TelegramAccount.accountId(botUserId: 5_000_000_001), "35064771073")
+        XCTAssertEqual(TelegramAccount.id(TelegramAccount.accountId(botUserId: 5_000_000_001) + "-3"), "35064771073")
+    }
+
     func testEveryTurnIdentifiesItsOwnerAndMasksThePhone() throws {
         for key in ["101-other", "101-0", "101-3-", "101-3-4-5"] {
             XCTAssertNil(TelegramAccount.context(chat: key, profile: nil))

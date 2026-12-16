@@ -1,6 +1,12 @@
 import Foundation
 
 enum TelegramAccount {
+    static func accountId(botUserId: Int64) -> String {
+        let raw = UInt64(bitPattern: botUserId)
+        let packed = (((raw >> 32) & 0xffffffff) << 35) | (raw & 0xffffffff)
+        return String(Int64(bitPattern: packed))
+    }
+
     static func id(_ chat: String?) -> String? {
         guard let chat else { return nil }
         let fields = chat.split(separator: "-", omittingEmptySubsequences: false)

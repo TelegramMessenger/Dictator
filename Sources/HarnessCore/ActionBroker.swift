@@ -89,7 +89,7 @@ public final class ActionBroker {
     private func resolveAccount(_ chat: String) -> String? {
         guard TelegramBotRunner.isOwnerPrivateChat(chat) else { return chat }
         guard let id = botOwner?(), id > 0 else { return nil }
-        return String(id)
+        return TelegramAccount.accountId(botUserId: id)
     }
 
     var evaluationAccount: (() -> String?)?
