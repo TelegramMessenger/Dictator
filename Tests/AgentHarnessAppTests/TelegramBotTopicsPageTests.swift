@@ -17,6 +17,23 @@ final class TelegramBotTopicsPageTests: XCTestCase {
         return page.makeState()
     }
 
+    func testAnInFlightRetryDoesNotClaimTheBotIsConnected() {
+        var bot = TelegramBotStatus()
+        bot.enabled = true
+        bot.hasToken = true
+        bot.bot = "testbot"
+        bot.state = .polling
+        XCTAssertTrue(bot.connected)
+        let connected = TelegramSettingsPage.botStatus(bot)
+        bot.disconnectedSince = Date()
+        XCTAssertFalse(bot.connected)
+        let retrying = TelegramSettingsPage.botStatus(bot)
+        XCTAssertNotEqual(retrying, connected)
+        XCTAssertEqual(state(bot)["botStatus"], .string(retrying))
+        bot.disconnectedSince = nil
+        XCTAssertEqual(TelegramSettingsPage.botStatus(bot), connected)
+    }
+
     func testTheTopicsSwitchShowsItsOptionsOnlyWhileTopicsAreOn() {
         var status = TelegramBotStatus()
         status.hasToken = true

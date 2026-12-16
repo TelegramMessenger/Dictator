@@ -63,6 +63,7 @@ public struct TelegramBotStatus: Equatable {
     public var inlineFeedback = false
     public var pairingBurned = false
     public var disconnectedSince: Date?
+    public var connected: Bool { enabled && state == .polling && disconnectedSince == nil }
     public var conflict: Date?
     public var topics: TelegramBotTopics?
     public var topicsBusy = false
@@ -1569,6 +1570,7 @@ extension TelegramBotRunner {
         if case .backoff = machine.state {
             _ = machine.handle(.elapsed, now: now(), backoff: backoff)
             condition.broadcast()
+            notify()
         }
         condition.unlock()
     }

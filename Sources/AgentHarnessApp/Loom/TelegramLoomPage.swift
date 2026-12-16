@@ -146,7 +146,7 @@ final class TelegramLoomPage: DictatorLoomPage {
             botOwnerSubtitle = L10n.tr("settingsWindow.works.once.until.copy.link.opens.the.bot", L10n.argument(until), L10n.argument(wrong))
             botCanPair = false
         } else {
-            let ready = bot.enabled && bot.state == .polling
+            let ready = bot.connected
             let hint = ready
                 ? L10n.tr("settingsWindow.pair.the.telegram.account.that.may.use.the")
                 : L10n.tr("settingsWindow.turn.the.bot.on.to.pair.your.account")
@@ -374,7 +374,7 @@ final class TelegramLoomPage: DictatorLoomPage {
 
         case "beginBotPairing":
             let bot = controller.telegramBot
-            guard bot.hasToken, bot.owner == nil, bot.pairing == nil, bot.enabled, bot.state == .polling else { return }
+            guard bot.hasToken, bot.owner == nil, bot.pairing == nil, bot.connected else { return }
             beginTelegramBotPairing()
             invalidate()
 
@@ -611,7 +611,7 @@ final class TelegramLoomPage: DictatorLoomPage {
     }
 
     private static func isBotTopicsReady(_ bot: TelegramBotStatus) -> Bool {
-        bot.hasToken && bot.enabled && bot.state == .polling && bot.bot != nil && !bot.topicsBusy
+        bot.hasToken && bot.connected && bot.bot != nil && !bot.topicsBusy
     }
 
     private static func boolArg(_ value: Value?) -> Bool? {
