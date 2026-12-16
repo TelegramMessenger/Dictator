@@ -82,3 +82,17 @@ Default `DICTATOR_ARCHS` unset = native only (upstream CI unchanged). Per arch: 
 ### Task 7: Report
 
 Telegram crash root cause + fix location + workaround; Dictator diff summary; build/slice/VM verification; remaining upstream items.
+
+### Task 8: Telegram Release build with fixes (final stage, user decision 2026-12-16)
+
+Release configuration (not Debug) from the telegram-macos clone with:
+- gitlink bumps (Dictator f71cc86+, Loom fix branch 0ff39ed+),
+- local-only signature-requirement patches (both directions → user team `7JTP462553`) so the locally signed Dictator can pair with the locally signed Telegram — never upstreamed.
+
+Known risks: Release entitlements/provisioning for app groups `6N38VWS5BX.ru.keepcoder.Telegram` may fail with a personal Apple Development identity; fallback to Debug if signing blocks Release. Success = user signs in, no crash (plus Dictator pairing sheet appears and pairing completes).
+
+### Task 9: LLVM BOLT attempt + lag profile
+
+- First profile the live Telegram with `sample` during chat-list scroll to find hot spots (BOLT without a profile is pointless).
+- `llvm-bolt` is not shipped in Xcode's toolchain. BOLT Mach-O support is experimental; building BOLT from LLVM source is a fallback. BOLT rewrites the binary, so re-signing (identity + entitlements) is required afterwards and Sparkle trust will break — experiment on a copy, never on /Applications/Telegram.app.
+- Success = BOLT-processed copy launches and `sample` shows reduced time in hot functions; otherwise report blockers honestly.
