@@ -374,7 +374,7 @@ public final class DictatorAssetFetcher {
     private let reportQueue = Queue(name: "DictatorAssetReports")
     private let network = DictatorNetwork()
     var publicKey: Data? = DictatorAssetSignature.publicKey
-    var available: () -> Bool = { DictatorInstaller.runsOnThisMac && DictatorAssets.folder() != nil }
+    var available: () -> Bool = { DictatorInstaller.supportsGoldenAssets && DictatorAssets.folder() != nil }
     var metered: () -> Bool = { false }
 
     init() {
@@ -585,7 +585,7 @@ public final class DictatorAssetFetcher {
     }
 
     func fetch(account: Account, name: String, fingerprint: String?, build: Int?) -> Signal<DictatorAssetEvent, DictatorAssetError> {
-        guard DictatorInstaller.runsOnThisMac, let folder = DictatorAssets.folder(), let publicKey else {
+        guard DictatorInstaller.supportsGoldenAssets, let folder = DictatorAssets.folder(), let publicKey else {
             return .fail(.unavailable)
         }
         let mediaBox = account.postbox.mediaBox

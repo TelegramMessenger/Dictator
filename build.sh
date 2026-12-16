@@ -1,17 +1,50 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+# Prefer a full Xcode over CommandLineTools when one is installed: actool and
+# the Icon Composer icon need it, and a CLT-only selection breaks actool.
+if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ] && [ "$(xcode-select -p 2>/dev/null || true)" != "/Applications/Xcode.app/Contents/Developer" ]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
 IDENTITY="${CODESIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | grep -v CSSMERR | sed -n 's/.*"\(Apple Development: .*\)"/\1/p' | head -n 1)}"
 IDENTITY="${IDENTITY:--}"
 CONFIG="${HARNESS_BUILD:-release}"
-swift build -c "$CONFIG"
-BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+# DICTATOR_ARCHS="arm64 x86_64" builds a universal binary (one slice per arch,
+# merged with lipo). Unset builds the native arch only, as before.
+NATIVE_ARCH="$(uname -m)"
+ARCHS="${DICTATOR_ARCHS:-$NATIVE_ARCH}"
+if [ "$ARCHS" = "$NATIVE_ARCH" ] && [ "$(echo $ARCHS | wc -w | tr -d ' ')" = "1" ]; then
+  swift build -c "$CONFIG"
+  BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+else
+  BIN_DIR="$(pwd)/.build/universal-$CONFIG"
+  rm -rf "$BIN_DIR"
+  mkdir -p "$BIN_DIR"
+  FIRST_BIN=""
+  for arch in $ARCHS; do
+    swift build -c "$CONFIG" --arch "$arch" --scratch-path ".build/$arch"
+    arch_bin="$(swift build -c "$CONFIG" --arch "$arch" --scratch-path ".build/$arch" --show-bin-path)"
+    if [ -z "$FIRST_BIN" ]; then FIRST_BIN="$arch_bin"; fi
+    for exe in AgentHarnessApp agent-harness dictator LoomCompileService; do
+      if [ -f "$BIN_DIR/$exe" ]; then
+        lipo -create "$BIN_DIR/$exe" "$arch_bin/$exe" -output "$BIN_DIR/$exe.merged"
+        mv "$BIN_DIR/$exe.merged" "$BIN_DIR/$exe"
+      else
+        cp "$arch_bin/$exe" "$BIN_DIR/$exe"
+      fi
+    done
+  done
+  for bundle in "$FIRST_BIN"/*.bundle; do
+    [ -e "$bundle" ] || continue
+    cp -R "$bundle" "$BIN_DIR/$(basename "$bundle")"
+  done
+fi
 mkdir -p bin
 for bundle in "$BIN_DIR"/*.bundle; do
   rm -rf "bin/$(basename "$bundle")"
   cp -R "$bundle" "bin/$(basename "$bundle")"
 done
-COMPILER_DIR="../../Telegram-Mac/LoomCompileService"
+COMPILER_DIR="${DICTATOR_COMPILER_DIR:-../../Telegram-Mac/LoomCompileService}"
 embed_compiler() {
   local service="$1/Contents/XPCServices/LoomCompileService.xpc"
   mkdir -p "$service/Contents/MacOS"
@@ -101,17 +134,51 @@ cp "$CATALOG" bin/telegram-tools.json
 rm -rf bin/plugins
 cp -R plugins bin/plugins
 AGENT_DESKTOP="third-party/agent-desktop"
+rust_target() {
+  case "$1" in
+    arm64) echo aarch64-apple-darwin ;;
+    x86_64) echo x86_64-apple-darwin ;;
+    *) echo "unsupported DICTATOR_ARCHS entry: $1" >&2; exit 1 ;;
+  esac
+}
 if [ -f "$AGENT_DESKTOP/Cargo.toml" ]; then
   export PATH="$HOME/.cargo/bin:$PATH"
   export CARGO_TARGET_DIR="$(pwd)/.build/agent-desktop"
   TOOLCHAIN="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$AGENT_DESKTOP/rust-toolchain.toml")"
   rustup toolchain install "$TOOLCHAIN" --profile minimal --no-self-update >/dev/null
-  (cd "$AGENT_DESKTOP" && cargo "+$TOOLCHAIN" build --locked --release -p agent-desktop && cargo "+$TOOLCHAIN" build --locked --release -p agent-desktop-macos --bin agent-desktop-macos-helper)
-  AGENT_DESKTOP_BIN="$CARGO_TARGET_DIR/release"
+  if [ "$ARCHS" = "$NATIVE_ARCH" ]; then
+    (cd "$AGENT_DESKTOP" && cargo "+$TOOLCHAIN" build --locked --release -p agent-desktop && cargo "+$TOOLCHAIN" build --locked --release -p agent-desktop-macos --bin agent-desktop-macos-helper)
+    AGENT_DESKTOP_BIN="$CARGO_TARGET_DIR/release"
+  else
+    AGENT_DESKTOP_BIN="$CARGO_TARGET_DIR/universal"
+    mkdir -p "$AGENT_DESKTOP_BIN"
+    for arch in $ARCHS; do
+      target="$(rust_target "$arch")"
+      rustup "+$TOOLCHAIN" target add "$target" >/dev/null
+      (cd "$AGENT_DESKTOP" && cargo "+$TOOLCHAIN" build --locked --release --target "$target" -p agent-desktop && cargo "+$TOOLCHAIN" build --locked --release --target "$target" -p agent-desktop-macos --bin agent-desktop-macos-helper)
+      for name in agent-desktop agent-desktop-macos-helper; do
+        slice="$CARGO_TARGET_DIR/$target/release/$name"
+        if [ -f "$AGENT_DESKTOP_BIN/$name" ]; then
+          lipo -create "$AGENT_DESKTOP_BIN/$name" "$slice" -output "$AGENT_DESKTOP_BIN/$name.merged"
+          mv "$AGENT_DESKTOP_BIN/$name.merged" "$AGENT_DESKTOP_BIN/$name"
+        else
+          cp "$slice" "$AGENT_DESKTOP_BIN/$name"
+        fi
+      done
+    done
+  fi
   AGENT_DESKTOP_LICENSE="$AGENT_DESKTOP/LICENSE"
 elif [ -f Resources/agent-desktop/agent-desktop ]; then
   AGENT_DESKTOP_BIN="Resources/agent-desktop"
   AGENT_DESKTOP_LICENSE="Resources/agent-desktop/LICENSE"
+  if [ "$ARCHS" != "$NATIVE_ARCH" ]; then
+    for name in agent-desktop agent-desktop-macos-helper; do
+      info="$(lipo -info "$AGENT_DESKTOP_BIN/$name" 2>/dev/null || true)"
+      for arch in $ARCHS; do
+        case "$info" in *"$arch"*) ;; *) echo "prebuilt $name is not universal ($info); build agent-desktop from source for DICTATOR_ARCHS='$ARCHS'" >&2; exit 1 ;; esac
+      done
+    done
+  fi
 else
   echo "agent-desktop is missing: run git submodule update --init -- third-party/agent-desktop in $(pwd), or git submodule update --init --recursive -- tools/agent-harness in Telegram" >&2
   exit 1

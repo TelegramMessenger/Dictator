@@ -151,10 +151,11 @@ final class DictatorAssetFetcherTests: LocalAgentTestCase {
         XCTAssertFalse(fetcher().serve(["name": "../golden"], fetch: channel.fetch) { _ in })
         settle()
         XCTAssertEqual(channel.calls.count, 1)
-        #if arch(x86_64)
-        XCTAssertFalse(DictatorInstaller.runsOnThisMac, "never on Intel")
-        #else
         XCTAssertEqual(DictatorInstaller.runsOnThisMac, ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 14, minorVersion: 0, patchVersion: 0)))
+        #if arch(x86_64)
+        XCTAssertFalse(DictatorInstaller.supportsGoldenAssets, "golden assets are arm64 only, never fetched on Intel")
+        #else
+        XCTAssertEqual(DictatorInstaller.supportsGoldenAssets, DictatorInstaller.runsOnThisMac)
         #endif
     }
 }

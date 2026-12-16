@@ -1,13 +1,21 @@
 import Foundation
 
 enum GoldenPacks {
+    #if arch(x86_64)
+    private static let opencodeArchive = "opencode-linux-x64.tar.gz"
+    private static let opencodeSHA256 = "47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057"
+    #else
+    private static let opencodeArchive = "opencode-linux-arm64.tar.gz"
+    private static let opencodeSHA256 = "5b68c1f4c5e75b4134e664cc8f36d634d64208d4fcfe5bcf3b48bab699c2dbac"
+    #endif
+
     static let opencode = HarnessPlugin(id: "opencode", name: "opencode", summary: "", detail: "", capability: "opencode", symbol: "terminal", downloadMB: 80, version: 1, minimumMemoryMB: 0, installScript: """
     bash -euo pipefail >>"$LOG" 2>&1 <<'INSTALL_OPENCODE' || fail "opencode install"
       dir=$(mktemp -d)
       trap 'rm -rf "$dir"' EXIT
       cd "$dir"
-      curl --fail --location --retry 3 --max-time 300 https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-arm64.tar.gz -o opencode.tar.gz
-      echo '5b68c1f4c5e75b4134e664cc8f36d634d64208d4fcfe5bcf3b48bab699c2dbac  opencode.tar.gz' | sha256sum -c -
+      curl --fail --location --retry 3 --max-time 300 https://github.com/anomalyco/opencode/releases/download/v1.19.6/\(opencodeArchive) -o opencode.tar.gz
+      echo '\(opencodeSHA256)  opencode.tar.gz' | sha256sum -c -
       tar -xzf opencode.tar.gz opencode
       install -D -m 0755 opencode /opt/dictator/opencode.new
       mv -f /opt/dictator/opencode.new /opt/dictator/opencode

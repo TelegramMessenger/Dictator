@@ -146,7 +146,7 @@ final class SetupRehearsal {
     nonisolated static let boots: TimeInterval = 30
     private static let imageBytes: Int64 = 214_878_388
     private static let guestLines: [(TimeInterval, String)] = [
-        (103, "provision: packages ready, kernel 6.12.48+deb13-arm64"),
+        (103, "provision: packages ready, kernel 6.12.48+deb13-\(GuestArchitecture.debian)"),
         (104, "plugin toolbox: installing system packages"),
         (105, "provision: installing opencode"),
         (106, "provision: installing the agent (v0.22.7)"),

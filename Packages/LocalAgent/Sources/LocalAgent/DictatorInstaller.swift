@@ -69,8 +69,15 @@ public final class DictatorInstaller {
     public static let shared = DictatorInstaller()
     public static var updatesSource = "qwekfojklhr"
     public static var runsOnThisMac: Bool {
-        #if arch(arm64)
+        // Dictator runs on Intel Macs too: its VM provisions a Debian amd64
+        // image there (the golden image is arm64 only).
         return ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 14, minorVersion: 0, patchVersion: 0))
+    }
+    public static var supportsGoldenAssets: Bool {
+        // Golden setup assets (base disk and packs) are arm64 only; never fetch
+        // them on Intel, where first setup provisions Debian amd64 instead.
+        #if arch(arm64)
+        return runsOnThisMac
         #else
         return false
         #endif
