@@ -1448,7 +1448,7 @@
 "agentUpdate.reason.to.stop.after.the.update" = "detener después de actualizar (%1$@)";
 "agentUpdate.reason.to.start" = "iniciar (%1$@)";
 "agentUpdate.reason.to.start.the.update" = "iniciar la actualización";
-"agentUpdate.reason.releaseUnavailable" = "GitHub no encontró la versión %1$@ de Hermes o uno de sus archivos. Vuelva a buscar actualizaciones más tarde.";
+"agentUpdate.reason.releaseUnavailable" = "la descarga (GitHub no encontró la versión o uno de sus archivos. Inténtelo más tarde)";
 "agentUpdate.reason.the.update.command.exit" = "el comando de actualización (salida %1$@)";
 "agentUpdate.reason.the.update.command.which.didn.t.finish.in" = "el comando de actualización, que no terminó en %1$@ minutos";
 "agentUpdate.reason.the.update.command.made.no.progress.for" = "el comando de actualización, que no avanzó durante %1$@ minutos";

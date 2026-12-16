@@ -10,6 +10,7 @@ extension AgentUpdatePoll {
 
 private final class ScriptedUpdateDriver: AgentUpdateDriver {
     var poll: (TimeInterval, Int) -> AgentUpdatePoll? = { _, _ in AgentUpdatePoll(code: "0") }
+    var tail = "error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly\n"
     var pollCost: TimeInterval = 0
     var health: [Bool]?
     private(set) var clock: TimeInterval = 10_000
@@ -67,7 +68,7 @@ private final class ScriptedUpdateDriver: AgentUpdateDriver {
         }
         if command == AgentUpdater.tailCommand {
             events.append("tail")
-            return .success(VMCommandResult(code: 0, seconds: 0, output: "error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly\n"))
+            return .success(VMCommandResult(code: 0, seconds: 0, output: tail))
         }
         if command == AgentUpdater.gatewayStateCommand {
             events.append("gateway state")
@@ -147,6 +148,22 @@ final class AgentUpdateWatchdogTests: XCTestCase {
         let tail = try? XCTUnwrap(driver.events.firstIndex(of: "tail"))
         XCTAssertLessThan(tail ?? .max, driver.events.firstIndex(of: "restore") ?? -1, "the output is read before the VM goes back")
         XCTAssertTrue(driver.logs.contains { $0.contains("showed no progress") && $0.contains("curl 92 HTTP/2 stream 5") }, "the journal says what the updater printed last")
+    }
+
+    func testMissingReleaseRollbackExplainsTheDownloadFailureWithoutBlamingTheRelease() {
+        for code in ["10", "11"] {
+            let driver = ScriptedUpdateDriver()
+            driver.poll = { _, _ in AgentUpdatePoll(code: code) }
+            driver.tail = "curl: (22) HTTP 404\ndictator: release unavailable: GitHub returned 404 for v0.22.7\n"
+            let report = AgentUpdater(driver: driver).runReport(target: release)
+            guard case let .rolledBack(_, reason, _, blamesRelease) = report.outcome else {
+                return XCTFail(report.message)
+            }
+            XCTAssertFalse(blamesRelease)
+            XCTAssertTrue(reason.contains("GitHub"))
+            XCTAssertTrue(report.message.contains("v0.22.7"))
+            XCTAssertTrue(driver.logs.contains { $0.contains("exit " + code) && $0.contains("404") })
+        }
     }
 
     func testDownloadsOrWorkWithoutOutputCountAsProgress() {

@@ -796,7 +796,7 @@ public final class AgentUpdater {
                     guard code == "0" else {
                         let tail = logTail("the update command ended with exit \(code)")
                         if ["10", "11"].contains(code), tail.split(separator: "\n").last?.hasPrefix("dictator: release unavailable:") == true {
-                            return (CoreL10n.message("agentUpdate.reason.releaseUnavailable", target.tag), false)
+                            return (CoreL10n.message("agentUpdate.reason.releaseUnavailable"), false)
                         }
                         return (CoreL10n.message("agentUpdate.reason.the.update.command.exit", code), !AgentUpdater.setupExits.contains(code))
                     }
