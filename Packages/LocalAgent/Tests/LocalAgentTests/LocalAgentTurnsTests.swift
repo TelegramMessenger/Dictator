@@ -28,6 +28,32 @@ final class LocalAgentTurnsTests: LocalAgentTestCase {
         XCTAssertEqual(stream.final?["reply"] as? String, "Привет!")
     }
 
+    func testOneFailureCardEvenWhenTheConnectionClosesAfterTheTerminalFrame() throws {
+        var cards: [LocalAgentTurnFailure] = []
+        let sink = LocalAgentTurnSink { _ in }
+        sink.onFailure = { cards.append($0) }
+        let stream = LocalAgentTurnStream(turn: "t", sink: sink, onTranscript: { _ in }, onProgress: { _ in XCTFail() }, onDelta: { _ in XCTFail() })
+        let line = #"{"error":"Send /continue","failure":{"details":"provider /retry /model","completed":42,"action":"continue"}}"# + "\n"
+        stream.feed(Data((line + line).utf8))
+        XCTAssertEqual(cards.count, 1)
+        let card = try XCTUnwrap(cards.first)
+        XCTAssertEqual(card.turn, "t")
+        XCTAssertEqual(card.details, "provider /retry /model")
+        XCTAssertEqual(card.completed, 42)
+        XCTAssertTrue(card.canContinue)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let history = AIAssistantHistory(directory: directory, persistent: false)
+        let first = history.appendFailure(card)
+        XCTAssertEqual(history.appendFailure(card).id, first.id)
+        XCTAssertEqual(history.records.count, 1)
+        XCTAssertEqual(first.kind, .error)
+        XCTAssertEqual(first.text, "Send /continue")
+        XCTAssertEqual(first.failure?.details, "provider /retry /model")
+        let client = LocalAgentClient(socketPath: "/tmp/unused.sock")
+        XCTAssertEqual(client.follow(.failure(.transport("closed")), stream: stream, onTranscript: { _ in }), .failure(.agent("Send /continue")))
+    }
+
     func testOutcomesOfAStreamOrAnAttach() {
         let noTranscript: (String) -> Void = { _ in }
         XCTAssertEqual(LocalAgentClient.outcome(.success((200, [:])), final: ["reply": "ok"], onTranscript: noTranscript), .success("ok"))

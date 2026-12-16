@@ -315,6 +315,7 @@ public struct AIAssistantRecord: Codable, Equatable {
     public var round: Int?
     public var summary: Bool?
     public var turn: String?
+    public var failure: LocalAgentTurnFailure?
     public var service: Bool?
     public var location: Location?
     public var checklist: Checklist?
@@ -1065,8 +1066,18 @@ public final class AIAssistantHistory {
         return max(Int32(Date().timeIntervalSince1970), (records.last?.date ?? 0) + 1)
     }
 
+    /// A reattachment can deliver the terminal frame again. Only the summary
+    /// belongs in chat text, previews and conversation context.
     @discardableResult
-    public func append(outgoing: Bool, text: String, kind: AIAssistantRecord.Kind = .text, voice: AIAssistantRecord.Voice? = nil, widget: AIAssistantRecord.Widget? = nil, attachment: AIAssistantRecord.Attachment? = nil, replyTo: Int32? = nil, quote: AIAssistantRecord.Quote? = nil, speaker: String? = nil, agent: Int? = nil, agentName: String? = nil, round: Int? = nil, summary: Bool? = nil, sender: AIAssistantRecord.Sender? = nil, composerRevision: UUID? = nil, delivery: AIAssistantRecord.Delivery? = nil) -> AIAssistantRecord {
+    public func appendFailure(_ failure: LocalAgentTurnFailure) -> AIAssistantRecord {
+        if let turn = failure.turn, let existing = records.last(where: { $0.failure?.turn == turn }) {
+            return existing
+        }
+        return append(outgoing: false, text: failure.summary, kind: .error, failure: failure)
+    }
+
+    @discardableResult
+    public func append(outgoing: Bool, text: String, kind: AIAssistantRecord.Kind = .text, voice: AIAssistantRecord.Voice? = nil, widget: AIAssistantRecord.Widget? = nil, attachment: AIAssistantRecord.Attachment? = nil, replyTo: Int32? = nil, quote: AIAssistantRecord.Quote? = nil, speaker: String? = nil, agent: Int? = nil, agentName: String? = nil, round: Int? = nil, summary: Bool? = nil, sender: AIAssistantRecord.Sender? = nil, composerRevision: UUID? = nil, delivery: AIAssistantRecord.Delivery? = nil, failure: LocalAgentTurnFailure? = nil) -> AIAssistantRecord {
         var widget = widget
         if let page = widget?.pendingWeb {
             widget?.pendingWeb = nil
@@ -1075,6 +1086,7 @@ public final class AIAssistantHistory {
         var record = AIAssistantRecord(id: nextId, outgoing: outgoing, text: text, date: nextDate, kind: kind, voice: voice, widget: widget, attachment: attachment, replyTo: replyTo, quote: quote, speaker: speaker, agent: agent, agentName: agentName, round: round, summary: summary, sender: sender)
         record.composerRevision = composerRevision
         record.delivery = delivery
+        record.failure = failure
         highestId = max(highestId, record.id)
         records.append(record)
         if records.count > AIAssistantHistory.limit {
