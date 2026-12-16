@@ -604,6 +604,22 @@ final class TelegramBotRunnerTests: XCTestCase {
         XCTAssertTrue(outages.first?.contains("2 failures") == true)
     }
 
+    func testUpdateIdsThatStartOverBelowTheOffsetAreDispatchedOnce() {
+        secrets.storedToken = token
+        pairOwner()
+        transport.updates = [.success([BotUpdates.message(500, from: 42, text: "before")])]
+        runner.ask = { request, _ in .success(request.text) }
+        runner.setEnabled(true)
+        XCTAssertTrue(waitFor { self.transport.sent().count >= 1 })
+        transport.push(.success([BotUpdates.message(8, from: 42, text: "again"), BotUpdates.message(7, from: 42, text: "after")]))
+        XCTAssertTrue(transport.wait { $0.contains { ($0.parameters["offset"] as? Int64) == 9 } })
+        let offsets = transport.snapshot().filter { $0.method == "getUpdates" }.compactMap { $0.parameters["offset"] as? Int64 }
+        XCTAssertEqual(offsets.first, 501)
+        XCTAssertEqual(offsets.last, 9)
+        XCTAssertTrue(waitFor { self.transport.sent().count >= 3 })
+        XCTAssertEqual(transport.sent().map(\.text), ["before", "after", "again"])
+    }
+
     func testStrangersGetNothingUsefulAndNothingRuns() {
         secrets.storedToken = token
         pairOwner()

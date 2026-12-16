@@ -852,13 +852,12 @@ public final class TelegramBotRunner {
                     conflictExplained = false
                     lastPolled = now()
                     let shown = (pairing.code, pairing.burned)
-                    // A retry can overlap the previous batch. Only acknowledge updates
-                    // after dispatch, including ones intentionally ignored by the owner filter.
-                    var next = offset
-                    var effects: [Effect] = []
                     let batch = updates.compactMap { update in
                         TelegramBotInbox.updateId(update).map { ($0, update) }
                     }.sorted { $0.0 < $1.0 }
+                    let restarted = (batch.last?.0).map { $0 < (offset ?? 0) } ?? false
+                    var next = restarted ? nil : offset
+                    var effects: [Effect] = []
                     for (id, update) in batch where id >= (next ?? 0) && id < Int64.max {
                         effects += effectsLocked(for: update)
                         next = id + 1

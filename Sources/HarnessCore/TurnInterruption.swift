@@ -1,7 +1,5 @@
 import Foundation
 
-/// The failed turn is terminal. A continuation uses only the existing Hermes
-/// session and a new instruction. The original request is never queued again.
 struct TurnInterruption: LocalizedError, CustomStringConvertible {
     let details: String
     let completed: Int
@@ -62,8 +60,6 @@ struct TurnCheckpoint {
     }
 }
 
-/// Match completed calls by content. A new generation can give the same
-/// operation a different call ID or serialize its arguments in a different order.
 struct CompletedCall: Hashable {
     let name: String
     let arguments: String
@@ -75,6 +71,12 @@ struct CompletedCall: Hashable {
             self.arguments = String(decoding: canonical, as: UTF8.self)
         } else {
             self.arguments = arguments
+        }
+    }
+
+    static func isRead(_ name: String) -> Bool {
+        InjectionGuard.readOnlyBuiltins.contains(name) || InjectionGuard.restrictedTools.contains { service, tools in
+            tools.contains { name == "mcp_\(service)_\($0)" }
         }
     }
 
@@ -92,7 +94,7 @@ struct CompletedCall: Hashable {
             if item["type"] as? String == "function_call_output" {
                 results.insert(id)
             } else if results.contains(id), let name = item["name"] as? String, let arguments = item["arguments"] as? String,
-                      !InjectionGuard.readOnlyBuiltins.contains(name) {
+                      !isRead(name) {
                 calls.insert(CompletedCall(name: name, arguments: arguments))
             }
         }

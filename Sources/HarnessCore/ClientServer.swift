@@ -797,7 +797,6 @@ public final class ClientServer {
             break
         }
         waitForRouting(chat)
-        // Telegram can append screen or peer context after the typed command.
         let own = (object["own"] as? String ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
         let continuing = !forwarded && !attached && transcript == nil && own == "/continue"
         let plain = !continuing && !forwarded && !attached && settingGoal == nil && object["plan"] as? Bool != true && (object["agent"] == nil || object["agent"] is NSNull) && !EvalChats.contains(chat)

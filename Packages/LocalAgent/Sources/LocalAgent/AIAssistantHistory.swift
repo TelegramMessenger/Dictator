@@ -1066,8 +1066,6 @@ public final class AIAssistantHistory {
         return max(Int32(Date().timeIntervalSince1970), (records.last?.date ?? 0) + 1)
     }
 
-    /// A reattachment can deliver the terminal frame again. Only the summary
-    /// belongs in chat text, previews and conversation context.
     @discardableResult
     public func appendFailure(_ failure: LocalAgentTurnFailure) -> AIAssistantRecord {
         if let turn = failure.turn, let existing = records.last(where: { $0.failure?.turn == turn }) {

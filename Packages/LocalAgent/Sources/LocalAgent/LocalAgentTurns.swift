@@ -6,8 +6,6 @@ public enum LocalAgentTurnEvent: Equatable {
     case started
 }
 
-/// Presentation metadata for the terminal .agent error. Details are diagnostic
-/// text for a collapsed disclosure, never a reply or a command to execute.
 public struct LocalAgentTurnFailure: Codable, Equatable {
     public let turn: String?
     public let summary: String
@@ -179,8 +177,6 @@ extension LocalAgentClient {
                 attempt = 0
             }
         }
-        // A disconnect after the terminal frame must not turn it into a
-        // transport error and trigger another attachment or outbox delivery.
         if let summary = stream.final?["error"] as? String, stream.final?["failure"] != nil {
             return .failure(.agent(summary))
         }

@@ -181,7 +181,6 @@ extension ClientServer {
     }
 }
 
-/// A per-chat display preference. Tool tracking and approvals run upstream.
 final class ChatProgressView {
     private let lock = NSLock()
     private var quiet = Set<String>()

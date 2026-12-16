@@ -134,8 +134,10 @@ final class TurnInterruptionTests: XCTestCase {
         let user = ["role": "user", "content": "write"]
         let call = ["type": "function_call", "name": "write_file", "call_id": "old", "arguments": #"{"path":"x","text":"a"}"#]
         let result = ["type": "function_call_output", "call_id": "old", "output": "done"]
+        let read = ["type": "function_call", "name": "mcp_telegram_read_messages", "call_id": "look", "arguments": #"{"chat":"x"}"#]
+        let seen = ["type": "function_call_output", "call_id": "look", "output": "[]"]
         let continuation = ["role": "user", "content": TurnCheckpoint.marker]
-        let history = [user, call, result, continuation]
+        let history = [user, read, seen, call, result, continuation]
         let previous = CompletedCall.beforeContinuation(["input": history])
         XCTAssertEqual(previous.count, 1)
         XCTAssertTrue(CompletedCall.beforeContinuation(["input": history + [user]]).isEmpty)

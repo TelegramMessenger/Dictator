@@ -103,8 +103,6 @@ public final class PendingRequests {
         lock.unlock()
     }
 
-    // Also called at the first sign of tool work. The original request
-    // must leave the replay queue even if the process exits mid-turn.
     public func remove(_ id: String) {
         lock.withLock {
             live.remove(id)

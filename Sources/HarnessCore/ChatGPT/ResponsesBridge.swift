@@ -241,8 +241,6 @@ public final class ResponsesStreamTranslator {
     private var pending = Data()
     private var errorBody = Data()
     private var started = false
-    // Until the first call, a WebSocket answer can be replaced by HTTP. Keep
-    // its text in the normal bounded accumulator so no stale SSE head escapes.
     var deferTextUntilCommit = false
     private(set) var sawToolCall = false
     var completedCalls = Set<CompletedCall>()
@@ -430,8 +428,6 @@ public final class ResponsesStreamTranslator {
         if failure == nil && finishReason == nil {
             failure = (502, transportError.map { "The ChatGPT connection broke: \($0)" } ?? "ChatGPT ended the answer early. Try again.", nil)
         }
-        // On explicit continuation hold the entire batch until its arguments
-        // are known. No part of a duplicate write may reach the tool runner.
         if failure == nil, !completedCalls.isEmpty, calls.contains(where: {
             completedCalls.contains(CompletedCall(name: $0.name, arguments: $0.arguments))
         }) {

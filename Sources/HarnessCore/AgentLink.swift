@@ -1529,8 +1529,6 @@ final class SSEReply {
     private var collectingNotice = false
     private var possibleNotice = ""
 
-    // Hermes may send its final diagnostic as a status, as assistant deltas,
-    // and again inside the error object. Keep commands out of visible history.
     private func append(_ content: String, onDelta: (String) -> Void) {
         if collectingNotice {
             if let error, error.utf8.count < 4096 { self.error = error + content }

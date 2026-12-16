@@ -371,16 +371,7 @@ extension ProxyServer {
             log("← the agent hung up during a ChatGPT answer over WebSocket")
             return .answered
         }
-        let interruption: String?
-        switch streamed.end {
-        case let .broken(reason), let .failedBeforeOutput(reason), let .timedOut(reason):
-            interruption = reason
-        case .sendTimedOut:
-            interruption = "sending the request timed out"
-        default:
-            interruption = nil
-        }
-        if let interruption, priorTools || translator.sawToolCall || translator.capped {
+        if case let .broken(interruption) = streamed.end, priorTools || translator.sawToolCall || translator.capped {
             chatGPTSockets.checkin(socket, reusable: false)
             log("ChatGPT WebSocket broke after tool output or the output limit; stopping without retry (\(interruption.prefix(160)))")
             chatGPTGiveUps.record(retryKey)

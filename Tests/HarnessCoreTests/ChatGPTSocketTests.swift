@@ -159,13 +159,27 @@ final class ChatGPTSocketTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let journal = Journal(url: file)
         let response = completion(makeProxy(journal: journal), "hello")
-        // This server only accepts WebSockets. The HTTP failure must be the only response.
         XCTAssertFalse(response.body.contains("discard this"))
         XCTAssertFalse(response.body.contains("HTTP/1.1"))
         XCTAssertEqual(server.requests.count, 1)
         journal.flush()
         let log = try String(contentsOf: file, encoding: .utf8)
         XCTAssertTrue(log.contains("retrying this response over HTTP"), log)
+    }
+
+    func testAConnectionLostBeforeAnyEventIsRetriedEvenAfterToolsRan() throws {
+        var asked = 0
+        server = try FakeResponsesServer { _ in
+            asked += 1
+            return asked == 1 ? [] : ChatGPTSocketTests.answer("pong")
+        }
+        server.closeAfterAnswer = true
+        setenv("AGENT_HARNESS_CHATGPT_BASE", "http://127.0.0.1:\(server.port)/v1", 1)
+        let body = #"{"model":"gpt-6.1-sol","stream":true,"messages":[{"role":"user","content":"read it"},{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"read_file","arguments":"{}"}}]},{"role":"tool","tool_call_id":"c1","content":"ok"}]}"#
+        let response = exchange("POST /llm/v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer vm-placeholder\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)", serve: makeProxy().serve)
+        XCTAssertTrue(ProxyServer.hasTurnTools(try XCTUnwrap(server.requests.first)))
+        XCTAssertTrue(response.body.contains("pong"), response.body)
+        XCTAssertEqual(server.requests.count, 2)
     }
 
     func testOnlyToolsSinceTheLastUserMessageForbidRetry() {
