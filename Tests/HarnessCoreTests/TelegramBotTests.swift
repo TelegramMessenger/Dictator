@@ -578,6 +578,32 @@ final class TelegramBotRunnerTests: XCTestCase {
         XCTAssertTrue(waitFor { self.runner.status.state == .polling && self.runner.status.error == nil })
     }
 
+    func testOutageKeepsOffsetAndDispatchesOverlappingBatchesOnce() throws {
+        secrets.storedToken = token
+        pairOwner()
+        let one = BotUpdates.message(10, from: 42, text: "first")
+        let two = BotUpdates.message(11, from: 42, text: "second")
+        let three = BotUpdates.message(13, from: 42, text: "third")
+        transport.updates = [.success([one]), .failure(.network("offline")), .failure(.network("timeout"))]
+        runner.ask = { request, _ in .success(request.text) }
+        runner.setEnabled(true)
+        XCTAssertTrue(waitFor { self.runner.status.disconnectedSince != nil })
+        transport.push(.success([three, one, two, two]))
+        transport.push(.success([three, ["update_id": 14, "edited_message": [:]]]))
+        XCTAssertTrue(transport.wait { $0.contains { ($0.parameters["offset"] as? Int64) == 15 } })
+        let offsets = transport.snapshot().filter { $0.method == "getUpdates" }.compactMap { $0.parameters["offset"] as? Int64 }
+        XCTAssertEqual(Array(offsets.prefix(5)), [11, 11, 11, 14, 15])
+        XCTAssertTrue(waitFor { self.transport.sent().count >= 3 })
+        XCTAssertEqual(transport.sent().map(\.text), ["first", "second", "third"])
+        XCTAssertNil(runner.status.disconnectedSince)
+        journal.flush()
+        let log = try String(contentsOf: root.appendingPathComponent("journal.log"), encoding: .utf8)
+        let outages = log.split(separator: "\n").filter { $0.contains("outage started") }
+        XCTAssertEqual(outages.count, 1)
+        XCTAssertTrue(outages.first?.contains("recovered after") == true)
+        XCTAssertTrue(outages.first?.contains("2 failures") == true)
+    }
+
     func testStrangersGetNothingUsefulAndNothingRuns() {
         secrets.storedToken = token
         pairOwner()

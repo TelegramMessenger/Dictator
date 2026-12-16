@@ -62,6 +62,7 @@ public struct TelegramBotStatus: Equatable {
     public var guest: Bool?
     public var inlineFeedback = false
     public var pairingBurned = false
+    public var disconnectedSince: Date?
     public var conflict: Date?
     public var topics: TelegramBotTopics?
     public var topicsBusy = false
@@ -178,6 +179,7 @@ public final class TelegramBotRunner {
     private var halted = false
     private var upcoming: String?
     private var conflictExplained = false
+    private var outage: (start: Date, firstFailure: String)?
     private var pollStarted: Date?
     private var lastPolled: Date?
     public var serverlessConsent: TelegramBotServerlessConsent?
@@ -282,6 +284,7 @@ public final class TelegramBotRunner {
         status.enabled = settings.enabled
         status.hasToken = token != nil
         status.state = machine.state
+        status.disconnectedSince = outage?.start
         status.bot = bot?.username
         status.error = machine.lastError == nil ? nil : displayError?.localizedDescription ?? machine.lastError
         status.owner = owner
@@ -762,6 +765,7 @@ public final class TelegramBotRunner {
     private func startLocked() {
         generation += 1
         album = nil
+        endOutage("stopped")
         machine.handle(.stop, now: now(), backoff: backoff)
         machine.handle(.start, now: now(), backoff: backoff)
         transport.cancelAll()
@@ -778,6 +782,7 @@ public final class TelegramBotRunner {
     private func stopLocked() {
         generation += 1
         album = nil
+        endOutage("stopped")
         machine.handle(.stop, now: now(), backoff: backoff)
         transport.cancelAll()
         condition.broadcast()
@@ -805,6 +810,7 @@ public final class TelegramBotRunner {
                     _ = condition.wait(until: until)
                 } else {
                     machine.handle(.elapsed, now: now(), backoff: backoff)
+                    notify()
                 }
             case .validating:
                 condition.unlock()
@@ -814,6 +820,7 @@ public final class TelegramBotRunner {
                 switch result {
                 case let .success(user):
                     bot = user
+                    endOutage("recovered")
                     machine.handle(.validated, now: now(), backoff: backoff)
                     journal.log("telegram-bot", "connected as @\(user.username ?? String(user.id))\(user.supportsInline == true ? ", inline mode on" : "")\(user.supportsGuest == true ? ", guest mode on" : "")\(user.canJoinGroups == false ? ", groups not allowed in @BotFather" : "")")
                     outbox.async { [weak self] in
@@ -839,15 +846,22 @@ public final class TelegramBotRunner {
                 switch result {
                 case let .success(updates):
                     let wasRetrying = machine.lastError != nil
+                    endOutage("recovered")
                     machine.handle(.polled, now: now(), backoff: backoff)
                     conflictExplained = false
                     lastPolled = now()
-                    if let last = updates.compactMap(TelegramBotInbox.updateId).max(), last >= (settings.offset ?? 0) {
-                        settings.offset = last + 1
-                        saveLocked()
-                    }
                     let shown = (pairing.code, pairing.burned)
-                    var effects = updates.flatMap { effectsLocked(for: $0) }
+                    // A retry can overlap the previous batch. Only acknowledge updates
+                    // after dispatch, including ones intentionally ignored by the owner filter.
+                    var next = offset
+                    var effects: [Effect] = []
+                    let batch = updates.compactMap { update in
+                        TelegramBotInbox.updateId(update).map { ($0, update) }
+                    }.sorted { $0.0 < $1.0 }
+                    for (id, update) in batch where id >= (next ?? 0) && id < Int64.max {
+                        effects += effectsLocked(for: update)
+                        next = id + 1
+                    }
                     if let album, now().timeIntervalSince(album.last) >= albumWait {
                         effects += flushAlbumLocked()
                     }
@@ -858,6 +872,10 @@ public final class TelegramBotRunner {
                     }
                     perform(effects, api: api, generation: current)
                     condition.lock()
+                    if token == self.token, next != offset {
+                        settings.offset = next
+                        saveLocked()
+                    }
                 case .failure(.cancelled):
                     continue
                 case let .failure(error):
@@ -897,6 +915,13 @@ public final class TelegramBotRunner {
         }
     }
 
+    private func endOutage(_ outcome: String) {
+        guard let outage else { return }
+        self.outage = nil
+        let duration = max(0, now().timeIntervalSince(outage.start))
+        journal.log("telegram-bot", "outage started \(outage.start.ISO8601Format()), \(outcome) after \(String(format: "%.1f", duration)) s (\(machine.attempt) failures). \(outage.firstFailure)")
+    }
+
     private func report(_ error: TelegramBotAPIError, api method: String) {
         displayError = error
         if case .conflict = error {
@@ -904,8 +929,11 @@ public final class TelegramBotRunner {
         }
         if error.isTransient {
             machine.handle(.transient(error), now: now(), backoff: backoff)
-            journal.log("telegram-bot", "\(method) failed (attempt \(machine.attempt)): \(error.description)")
+            if outage == nil {
+                outage = (now(), "\(method): \(error.description)")
+            }
         } else {
+            endOutage("stopped")
             machine.handle(.rejected(error.description), now: now(), backoff: backoff)
             journal.log("telegram-bot", "\(method) failed; the bot stops until the token or the switch changes: \(error.description)")
         }
