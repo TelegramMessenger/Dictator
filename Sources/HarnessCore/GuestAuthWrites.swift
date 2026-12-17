@@ -7,31 +7,94 @@ def auth_revision(info, digest):
 """#
 
     static let settings = #"""
+import base64
+from datetime import datetime
+
+
+def codex_principal(token):
+    if not isinstance(token, str):
+        return None
+    try:
+        header, payload, signature = token.split(".")
+        if not header or not signature:
+            return None
+        claims = json.loads(base64.b64decode(payload + "=" * (-len(payload) % 4), altchars=b"-_", validate=True),
+                            object_pairs_hook=unique_auth_keys)
+        auth = claims["https://api.openai.com/auth"]
+        account = auth["chatgpt_account_id"]
+        member = auth.get("chatgpt_user_id") or claims.get("sub")
+        if all(isinstance(value, str) and value.strip() for value in (account, member)):
+            return [account, member, claims.get("iss"), claims.get("sub")]
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        pass
+    return None
+
+
+def auth_time(value):
+    if type(value) in (int, float):
+        return 0 <= value < float("inf")
+    if isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).tzinfo is not None
+        except ValueError:
+            pass
+    return False
+
+
 def auth_settings(store):
     token_fields = {"access_token", "refresh_token", "id_token", "expires_at", "expires_at_ms",
                     "expires_in", "obtained_at", "last_refresh", "token_fingerprint"}
     status_fields = {"request_count", "last_status", "last_status_at", "last_error_code",
                      "last_error_reason", "last_error_message", "last_error_reset_at", "status_cleared_at"}
 
+    time_fields = {"expires_at", "expires_at_ms", "expires_in", "last_refresh", "obtained_at", "updated_at"}
+
     def retained(row, fields):
-        return {key: value for key, value in row.items()
-                if key not in fields or isinstance(value, (dict, list))}
+        settings = dict(row)
+        for key in fields.intersection(row):
+            value = row[key]
+            if key in time_fields:
+                mutable = auth_time(value)
+            elif key == "request_count":
+                mutable = type(value) is int and value >= 0
+            elif key in token_fields:
+                mutable = isinstance(value, str) and bool(value.strip())
+            else:
+                mutable = not isinstance(value, (dict, list))
+            settings[key] = [] if mutable else [value]
+        return settings
 
-    def pool_row(row):
-        return retained(row, token_fields | status_fields if row.get("auth_type") == "oauth" else status_fields)
+    def credentials(name, row):
+        if name != "openai-codex":
+            return retained(row, token_fields)
+        principal = codex_principal(row.get("access_token"))
+        fields = {"last_refresh", "expires_at", "expires_at_ms", "expires_in"}
+        if principal is not None:
+            fields.add("refresh_token")
+        settings = retained(row, fields)
+        if "access_token" in row:
+            settings["access_token"] = ["principal", principal] if principal is not None else ["literal", row["access_token"]]
+        return settings
 
-    settings = dict(store)
-    settings.pop("updated_at", None)
+    def pool_row(name, row):
+        settings = credentials(name, row) if row.get("auth_type") == "oauth" else row
+        return retained(settings, status_fields)
+
+    settings = retained(store, {"updated_at"})
     providers = {}
     for name, row in store["providers"].items():
-        provider = retained(row, token_fields)
-        if isinstance(provider.get("tokens"), dict):
-            provider["tokens"] = retained(provider["tokens"], token_fields)
+        provider = credentials(name, row)
+        if isinstance(row.get("tokens"), dict):
+            provider["tokens"] = credentials(name, row["tokens"])
         providers[name] = provider
     settings["providers"] = providers
     if "credential_pool" in store:
-        settings["credential_pool"] = {name: [pool_row(row) for row in rows]
-                                       for name, rows in store["credential_pool"].items()}
+        pool = {}
+        for name, rows in store["credential_pool"].items():
+            if not isinstance(rows, list):
+                raise ValueError("invalid credential pool")
+            pool[name] = [pool_row(name, row) for row in rows]
+        settings["credential_pool"] = pool
     return json.dumps(settings, sort_keys=True, allow_nan=False)
 
 
@@ -56,6 +119,7 @@ import json
 import os
 import socket
 import stat
+import sys
 from contextvars import ContextVar
 from functools import wraps
 from pathlib import Path
@@ -139,6 +203,9 @@ def observe_auth_writes(auth, registry_type, path, report):
     load.tracks_harness_auth = True
     auth._load_auth_store = load
     auth._save_private_json = save
+    pool = sys.modules.get("agent.credential_pool")
+    if getattr(pool, "_load_auth_store", None) is original_load:
+        pool._load_auth_store = load
 
 
 def report_auth_write(source_revision, written_revision, path, address="\#(socketPath)"):
