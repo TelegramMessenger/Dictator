@@ -31,6 +31,7 @@ state showsCancelDefault = false
 
 state engineSubtitle = ""
 state engineTitle = ""
+state external = false
 state languageTitle = ""
 state showWhisperLanguages = false
 state canAddWhisperLanguage = false
@@ -218,6 +219,12 @@ SettingsPage {
             MenuButton(title: engineTitle).onTap { emit("openEngineMenu") }.accessibilityLabel(l10n("dictationPage.engine")).accessibilityValue(engineTitle).id("speech-engine")
         }
 
+        if external {
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:network:accent", title: l10n("external.title"), subtitle: l10n("external.notice")) {
+                SecondaryButton(title: l10n("external.configure")).onTap { emit("configureExternal") }.accessibilityLabel(l10n("external.configure")).id("external-configure")
+            }
+        }
         RowDivider(inset: 52)
         SettingsRow(icon: "icon:globe:accent", title: l10n("dictationOnboardingView.language")) {
             HStack(spacing: 8, alignment: .center) {
@@ -441,6 +448,6 @@ SettingsPage {
                 MenuButton(title: historyLimit).onTap { emit("openHistoryMenu") }.accessibilityLabel(l10n("dictationHistory.title")).accessibilityValue(historyLimit).id("history-limit")
             }
         }
-        SectionNote(text: l10n("dictationPage.speech.becomes.text.on.this.mac.and.audio")).id("pasting-note")
+        SectionNote(text: external ? l10n("external.notice") : l10n("dictationPage.speech.becomes.text.on.this.mac.and.audio")).id("pasting-note")
     }
 }

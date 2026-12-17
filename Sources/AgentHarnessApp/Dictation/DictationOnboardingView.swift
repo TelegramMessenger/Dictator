@@ -235,7 +235,7 @@ struct DictationSpeechStep: View {
         case .ready: return L10n.tr("dictationOnboardingView.ready")
         case .downloading(let progress): return L10n.tr("dictationOnboardingView.downloading.the.speech.model", L10n.argument(Int((progress * 100).rounded())))
         case .unsupported: return L10n.tr("dictationOnboardingView.this.mac.can.t.transcribe.this.language")
-        case .unavailable(let reason): return reason
+        case .unavailable(let reason): return DictationRecognitionError.localizedReason(reason)
         case .whisperOnly: return L10n.tr("dictationOnboardingView.whisper.in.the.agent.s.vm")
         }
     }
@@ -246,7 +246,7 @@ struct DictationSpeechStep: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            DictationStepHeader(symbol: "globe", title: L10n.tr("dictationOnboardingView.your.language"), subtitle: L10n.tr("dictationOnboardingView.speech.becomes.text.on.this.mac"))
+            DictationStepHeader(symbol: "globe", title: L10n.tr("dictationOnboardingView.your.language"), subtitle: store.settings.engine == .external ? L10n.tr("external.notice") : L10n.tr("dictationOnboardingView.speech.becomes.text.on.this.mac"))
             Form {
                 Picker(L10n.tr("dictationOnboardingView.language"), selection: store.binding(\.locale)) {
                     Text(L10n.tr("dictationOnboardingView.automatic")).tag(String?.none)

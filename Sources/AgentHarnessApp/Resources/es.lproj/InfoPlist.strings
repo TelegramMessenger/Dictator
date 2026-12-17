@@ -1,5 +1,5 @@
 "NSAppleEventsUsageDescription" = "Dictator usa Automatización para buscar y leer tus notas. Pide permiso antes de crear o ampliar una nota y ejecuta los scripts del Mac que apruebes.";
-"NSMicrophoneUsageDescription" = "Dictator usa tu micrófono para dictar. Tu voz se convierte en texto en este Mac y el audio no se guarda.";
+"NSMicrophoneUsageDescription" = "Dictator usa el micrófono para el dictado. El audio se procesa en el Mac salvo que elijas un servicio externo de transcripción.";
 "NSSpeechRecognitionUsageDescription" = "Dictator convierte en texto en este Mac tu dictado y el audio de archivos de sonido y vídeo que compartes con el asistente.";
 "NSAccessibilityUsageDescription" = "Dictator usa Accesibilidad para detectar tu atajo de dictado en cualquier app y pegar tus palabras.";
 "NSCalendarsFullAccessUsageDescription" = "Dictator lee los eventos para mostrar tu agenda y buscar tiempo libre. Te pide permiso antes de crear, modificar o eliminar un evento.";

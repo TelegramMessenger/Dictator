@@ -297,3 +297,11 @@ Games get the keyboard and gestures while focused, mouse look with `.onLook` and
 `LoomWidgetTests` compiles every example through the widget XPC endpoint and renders it in both themes,
 checks that invalid code fails with a located error, that host libraries and bytecode are refused, and that the payload
 matches the app's format.
+
+## External dictation on macOS
+
+In **Dictation → Engine → External API**, select OpenAI, Groq, ElevenLabs or a custom OpenAI-compatible server. Use the server’s API root (including a prefix such as `/v1`) or its full `/audio/transcriptions` URL. HTTPS is required except on loopback. The custom server must accept a multipart WAV upload and return a JSON object with a `text` string. A key is optional for custom servers. Test connection sends one second of synthetic silence and can incur a charge.
+
+Choose **Use external API** only if you agree to send completed recordings to that service. Its pricing and retention policies apply. Automatic engine selection never chooses an external service. The language picker controls the language hint. Automatic omits it. This is batch transcription, so text appears after release. The upload limit is 25 MB (about 13 minutes).
+
+The selected endpoint, model and key are stored together in the macOS Keychain. Editing the destination requires a new key for authenticated requests. Select another engine to stop using the service, or choose Remove in the external settings to delete the saved profile. External transcription does not need a running agent VM. An optional local retry on service failure requires a running VM and the selected Whisper or tinyasr plug-in. Lockdown blocks external transcription.

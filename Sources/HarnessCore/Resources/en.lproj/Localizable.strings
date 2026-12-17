@@ -419,6 +419,14 @@
 "dictation.verb.hold" = "hold";
 "dictation.verb.tap" = "tap";
 "dictation.verb.doubleTap" = "double-tap";
+"dictation.external.authentication" = "Check the transcription API key.";
+"dictation.external.blocked" = "External transcription is blocked.";
+"dictation.external.configuration" = "Invalid transcription settings.";
+"dictation.external.connection" = "Could not reach the transcription service.";
+"dictation.external.request" = "The transcription service rejected the request.";
+"dictation.external.response" = "The transcription service returned an invalid response.";
+"dictation.external.timeout" = "The transcription service timed out.";
+"dictation.external.tooLong" = "The recording is too long for external transcription.";
 "dictation.error.noSpeech" = "Dictator didn't hear any words.";
 "dictation.error.permission" = "Speech Recognition isn't allowed yet.";
 "dictation.error.timeout" = "Transcribing took too long.";

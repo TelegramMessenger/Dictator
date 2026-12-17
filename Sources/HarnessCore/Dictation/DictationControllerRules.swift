@@ -18,7 +18,7 @@ public struct DictationSettingsDelta: Equatable, Sendable {
         var delta = DictationSettingsDelta()
         delta.enabled = old.enabled != new.enabled
         delta.gesture = old.gestureConfiguration != new.gestureConfiguration
-        delta.engine = old.engine != new.engine || old.locale != new.locale || old.whisperLanguages != new.whisperLanguages
+        delta.engine = old.engine != new.engine || old.externalProfileID != new.externalProfileID || old.locale != new.locale || old.whisperLanguages != new.whisperLanguages
         delta.microphone = old.microphone != new.microphone || old.avoidBluetoothMicrophone != new.avoidBluetoothMicrophone || old.releaseMicrophoneWhileIdle != new.releaseMicrophoneWhileIdle
         delta.session = DictationSessionOptions(settings: old) != DictationSessionOptions(settings: new)
         delta.sounds = old.sounds != new.sounds || old.soundVolume != new.soundVolume

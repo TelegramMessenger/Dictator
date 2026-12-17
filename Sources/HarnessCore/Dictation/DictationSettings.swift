@@ -64,6 +64,7 @@ public enum DictationEngineChoice: String, Codable, CaseIterable, Sendable {
     case apple
     case whisper
     case tinyasr
+    case external
 }
 
 public enum DictationHUDPosition: String, Codable, CaseIterable, Sendable {
@@ -135,6 +136,7 @@ public struct DictationSettings: Equatable, Codable, Sendable {
     public var tapOrHold = false
     public var cancel = ShortcutBinding.cancelDefault
     public var engine = DictationEngineChoice.automatic
+    public var externalProfileID: UUID?
     public var locale: String?
     public var whisperLanguages: [String] = []
     public var microphone: String?
@@ -172,6 +174,7 @@ public struct DictationSettings: Equatable, Codable, Sendable {
         case tapOrHold
         case cancel
         case engine
+        case externalProfileID
         case locale
         case whisperLanguages
         case microphone
@@ -200,6 +203,7 @@ public struct DictationSettings: Equatable, Codable, Sendable {
         mode = container.lenientRaw(DictationShortcutMode.self, .mode) ?? defaults.mode
         tapOrHold = container.lenient(Bool.self, .tapOrHold) ?? defaults.tapOrHold
         cancel = container.lenient(ShortcutBinding.self, .cancel) ?? defaults.cancel
+        externalProfileID = container.lenient(UUID.self, .externalProfileID)
         engine = container.lenientRaw(DictationEngineChoice.self, .engine) ?? defaults.engine
         locale = container.lenient(String.self, .locale)
         whisperLanguages = container.lenient([String].self, .whisperLanguages) ?? defaults.whisperLanguages

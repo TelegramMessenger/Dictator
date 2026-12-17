@@ -6,13 +6,14 @@ public enum DictationEngineKind: String, Codable, CaseIterable, Sendable {
     case speechRecognizer
     case whisper
     case tinyasr
+    case external
 
     public var isApple: Bool {
-        self != .whisper && self != .tinyasr
+        self != .whisper && self != .tinyasr && self != .external
     }
 
     public var isLive: Bool {
-        self != .whisper
+        self != .whisper && self != .external
     }
 
     public var title: String {
@@ -27,6 +28,8 @@ public enum DictationEngineKind: String, Codable, CaseIterable, Sendable {
             return "Whisper"
         case .tinyasr:
             return "tinyasr"
+        case .external:
+            return "External API"
         }
     }
 }
@@ -61,6 +64,9 @@ public enum DictationRecognitionError: Error, Equatable, Sendable {
     }
 
     public static func localizedReason(_ reason: String) -> String {
+        if let error = ExternalTranscriptionError(rawValue: reason) {
+            return error.localizedMessage
+        }
         switch reason {
         case "Dictator didn't hear any words.":
             return CoreL10n.tr("dictation.error.noSpeech")
@@ -293,10 +299,23 @@ public struct DictationEnginePlan: Equatable, Sendable {
         return result
     }
 
-    public static func choose(_ choice: DictationEngineChoice, apple: [DictationEngineOption], whisperEligible: Bool, tiny: [String]? = nil) -> DictationEnginePlan {
+    public static func choose(_ choice: DictationEngineChoice, apple: [DictationEngineOption], whisperEligible: Bool, tiny: [String]? = nil, externalReady: Bool = false, localFallback: DictationEngineChoice? = nil) -> DictationEnginePlan {
         let ready = apple.first { $0.kind.isApple && $0.readiness.isReady }
         let tinyLocales = tiny.map { Self.tinyLocales(apple, languages: $0) } ?? []
         switch choice {
+        case .external:
+            guard externalReady else {
+                return DictationEnginePlan(choice: choice, unavailableReason: ExternalTranscriptionError.configuration.rawValue)
+            }
+            var plan = DictationEnginePlan(choice: choice, primary: .external)
+            if localFallback == .whisper, whisperEligible {
+                plan.fallback = .whisper
+            } else if localFallback == .tinyasr, let first = tinyLocales.first {
+                plan.fallback = .tinyasr
+                plan.locale = first
+                plan.locales = tinyLocales
+            }
+            return plan
         case .tinyasr:
             guard tiny != nil else {
                 return DictationEnginePlan(choice: choice, unavailableReason: tinyUnavailable)
@@ -378,6 +397,8 @@ public enum DictationFallback {
             }
             let cleaned = DictationText.clean(text)
             return cleaned.isEmpty ? .fail(.truncated(text)) : .accept(cleaned)
+        case .failure(.failed(ExternalTranscriptionError.blocked.rawValue)):
+            return .fail(.failed(ExternalTranscriptionError.blocked.rawValue))
         case .failure(let error):
             return backup.map { .retry($0) } ?? .fail(error)
         }
@@ -386,6 +407,9 @@ public enum DictationFallback {
     static func backup(engine: DictationEngineKind, plan: DictationEnginePlan, retried: Bool) -> DictationEngineKind? {
         guard !retried, let fallback = plan.fallback, fallback != engine else {
             return nil
+        }
+        if engine == .external {
+            return plan.choice == .external && (fallback == .whisper || fallback == .tinyasr) ? fallback : nil
         }
         if engine.isApple {
             return fallback == .whisper ? fallback : nil
@@ -399,5 +423,20 @@ public enum DictationFallback {
             return .discard
         }
         return .retry(backup)
+    }
+}
+
+extension ExternalTranscriptionError {
+    public var localizedMessage: String {
+        switch self {
+        case .configuration: return CoreL10n.tr("dictation.external.configuration")
+        case .authentication: return CoreL10n.tr("dictation.external.authentication")
+        case .request: return CoreL10n.tr("dictation.external.request")
+        case .connection: return CoreL10n.tr("dictation.external.connection")
+        case .response: return CoreL10n.tr("dictation.external.response")
+        case .tooLong: return CoreL10n.tr("dictation.external.tooLong")
+        case .timeout: return CoreL10n.tr("dictation.external.timeout")
+        case .blocked: return CoreL10n.tr("dictation.external.blocked")
+        }
     }
 }

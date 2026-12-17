@@ -66,7 +66,7 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Dictator uses Automation to find and read your Notes. It asks before creating a note or appending to one, and runs the Mac scripts you approve.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Dictator uses your microphone for dictation. Your speech becomes text on this Mac, and the audio isn't kept.</string>
+	<string>Dictator uses the microphone for dictation. Audio is processed locally unless you choose an external transcription service.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Dictator turns your dictation, and speech in audio and video you share with the assistant, into text on this Mac.</string>
 	<key>NSAccessibilityUsageDescription</key>

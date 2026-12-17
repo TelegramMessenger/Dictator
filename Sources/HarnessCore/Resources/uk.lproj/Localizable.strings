@@ -410,6 +410,14 @@
 "dictation.verb.hold" = "утримуйте";
 "dictation.verb.tap" = "натисніть";
 "dictation.verb.doubleTap" = "натисніть двічі";
+"dictation.external.authentication" = "Перевірте ключ API для розпізнавання мовлення.";
+"dictation.external.blocked" = "Розпізнавання мовлення в зовнішньому сервісі заблоковано.";
+"dictation.external.configuration" = "Неправильні налаштування розпізнавання мовлення.";
+"dictation.external.connection" = "Не вдалося під’єднатися до сервісу розпізнавання мовлення.";
+"dictation.external.request" = "Сервіс розпізнавання мовлення відхилив запит.";
+"dictation.external.response" = "Сервіс розпізнавання мовлення надіслав некоректну відповідь.";
+"dictation.external.timeout" = "Сервіс розпізнавання мовлення не відповів вчасно.";
+"dictation.external.tooLong" = "Запис задовгий для розпізнавання в зовнішньому сервісі.";
 "dictation.error.noSpeech" = "Dictator не почув слів.";
 "dictation.error.permission" = "Доступ до розпізнавання мовлення ще не надано.";
 "dictation.error.timeout" = "Розпізнавання тривало надто довго.";

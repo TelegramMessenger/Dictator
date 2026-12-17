@@ -410,6 +410,14 @@
 "dictation.verb.hold" = "mantén pulsado";
 "dictation.verb.tap" = "pulsa";
 "dictation.verb.doubleTap" = "pulsa dos veces";
+"dictation.external.authentication" = "Comprueba la clave de API de transcripción.";
+"dictation.external.blocked" = "La transcripción externa está bloqueada.";
+"dictation.external.configuration" = "Los ajustes de transcripción no son válidos.";
+"dictation.external.connection" = "No se pudo conectar con el servicio de transcripción.";
+"dictation.external.request" = "El servicio de transcripción rechazó la solicitud.";
+"dictation.external.response" = "El servicio de transcripción devolvió una respuesta no válida.";
+"dictation.external.timeout" = "El servicio de transcripción no respondió a tiempo.";
+"dictation.external.tooLong" = "La grabación es demasiado larga para transcribirla con un servicio externo.";
 "dictation.error.noSpeech" = "Dictator no ha oído ninguna palabra.";
 "dictation.error.permission" = "El reconocimiento de voz aún no tiene permiso.";
 "dictation.error.timeout" = "La transcripción ha tardado demasiado.";

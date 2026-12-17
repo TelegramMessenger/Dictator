@@ -17,6 +17,9 @@ public struct DictationSessionTiming: Equatable, Sendable {
     }
 
     public func recognitionWatchdog(engine: DictationEngineKind, samples: Int) -> UInt64 {
+        if engine == .external {
+            return UInt64(ExternalTranscription.timeout + 5) * DictationClock.second
+        }
         if engine == .whisper {
             return max(recognitionMinimum, UInt64(WhisperVMRecognizer.timeout(samples: samples, model: whisperModel) * Double(DictationClock.second))) + whisperSlack
         }
@@ -317,10 +320,10 @@ public struct DictationSessionMachine: Equatable, Sendable {
         nextID += 1
         let timing = options.timing
         capture = DictationCapture(id: id, phase: .armed, pressedAt: at, engine: engine, audioOpen: options.warm)
-        if jobs.isEmpty {
+        if jobs.isEmpty || engine == .external {
             effects.append(.snapshotTarget(session: id))
         }
-        effects.append(.beginClip(session: id, from: DictationClock.saturating(at, since: timing.preRoll)))
+        effects.append(.beginClip(session: id, from: engine == .external ? at : DictationClock.saturating(at, since: timing.preRoll)))
         if intentional {
             promote(at: at, into: &effects)
             return
@@ -745,8 +748,16 @@ public final class DictationSessionDriver: @unchecked Sendable {
     private func clipEvent(_ event: DictationClipEvent) {
         switch event {
         case .samples(let id, let samples):
-            streams[id]?.feed.yield(samples)
-        case .finished(let clip):
+            if let stream = streams[id], stream.engine != .external {
+                stream.feed.yield(samples)
+            }
+        case .finished(var clip):
+            if let capture = machine.capture, capture.id == clip.id, capture.engine == .external {
+                let skip = DictationClock.saturating(capture.pressedAt, since: clip.start)
+                clip.samples = Array(clip.released.dropFirst(DictationAudioFormat.samples(nanoseconds: skip)))
+                clip.start += skip
+                clip.tailSamples = 0
+            }
             clips[clip.id] = clip.samples
             dependencies.captured(clip.id, clip.samples)
             handle(.captured(session: clip.id, clip: clip.stats))
@@ -820,15 +831,17 @@ public final class DictationSessionDriver: @unchecked Sendable {
                 self?.send(.transcript(session: id, update: update))
             }
             streams[id] = stream
-            let samples = recorder.samples(id)
-            if !samples.isEmpty {
-                stream.feed.yield(samples)
+            if engine != .external {
+                let samples = recorder.samples(id)
+                if !samples.isEmpty {
+                    stream.feed.yield(samples)
+                }
             }
         case .cancelRecognizer(let id):
             if let stream = streams.removeValue(forKey: id) {
                 stream.recognizer.onUpdate = nil
-                stream.feed.finish()
                 stream.task.cancel()
+                stream.feed.finish()
                 let recognizer = stream.recognizer
                 Task.detached {
                     await recognizer.cancel()
@@ -838,6 +851,9 @@ public final class DictationSessionDriver: @unchecked Sendable {
             guard let stream = streams[id] else {
                 handle(.recognized(job: id, engine: machine.jobs.first { $0.id == id }?.engine ?? .whisper, result: .failure(.unavailable(DictationEnginePlan.appleUnavailable))))
                 return
+            }
+            if stream.engine == .external {
+                stream.feed.yield(clips[id] ?? [])
             }
             stream.feed.finish()
             collect(stream, job: id)
@@ -905,8 +921,8 @@ public final class DictationSessionDriver: @unchecked Sendable {
         }
         if let stream = streams.removeValue(forKey: id) {
             stream.recognizer.onUpdate = nil
-            stream.feed.finish()
             stream.task.cancel()
+            stream.feed.finish()
             let recognizer = stream.recognizer
             Task.detached {
                 await recognizer.cancel()
