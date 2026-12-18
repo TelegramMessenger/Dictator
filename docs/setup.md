@@ -105,7 +105,7 @@ The public checkout still lists `submodules/telegram-ios` with a GitLab SSH URL.
 to initialize the submodule.
 
 Dictator lives in its own repository (`git@github.com:TelegramMessenger/Dictator.git`) but builds only inside a Telegram for
-macOS checkout, where it is the submodule `tools/agent-harness`: `Package.swift` takes TGUIKit, Loom and the other
+macOS checkout, where it is the submodule `tools/agent-harness`: `Package.swift` takes LoomNative, Loom and the other
 packages it shares with Telegram from `../../packages`, and `build.sh` takes the Loom compile service, the Telegram tool
 catalog and the update keys from the same checkout. agent-desktop is this repository's own submodule at
 `third-party/agent-desktop`.
