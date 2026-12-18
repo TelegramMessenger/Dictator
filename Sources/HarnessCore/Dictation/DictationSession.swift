@@ -105,6 +105,8 @@ public enum DictationSessionEffect: Equatable {
     case rerun(job: UInt64, engine: DictationEngineKind)
     case releaseClip(job: UInt64)
     case snapshotTarget(session: UInt64)
+    case beginQuestion(session: UInt64)
+    case ask(job: UInt64, text: String)
     case insert(job: UInt64, text: String)
     case unavailable(String)
     case requestSpeechPermission
@@ -114,6 +116,7 @@ public enum DictationSessionEffect: Equatable {
 }
 
 public enum DictationSessionOutcome: Equatable, Sendable {
+    case asked
     case discarded
     case cancelled
     case silent
@@ -144,6 +147,7 @@ public struct DictationCapture: Equatable, Sendable {
     public var unavailable = false
     public var microphoneRequested = false
     public var cancelled = false
+    public var isQuickAsk = false
 }
 
 public struct DictationJob: Equatable, Sendable {
@@ -160,6 +164,7 @@ public struct DictationJob: Equatable, Sendable {
     public var loudestDBFS: Float
     public var voicedSeconds: Double?
     public var retried = false
+    public var isQuickAsk = false
 }
 
 public struct DictationSessionMachine: Equatable, Sendable {
@@ -194,11 +199,12 @@ public struct DictationSessionMachine: Equatable, Sendable {
     private mutating func reduce(_ event: DictationSessionEvent, into effects: inout [DictationSessionEffect]) {
         switch event {
         case .gesture(let action, let at):
-            if capture?.phase == .finishing, action == .start || !deferred.isEmpty {
+            let starting = action == .start || action == .startQuickAsk
+            if capture?.phase == .finishing, starting || !deferred.isEmpty {
                 deferred.append(event)
                 return
             }
-            if capture?.unavailable == true, action != .start {
+            if capture?.unavailable == true, !starting {
                 if action == .finish, let pressedAt = capture?.pressedAt, DictationGesture.keepsClip(pressedAt: pressedAt, releasedAt: at) {
                     failUnavailable(into: &effects)
                 } else {
@@ -207,8 +213,8 @@ public struct DictationSessionMachine: Equatable, Sendable {
                 return
             }
             switch action {
-            case .start:
-                start(at: at, intentional: false, into: &effects)
+            case .start, .startQuickAsk:
+                start(at: at, intentional: false, quickAsk: action == .startQuickAsk, into: &effects)
             case .finish:
                 finish(at: at, into: &effects)
             case .discard:
@@ -225,7 +231,7 @@ public struct DictationSessionMachine: Equatable, Sendable {
             }
             if capture?.unavailable == true {
                 failUnavailable(into: &effects)
-            } else if let capture, capture.phase == .armed {
+            } else if let capture, capture.phase == .armed, !capture.isQuickAsk {
                 promote(at: at, into: &effects)
             } else if capture == nil {
                 start(at: at, intentional: true, into: &effects)
@@ -286,7 +292,7 @@ public struct DictationSessionMachine: Equatable, Sendable {
         case .transcript(let session, let update):
             if let capture, capture.id == session, capture.recognizerStarted, !capture.unavailable {
                 effects.append(.transcript(session: session, update: update))
-            } else if let job = jobs.first(where: { $0.id == session }), job.phase == .transcribing, !job.retried, job.engine.isLive {
+            } else if let job = jobs.first(where: { $0.id == session }), !job.isQuickAsk, job.phase == .transcribing, !job.retried, job.engine.isLive {
                 effects.append(.transcript(session: session, update: update))
             }
         case .inserted(let id, let outcome, let at):
@@ -298,7 +304,7 @@ public struct DictationSessionMachine: Equatable, Sendable {
         }
     }
 
-    private mutating func start(at: UInt64, intentional: Bool, into effects: inout [DictationSessionEffect]) {
+    private mutating func start(at: UInt64, intentional: Bool, quickAsk: Bool = false, into effects: inout [DictationSessionEffect]) {
         guard capture == nil else {
             return
         }
@@ -309,18 +315,20 @@ public struct DictationSessionMachine: Equatable, Sendable {
             }
             let id = nextID
             nextID += 1
-            capture = DictationCapture(id: id, phase: .armed, pressedAt: at, engine: .whisper, audioOpen: false, unavailable: true)
+            capture = DictationCapture(id: id, phase: .armed, pressedAt: at, engine: .whisper, audioOpen: false, unavailable: true, isQuickAsk: quickAsk)
             effects.append(.schedule(.intentional, session: id, at: at + options.timing.minimumHold))
             return
         }
         let id = nextID
         nextID += 1
         let timing = options.timing
-        capture = DictationCapture(id: id, phase: .armed, pressedAt: at, engine: engine, audioOpen: options.warm)
-        if jobs.isEmpty {
+        capture = DictationCapture(id: id, phase: .armed, pressedAt: at, engine: engine, audioOpen: options.warm, isQuickAsk: quickAsk)
+        if quickAsk {
+            effects.append(.beginQuestion(session: id))
+        } else if jobs.allSatisfy(\.isQuickAsk) {
             effects.append(.snapshotTarget(session: id))
         }
-        effects.append(.beginClip(session: id, from: DictationClock.saturating(at, since: timing.preRoll)))
+        effects.append(.beginClip(session: id, from: quickAsk ? at : DictationClock.saturating(at, since: timing.preRoll)))
         if intentional {
             promote(at: at, into: &effects)
             return
@@ -369,7 +377,7 @@ public struct DictationSessionMachine: Equatable, Sendable {
         capture.phase = .recording
         capture.intentional = true
         capture.activity = true
-        capture.recognizerStarted = true
+        capture.recognizerStarted = !capture.isQuickAsk
         let opensMicrophone = !options.warm && !capture.audioOpen && !capture.microphoneRequested
         if opensMicrophone {
             capture.microphoneRequested = true
@@ -385,11 +393,17 @@ public struct DictationSessionMachine: Equatable, Sendable {
         if capture.audioOpen {
             playStartToneIfOwed(into: &effects)
         }
-        effects.append(.beginRecognizer(session: capture.id, engine: capture.engine))
+        if capture.recognizerStarted {
+            effects.append(.beginRecognizer(session: capture.id, engine: capture.engine))
+        }
     }
 
     private mutating func finish(at: UInt64, into effects: inout [DictationSessionEffect]) {
         guard let current = capture, current.phase != .finishing else {
+            return
+        }
+        if current.isQuickAsk, !DictationGesture.keepsClip(pressedAt: current.pressedAt, releasedAt: at) {
+            discard(into: &effects)
             return
         }
         if current.phase == .armed {
@@ -411,7 +425,8 @@ public struct DictationSessionMachine: Equatable, Sendable {
             effects.append(.tone(.stop))
         }
         let timing = options.timing
-        effects.append(.captureTail(session: capture.id, through: at + timing.tail, deadline: at + timing.tail + timing.tailSlack))
+        let through = capture.isQuickAsk ? at : at + timing.tail
+        effects.append(.captureTail(session: capture.id, through: through, deadline: through + timing.tailSlack))
         effects.append(.endActivity(session: capture.id))
     }
 
@@ -490,17 +505,17 @@ public struct DictationSessionMachine: Equatable, Sendable {
         }
         self.capture = nil
         if capture.cancelled {
-            effects.append(.cancelRecognizer(session: session))
+            if capture.recognizerStarted { effects.append(.cancelRecognizer(session: session)) }
             effects.append(.discardClip(session: session))
             effects.append(.indicator(.cancelled))
             effects.append(.report(job: session, outcome: .cancelled))
         } else if clip.samples == 0 || clip.loudestDBFS < options.timing.silenceThreshold {
-            effects.append(.cancelRecognizer(session: session))
+            if capture.recognizerStarted { effects.append(.cancelRecognizer(session: session)) }
             effects.append(.discardClip(session: session))
             effects.append(.indicator(.discarded))
             effects.append(.report(job: session, outcome: .silent))
         } else {
-            jobs.append(DictationJob(id: session, phase: .transcribing, engine: capture.engine, stoppedAt: capture.finishedAt ?? capture.pressedAt, loudestDBFS: clip.loudestDBFS, voicedSeconds: clip.voicedSeconds))
+            jobs.append(DictationJob(id: session, phase: .transcribing, engine: capture.engine, stoppedAt: capture.finishedAt ?? capture.pressedAt, loudestDBFS: clip.loudestDBFS, voicedSeconds: clip.voicedSeconds, isQuickAsk: capture.isQuickAsk))
             effects.append(.indicator(.submitted(job: session)))
             effects.append(.finishRecognizer(job: session))
         }
@@ -531,7 +546,15 @@ public struct DictationSessionMachine: Equatable, Sendable {
         }
         switch DictationFallback.decide(engine: engine, result: result, loudestDBFS: job.loudestDBFS, plan: plan, retried: job.retried, voicedSeconds: job.voicedSeconds) {
         case .accept(let text):
-            jobs[index].phase = .ready(text)
+            if job.isQuickAsk {
+                jobs.remove(at: index)
+                effects.append(.releaseClip(job: id))
+                effects.append(.indicator(.jobCompleted(job: id)))
+                effects.append(.ask(job: id, text: text))
+                effects.append(.report(job: id, outcome: .asked))
+            } else {
+                jobs[index].phase = .ready(text)
+            }
             flushInserts(into: &effects)
         case .discard:
             jobs.remove(at: index)
@@ -557,6 +580,7 @@ public struct DictationSessionMachine: Equatable, Sendable {
 
     private mutating func flushInserts(into effects: inout [DictationSessionEffect]) {
         for index in jobs.indices {
+            if jobs[index].isQuickAsk { continue }
             switch jobs[index].phase {
             case .inserting:
                 continue
@@ -598,13 +622,15 @@ public struct DictationSessionDependencies {
     public var now: () -> UInt64
     public var schedule: (UInt64, @escaping () -> Void) -> Void
     public var locale: () -> Locale
-    public var makeRecognizer: (DictationEngineKind) -> DictationRecognizer?
+    public var makeRecognizer: (UInt64, DictationEngineKind) -> DictationRecognizer?
     public var openMicrophone: () -> Void
     public var closeMicrophone: () -> Void
     public var tone: (DictationTone) -> Void
     public var retractStartTone: () -> Void
     public var indicator: (DictationIndicatorEvent) -> Void
     public var snapshotTarget: (UInt64) -> Void
+    public var beginQuestion: (UInt64) -> Void = { _ in }
+    public var ask: (UInt64, String) -> Void = { _, _ in }
     public var insert: (UInt64, String, @escaping (DictationInsertOutcome, UInt64) -> Void) -> Void
     public var unavailable: (String) -> Void
     public var requestSpeechPermission: () -> Void
@@ -614,7 +640,7 @@ public struct DictationSessionDependencies {
     public var log: (String) -> Void = { _ in }
     public var captured: (UInt64, [Float]) -> Void = { _, _ in }
 
-    public init(now: @escaping () -> UInt64 = DictationClock.now, schedule: ((UInt64, @escaping () -> Void) -> Void)? = nil, locale: @escaping () -> Locale, makeRecognizer: @escaping (DictationEngineKind) -> DictationRecognizer?, openMicrophone: @escaping () -> Void = {}, closeMicrophone: @escaping () -> Void = {}, tone: @escaping (DictationTone) -> Void = { _ in }, retractStartTone: @escaping () -> Void = {}, indicator: @escaping (DictationIndicatorEvent) -> Void = { _ in }, snapshotTarget: @escaping (UInt64) -> Void = { _ in }, insert: @escaping (UInt64, String, @escaping (DictationInsertOutcome, UInt64) -> Void) -> Void, unavailable: @escaping (String) -> Void = { _ in }, requestSpeechPermission: @escaping () -> Void = {}, releaseGesture: @escaping () -> Void = {}, report: @escaping (UInt64, DictationSessionOutcome) -> Void = { _, _ in }) {
+    public init(now: @escaping () -> UInt64 = DictationClock.now, schedule: ((UInt64, @escaping () -> Void) -> Void)? = nil, locale: @escaping () -> Locale, makeRecognizer: @escaping (UInt64, DictationEngineKind) -> DictationRecognizer?, openMicrophone: @escaping () -> Void = {}, closeMicrophone: @escaping () -> Void = {}, tone: @escaping (DictationTone) -> Void = { _ in }, retractStartTone: @escaping () -> Void = {}, indicator: @escaping (DictationIndicatorEvent) -> Void = { _ in }, snapshotTarget: @escaping (UInt64) -> Void = { _ in }, insert: @escaping (UInt64, String, @escaping (DictationInsertOutcome, UInt64) -> Void) -> Void, unavailable: @escaping (String) -> Void = { _ in }, requestSpeechPermission: @escaping () -> Void = {}, releaseGesture: @escaping () -> Void = {}, report: @escaping (UInt64, DictationSessionOutcome) -> Void = { _, _ in }) {
         self.now = now
         self.schedule = schedule ?? { _, _ in }
         self.locale = locale
@@ -668,6 +694,7 @@ public final class DictationSessionDriver: @unchecked Sendable {
     public private(set) var machine: DictationSessionMachine
     private let dependencies: DictationSessionDependencies
     private var recorder = DictationClipRecorder()
+    private var questionClip: UInt64?
     private var streams: [UInt64: Stream] = [:]
     private var clips: [UInt64: [Float]] = [:]
     private var activities: [UInt64: NSObjectProtocol] = [:]
@@ -746,9 +773,17 @@ public final class DictationSessionDriver: @unchecked Sendable {
         switch event {
         case .samples(let id, let samples):
             streams[id]?.feed.yield(samples)
-        case .finished(let clip):
+        case .finished(var clip):
+            guard let capture = machine.capture, capture.id == clip.id, capture.phase == .finishing else { return }
+            if capture.isQuickAsk {
+                let end = capture.finishedAt ?? capture.pressedAt
+                clip = clip.bounded(from: capture.pressedAt, through: end)
+                recorder.forgetBefore(end)
+                questionClip = nil
+            } else {
+                dependencies.captured(clip.id, clip.samples)
+            }
             clips[clip.id] = clip.samples
-            dependencies.captured(clip.id, clip.samples)
             handle(.captured(session: clip.id, clip: clip.stats))
         case .failed(let id):
             if let capture = machine.capture, capture.id == id, capture.phase == .finishing {
@@ -773,7 +808,7 @@ public final class DictationSessionDriver: @unchecked Sendable {
         case .beginClip(let id, let from):
             _ = recorder.begin(id, from: from)
         case .captureTail(let id, let through, let deadline):
-            let releasedAt = DictationClock.saturating(through, since: machine.options.timing.tail)
+            let releasedAt = machine.capture?.finishedAt ?? DictationClock.saturating(through, since: machine.options.timing.tail)
             if let event = recorder.finish(id, releasedAt: releasedAt, through: through, deadline: deadline) {
                 clipEvent(event)
             } else {
@@ -790,7 +825,13 @@ public final class DictationSessionDriver: @unchecked Sendable {
             }
         case .discardClip(let id):
             recorder.cancel(id)
+            if questionClip == id {
+                recorder.forgetBefore(dependencies.now())
+                questionClip = nil
+            }
             clips[id] = nil
+            heard[id] = nil
+            shown[id] = nil
         case .schedule(let timer, let id, let at):
             dependencies.schedule(at) { [weak self] in
                 self?.queue.async {
@@ -813,7 +854,7 @@ public final class DictationSessionDriver: @unchecked Sendable {
                 ProcessInfo.processInfo.endActivity(activity)
             }
         case .beginRecognizer(let id, let engine):
-            guard let recognizer = dependencies.makeRecognizer(engine) else {
+            guard let recognizer = dependencies.makeRecognizer(id, engine) else {
                 return
             }
             let stream = Stream(engine: engine, recognizer: recognizer, locale: dependencies.locale()) { [weak self] update in
@@ -835,6 +876,10 @@ public final class DictationSessionDriver: @unchecked Sendable {
                 }
             }
         case .finishRecognizer(let id):
+            if let job = machine.jobs.first(where: { $0.id == id }), job.isQuickAsk {
+                transcribeClip(id, engine: job.engine)
+                return
+            }
             guard let stream = streams[id] else {
                 handle(.recognized(job: id, engine: machine.jobs.first { $0.id == id }?.engine ?? .whisper, result: .failure(.unavailable(DictationEnginePlan.appleUnavailable))))
                 return
@@ -845,19 +890,7 @@ public final class DictationSessionDriver: @unchecked Sendable {
         case .rerun(let id, let engine):
             streams[id]?.recognizer.onUpdate = nil
             streams[id] = nil
-            guard let recognizer = dependencies.makeRecognizer(engine) else {
-                handle(.recognized(job: id, engine: engine, result: .failure(.unavailable(DictationEnginePlan.whisperUnavailable))))
-                return
-            }
-            let detected = heard[id]?.language.flatMap { $0.isEmpty ? nil : Locale(identifier: $0) }
-            heard[id] = nil
-            shown[id] = nil
-            let stream = Stream(engine: engine, recognizer: recognizer, locale: detected ?? dependencies.locale())
-            streams[id] = stream
-            stream.feed.yield(clips[id] ?? [])
-            stream.feed.finish()
-            collect(stream, job: id)
-            watch(id, engine: engine)
+            transcribeClip(id, engine: engine)
         case .releaseClip(let id):
             clips[id] = nil
             streams[id] = nil
@@ -865,6 +898,11 @@ public final class DictationSessionDriver: @unchecked Sendable {
             shown[id] = nil
         case .snapshotTarget(let id):
             dependencies.snapshotTarget(id)
+        case .beginQuestion(let id):
+            questionClip = id
+            dependencies.beginQuestion(id)
+        case .ask(let id, let text):
+            dependencies.ask(id, text)
         case .insert(let id, let text):
             dependencies.insert(id, text) { [weak self] outcome, at in
                 self?.send(.inserted(job: id, outcome: outcome, at: at))
@@ -887,6 +925,23 @@ public final class DictationSessionDriver: @unchecked Sendable {
             }
             dependencies.transcript(id, update)
         }
+    }
+
+    private func transcribeClip(_ id: UInt64, engine: DictationEngineKind) {
+        guard let recognizer = dependencies.makeRecognizer(id, engine) else {
+            let reason = engine.isApple ? DictationEnginePlan.appleUnavailable : DictationEnginePlan.whisperUnavailable
+            handle(.recognized(job: id, engine: engine, result: .failure(.unavailable(reason))))
+            return
+        }
+        let detected = heard[id]?.language.flatMap { $0.isEmpty ? nil : Locale(identifier: $0) }
+        heard[id] = nil
+        shown[id] = nil
+        let stream = Stream(engine: engine, recognizer: recognizer, locale: detected ?? dependencies.locale())
+        streams[id] = stream
+        stream.feed.yield(clips[id] ?? [])
+        stream.feed.finish()
+        collect(stream, job: id)
+        watch(id, engine: engine)
     }
 
     private func watch(_ id: UInt64, engine: DictationEngineKind) {

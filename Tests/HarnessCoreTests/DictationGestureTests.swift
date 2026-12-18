@@ -16,6 +16,67 @@ final class DictationGestureTests: XCTestCase {
         ShortcutBinding(modifiers: ShortcutModifiers(shift: .either), keyCode: 49, keyLabel: "Space")
     }
 
+    private var ask: ShortcutBinding {
+        ShortcutBinding(modifiers: ShortcutModifiers(option: .either, shift: .either), keyCode: ShortcutKeys.space, keyLabel: "Space")
+    }
+
+    func testQuickAskRejectsAmbiguousChords() {
+        XCTAssertFalse(ask.canQuickAsk(alongside: .option, cancel: nil))
+        XCTAssertFalse(ask.canQuickAsk(alongside: ask, cancel: nil))
+        XCTAssertFalse(ask.canQuickAsk(alongside: shiftSpace, cancel: ask))
+        XCTAssertFalse(ShortcutBinding.option.canQuickAsk(alongside: shiftSpace, cancel: nil))
+        XCTAssertFalse(ShortcutBinding(keyCode: 9).canQuickAsk(alongside: shiftSpace, cancel: nil))
+        XCTAssertFalse(ShortcutBinding(modifiers: .init(fn: true), keyCode: 122).canQuickAsk(alongside: shiftSpace, cancel: nil))
+        XCTAssertFalse(ShortcutBinding(modifiers: ask.modifiers, keyCode: ShortcutKeys.escape).canQuickAsk(alongside: shiftSpace, cancel: nil))
+        for binding in ShortcutValidation.reserved {
+            XCTAssertFalse(binding.canQuickAsk(alongside: shiftSpace, cancel: nil))
+        }
+        XCTAssertTrue(ask.canQuickAsk(alongside: shiftSpace, cancel: .cancelDefault))
+        XCTAssertNil(DictationGesture(configuration: .init(quickAskShortcut: ask)).configuration.quickAskShortcut)
+    }
+
+    func testQuickAskAlwaysHoldsAndNeverFallsThroughToDictation() {
+        for mode in DictationShortcutMode.allCases {
+            var hotkey = DictationGesture(configuration: .init(binding: shiftSpace, mode: mode, quickAskShortcut: ask))
+            let (press, release) = edges(ask, flags: option | shift)
+            XCTAssertEqual(hotkey.process(press, at: ms(0)), .startQuickAsk)
+            XCTAssertTrue(hotkey.isRecording)
+            XCTAssertNil(hotkey.process(press, at: ms(350)))
+            XCTAssertEqual(hotkey.process(.flags(shift), at: ms(600)), .finish)
+            XCTAssertNil(hotkey.process(shiftSpaceKey(true), at: ms(610)))
+            XCTAssertNil(hotkey.process(shiftSpaceKey(false), at: ms(620)))
+            XCTAssertEqual(hotkey.process(press, at: ms(650)), .startQuickAsk)
+            XCTAssertEqual(hotkey.process(release, at: ms(770)), .finish)
+            XCTAssertFalse(hotkey.isRecording)
+        }
+    }
+
+    func testQuickAskNeverTakesOverAnExistingCaptureOrChangesBindingMidHold() {
+        var hotkey = DictationGesture(configuration: .init(binding: shiftSpace, quickAskShortcut: ask))
+        let (press, release) = edges(ask, flags: option | shift)
+        XCTAssertEqual(hotkey.process(shiftSpaceKey(true), at: ms(0)), .start)
+        XCTAssertNil(hotkey.process(.flags(option | shift), at: ms(450)))
+        XCTAssertNil(hotkey.process(press, at: ms(460)))
+        XCTAssertEqual(hotkey.process(release, at: ms(500)), .finish)
+        XCTAssertEqual(hotkey.process(press, at: ms(520)), .startQuickAsk)
+        hotkey.apply(.init(binding: shiftSpace))
+        XCTAssertTrue(hotkey.hasPendingConfiguration)
+        XCTAssertEqual(hotkey.process(release, at: ms(990)), .finish)
+        XCTAssertNil(hotkey.process(press, at: ms(1_010)))
+        XCTAssertNil(hotkey.process(release, at: ms(1_500)))
+    }
+
+    func testQuickAskCancellationCannotSendASecondFinish() {
+        let (press, release) = edges(ask, flags: option | shift)
+        for (input, action) in [(escape(true, flags: option | shift), DictationGestureAction.cancelShortcut), (.tapDisabled, .cancel), (.mouseDown, .discard(.mouse))] {
+            var hotkey = DictationGesture(configuration: .init(binding: shiftSpace, mode: .hold, cancel: nil, quickAskShortcut: ask))
+            XCTAssertEqual(hotkey.process(press, at: ms(0)), .startQuickAsk)
+            XCTAssertEqual(hotkey.process(input, at: ms(input == .mouseDown ? 50 : 650)), action)
+            XCTAssertNil(hotkey.process(release, at: ms(900)))
+            XCTAssertFalse(hotkey.isRecording)
+        }
+    }
+
     private var rightCommandOnly: ShortcutBinding {
         ShortcutBinding(modifiers: ShortcutModifiers(command: .right))
     }

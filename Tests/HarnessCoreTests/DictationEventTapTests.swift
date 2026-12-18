@@ -123,6 +123,46 @@ final class DictationEventTapTests: XCTestCase {
         XCTAssertFalse(swallowed(tap, .key, down))
     }
 
+    func testQuickAskSwallowsTheWholeChordAndEscapeCancelsBeforeDismissal() {
+        let ask = ShortcutBinding(modifiers: ShortcutModifiers(shift: .either), keyCode: ShortcutKeys.space)
+        let configuration = DictationGesture.Configuration(mode: .hold, quickAskShortcut: ask)
+        let dismissed = expectation(description: "Dismiss the idle panel with plain Escape")
+        var actions: [DictationGestureAction] = []
+        var environment = self.environment(Recorder())
+        environment.now = DictationClock.now
+        let listener = DictationShortcutListener(configuration: configuration, environment: environment) { action, _ in
+            actions.append(action)
+        }
+        let tap = listener.tap!
+        tap.update { $0.listenerRunning = true }
+        listener.setQuickAskDismiss { dismissed.fulfill() }
+        listener.queue.sync {}
+        func key(_ code: UInt16, _ down: Bool, _ flags: UInt64 = 0) -> Bool {
+            let result = swallowed(tap, .key, event(down ? .keyDown : .keyUp, code: code, flags: flags))
+            listener.queue.sync {}
+            return result
+        }
+        XCTAssertEqual(tap.snapshot.bindings, [.option, ask])
+        XCTAssertTrue(key(ShortcutKeys.space, true, shift))
+        XCTAssertTrue(key(ShortcutKeys.space, true, shift))
+        XCTAssertTrue(key(ShortcutKeys.escape, true, shift))
+        XCTAssertTrue(key(ShortcutKeys.escape, false))
+        XCTAssertTrue(key(ShortcutKeys.space, false))
+        XCTAssertEqual(actions, [.startQuickAsk, .cancelShortcut])
+        XCTAssertTrue(tap.snapshot.takesCancel)
+        XCTAssertFalse(key(ShortcutKeys.escape, true, option))
+        XCTAssertFalse(key(ShortcutKeys.escape, true))
+        XCTAssertFalse(key(ShortcutKeys.escape, false))
+        XCTAssertTrue(tap.snapshot.takesCancel)
+        XCTAssertTrue(key(ShortcutKeys.escape, true))
+        XCTAssertTrue(key(ShortcutKeys.escape, false))
+        wait(for: [dismissed], timeout: 1)
+        XCTAssertFalse(tap.snapshot.takesCancel)
+        XCTAssertFalse(key(ShortcutKeys.escape, true))
+        XCTAssertFalse(key(ShortcutKeys.escape, false))
+        XCTAssertEqual(tap.inputRevision, 3)
+    }
+
     func testAgentDesktopKeysAndTheRecorderPassWithoutReachingTheGesture() {
         let recorder = Recorder()
         let tap = tap(recorder, bindings: [ShortcutBinding(modifiers: ShortcutModifiers(shift: .either), keyCode: 49, keyLabel: "Space")])

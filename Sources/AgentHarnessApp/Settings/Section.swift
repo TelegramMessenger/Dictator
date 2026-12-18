@@ -139,6 +139,7 @@ struct SettingsSearch: Identifiable {
         SettingsSearch(title: L10n.tr("section.update.the.agent.automatically"), section: .updates, focus: "updates.agentAuto", keywords: L10n.tr("section.hermes.version.upgrade.release.auto")),
         SettingsSearch(title: L10n.tr("section.install.dictator.updates.automatically"), section: .updates, focus: "updates.appAuto", keywords: L10n.tr("section.app.version.upgrade.check.sparkle.auto")),
         SettingsSearch(title: L10n.tr("section.dictation.shortcut"), section: .dictation, focus: "dictation.shortcut", keywords: L10n.tr("section.dictate.voice.speech.hotkey.hold.option.key.talk")),
+        SettingsSearch(title: L10n.tr("quickAsk.settings.title"), section: .dictation, focus: "dictation.quickAsk", keywords: L10n.tr("section.dictation.shortcut")),
         SettingsSearch(title: L10n.tr("section.dictation.language"), section: .dictation, focus: "dictation.language", keywords: L10n.tr("section.dictate.voice.speech.locale.transcribe")),
         SettingsSearch(title: L10n.tr("section.dictation.microphone"), section: .dictation, focus: "dictation.microphone", keywords: L10n.tr("section.dictate.mic.input.device.bluetooth.headset")),
         SettingsSearch(title: L10n.tr("dictationOnboardingView.whisper.backup"), section: .dictation, focus: "dictation.whisper", keywords: L10n.tr("section.dictate.whisper.transcribe.vm.fallback")),

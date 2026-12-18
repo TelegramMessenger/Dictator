@@ -117,6 +117,9 @@ final class DictationSettingsStore: ObservableObject {
     func update(_ change: (inout DictationSettings) -> Void) -> Bool {
         var next = settings
         change(&next)
+        if let ask = next.quickAskShortcut, !ask.canQuickAsk(alongside: next.shortcut, cancel: next.cancel) {
+            return false
+        }
         if next.locale != settings.locale {
             if let locale = next.locale, !locale.isEmpty {
                 next.whisperLanguages = Array(WhisperVMRecognizer.languages(locale: locale, extra: next.whisperLanguages).dropFirst())

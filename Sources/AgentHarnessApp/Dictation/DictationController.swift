@@ -42,6 +42,9 @@ final class DictationLink: @unchecked Sendable {
     private let cleaning = DispatchQueue(label: "org.telegram.agent-harness.dictation.cleaning", qos: .userInitiated)
     private var cleanUpPausedUntil: UInt64 = 0
     private var secured: Set<UInt64> = []
+    private var quickAskHeld = false
+    private var recordingQuestion: UInt64?
+    private var questions: Set<UInt64> = []
     let trust = DictationTrustFlag(AXIsProcessTrusted())
     private let lock = NSLock()
     private var settingsValue = DictationSettings()
@@ -169,8 +172,15 @@ final class DictationLink: @unchecked Sendable {
         guard let driver else { return }
         let sent = lock.withLock {
             guard workspaceSessionActiveValue else { return false }
-            if action == .finish {
-                releasedAt = at
+            switch action {
+            case .startQuickAsk:
+                quickAskHeld = true
+                releasedAt = nil
+            case .finish:
+                releasedAt = quickAskHeld ? nil : at
+                quickAskHeld = false
+            default:
+                quickAskHeld = false
             }
             driver.gesture(action, at: at)
             return true
@@ -225,13 +235,13 @@ final class DictationLink: @unchecked Sendable {
         }
     }
 
-    func makeRecognizer(_ kind: DictationEngineKind) -> DictationRecognizer? {
+    func makeRecognizer(_ kind: DictationEngineKind, for id: UInt64) -> DictationRecognizer? {
         observe()
         switch kind {
         case .speechTranscriber, .dictationTranscriber:
             if #available(macOS 26.0, *) {
                 let hints = vocabulary?.current.hints ?? []
-                return racing(kind) { [weak self] in
+                return racing(kind, for: id) { [weak self] in
                     let recognizer = AppleAnalyzerRecognizer(kind: kind)
                     recognizer.contextualStrings = hints
                     recognizer.log = { line in self?.log(line) }
@@ -241,7 +251,7 @@ final class DictationLink: @unchecked Sendable {
             return nil
         case .speechRecognizer:
             let hints = vocabulary?.current.hints ?? []
-            return racing(kind) {
+            return racing(kind, for: id) {
                 let recognizer = LegacySpeechRecognizer()
                 recognizer.contextualStrings = hints
                 return recognizer
@@ -256,20 +266,18 @@ final class DictationLink: @unchecked Sendable {
         case .tinyasr:
             guard let harness else { return nil }
             let languages = tinyLanguages
-            return racing(kind) {
+            return racing(kind, for: id) {
                 TinyAsrRecognizer(languages: languages) { try harness.connectTinyAsr() }
             }
         }
     }
 
-    func racing(_ kind: DictationEngineKind, make: () -> DictationRecognizer) -> DictationRecognizer {
+    func racing(_ kind: DictationEngineKind, for id: UInt64, make: () -> DictationRecognizer) -> DictationRecognizer {
         let ordered = DictationLanguageCandidates.ordered(locales, last: settings.lastDetectedLanguage)
         let identifiers = ordered.isEmpty ? [locale.identifier(.bcp47)] : ordered
         let recognizer = DictationMultiLocaleRecognizer(kind: kind, candidates: identifiers.map { (locale: Locale(identifier: $0), recognizer: make()) })
         recognizer.log = { [weak self] line in self?.log(line) }
-        if let id = driver?.machine.capture?.id {
-            lock.withLock { recognizers[id] = recognizer }
-        }
+        lock.withLock { recognizers[id] = recognizer }
         return recognizer
     }
 
@@ -324,7 +332,7 @@ final class DictationLink: @unchecked Sendable {
         let settings = settings
         let target = takeTarget(id)
         let secure = secured.contains(id)
-        secured = secured.filter { $0 > id }
+        secured.remove(id)
         let vocabulary = self.vocabulary?.current ?? DictationVocabulary(entries: [])
         cleaning.async { [weak self] in
             guard let self else { return }
@@ -351,6 +359,40 @@ final class DictationLink: @unchecked Sendable {
     func noteSecureInput() {
         guard DictationEventTap.secureEventInputEnabled, let id = driver?.machine.capture?.id else { return }
         secured.insert(id)
+    }
+
+    func beginQuestion(_ id: UInt64) {
+        questions.insert(id)
+        recordingQuestion = id
+        noteSecureInput()
+        let secure = secured.contains(id)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            QuickAskController.shared.begin(id, link: self, secure: secure)
+        }
+    }
+
+    func questionID(for event: DictationIndicatorEvent) -> UInt64? {
+        switch event {
+        case .submitted(let id), .jobFailed(let id), .jobCompleted(let id), .jobCancelled(let id), .transcribing(let id), .processing(let id):
+            if case .submitted = event, recordingQuestion == id { recordingQuestion = nil }
+            return questions.contains(id) ? id : nil
+        case .discarded, .failed, .cancelled:
+            defer { recordingQuestion = nil }
+            return recordingQuestion
+        case .started, .meter:
+            return recordingQuestion
+        default:
+            return nil
+        }
+    }
+
+    func ask(_ id: UInt64, text: String) {
+        let secure = secured.contains(id) || DictationEventTap.secureEventInputEnabled
+        let question = vocabulary?.current.apply(text) ?? text
+        DispatchQueue.main.async {
+            QuickAskController.shared.submit(id, text: question, secure: secure)
+        }
     }
 
     private func cleaned(_ text: String, target: DictationPressTarget?, secure: Bool) -> String {
@@ -423,7 +465,17 @@ final class DictationLink: @unchecked Sendable {
         stableWords[id] = nil
         track.language = detectedLanguage(id) ?? track.language
         dropTarget(id)
+        secured.remove(id)
+        if questions.remove(id) != nil {
+            publishCapturing()
+            DispatchQueue.main.async {
+                QuickAskController.shared.report(id, outcome: outcome)
+            }
+            return
+        }
         switch outcome {
+        case .asked:
+            return
         case .cancelled, .empty, .silent, .discarded:
             DictationPaster.shared.cancelLive(session: id)
         case .inserted, .failed:
@@ -661,6 +713,7 @@ final class DictationController: ObservableObject {
 
     func stop() {
         guard started else { return }
+        QuickAskController.shared.dismiss()
         started = false
         link.stopped = true
         timer?.invalidate()
@@ -697,7 +750,7 @@ final class DictationController: ObservableObject {
         var dependencies = DictationSessionDependencies(
             schedule: DictationSessionDriver.liveSchedule(queue: link.timers),
             locale: { link.locale },
-            makeRecognizer: { link.makeRecognizer($0) },
+            makeRecognizer: { link.makeRecognizer($1, for: $0) },
             openMicrophone: { link.openMicrophone(microphone) },
             closeMicrophone: {
                 microphone.queue.async {
@@ -722,6 +775,7 @@ final class DictationController: ObservableObject {
             },
             indicator: { event in
                 link.observe()
+                let question = link.questionID(for: event)
                 switch event {
                 case .started:
                     if !link.settings.sounds {
@@ -735,7 +789,7 @@ final class DictationController: ObservableObject {
                 link.publishCapturing()
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        DictationController.shared.indicator(event)
+                        DictationController.shared.indicator(event, question: question)
                     }
                 }
             },
@@ -788,6 +842,8 @@ final class DictationController: ObservableObject {
         dependencies.transcript = { id, update in
             link.transcript(id, update)
         }
+        dependencies.beginQuestion = { link.beginQuestion($0) }
+        dependencies.ask = { link.ask($0, text: $1) }
         let driver = DictationSessionDriver(machine: DictationSessionMachine(options: sessionOptions(store.settings), plan: plan), dependencies: dependencies)
         link.driver = driver
         self.driver = driver
@@ -796,7 +852,8 @@ final class DictationController: ObservableObject {
     private func makeListener() -> DictationShortcutListener {
         let settings = store.settings
         let helpers = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS").path : nil
-        let held = settings.shortcut.requiredModifiersDown(CGEventSource.flagsState(.hidSystemState).rawValue)
+        let flags = CGEventSource.flagsState(.hidSystemState).rawValue
+        let held = settings.shortcut.requiredModifiersDown(flags) || settings.quickAskShortcut?.requiredModifiersDown(flags) == true
         let link = link
         let listener = DictationShortcutListener(configuration: settings.gestureConfiguration, environment: .live(helperDirectory: helpers, trust: link.trust), triggerHeld: held) { action, at in
             link.gesture(action, at: at)
@@ -844,6 +901,7 @@ final class DictationController: ObservableObject {
         guard active != link.workspaceSessionActive else { return }
         link.workspaceSessionActive = active
         if !active {
+            QuickAskController.shared.dismiss()
             link.send(.gesture(.cancel, at: DictationClock.now()))
         }
         refresh()
@@ -1372,6 +1430,9 @@ final class DictationController: ObservableObject {
 
     private func settingsChanged(_ settings: DictationSettings) {
         DictationHistory.shared.limit = settings.historyLimit
+        if settings.quickAskShortcut != previous.quickAskShortcut || !settings.enabled {
+            QuickAskController.shared.dismiss()
+        }
         let delta = DictationSettingsDelta.between(previous, settings)
         if settings.engine == .whisper, settings.locale != previous.locale {
             link.locale = Locale(identifier: settings.locale ?? DictationLocalePicker.fallbackIdentifier)
@@ -1612,9 +1673,10 @@ final class DictationController: ObservableObject {
         DictationHUD.shared.transcript(update, session: id)
     }
 
-    func indicator(_ event: DictationIndicatorEvent) {
+    func indicator(_ event: DictationIndicatorEvent, question: UInt64? = nil) {
         switch event {
         case .started:
+            if question == nil { QuickAskController.shared.dismiss() }
             hudReveals += 1
             if !isRecording {
                 isRecording = true
@@ -1629,6 +1691,10 @@ final class DictationController: ObservableObject {
             }
         default:
             break
+        }
+        if let question {
+            QuickAskController.shared.indicate(question, event: event)
+            return
         }
         var pasted: DictationPasteOutcome?
         if case .jobCompleted(let job) = event {

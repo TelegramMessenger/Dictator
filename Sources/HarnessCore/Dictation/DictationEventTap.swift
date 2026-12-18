@@ -28,6 +28,7 @@ public struct DictationTapSnapshot: Equatable, Sendable {
     public var bindings: [ShortcutBinding]
     public var cancel: ShortcutBinding?
     public var takesCancel: Bool
+    var asking = false
     public var recorderActive: Bool
     public var listenerRunning: Bool
 
@@ -108,6 +109,7 @@ final class DictationSwallowMemo {
             }
             let swallow = snapshot.listenerRunning
                 && (snapshot.bindings.contains { $0.matchesKeyPress(code: code, flags: flags) }
+                    || (snapshot.asking && code == ShortcutKeys.escape)
                     || (snapshot.takesCancel && snapshot.cancel?.matchesKeyPress(code: code, flags: flags) == true))
             presses[code] = swallow
             return swallow
@@ -596,6 +598,7 @@ public final class DictationShortcutListener {
     public private(set) var tap: DictationEventTap!
     private var gesture: DictationGesture
     private let onAction: (DictationGestureAction, UInt64) -> Void
+    private var quickAskDismiss: (@Sendable () -> Void)?
     private var scheduledChordBreak: UInt64?
     private var pollScheduled = false
 
@@ -619,6 +622,7 @@ public final class DictationShortcutListener {
     public func stop() {
         tap.stop()
         queue.async { [weak self] in
+            self?.quickAskDismiss = nil
             guard let self, let action = self.gesture.suspend(at: self.environment.now()) else {
                 return
             }
@@ -629,6 +633,13 @@ public final class DictationShortcutListener {
     public func apply(_ configuration: DictationGesture.Configuration) {
         queue.async { [weak self] in
             self?.gesture.apply(configuration)
+            self?.publish()
+        }
+    }
+
+    public func setQuickAskDismiss(_ dismiss: (@Sendable () -> Void)?) {
+        queue.async { [weak self] in
+            self?.quickAskDismiss = dismiss
             self?.publish()
         }
     }
@@ -647,7 +658,8 @@ public final class DictationShortcutListener {
             } else {
                 let flags = self.environment.flagsState(.hidSystemState)
                 let keyDown = self.gesture.configuration.binding.keyCode.map { self.environment.keyState(.hidSystemState, $0) } ?? false
-                self.gesture.waitForRelease(at: now, flags: flags, bindingKeyDown: keyDown)
+                let askDown = self.gesture.configuration.quickAskShortcut?.keyCode.map { self.environment.keyState(.hidSystemState, $0) } ?? false
+                self.gesture.waitForRelease(at: now, flags: flags, bindingKeyDown: keyDown, quickAskKeyDown: askDown)
             }
             self.publish()
         }
@@ -683,6 +695,11 @@ public final class DictationShortcutListener {
 
     func receive(_ input: DictationInput, at: UInt64) {
         dispatchPrecondition(condition: .onQueue(queue))
+        if let dismiss = quickAskDismiss, gesture.canDismissQuickAsk, case .key(let code, true, let flags) = input,
+           ShortcutBinding.cancelDefault.matchesKeyPress(code: code, flags: flags) {
+            quickAskDismiss = nil
+            dismiss()
+        }
         if let action = gesture.process(input, at: at) {
             onAction(action, at)
         }
@@ -693,10 +710,13 @@ public final class DictationShortcutListener {
 
     private func publish() {
         let configuration = gesture.configuration
-        let takesCancel = configuration.mode.toggle && gesture.isRecording
+        let dismiss = quickAskDismiss != nil && gesture.canDismissQuickAsk
+        let takesCancel = dismiss || gesture.isAsking || (configuration.mode.toggle && gesture.isRecording)
         tap?.update { snapshot in
             snapshot.bindings = [configuration.binding]
-            snapshot.cancel = configuration.cancel
+            if let ask = configuration.quickAskShortcut { snapshot.bindings.append(ask) }
+            snapshot.asking = gesture.isAsking
+            snapshot.cancel = dismiss ? .cancelDefault : configuration.cancel
             snapshot.takesCancel = takesCancel
         }
     }

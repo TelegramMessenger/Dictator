@@ -2,6 +2,50 @@ import XCTest
 @testable import HarnessCore
 
 final class DictationSettingsTests: XCTestCase {
+    func testQuickAskIsOptInAndChangesOnlyTheGesture() throws {
+        let decoder = JSONDecoder()
+        let defaults = DictationSettings()
+        XCTAssertNil(defaults.quickAskShortcut)
+        for json in ["{}", #"{"quickAskShortcut":"bad"}"#, #"{"quickAskShortcut":{"option":true}}"#] {
+            XCTAssertNil(try decoder.decode(DictationSettings.self, from: Data(json.utf8)).quickAskShortcut)
+        }
+        let ask = ShortcutBinding(modifiers: ShortcutModifiers(control: .either, shift: .either), keyCode: ShortcutKeys.space, keyLabel: "Space")
+        var settings = defaults
+        settings.quickAskShortcut = ask
+        let restored = try decoder.decode(DictationSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(restored.gestureConfiguration.quickAskShortcut, ask)
+        var delta = DictationSettingsDelta()
+        delta.gesture = true
+        XCTAssertEqual(DictationSettingsDelta.between(defaults, restored), delta)
+        settings.cancel = ask
+        XCTAssertNil(try decoder.decode(DictationSettings.self, from: JSONEncoder().encode(settings)).quickAskShortcut)
+        settings.cancel = .cancelDefault
+        settings.shortcut = ask
+        XCTAssertNil(try decoder.decode(DictationSettings.self, from: JSONEncoder().encode(settings)).quickAskShortcut)
+    }
+
+    func testQuickAskShortcutConflictsInBothDirections() {
+        var settings = DictationSettings()
+        let ask = ShortcutBinding(modifiers: ShortcutModifiers(option: .either, shift: .either), keyCode: ShortcutKeys.space, keyLabel: "Space")
+        func error(_ binding: ShortcutBinding, _ role: ShortcutRole, system: [ShortcutBinding] = []) -> String? {
+            ShortcutValidation.error(for: binding, role: role, settings: settings, systemShortcuts: system)
+        }
+        XCTAssertNotNil(error(ask, .quickAsk))
+        settings.shortcut = ShortcutBinding(modifiers: ShortcutModifiers(option: .either), keyCode: ShortcutKeys.space, keyLabel: "Space")
+        XCTAssertNil(error(ask, .quickAsk))
+        XCTAssertNotNil(error(.option, .quickAsk))
+        XCTAssertNotNil(error(.cancelDefault, .quickAsk))
+        XCTAssertNotNil(error(ask, .quickAsk, system: [ask]))
+        settings.cancel = ask
+        XCTAssertNotNil(error(ask, .quickAsk))
+        settings.cancel = .cancelDefault
+        settings.quickAskShortcut = ask
+        XCTAssertNotNil(error(ask, .dictation))
+        XCTAssertNotNil(error(.option, .dictation))
+        XCTAssertNotNil(error(ask, .cancel))
+        XCTAssertNil(error(settings.shortcut, .dictation))
+    }
+
     func testHistoryLimitDefaultsAndRoundTrip() throws {
         let decoder = JSONDecoder()
         for json in ["{}", "{\"historyLimit\":999}", "{\"historyLimit\":\"bad\"}"] {

@@ -14,5 +14,6 @@ final class DictationPageState {
     var importError: String?
     var importReading = false
     let shortcut = ShortcutRecorderModel(role: .dictation)
+    let quickAsk = ShortcutRecorderModel(role: .quickAsk)
     let cancel = ShortcutRecorderModel(role: .cancel)
 }

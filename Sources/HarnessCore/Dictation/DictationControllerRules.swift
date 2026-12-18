@@ -200,6 +200,8 @@ public enum DictationTryHint: Equatable, Sendable {
 
     public static func from(_ outcome: DictationSessionOutcome) -> DictationTryHint? {
         switch outcome {
+        case .asked:
+            return nil
         case .discarded:
             return .holdLonger
         case .silent, .empty:
@@ -253,6 +255,8 @@ public struct DictationJournalEntry: Equatable, Sendable {
 
     public var outcomeName: String {
         switch outcome {
+        case .asked:
+            return "asked"
         case .discarded:
             return "discarded"
         case .cancelled:

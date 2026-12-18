@@ -328,13 +328,53 @@ public final class ProxyServer {
         guard sent else {
             return .failure(HarnessFailure("the model didn't answer", retryable: true))
         }
+        return readCompletion(fd: fd, onDelta: onDelta)
+    }
+
+    func privateCompletion(messages: [[String: String]], maxTokens: Int, timeout: Int, onDelta: @escaping (String) -> Void, isCancelled: @escaping () -> Bool) -> Result<String, HarnessFailure> {
+        let payload: [String: Any] = ["model": config.model, "stream": true, "max_tokens": maxTokens, "reasoning_effort": "low", "messages": messages]
+        guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+            return .failure(HarnessFailure("could not encode the request"))
+        }
+        let request = HTTPRequest(method: "POST", target: "/llm/v1/chat/completions", headers: [("Content-Type", "application/json")], body: body)
+        var pair: [Int32] = [0, 0]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else {
+            return .failure(HarnessFailure("could not reach the model", retryable: true))
+        }
+        defer { close(pair[0]) }
+        var wait = timeval(tv_sec: 0, tv_usec: 250_000)
+        setsockopt(pair[0], SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+        connectionQueue.async { [self, fd = pair[1]] in
+            defer { close(fd) }
+            guard !isCancelled() else { return }
+            let writer = SocketWriter(fd: fd)
+            writer.privateModelCancellation = isCancelled
+            handle(request, writer: writer)
+        }
+        return readCompletion(fd: pair[0], onDelta: onDelta, isCancelled: isCancelled, timeout: timeout)
+    }
+
+    private func readCompletion(fd: Int32, onDelta: ((String) -> Void)?, isCancelled: (() -> Bool)? = nil, timeout: Int = 0) -> Result<String, HarnessFailure> {
         let source = FileDescriptorSource(fd: fd)
+        var lastData = DispatchTime.now()
+        if let isCancelled {
+            source.onStall = {
+                isCancelled() || DispatchTime.now() >= lastData + .seconds(timeout) ? .stop : .keepWaiting
+            }
+        }
         let reader = HTTPRequestReader(source: source)
         let sse = SSEReply()
         var status = 0
         let read: HTTPResponse?
         if let onDelta {
             read = try? reader.readResponse(streaming: { chunk in
+                if let isCancelled {
+                    guard !isCancelled() else {
+                        shutdown(fd, SHUT_RDWR)
+                        return
+                    }
+                    lastData = .now()
+                }
                 if status == 200 {
                     sse.feed(chunk, onDelta: onDelta)
                 }
@@ -986,6 +1026,13 @@ public final class ProxyServer {
         journal.log("llm", "now using \(model)\(effort.isEmpty ? "" : " with \(effort) effort")")
     }
 
+    private func providerError(_ result: UpstreamFetcher.Result, writer: SocketWriter, includeTransport: Bool = false) -> String {
+        guard !writer.privateModelRequest else { return "" }
+        let transport = includeTransport ? result.error.map { " error: \(HarnessMessage.diagnostic($0))" } ?? "" : ""
+        let body = result.errorText.map { ": " + redactedText($0).replacingOccurrences(of: "\n", with: " ") } ?? ""
+        return transport + body
+    }
+
     private func handleLLM(_ request: HTTPRequest, key: String, writer: SocketWriter) {
         let llm = self.llm
         let provider = llm.provider
@@ -1019,10 +1066,10 @@ public final class ProxyServer {
                 }
                 let chat = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
                 journal.log("llm", "request #\(count) today → \(upstreamPath) (\(body.count) bytes)\(ProxyServer.clientLabel(request))\(ProxyServer.previousToolCalls(chat).map { " after \($0)" } ?? "")")
-                if let onCompletionRequest {
+                if !writer.privateModelRequest, let onCompletionRequest {
                     onCompletionRequest(secrets?.redact(request.body) ?? request.body)
                 }
-                if let onToolResults {
+                if !writer.privateModelRequest, let onToolResults {
                     let secrets = self.secrets
                     let items = ToolIO.latest(chat) { text in
                         secrets.map { String(decoding: $0.redact(Data(text.utf8)), as: UTF8.self) } ?? text
@@ -1082,6 +1129,7 @@ public final class ProxyServer {
             let provider = config.llmProvider
             let baseURL = config.llmBaseURL
             let monitor = watched ? localModel : nil
+            guard writer.privateModelCancellation?() != true else { return }
             let result = UpstreamFetcher.fetch(upstream, writer: writer, mode: .stream, idleTimeout: isCompletion ? ProxyServer.apiIdleTimeout : nil, transportFailure: provider.flatMap { provider in
                 monitor.map { monitor in
                     { _ in
@@ -1095,9 +1143,9 @@ public final class ProxyServer {
                 monitor.note(LocalModelHealth.noModel(provider: provider))
             }
             if isCompletion || result.status >= 400 {
-                journal.log("llm", "← \(result.status) \(result.bytes) bytes in \(String(format: "%.1f", Date().timeIntervalSince(started)))s\(result.error.map { " error: \(HarnessMessage.diagnostic($0))" } ?? "")\(result.errorText.map { ": " + redactedText($0).replacingOccurrences(of: "\n", with: " ") } ?? "")")
+                journal.log("llm", "← \(result.status) \(result.bytes) bytes in \(String(format: "%.1f", Date().timeIntervalSince(started)))s\(providerError(result, writer: writer, includeTransport: true))")
             }
-            if result.status == 400, isCompletion, let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
+            if !writer.privateModelRequest, result.status == 400, isCompletion, let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
                 let fields = object.filter { $0.key != "messages" && $0.key != "tools" }.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " ").replacingOccurrences(of: "\n", with: " ")
                 journal.log("llm", "rejected request settings: \(redactedText(fields).prefix(600))")
             }
@@ -1131,8 +1179,9 @@ public final class ProxyServer {
         let translator = ResponsesStreamTranslator(streaming: chat["stream"] as? Bool ?? false, model: chat["model"] as? String ?? "", outputLimit: ResponsesStreamTranslator.outputLimit(maxTokens: ((chat["max_tokens"] ?? chat["max_completion_tokens"]) as? NSNumber)?.intValue), loopGuard: true)
         translator.completedCalls = CompletedCall.beforeContinuation(translated)
         let started = Date()
+        guard writer.privateModelCancellation?() != true else { return }
         let result = UpstreamFetcher.fetch(upstream, writer: writer, mode: .translate(translator), idleTimeout: ProxyServer.apiIdleTimeout)
-        journal.log("llm", "← \(result.status) \(result.bytes) bytes in \(String(format: "%.1f", Date().timeIntervalSince(started)))s through /responses\(result.errorText.map { ": " + redactedText($0).replacingOccurrences(of: "\n", with: " ") } ?? "")")
+        journal.log("llm", "← \(result.status) \(result.bytes) bytes in \(String(format: "%.1f", Date().timeIntervalSince(started)))s through /responses\(providerError(result, writer: writer))")
         if result.status == 401 {
             journal.log("llm", "the provider rejected the model key; store the right one with: agent-harness secret set llm")
         }
@@ -1242,7 +1291,7 @@ public final class ProxyServer {
             return
         }
         let started = Date()
-        if isCompletion, let translator = translating, let socketRequest, let retryKey, UpstreamFetcher.protocolClasses == nil, webSocketsEnabled(), !chatGPTSockets.isPaused {
+        if isCompletion, !writer.privateModelRequest, let translator = translating, let socketRequest, let retryKey, UpstreamFetcher.protocolClasses == nil, webSocketsEnabled(), !chatGPTSockets.isPaused {
             if streamOverChatGPTSocket(base: base, token: token, request: socketRequest, retryKey: retryKey, writer: writer, translator: translator, started: started) {
                 if translator.looping {
                     loopCuts.record(loopFingerprint)
@@ -1256,10 +1305,11 @@ public final class ProxyServer {
             }
         }
         let idleTimeout = isCompletion ? ProxyServer.chatGPTIdleTimeout : nil
+        guard writer.privateModelCancellation?() != true else { return }
         var result = UpstreamFetcher.fetch(upstream, writer: writer, mode: mode, firstByteTimeout: isCompletion ? ProxyServer.chatGPTFirstByteTimeout : nil, idleTimeout: idleTimeout)
         var attempt = 1
         while result.stalled {
-            if writer.peerClosed {
+            if writer.peerClosed || writer.privateModelCancellation?() == true {
                 journal.log("llm", "← the agent hung up while ChatGPT was silent; not retrying")
                 return
             }
@@ -1289,7 +1339,7 @@ public final class ProxyServer {
             loopCuts.record(loopFingerprint)
         }
         if isCompletion || result.status >= 400 {
-            journal.log("llm", "← ChatGPT \(result.status) \(result.bytes) bytes in \(String(format: "%.1f", Date().timeIntervalSince(started)))s over HTTP\(translating.map { $0.streaming ? ", streamed" : ", not streamed" } ?? "")\(upstream.value(forHTTPHeaderField: ProxyServer.turnStateHeader) != nil ? ", same route" : "")\(ProxyServer.timing(result, translating))\(result.errorText.map { ": " + redactedText($0).replacingOccurrences(of: "\n", with: " ") } ?? "")")
+            journal.log("llm", "← ChatGPT \(result.status) \(result.bytes) bytes in \(String(format: "%.1f", Date().timeIntervalSince(started)))s over HTTP\(translating.map { $0.streaming ? ", streamed" : ", not streamed" } ?? "")\(upstream.value(forHTTPHeaderField: ProxyServer.turnStateHeader) != nil ? ", same route" : "")\(ProxyServer.timing(result, translating))\(providerError(result, writer: writer))")
         }
     }
 }
