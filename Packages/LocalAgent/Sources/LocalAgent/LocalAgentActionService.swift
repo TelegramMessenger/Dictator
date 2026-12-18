@@ -1,9 +1,9 @@
 import Foundation
 import Localization
 import LockdownMode
+import LoomNative
 import Postbox
 import SwiftSignalKit
-import TGUIKit
 import TelegramCore
 import TelegramContext
 
