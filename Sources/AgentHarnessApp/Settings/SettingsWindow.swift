@@ -1036,6 +1036,13 @@ enum TelegramSettingsPage {
         guard bot.hasToken else { return L10n.tr("settingsWindow.add.a.bot.token.to.start") }
         guard bot.enabled else { return L10n.tr("dictationPage.off") }
         let name = bot.bot.map { "@\($0)" } ?? L10n.tr("settingsWindow.the.bot")
+        if let since = bot.disconnectedSince {
+            let status = L10n.tr("settingsWindow.bot.disconnectedSince", L10n.argument(since.formatted(date: .omitted, time: .standard)))
+            if case let .backoff(until) = bot.state {
+                return status + " · " + L10n.tr("settingsWindow.reconnecting.at", L10n.argument(until.formatted(date: .omitted, time: .standard)), L10n.argument(bot.error ?? ""))
+            }
+            return status + " · " + L10n.tr("pluginsPage.connecting")
+        }
         switch bot.state {
         case .off:
             return L10n.tr("dictationPage.off")

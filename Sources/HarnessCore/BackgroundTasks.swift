@@ -888,6 +888,14 @@ public final class BackgroundTasks {
         return link().flatMap { callerChat($0, tool: tool) }.flatMap { BackgroundTasks.isDeliverable($0) || EvalChats.contains($0) ? $0 : nil }
     }
 
+    public func accountChat(tool: String) -> String? {
+        return link().flatMap { callerChat($0, tool: tool) }.flatMap { BackgroundTasks.isAccountChat($0) ? $0 : nil }
+    }
+
+    public static func isAccountChat(_ chat: String) -> Bool {
+        return isDeliverable(chat) || EvalChats.contains(chat) || TelegramBotRunner.isOwnerPrivateChat(chat)
+    }
+
     public func callingSession(tool: String) -> String? {
         return callingCaller(tool: tool).session
     }

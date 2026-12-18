@@ -76,9 +76,9 @@ private final class FakeUpdateDriver: AgentUpdateDriver {
             launches.append(command)
             return .success(VMCommandResult(code: 0, seconds: 0, output: "started"))
         }
-        if command.hasPrefix("cat ") {
+        if command.contains(AgentUpdatePoll.marker) {
             updated = updateExit == "0"
-            return .success(VMCommandResult(code: 0, seconds: 0, output: updateExit + "\n"))
+            return .success(VMCommandResult(code: 0, seconds: 0, output: AgentUpdatePoll(code: updateExit + "\n").guestReply))
         }
         if command == HermesInstaller.logMarkCommand {
             events.append("mark")
@@ -176,10 +176,16 @@ final class AgentUpdateTests: XCTestCase {
         XCTAssertTrue(GuestScripts.userData(config: .default).contains("hermes-agent/main/scripts/install.sh"), "without a release lookup the setup falls back to main")
 
         let script = HermesInstaller.updateScript(release, channel: "stable")
-        XCTAssertTrue(script.contains("fetch --force --tags origin main"))
-        XCTAssertTrue(script.contains("v0.22.7/scripts/install.sh"))
-        XCTAssertTrue(script.contains("--commit b200f5bc60e31588ba2cb60e288029c4a54ba5fa"))
-        XCTAssertTrue(HermesInstaller.updateScript(HermesRelease(tag: "v0.22.8", commit: nil, url: ""), channel: "stable").contains("hermes\" update"))
+        XCTAssertFalse(script.contains("--tags"), "fetching every tag into a shallow checkout downloads the whole history")
+        XCTAssertTrue(script.contains("fetch --progress --no-tags --force $depth origin +refs/tags/v0.22.7:refs/tags/v0.22.7 ||"))
+        XCTAssertFalse(script.contains("refs/heads/main"), "a stable update never fetches main")
+        XCTAssertTrue(script.contains("pin='b200f5bc60e31588ba2cb60e288029c4a54ba5fa'"))
+        XCTAssertTrue(script.contains("hermes-agent/$target/scripts/install.sh"), "the selected commit’s own installer is the fallback when the checkout lacks it")
+        XCTAssertTrue(script.contains("--commit b200f5bc60e31588ba2cb60e288029c4a54ba5fa --stage \"$stage\""))
+        let unpinned = HermesInstaller.updateScript(HermesRelease(tag: "v0.22.8", commit: nil, url: ""), channel: "stable")
+        XCTAssertTrue(unpinned.contains("pin=''"), "without a known commit the tag's own commit is installed")
+        XCTAssertFalse(unpinned.contains("hermes\" update"))
+        XCTAssertTrue(HermesInstaller.updateScript(release, channel: "main").contains("+refs/heads/main:refs/remotes/origin/main"))
     }
 
     func testTheInstalledVersionIsReadFromTheProbe() {

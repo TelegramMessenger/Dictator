@@ -1132,6 +1132,7 @@
 "settingsWindow.paired.with" = "جفت‌شده با %1$@";
 "settingsWindow.reach.dictator.from.your.phone" = "دسترسی به Dictator از تلفن";
 "settingsWindow.read.chats.send.messages.and.more.by.the" = "خواندن گفتگوها، ارسال پیام و کارهای بیشتر با قوانین زیر.";
+"settingsWindow.bot.disconnectedSince" = "قطع اتصال از ساعت %@";
 "settingsWindow.reconnecting.at" = "اتصال دوباره در %1$@. %2$@";
 "settingsWindow.remove.the.bot.token" = "توکن ربات حذف شود؟";
 "settingsWindow.search" = "جستجو";

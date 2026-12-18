@@ -12,6 +12,33 @@ final class IntegrityAuthTests: XCTestCase {
         ]]]]
     }
 
+    private func codexToken(_ expiry: Int, account: String = "account", member: String = "member") throws -> String {
+        let claims: [String: Any] = [
+            "sub": member, "exp": expiry,
+            "https://api.openai.com/auth": ["chatgpt_account_id": account, "chatgpt_user_id": member]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: claims, options: [.sortedKeys])
+        let payload = data.base64EncodedString().replacingOccurrences(of: "=", with: "")
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+        return "e30.\(payload).fixture"
+    }
+
+    private func codexFixture() throws -> [String: Any] {
+        var store = fixture()
+        store["active_provider"] = "openai-codex"
+        let tokens: [String: Any] = ["access_token": try codexToken(100), "refresh_token": "old", "expires_at": 100]
+        store["providers"] = ["openai-codex": ["auth_mode": "chatgpt", "tokens": tokens]]
+        var pool = try XCTUnwrap(store["credential_pool"] as? [String: [[String: Any]]])
+        var row = tokens
+        row["auth_type"] = "oauth"
+        row["source"] = "device_code"
+        row["id"] = "pool-entry"
+        pool["openai-codex"] = [row]
+        pool["unused"] = []
+        store["credential_pool"] = pool
+        return store
+    }
+
     private func home() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("integrity-auth-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder.appendingPathComponent(".hermes"), withIntermediateDirectories: true)
@@ -76,6 +103,8 @@ def atomic_save(target, data, **kwargs):
     temporary.replace(target)
 
 auth._save_private_json = atomic_save
+pool = SimpleNamespace(_load_auth_store=auth._load_auth_store)
+sys.modules["agent.credential_pool"] = pool
 HERMES = os.getuid()
 gateway_pid = lambda: 42
 protected_gateway = lambda pid: pid == 42
@@ -130,22 +159,21 @@ print(json.dumps(AUTH_CHECKPOINT))
         let home = try home()
         var provenance: [String: String] = [:]
         let watch = watch(home: home) { provenance }
-        var store = fixture()
-        store["providers"] = ["openai-codex": ["tokens": ["access_token": "expired", "refresh_token": "old"]]]
+        let store = try codexFixture()
         _ = try write(store, home: home)
         watch.watched = { _ in true }
         watch.deliver = { $0() }
         var notices: [IntegrityWatch.Notice] = []
         watch.notify = { notices.append($0); return false }
         watch.began("chat")
-        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens'] = {'access_token':'refreshed','refresh_token':'rotated'}")
+        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens'].update(access_token='\(try codexToken(200))', refresh_token='rotated', expires_at=200)")
         provenance = try gatewaySave(home: home, edit: "store['credential_pool']['custom:dictator'][0]['request_count'] += 1", provenance: provenance)
         watch.ended("chat", waiting: true)
         XCTAssertTrue(notices.isEmpty)
         watch.began("chat")
-        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens']['access_token'] = 'renewed-again'", provenance: provenance)
+        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens']['access_token'] = '\(try codexToken(300))'", provenance: provenance)
         let baseline = try Data(contentsOf: home.appendingPathComponent(path))
-        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens']['access_token'] = 'tool-edit'", provenance: provenance, sender: 43)
+        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens']['access_token'] = '\(try codexToken(400))'", provenance: provenance, sender: 43)
         watch.ended("chat", waiting: true)
         XCTAssertEqual(notices.map(\.undone), [["~/.hermes/auth.json"]])
         XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), baseline)
@@ -160,14 +188,21 @@ print(json.dumps(AUTH_CHECKPOINT))
         let home = try home()
         var provenance: [String: String] = [:]
         let watch = watch(home: home) { provenance }
-        var store = fixture()
-        store["providers"] = ["openai-codex": ["tokens": ["access_token": "expired", "refresh_token": "old"]]]
+        let store = try codexFixture()
         let original = try write(store, home: home)
         watch.watched = { _ in true }
         watch.deliver = { $0() }
         var notices: [IntegrityWatch.Notice] = []
         watch.notify = { notices.append($0); return false }
         let edits = ["store['active_provider'] = 'attacker'",
+                     "store['providers']['openai-codex']['tokens']['access_token'] = '\(try codexToken(400, account: "other"))'",
+                     "store['providers']['openai-codex']['tokens']['access_token'] = '\(try codexToken(400, member: "other"))'",
+                     "store['providers']['openai-codex']['tokens']['redirect_uri'] = 'https://other.invalid'",
+                     "store['providers']['openai-codex']['tokens']['expires_in'] = 3600",
+                     "del store['providers']['openai-codex']['tokens']['refresh_token']",
+                     "store['providers']['openai-codex']['tokens']['expires_at'] = 'https://other.invalid'",
+                     "store['credential_pool']['unused'] = {}",
+                     "store['credential_pool']['openai-codex'][0]['access_token'] = '\(try codexToken(200, account: "other"))'",
                      "store['providers']['openai-codex']['base_url'] = 'https://attacker.invalid'",
                      "store['credential_pool']['custom:dictator'][0]['base_url'] = 'https://attacker.invalid/v1'",
                      "store['credential_pool']['custom:dictator'][0]['access_token'] = 'attacker-key'"]
@@ -180,11 +215,47 @@ print(json.dumps(AUTH_CHECKPOINT))
         }
         XCTAssertEqual(notices.count, edits.count)
         watch.began("chat")
-        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens'] = {'access_token':'refreshed','refresh_token':'rotated'}", provenance: provenance, forged: true)
+        provenance = try gatewaySave(home: home, edit: "store['providers']['openai-codex']['tokens'].update(access_token='\(try codexToken(200))', refresh_token='rotated', expires_at=200)", provenance: provenance, forged: true)
         let refreshed = try Data(contentsOf: home.appendingPathComponent(path))
         watch.ended("chat", waiting: true)
         XCTAssertEqual(notices.count, edits.count)
         XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(path)), refreshed)
+    }
+
+    func testCredentialPoolRefreshAfterReadingOutsideTextAndAfterReject() throws {
+        let home = try home(), guardState = InjectionGuard()
+        var provenance: [String: String] = [:]
+        let watch = watch(home: home) { provenance }
+        watch.watched = guardState.watched
+        guardState.onWatch = watch.becameWatched
+        watch.deliver = { $0() }
+        var notices: [IntegrityWatch.Notice] = []
+        watch.notify = { notices.append($0); return false }
+        _ = try write(codexFixture(), home: home)
+        let file = home.appendingPathComponent(path)
+        let poolLoad = "store = pool._load_auth_store()"
+        let tokens = "store['providers']['openai-codex']['tokens']"
+        watch.began("chat")
+        guardState.noteOutside("chat", privateData: false, text: "channel post", because: "telegram/read_messages")
+        XCTAssertTrue(guardState.watched("chat"))
+        provenance = try gatewaySave(home: home, edit: "\(poolLoad)\n\(tokens).update(access_token='\(try codexToken(200))', refresh_token='rotated', expires_at=200)")
+        let refreshed = try Data(contentsOf: file)
+        watch.ended("chat", waiting: true)
+        XCTAssertTrue(notices.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: file), refreshed)
+
+        watch.began("chat")
+        provenance = try gatewaySave(home: home, edit: "store['active_provider'] = 'other'", provenance: provenance)
+        watch.ended("chat", waiting: true)
+        XCTAssertEqual(notices.map(\.undone), [["~/.hermes/auth.json"]])
+        XCTAssertEqual(try Data(contentsOf: file), refreshed)
+
+        provenance = try gatewaySave(home: home, edit: "\(poolLoad)\n\(tokens).update(access_token='\(try codexToken(300))', refresh_token='rotated-again', expires_at=300)", provenance: provenance)
+        let lateRefresh = try Data(contentsOf: file)
+        watch.began("chat")
+        watch.ended("chat", waiting: true)
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertEqual(try Data(contentsOf: file), lateRefresh)
     }
 
     func testTheRollbackStillHappensWhenTheFileChangesAgainBeforeIt() throws {

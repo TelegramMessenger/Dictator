@@ -386,6 +386,17 @@ final class LocalAgentDispatcherTests: LocalAgentTestCase {
         XCTAssertTrue(environment.sent.isEmpty)
     }
 
+    func testDeclinedFileHandOffFallsBackToConfirmation() throws {
+        environment.handOffAccepts = false
+        environment.approve = false
+        permissions.fullAccess = true
+        let params: [String: Any] = ["chat": "1", "name": "file.txt", "data": Data("hello".utf8).base64EncodedString(), "_tainted": true, "_said": "Send the file"]
+        XCTAssertEqual(error(dispatcher.perform(action: "send_file", params: params)), .declined)
+        XCTAssertEqual(environment.handOffs.first?.draft?.tool, "send_file")
+        XCTAssertEqual(environment.confirmations.count, 1)
+        XCTAssertFalse(try XCTUnwrap(environment.confirmations.first).handsOff)
+    }
+
     func testHandedOffFileKeepsItsOptionsButNotItsBytes() throws {
         environment.handOffAccepts = true
         let bytes = Data("ogg".utf8)

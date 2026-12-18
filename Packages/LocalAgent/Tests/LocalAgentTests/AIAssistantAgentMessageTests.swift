@@ -14,6 +14,7 @@ final class AIAssistantAgentMessageTests: LocalAgentTestCase {
     }
 
     func testThePollSaysWhatThisTelegramUnderstands() {
+        XCTAssertTrue(LocalAgentClient.nextActionPath(wait: 20, accounts: ["34", "12", "-1"]).hasSuffix("&accounts=12,34"))
         XCTAssertEqual(LocalAgentClient.nextActionPath(wait: 20), "/v1/actions/next?wait=20&features=agent_messages,chat_links,file_transfer2")
     }
 

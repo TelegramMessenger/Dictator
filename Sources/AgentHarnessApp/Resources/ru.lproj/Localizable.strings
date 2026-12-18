@@ -1132,6 +1132,7 @@
 "settingsWindow.paired.with" = "Связан с %1$@";
 "settingsWindow.reach.dictator.from.your.phone" = "Dictator на вашем телефоне";
 "settingsWindow.read.chats.send.messages.and.more.by.the" = "Чтение чатов, отправка сообщений и другие действия по правилам ниже.";
+"settingsWindow.bot.disconnectedSince" = "Нет связи с %@";
 "settingsWindow.reconnecting.at" = "Повторное подключение в %1$@. %2$@";
 "settingsWindow.remove.the.bot.token" = "Удалить токен бота?";
 "settingsWindow.search" = "Поиск";

@@ -312,6 +312,16 @@ extension ProxyServer {
         case fallback
     }
 
+    static func hasTurnTools(_ request: [String: Any]) -> Bool {
+        for item in (request["input"] as? [[String: Any]] ?? []).reversed() {
+            if item["role"] as? String == "user" { break }
+            if let type = item["type"] as? String, type == "function_call" || type == "function_call_output" {
+                return true
+            }
+        }
+        return false
+    }
+
     func streamOverChatGPTSocket(base: String, token: String, request: [String: Any], retryKey: String, writer: SocketWriter, translator: ResponsesStreamTranslator, started: Date) -> Bool {
         guard let socket = chatGPTSockets.checkout(base: base, token: token) else {
             return false
@@ -322,6 +332,7 @@ extension ProxyServer {
         case .fallback:
             return false
         case let .retry(reason):
+            log("ChatGPT WebSocket: \(reason.prefix(160)); retrying on a fresh WebSocket")
             guard let fresh = chatGPTSockets.checkout(base: base, token: token, fresh: true) else {
                 return false
             }
@@ -340,6 +351,8 @@ extension ProxyServer {
     func streamOverSocket(_ socket: ResponsesSocket, request: [String: Any], retryKey: String, writer: SocketWriter, translator: ResponsesStreamTranslator, started: Date, firstEventTimeout: TimeInterval = ChatGPTSockets.firstEventTimeout) -> SocketOutcome {
         var request = request
         request["stream"] = true
+        let priorTools = Self.hasTurnTools(request)
+        translator.deferTextUntilCommit = !priorTools
         var startedOutput = false
         var capped = false
         let retriable = firstEventTimeout < ChatGPTSockets.firstEventTimeout
@@ -352,6 +365,18 @@ extension ProxyServer {
             if translator.capped {
                 capped = true
             }
+        }
+        if writer.peerClosed {
+            chatGPTSockets.checkin(socket, reusable: false)
+            log("← the agent hung up during a ChatGPT answer over WebSocket")
+            return .answered
+        }
+        if case let .broken(interruption) = streamed.end, priorTools || translator.sawToolCall || translator.capped {
+            chatGPTSockets.checkin(socket, reusable: false)
+            log("ChatGPT WebSocket broke after tool output or the output limit; stopping without retry (\(interruption.prefix(160)))")
+            chatGPTGiveUps.record(retryKey)
+            ProxyServer.emit(translator.finish(transportError: interruption), writer: writer)
+            return .answered
         }
         switch streamed.end {
         case let .rejected(reason):
@@ -384,8 +409,8 @@ extension ProxyServer {
             return .answered
         case let .broken(reason):
             chatGPTSockets.checkin(socket, reusable: false)
-            chatGPTGiveUps.record(retryKey)
-            ProxyServer.emit(translator.finish(transportError: reason), writer: writer)
+            log("ChatGPT WebSocket broke before any tool call (\(reason.prefix(160))); retrying this response over HTTP")
+            return .fallback
         case .failed:
             chatGPTSockets.checkin(socket, reusable: false)
             ProxyServer.emit(translator.finish(), writer: writer)

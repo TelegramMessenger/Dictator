@@ -135,7 +135,8 @@ final class BackgroundPluginTests: XCTestCase {
         let script = HarnessPlugins.backgroundScript(plugins)
         try parses(script)
         for plugin in plugins {
-            XCTAssertTrue(script.contains("\(HarnessPlugins.defaultMarkers)/\(plugin.id) 2>/dev/null)\" = \(HarnessPlugins.signature(plugin)) ]; then report \"plugin \(plugin.id): present\""), plugin.id)
+            let accepted = ([HarnessPlugins.signature(plugin)] + plugin.previousSignatures.sorted()).joined(separator: "|")
+            XCTAssertTrue(script.contains("\(HarnessPlugins.defaultMarkers)/\(plugin.id) 2>/dev/null)\" in \(accepted)) report \"plugin \(plugin.id): present\""), plugin.id)
             XCTAssertTrue(script.contains("report \"plugin \(plugin.id): installed\""), plugin.id)
         }
         XCTAssertTrue(script.contains("tail -n 30 /var/log/harness-hindsight/hindsight.log"), "a memory failure shows Hindsight's own log")
@@ -164,7 +165,7 @@ final class BackgroundPluginTests: XCTestCase {
         try parses(script)
         let ready = try XCTUnwrap(script.range(of: "/health >/dev/null"))
         let offline = try XCTUnwrap(script.range(of: "try_pack()"))
-        let online = try XCTUnwrap(script.range(of: "apt-get update"))
+        let online = try XCTUnwrap(script.range(of: "plugin_work=$(mktemp"))
         XCTAssertLessThan(ready.lowerBound, offline.lowerBound)
         XCTAssertLessThan(offline.lowerBound, online.lowerBound)
         XCTAssertTrue(script.contains("bash install.sh\n  fi\n  bash check.sh"))
@@ -191,7 +192,7 @@ final class BackgroundPluginTests: XCTestCase {
 
     func testDeepMemoryKeepsTheOpenAIClientHindsightWasBuiltFor() {
         let memory = HarnessPlugins.memory
-        XCTAssertEqual(memory.installScript.components(separatedBy: "flashrank 'openai<3'").count, 3, "both the uv and the pip install keep openai 2, whose httpx Hindsight 1.1 passes its timeout to")
+        XCTAssertTrue(memory.installScript.contains("flashrank 'openai<3'"), "Hindsight 1.1 passes its timeout to the httpx client in OpenAI 2")
         XCTAssertTrue(HarnessPlugins.isCurrent(memory, installed: "898c4f3308bd5d41"), "a Deep Memory that installed before the pin keeps working and isn't reinstalled")
     }
 

@@ -30,7 +30,8 @@ final class UpdatesLoomPage: DictatorLoomPage {
     func makeState() -> [String: Value] {
         let agentCard = UpdatesSettingsPage.agentCard(controller)
         let agentOpen = SettingsSections.isOpen(agentCard, default: controller.agentUpdateAvailable != nil)
-        let agentSubtitle = agentDetail() + (controller.agentUpdateStep.map { "\n\($0.title)…" } ?? "")
+        let installerLine = controller.agentUpdateStep == .updating ? controller.agentUpdateDetail.map { "\n\($0)" } ?? "" : ""
+        let agentSubtitle = agentDetail() + (controller.agentUpdateStep.map { "\n\($0.title)…" } ?? "") + installerLine
         let hasReleaseNotes = agentReleaseURL() != nil
         let agentUpdateAvailable = controller.agentUpdateAvailable != nil
         let canUpdateAgent = controller.agentUpdateStep == nil && !controller.isBusy

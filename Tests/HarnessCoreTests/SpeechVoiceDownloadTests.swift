@@ -27,6 +27,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        if mode == "limited":
+            seen.append(None)
+            self.send_response(429)
+            self.send_header("Retry-After", "17")
+            self.end_headers()
+            return
         if self.path == "/resolve/missing.onnx":
             seen.append(None)
             self.send_error(404)
@@ -114,9 +120,15 @@ server.shutdown()
 
     func testAMissingVoiceFailsWithoutRetrying() throws {
         let result = try run("missing")
-        XCTAssertEqual(result["error"] as? String, "HTTP 404")
+        XCTAssertEqual(result["error"] as? String, "HTTP 404 from 127.0.0.1")
         XCTAssertEqual((result["ranges"] as? [Any])?.count, 1)
         XCTAssertEqual((result["pauses"] as? [Double])?.count, 0)
+    }
+
+    func testVoiceRateLimitHonorsRetryAfterAndReportsTheStatus() throws {
+        let result = try run("limited")
+        XCTAssertEqual(result["error"] as? String, "HTTP 429 from 127.0.0.1 after 6 attempts")
+        XCTAssertEqual(result["pauses"] as? [Double], [17, 17, 17, 17, 30])
     }
 
     func testTheInstallScriptUsesTheResumingDownload() {

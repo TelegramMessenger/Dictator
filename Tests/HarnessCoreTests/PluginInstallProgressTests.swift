@@ -106,7 +106,10 @@ final class PluginInstallProgressTests: XCTestCase {
             let plugin = HarnessPlugins.whisper(model: model)
             let script = plugin.installScript
             XCTAssertTrue(signatures.insert(HarnessPlugins.signature(plugin)).inserted)
-            XCTAssertTrue(script.contains("WhisperModel('\(model.rawValue)'"))
+            let repository = model == .turbo ? "mobiuslabsgmbh/faster-whisper-large-v3-turbo" : "Systran/faster-whisper-\(model.rawValue)"
+            XCTAssertTrue(script.contains("snapshot_download(\"\(repository)\""))
+            XCTAssertTrue(script.contains("download_model(\"\(repository)\""))
+            XCTAssertTrue(script.contains("WhisperModel(str(path),"))
             XCTAssertTrue(script.contains("Environment=WHISPER_MODEL=\(model.rawValue)"))
             XCTAssertTrue(script.contains("Environment=HF_HUB_OFFLINE=1"))
             XCTAssertTrue(script.contains("MemoryMax=\(model.serviceMemoryMB)M"))

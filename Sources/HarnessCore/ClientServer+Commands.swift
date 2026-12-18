@@ -4,6 +4,7 @@ extension ClientServer {
     static let commands: [ChatCommand] = [
         ChatCommand(names: ["harness", "commands"], help: nil, run: { $0.harnessCommand($1) }),
         ChatCommand(names: ["status"], help: CoreL10n.tr("command.help.status"), run: { $0.statusCommand($1) }),
+        ChatCommand(names: ["quiet"], help: CoreL10n.tr("command.help.quiet"), run: { $0.progressView.command($1) }),
         ChatCommand(names: ["model"], help: CoreL10n.tr("command.help.model"), run: { $0.modelCommand($1) }),
         ChatCommand(names: ["models"], help: CoreL10n.tr("command.help.models"), run: { $0.modelsCommand($1) }),
         ChatCommand(names: ["plugins"], help: CoreL10n.tr("command.help.plugins"), run: { $0.pluginsCommand($1) }),

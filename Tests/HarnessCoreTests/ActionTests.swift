@@ -44,6 +44,29 @@ final class FakeApp {
 }
 
 final class ActionBrokerTests: XCTestCase {
+    func testPrivateBotCallsAndApprovalsUseThePairedOwner() {
+        let broker = ActionBroker(journal: Journal(url: nil))
+        broker.botOwner = { 438078 }
+        let app = FakeApp(broker: broker) { request in
+            let params = request.json["params"] as? [String: Any]
+            XCTAssertEqual(params?["_account"] as? String, "438078")
+            return .success(Data(#"{"approved":true}"#.utf8))
+        }
+        defer { app.stop() }
+        app.waitUntilConnected()
+        for chat in [TelegramBotRunner.chat, TelegramBotRunner.topicChat(123)] {
+            for tool in ["list_chats", "search_chats", "list_contacts", "switch_account"] {
+                let result = broker.call(action: tool, paramsJSON: Data(#"{"_account":"42"}"#.utf8), account: chat)
+                guard case .success = result else { return XCTFail("\(result)") }
+            }
+            XCTAssertEqual(broker.approve(title: "A", text: "B", account: chat), .allowed)
+        }
+        broker.botOwner = { nil }
+        guard case .failure = broker.call(action: "list_chats", paramsJSON: Data("{}".utf8), account: TelegramBotRunner.chat) else { return XCTFail() }
+        XCTAssertEqual(broker.approve(title: "A", text: "B", account: TelegramBotRunner.chat), .declined)
+        XCTAssertEqual(app.handled.count, 10)
+    }
+
 
     func testOnlyAConnectedOlderTelegramTurnsChatLinksOff() {
         let broker = ActionBroker(journal: Journal(url: nil))
@@ -313,6 +336,41 @@ final class ActionBrokerTests: XCTestCase {
         XCTAssertNil(seen.last?["_account"])
     }
 
+    func testMissingAccountDoesNotSendToAnotherClientOrStayQueued() {
+        let broker = ActionBroker(journal: Journal(url: nil))
+        _ = broker.next(wait: 0, accounts: ["12"])
+        let done = expectation(description: "no matching client")
+        DispatchQueue.global().async {
+            let result = broker.call(action: "list_chats", paramsJSON: Data("{}".utf8), account: "34")
+            XCTAssertEqual(result, .failure("No connected Telegram client has the requested account."))
+            done.fulfill()
+        }
+        XCTAssertNil(broker.next(wait: 0.5, accounts: ["12"]))
+        wait(for: [done], timeout: 5)
+        XCTAssertNil(broker.next(wait: 0, accounts: ["34"]))
+    }
+
+    func testOnlyTheClientWithTheRequestedAccountCanTakeTheAction() throws {
+        let broker = ActionBroker(journal: Journal(url: nil))
+        XCTAssertNil(ActionBroker.accounts(query: "wait=20"))
+        XCTAssertEqual(ActionBroker.accounts(query: "accounts="), [])
+        let accounts = ActionBroker.accounts(query: "wait=20&accounts=12,34")
+        XCTAssertEqual(accounts, ["12", "34"])
+        _ = broker.next(wait: 0)
+        let done = expectation(description: "answered")
+        DispatchQueue.global().async {
+            XCTAssertEqual(broker.call(action: "list_chats", paramsJSON: Data("{}".utf8), account: "34-1"), .success(Data()))
+            done.fulfill()
+        }
+        let first = try XCTUnwrap(broker.next(wait: 3))
+        broker.requeue(first)
+        XCTAssertNil(broker.next(wait: 0, peer: 1, accounts: ["12"]))
+        let match = try XCTUnwrap(broker.next(wait: 0, peer: 2, accounts: accounts))
+        XCTAssertEqual(first.id, match.id)
+        XCTAssertTrue(broker.complete(id: match.id, result: .success(Data())))
+        wait(for: [done], timeout: 3)
+    }
+
     func testRequeuedActionReachesTheNextConnection() throws {
         let broker = ActionBroker(journal: Journal(url: nil))
         _ = broker.next(wait: 0)
@@ -499,6 +557,42 @@ final class ActionRoutesTests: XCTestCase {
         XCTAssertTrue(exchange("POST /v1/actions/result HTTP/1.1\r\nContent-Length: \(stale.utf8.count)\r\n\r\n\(stale)", serve: client.serve).head.hasPrefix("HTTP/1.1 404"))
     }
 
+    func testPrivateBotFastPathReachesTheOwnersClientOverTheSocket() throws {
+        let broker = ActionBroker(journal: Journal(url: nil))
+        broker.botOwner = { 438078 }
+        let hermes = FakeHermes()
+        let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        var hooks = ClientHooks(link: { link })
+        hooks.telegramFastPath = { true }
+        let client = ClientServer(socketURL: URL(fileURLWithPath: "/tmp/unused.sock"), hooks: hooks, journal: Journal(url: nil), broker: broker)
+        _ = broker.next(wait: 0)
+        let done = expectation(description: "chats returned")
+        DispatchQueue.global().async {
+            defer { done.fulfill() }
+            do {
+                let reader = TelegramBotTurn.Reader()
+                let response = try client.localRequest(method: "POST", path: "/v1/message", json: TelegramBotTurn.request("list my chats"), timeout: 5) { _ = reader.feed($0) }
+                let lines = TelegramBotTurn.lines(response.body.isEmpty ? reader.body : response.body)
+                let reply = try TelegramBotTurn.outcome(status: response.status, lines: lines).get()
+                XCTAssertTrue(reply.contains("Example"))
+                XCTAssertTrue(hermes.requests.isEmpty)
+            } catch {
+                XCTFail(String(describing: error))
+            }
+        }
+        let other = exchange("GET /v1/actions/next?wait=0.2&accounts=12 HTTP/1.1\r\n\r\n", serve: client.serve)
+        XCTAssertTrue(other.head.hasPrefix("HTTP/1.1 204"))
+        let poll = exchange("GET /v1/actions/next?wait=2&accounts=12,438078 HTTP/1.1\r\n\r\n", serve: client.serve)
+        let request = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(poll.body.utf8)) as? [String: Any])
+        XCTAssertEqual(request["action"] as? String, "list_chats")
+        XCTAssertEqual((request["params"] as? [String: Any])?["_account"] as? String, "438078")
+        let id = try XCTUnwrap(request["id"] as? String)
+        let body = #"{"id":"\#(id)","ok":true,"result":[{"title":"Example"}]}"#
+        let result = exchange("POST /v1/actions/result HTTP/1.1\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)", serve: client.serve)
+        XCTAssertTrue(result.head.hasPrefix("HTTP/1.1 200"))
+        wait(for: [done], timeout: 3)
+    }
+
     func testIdleAppPollGetsNoContent() {
         let broker = ActionBroker(journal: Journal(url: nil))
         let hermes = FakeHermes()
@@ -681,6 +775,40 @@ final class TelegramMCPServerTests: WidgetCompilerTestCase {
         }
         XCTAssertNotNil(replies[2]["result"])
         XCTAssertEqual((replies[3]["error"] as? [String: Any])?["code"] as? Int, -32601)
+    }
+
+    func testMacGatewayLookupRefusalsDoNotCountTowardTheHermesPause() throws {
+        let servers = MacMCPServers(url: nil, journal: Journal(url: nil))
+        defer { servers.stopAll() }
+        _ = try servers.save(MacMCPServer(id: "echo", name: "Echo", command: "python3", args: ["-c", MacMCPServerProcessTests.server], rules: ["echo": "allow", "token": "deny", "broken": "allow", "missing": "allow"])).get()
+        servers.confirm = { _ in XCTFail("These calls must not ask for confirmation"); return false }
+        proxy.macMCP = servers
+        let names = ["token", "missing", "token", "missing", "echo", "broken", "broken", "broken"]
+        let calls: [[String: Any]] = names.enumerated().map { index, name in
+            ["id": index + 1, "method": "tools/call", "params": ["name": "call_mac_tool", "arguments": ["server": "echo", "tool": name, "arguments": ["text": "hello"]]]]
+        }
+        let replies = try runServer(calls, service: "macmcp")
+        XCTAssertEqual(replies.count, names.count)
+        var consecutiveErrors = 0
+        for (name, reply) in zip(names, replies) {
+            let (content, isError) = text(reply)
+            consecutiveErrors = isError ? consecutiveErrors + 1 : 0
+            switch name {
+            case "token", "missing":
+                let status = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(content.utf8)) as? [String: String])
+                XCTAssertFalse(isError)
+                XCTAssertNil(status["error"])
+                XCTAssertEqual(status["status"], name == "token" ? "disabled_by_rule" : "unknown_tool")
+                XCTAssertTrue(status["message"]?.contains(name == "token" ? "set to Never" : "Call list_mac_tools") == true)
+            case "echo":
+                XCTAssertEqual(consecutiveErrors, 0)
+                XCTAssertEqual(content, #""hello""#)
+            default:
+                XCTAssertTrue(isError)
+                XCTAssertEqual(content, "broken on purpose")
+            }
+        }
+        XCTAssertEqual(consecutiveErrors, 3)
     }
 
     private func answering(_ chat: String, _ text: String) -> AgentLink {

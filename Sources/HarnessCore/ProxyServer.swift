@@ -138,7 +138,7 @@ public final class ProxyServer {
 
     public var macMCP: MacMCPServers? {
         didSet {
-            tools.register("macmcp", macMCP.map { servers in MacMCPToolHandler(servers: servers, apps: { [weak self] in self?.macApps ?? [:] }, calendar: { [weak self] in self?.activeCalendar }) })
+            tools.register("macmcp", macMCP.map { servers in MacMCPToolHandler(servers: servers, lockdown: { [weak self] in self?.tools.lockdown() ?? true }, apps: { [weak self] in self?.macApps ?? [:] }, calendar: { [weak self] in self?.activeCalendar }) })
         }
     }
 
@@ -826,6 +826,12 @@ public final class ProxyServer {
                 return
             }
             var json = tools.lockdown() ? LockdownPolicy.json(service) : service.json
+            if service.id == "macmcp", var listed = json["tools"] as? [[String: Any]],
+               let index = listed.firstIndex(where: { $0["name"] as? String == "list_mac_tools" }),
+               let description = listed[index]["description"] as? String, let servers = macMCP?.all, !servers.isEmpty {
+                listed[index]["description"] = description + " Installed plugin ids include " + servers.map(\.id).sorted().joined(separator: ", ") + "."
+                json["tools"] = listed
+            }
             if service.id == "telegram", let offered = tools.appTools(), let listed = json["tools"] as? [[String: Any]] {
                 json["tools"] = listed.filter { tool in
                     guard let name = tool["name"] as? String, TelegramCatalog.tool(name) != nil else { return true }
@@ -1171,6 +1177,7 @@ public final class ProxyServer {
         upstream.httpBody = redacted
         journal.log("llm", ResponsesBridge.fingerprint(chat: chat, translated: translated))
         let translator = ResponsesStreamTranslator(streaming: chat["stream"] as? Bool ?? false, model: chat["model"] as? String ?? "", outputLimit: ResponsesStreamTranslator.outputLimit(maxTokens: ((chat["max_tokens"] ?? chat["max_completion_tokens"]) as? NSNumber)?.intValue), loopGuard: true)
+        translator.completedCalls = CompletedCall.beforeContinuation(translated)
         let started = Date()
         guard writer.privateModelCancellation?() != true else { return }
         let result = UpstreamFetcher.fetch(upstream, writer: writer, mode: .translate(translator), idleTimeout: ProxyServer.apiIdleTimeout)
@@ -1252,6 +1259,7 @@ public final class ProxyServer {
                 journal.log("llm", "the same request came again after a loop was cut; letting this answer run to the output cap")
             }
             let translator = ResponsesStreamTranslator(streaming: chat["stream"] as? Bool ?? false, model: chat["model"] as? String ?? "", outputLimit: ResponsesStreamTranslator.outputLimit(maxTokens: ((chat["max_tokens"] ?? chat["max_completion_tokens"]) as? NSNumber)?.intValue), loopGuard: !retried)
+            translator.completedCalls = CompletedCall.beforeContinuation(socketRequest ?? translated)
             translating = translator
             mode = .translate(translator)
         } else if upstreamPath == "models" {
@@ -1290,7 +1298,8 @@ public final class ProxyServer {
                 }
                 return
             }
-            translating = ResponsesStreamTranslator(streaming: translator.streaming, model: translator.model, outputLimit: translator.outputLimit, loopGuard: translator.loopGuard)
+            journal.log("llm", "ChatGPT WebSocket unavailable or interrupted; falling back to HTTP")
+            translating = translator.fresh()
             if let fresh = translating {
                 mode = .translate(fresh)
             }
@@ -1311,8 +1320,8 @@ public final class ProxyServer {
                 return
             }
             attempt += 1
-            journal.log("llm", "ChatGPT sent nothing for \(Int(ProxyServer.chatGPTFirstByteTimeout))s; retrying (attempt \(attempt))")
-            let translator = ResponsesStreamTranslator(streaming: previous.streaming, model: previous.model, outputLimit: previous.outputLimit, loopGuard: previous.loopGuard)
+            journal.log("llm", "ChatGPT over HTTP sent nothing for \(Int(ProxyServer.chatGPTFirstByteTimeout))s; retrying (attempt \(attempt))")
+            let translator = previous.fresh()
             translating = translator
             result = UpstreamFetcher.fetch(upstream, writer: writer, mode: .translate(translator), firstByteTimeout: ProxyServer.chatGPTFirstByteTimeout, idleTimeout: idleTimeout)
         }
@@ -1330,7 +1339,7 @@ public final class ProxyServer {
             loopCuts.record(loopFingerprint)
         }
         if isCompletion || result.status >= 400 {
-            journal.log("llm", "← ChatGPT \(result.status) \(result.bytes) bytes in \(String(format: "%.1f", Date().timeIntervalSince(started)))s\(translating.map { $0.streaming ? ", streamed" : ", not streamed" } ?? "")\(upstream.value(forHTTPHeaderField: ProxyServer.turnStateHeader) != nil ? ", same route" : "")\(ProxyServer.timing(result, translating))\(providerError(result, writer: writer))")
+            journal.log("llm", "← ChatGPT \(result.status) \(result.bytes) bytes in \(String(format: "%.1f", Date().timeIntervalSince(started)))s over HTTP\(translating.map { $0.streaming ? ", streamed" : ", not streamed" } ?? "")\(upstream.value(forHTTPHeaderField: ProxyServer.turnStateHeader) != nil ? ", same route" : "")\(ProxyServer.timing(result, translating))\(providerError(result, writer: writer))")
         }
     }
 }

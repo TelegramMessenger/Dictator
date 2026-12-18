@@ -1253,6 +1253,12 @@
 "agentLink.notConnected" = "ВМ не запущена";
 "agentLink.notReady" = "Агент ещё запускается";
 "agentLink.transport" = "Не удалось подключиться к агенту: %1$@";
+"turn.continue" = "Ответ прерван. Завершено шагов: %1$@. Отправьте /continue, чтобы продолжить с последнего безопасного шага.";
+"turn.retry" = "Модель перестала отвечать. Отправьте сообщение ещё раз.";
+"turn.expired" = "В этом сеансе нет прерванной задачи. Перед повторным запуском проверьте, что уже сделано.";
+"command.help.quiet" = "/quiet on|off: скрыть или показать обычные шаги в этом чате";
+"turn.quietOn" = "Включён тихий режим. Подтверждения и предупреждения безопасности остаются видимыми. Отправьте /quiet off, чтобы видеть ход работы.";
+"turn.quietOff" = "Ход работы виден. Отправьте /quiet on, чтобы скрыть обычные шаги.";
 "agentLink.error" = "Агент вернул %1$@: %2$@";
 "agentLink.stopped" = "остановлено";
 "command.automation.background.tasks.are.not.available" = "Фоновые задачи недоступны.";
@@ -1448,8 +1454,10 @@
 "agentUpdate.reason.to.stop.after.the.update" = "остановку после обновления (%1$@)";
 "agentUpdate.reason.to.start" = "запуск (%1$@)";
 "agentUpdate.reason.to.start.the.update" = "начало обновления";
+"agentUpdate.reason.releaseUnavailable" = "проверку загрузки (GitHub не нашёл версию или один из её файлов. Повторите попытку позже)";
 "agentUpdate.reason.the.update.command.exit" = "команду обновления (код %1$@)";
 "agentUpdate.reason.the.update.command.which.didn.t.finish.in" = "команду обновления, не завершившуюся за %1$@ минут";
+"agentUpdate.reason.the.update.command.made.no.progress.for" = "команду обновления, не продвигавшуюся %1$@ минут";
 "agentUpdate.reason.the.version.check.hermes.didn.t.answer" = "проверку версии (Hermes не ответил)";
 "agentUpdate.reason.the.version.check.it.reports" = "проверку версии (указана %1$@)";
 "agentUpdate.reason.the.tools.check.missing" = "проверку инструментов (нет %1$@)";

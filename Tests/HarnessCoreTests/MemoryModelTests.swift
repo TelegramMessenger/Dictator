@@ -373,9 +373,8 @@ final class MemoryModelTests: XCTestCase {
             XCTAssertTrue(script.contains(GuestScripts.shellQuote(line)), line)
         }
         XCTAssertTrue(HarnessPlugins.offlineEnvironment.contains("HF_HUB_OFFLINE=1"))
-        XCTAssertTrue(script.contains("UV_HTTP_TIMEOUT=30"), "uv gives up on a silent connection")
-        XCTAssertTrue(script.contains("stage=pip bytes=${cache:-0} total=\(HarnessPlugins.hindsightPackageBytes)"), "the package step reports real progress")
-        XCTAssertTrue(script.contains("if [ \"$quiet\" -ge \(Int(HarnessPlugins.packageStall)) ]; then"), "a stalled package download is retried")
+        XCTAssertTrue(script.contains("plugin_pip"), "the package step uses the shared downloader with a socket timeout")
+        XCTAssertTrue(script.contains("stage=pip bytes=$size total=\(HarnessPlugins.hindsightPackageBytes)"), "the package step reports real progress")
         let models = script.range(of: "/harness/models/status")!
         let start = script.range(of: "systemctl restart harness-hindsight.service")!
         XCTAssertLessThan(models.lowerBound, start.lowerBound, "Hindsight starts with its models already in place")
@@ -392,7 +391,7 @@ final class MemoryModelTests: XCTestCase {
         XCTAssertFalse(modelScript.contains("runuser"))
         XCTAssertFalse(modelScript.contains("su hindsight"))
         for file in MemoryModels.files {
-            XCTAssertTrue(modelScript.contains("curl -fsSL --retry 3 --connect-timeout 20 --max-time 900 \(GuestScripts.shellQuote(file.upstream)) -o \"$model_stage/models/\(file.path)\""))
+            XCTAssertTrue(modelScript.contains("\(GuestScripts.shellQuote(file.upstream)) -o \"$model_stage/models/\(file.path)\""))
         }
         XCTAssertTrue(script.contains("printf '%s\\n' " + HarnessPlugins.offlineEnvironment.map(GuestScripts.shellQuote).joined(separator: " ")))
         XCTAssertTrue(modelScript.contains(#"chown -R hindsight "$model_stage/models" "$model_stage/flashrank""#))

@@ -6,7 +6,6 @@ extension HarnessPlugins {
     static let hindsightPackage = "hindsight-api-slim[local-onnx]==1.1.0"
     static let hindsightPins = ["openai<3"]
     static let hindsightPackageBytes: Int64 = 1_240_000_000
-    static let packageStall: TimeInterval = 90
     static let offlineStartWait: TimeInterval = 180
     static let modelRoot = "/var/lib/harness-hindsight/models"
     static let rerankerCache = "/var/lib/harness-hindsight/flashrank"
@@ -25,15 +24,26 @@ extension HarnessPlugins {
         let copies = MemoryModels.files.map { file in
             let target = "$model_stage/models/\(file.path)"
             return """
-            if [ "$state" = ready ]; then
-              curl -fsS --max-time 900 \(GuestScripts.guestProxyURL)/harness/models/files/\(file.path) -o "\(target)" >>"$LOG" 2>&1 || fail "the search models didn't copy into the VM"
-            else
-              curl -fsSL --retry 3 --connect-timeout 20 --max-time 900 \(GuestScripts.shellQuote(file.upstream)) -o "\(target)" >>"$LOG" 2>&1 || fail "the search models couldn't be downloaded from Telegram or huggingface.co: no answer"
+            if ! echo "\(file.sha256)  \(target)" | sha256sum -c --status; then
+              if [ "$state" = ready ]; then
+                curl -fsS --max-time 900 \(GuestScripts.guestProxyURL)/harness/models/files/\(file.path) -o "\(target)" >>"$LOG" 2>&1 || fail "the search models didn't copy into the VM"
+              else
+                plugin_download curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1 --speed-time 45 --max-time 900 -w 'HTTP %{http_code} from %{url.host}\\n' \(GuestScripts.shellQuote(file.upstream)) -o "\(target)" || plugin_fail "the search models couldn't be downloaded from Telegram or huggingface.co: no answer"
+              fi
             fi
             echo "\(file.sha256)  \(target)" | sha256sum -c --status || fail "the search models changed on the way into the VM"
             """
         }.joined(separator: "\n")
+        let checks = MemoryModels.files.filter { $0.model == MemoryModels.embedding }.map { file in
+            "echo \"\(file.sha256)  \(modelRoot)/\(file.path)\" | sha256sum -c --status"
+        }.joined(separator: " &&\n")
         return """
+        prepare_memory_models() (
+        if [ -s /opt/harness-hindsight/.install/models ] &&
+          (cd \(rerankerCache) && sha256sum -c --status /opt/harness-hindsight/.install/models) &&
+          \(checks); then
+          exit 0
+        fi
         state=""
         for attempt in $(seq 1 1800); do
           state=$(curl -fsS --max-time 5 \(GuestScripts.guestProxyURL)/harness/models/status 2>/dev/null) || { state=""; break; }
@@ -41,9 +51,9 @@ extension HarnessPlugins {
           sleep 2
         done
         case "$state" in failed*) fail "${state#failed }" ;; esac
-        prepare_memory_models() (
-        model_stage=$(mktemp -d /var/lib/harness/memory-models.XXXXXXXX) || fail "work folder"
-        trap 'rm -rf "$model_stage"' EXIT
+        model_stage=/var/lib/harness/memory-model-download
+        install -d -m 700 -o root -g root "$model_stage" || fail "work folder"
+        rm -f /opt/harness-hindsight/.install/models
         mkdir -p \(Set(MemoryModels.files.map(\.model)).sorted().map { "\"$model_stage/models/\($0)\"" }.joined(separator: " ")) "$model_stage/flashrank" || fail "work folder"
         \(copies)
         python3 -m zipfile -e "$model_stage/models/\(MemoryModels.reranker)/\(MemoryModels.rerankerArchive)" "$model_stage/flashrank" >>"$LOG" 2>&1 || fail "the reranker didn't unpack"
@@ -51,6 +61,9 @@ extension HarnessPlugins {
         chown -R hindsight "$model_stage/models" "$model_stage/flashrank" || fail "work folder"
         rm -rf \(modelRoot) \(rerankerCache) || fail "work folder"
         mv -T "$model_stage/models" \(modelRoot) && mv -T "$model_stage/flashrank" \(rerankerCache) || fail "work folder"
+        (cd \(rerankerCache) && find . -type f -exec sha256sum {} +) > "$model_stage/models.verified" || fail "model checksums"
+        [ -s "$model_stage/models.verified" ] && mv -f "$model_stage/models.verified" /opt/harness-hindsight/.install/models || fail "model marker"
+        rm -rf "$model_stage"
         )
         prepare_memory_models || exit $?
         """
@@ -182,13 +195,11 @@ extension HarnessPlugins {
             minimumMemoryMB: 4096,
             installScript: """
             report "plugin memory: installing the database"
-            state=$(curl -fsS --max-time 5 \(GuestScripts.guestProxyURL)/harness/models/status 2>/dev/null) || state=""
-            case "$state" in failed*) fail "${state#failed }" ;; esac
             export DEBIAN_FRONTEND=noninteractive
-            apt-get install -y --no-install-recommends postgresql postgresql-contrib python3-venv socat openssl curl >>"$LOG" 2>&1 || fail "packages"
+            plugin_apt /opt/harness-hindsight/.install/apt postgresql postgresql-contrib python3-venv socat openssl curl || plugin_fail "database packages"
             pgversion=$(ls /usr/lib/postgresql | sort -n | tail -n 1)
-            apt-get install -y --no-install-recommends "postgresql-$pgversion-pgvector" >>"$LOG" 2>&1 || fail "pgvector"
-            command -v nft >/dev/null 2>&1 || apt-get install -y --no-install-recommends nftables >>"$LOG" 2>&1 || true
+            plugin_apt /opt/harness-hindsight/.install/pgvector "postgresql-$pgversion-pgvector" || plugin_fail "pgvector"
+            command -v nft >/dev/null 2>&1 || plugin_apt /opt/harness-hindsight/.install/nft nftables || plugin_fail "nftables"
             \(EgressGuest.serviceInstallScript)
             \(EgressGuest.serviceApplyCommand) >>"$LOG" 2>&1 || fail "service guard"
             systemctl enable --now postgresql >>"$LOG" 2>&1 || fail "postgresql"
@@ -205,46 +216,22 @@ extension HarnessPlugins {
             HARNESS_SQL
             su postgres -c "psql -v ON_ERROR_STOP=1 -q -d hindsight -c 'CREATE EXTENSION IF NOT EXISTS vector'" >>"$LOG" 2>&1 || fail "pgvector extension"
             report "plugin memory: installing Hindsight"
-            rm -rf /opt/harness-hindsight
-            python3 -m venv /opt/harness-hindsight >>"$LOG" 2>&1 || fail "venv"
-            uvwork=/var/lib/harness/hindsight-install
-            mkdir -p /var/lib/harness
-            rm -rf "$uvwork"
-            install -d -m 700 -o root -g root "$uvwork" || fail "work folder"
-            uv=$(command -v uv || true)
-            if [ -z "$uv" ] && python3 -m venv "$uvwork/venv" >>"$LOG" 2>&1 && "$uvwork/venv/bin/pip" install --no-cache-dir --disable-pip-version-check uv >>"$LOG" 2>&1; then uv="$uvwork/venv/bin/uv"; fi
-            if [ -n "$uv" ]; then
-              installed=0
-              for attempt in 1 2 3; do
-                UV_HTTP_TIMEOUT=30 UV_CACHE_DIR="$uvwork/cache" "$uv" pip install --python /opt/harness-hindsight/bin/python --compile-bytecode \(GuestScripts.shellQuote(hindsightPackage)) flashrank \(hindsightPins.map(GuestScripts.shellQuote).joined(separator: " ")) >>"$LOG" 2>&1 &
-                job=$!
-                last=-1
-                quiet=0
-                while kill -0 "$job" 2>/dev/null; do
-                  sleep 3
-                  cache=$(du -sb "$uvwork/cache" 2>/dev/null | cut -f1)
-                  venv=$(du -sb /opt/harness-hindsight 2>/dev/null | cut -f1)
-                  size=$((${cache:-0} + ${venv:-0}))
-                  if [ "$size" != "$last" ]; then
-                    last=$size
-                    quiet=0
-                    report "plugin memory: \(PluginInstallProgress.marker) stage=pip bytes=${cache:-0} total=\(hindsightPackageBytes)"
-                  else
-                    quiet=$((quiet + 3))
-                  fi
-                  if [ "$quiet" -ge \(Int(packageStall)) ]; then
-                    report "plugin memory: the package download stalled; trying again"
-                    kill "$job" 2>/dev/null
-                  fi
-                done
-                wait "$job" && { installed=1; break; }
-                sleep $((attempt * 5))
-              done
-              [ "$installed" = 1 ] || fail "pip install hindsight"
-            else
-              /opt/harness-hindsight/bin/pip install --no-cache-dir --disable-pip-version-check \(GuestScripts.shellQuote(hindsightPackage)) flashrank \(hindsightPins.map(GuestScripts.shellQuote).joined(separator: " ")) >>"$LOG" 2>&1 || fail "pip install hindsight"
-            fi
-            rm -rf "$uvwork"
+            root=/opt/harness-hindsight
+            plugin_venv "$root" || fail "venv"
+            ( last=-1; while sleep 3; do
+                size=$(du -sb "$root" 2>/dev/null | cut -f1)
+                size=${size:-0}
+                if [ "$size" != "$last" ]; then
+                  last=$size
+                  report "plugin memory: \(PluginInstallProgress.marker) stage=pip bytes=$size total=\(hindsightPackageBytes)"
+                fi
+              done ) &
+            watcher=$!
+            plugin_pip "$root/.install/pip" "$root/bin/python" \(GuestScripts.shellQuote(hindsightPackage)) flashrank \(hindsightPins.map(GuestScripts.shellQuote).joined(separator: " "))
+            status=$?
+            kill "$watcher" 2>/dev/null
+            wait "$watcher" 2>/dev/null
+            [ "$status" = 0 ] || plugin_fail "pip install hindsight"
             [ -x /opt/harness-hindsight/bin/hindsight-api ] || fail "hindsight-api is missing"
             chmod -R a+rX /opt/harness-hindsight
             report "plugin memory: downloading the search models"
@@ -280,10 +267,10 @@ extension HarnessPlugins {
             systemctl stop harness-hindsight.service
             report "plugin memory: ready with Hindsight $(/opt/harness-hindsight/bin/pip show hindsight-api-slim 2>/dev/null | sed -n 's/^Version: //p')"
             """,
-            previousSignatures: ["d2046e55feb4af11", "c54147ab6f661da7", "898c4f3308bd5d41", "dca8aca97f68d873", "48065d2f32bcf784"],
+            previousSignatures: ["ac7fb0c6035a9686", "d2046e55feb4af11", "c54147ab6f661da7", "898c4f3308bd5d41", "dca8aca97f68d873", "48065d2f32bcf784"],
             aptFirst: """
             report "plugin memory: installing the database"
-            apt-get install -y --no-install-recommends postgresql postgresql-contrib python3-venv socat openssl curl >>"$LOG" 2>&1 && apt-get install -y --no-install-recommends "postgresql-$(ls /usr/lib/postgresql | sort -n | tail -n 1)-pgvector" >>"$LOG" 2>&1
+            plugin_apt /opt/harness-hindsight/.install/apt postgresql postgresql-contrib python3-venv socat openssl curl && plugin_apt /opt/harness-hindsight/.install/pgvector "postgresql-$(ls /usr/lib/postgresql | sort -n | tail -n 1)-pgvector"
             """,
             failureLog: "/var/log/harness-hindsight/hindsight.log",
             startsRunning: "\(EgressGuest.serviceApplyCommand) && systemctl start harness-hindsight.service harness-hindsight-listener.service"

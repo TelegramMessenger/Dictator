@@ -236,6 +236,7 @@ public final class Harness {
         vault.onValuesChange = { [weak self] in
             self?.pushSecrets()
         }
+        broker.botOwner = { [weak self] in self?.telegramBot?.status.owner?.userId }
         broker.account = { [weak self] tool in
             guard let self else { return nil }
             self.stateLock.lock()
@@ -257,7 +258,7 @@ public final class Harness {
             var caller = self.tasks.actionCaller(link, tool: tool, agents: self.agents)
             guard let chat = caller.account else { return caller }
             if TelegramBotRunner.isBotChat(chat), let id = self.telegramBot?.status.owner?.userId {
-                caller.account = String(id)
+                caller.account = TelegramAccount.accountId(botUserId: id)
             } else if EvalChats.contains(chat) {
                 return caller
             } else if TelegramAccount.id(chat) == nil {
@@ -1548,6 +1549,7 @@ public final class Harness {
     }
 
     func resetDisk() throws {
+        PluginInstallCheckpoint(target: paths.disk).discard()
         try? FileManager.default.removeItem(at: paths.disk)
         try? FileManager.default.removeItem(at: paths.sessions)
         try? FileManager.default.removeItem(at: paths.runningMarker)

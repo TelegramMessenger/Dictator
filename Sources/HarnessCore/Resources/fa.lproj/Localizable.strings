@@ -1253,6 +1253,12 @@
 "agentLink.notConnected" = "ماشین مجازی در حال اجرا نیست";
 "agentLink.notReady" = "عامل هنوز در حال راه‌اندازی است";
 "agentLink.transport" = "اتصال به عامل ناموفق بود: %1$@";
+"turn.continue" = "پاسخ قطع شد. تعداد مراحل تکمیل‌شده: %1$@. برای ادامه از آخرین مرحلهٔ امن، /continue را بفرستید.";
+"turn.retry" = "مدل دیگر پاسخ نمی‌دهد. پیامتان را دوباره بفرستید.";
+"turn.expired" = "در این نشست کاری برای ادامه وجود ندارد. پیش از شروع دوباره، کارهای انجام‌شده را بررسی کنید.";
+"command.help.quiet" = "/quiet on|off: پنهان کردن یا نمایش مراحل عادی در این گفت‌وگو";
+"turn.quietOn" = "حالت بی‌صدا روشن است. تأییدها و هشدارهای امنیتی همچنان نمایش داده می‌شوند. برای نمایش مراحل، /quiet off را بفرستید.";
+"turn.quietOff" = "مراحل نمایش داده می‌شوند. برای پنهان کردن مراحل عادی، /quiet on را بفرستید.";
 "agentLink.error" = "عامل %1$@ برگرداند: %2$@";
 "agentLink.stopped" = "متوقف شد";
 "command.automation.background.tasks.are.not.available" = "کارهای پس‌زمینه در دسترس نیستند.";
@@ -1448,8 +1454,10 @@
 "agentUpdate.reason.to.stop.after.the.update" = "توقف پس از به‌روزرسانی (%1$@)";
 "agentUpdate.reason.to.start" = "شروع (%1$@)";
 "agentUpdate.reason.to.start.the.update" = "شروع به‌روزرسانی";
+"agentUpdate.reason.releaseUnavailable" = "بارگیری (گیت‌هاب نسخه یا یکی از فایل‌های آن را پیدا نکرد. بعداً دوباره تلاش کنید)";
 "agentUpdate.reason.the.update.command.exit" = "فرمان به‌روزرسانی (خروج %1$@)";
 "agentUpdate.reason.the.update.command.which.didn.t.finish.in" = "فرمان به‌روزرسانی که در %1$@ دقیقه تمام نشد";
+"agentUpdate.reason.the.update.command.made.no.progress.for" = "فرمان به‌روزرسانی که %1$@ دقیقه پیشرفتی نداشت";
 "agentUpdate.reason.the.version.check.hermes.didn.t.answer" = "بررسی نسخه (Hermes پاسخ نداد)";
 "agentUpdate.reason.the.version.check.it.reports" = "بررسی نسخه (نسخهٔ %1$@ گزارش شد)";
 "agentUpdate.reason.the.tools.check.missing" = "بررسی ابزارها (فاقد %1$@)";

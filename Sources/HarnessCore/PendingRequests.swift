@@ -104,11 +104,12 @@ public final class PendingRequests {
     }
 
     public func remove(_ id: String) {
-        lock.lock()
-        live.remove(id)
-        entries.removeAll { $0.id == id }
-        saveLocked()
-        lock.unlock()
+        lock.withLock {
+            live.remove(id)
+            guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+            entries.remove(at: index)
+            saveLocked()
+        }
     }
 
     static func kept(_ history: [ChatTurn]) -> [ChatTurn] {
@@ -241,10 +242,17 @@ public final class PendingRequests {
         do {
             let note = entry.interruptedLink == link.identity ? PendingRequests.reconnectedNote : PendingRequests.resumedNote
             link.noteUserWords(chat: entry.key, entry.words ?? InjectionGuard.ownWords(entry.memoryText ?? entry.text))
-            let reply = try link.message(chat: entry.key, text: note + "\n\n" + entry.text, memoryText: entry.memoryText ?? entry.text, remember: entry.remember, history: entry.history ?? [])
+            let reply = try link.message(chat: entry.key, text: note + "\n\n" + entry.text, memoryText: entry.memoryText ?? entry.text, remember: entry.remember, history: entry.history ?? [], onProgress: { progress in
+                if progress["type"] as? String == "tool" { self.remove(entry.id) }
+            })
             remove(entry.id)
             deliver(entry.chat, reply.text)
             onAnswered?(entry.chat, reply.text)
+            return nil
+        } catch let interruption as TurnInterruption {
+            remove(entry.id)
+            deliver(entry.chat, interruption.summary)
+            onDropped?(entry.chat)
             return nil
         } catch AgentLinkError.cancelled {
             remove(entry.id)

@@ -1082,12 +1082,14 @@ public struct LocalAgentClient {
         }
     }
 
-    static func nextActionPath(wait: Int) -> String {
-        return "/v1/actions/next?wait=\(wait)&features=" + features.joined(separator: ",")
+    static func nextActionPath(wait: Int, accounts: Set<String>? = nil) -> String {
+        let path = "/v1/actions/next?wait=\(wait)&features=" + features.joined(separator: ",")
+        guard let accounts else { return path }
+        return path + "&accounts=" + accounts.compactMap(Int64.init).filter { $0 > 0 }.sorted().map(String.init).joined(separator: ",")
     }
 
-    public func nextAction(wait: Int) -> Result<LocalAgentActionRequest?, LocalAgentError> {
-        return request(method: "GET", path: LocalAgentClient.nextActionPath(wait: wait), json: nil, timeout: wait + 15).flatMap { status, object in
+    public func nextAction(wait: Int, accounts: Set<String>? = nil) -> Result<LocalAgentActionRequest?, LocalAgentError> {
+        return request(method: "GET", path: LocalAgentClient.nextActionPath(wait: wait, accounts: accounts), json: nil, timeout: wait + 15).flatMap { status, object in
             if status == 204 {
                 return .success(nil)
             }

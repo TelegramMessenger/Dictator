@@ -440,6 +440,17 @@ extension Harness {
         } else {
             return .failure(HarnessFailure("unknown provider \(id)"))
         }
+        guard config.provider != id else {
+            return .failure(HarnessFailure("\(name) is in use. Switch to another account first."))
+        }
+        if LLMProviders.provider(id: id)?.signIn != true {
+            do {
+                try secrets.remove(account: Harness.keyAccount(id))
+            } catch {
+                journal.log("pairing", "\(name) key wasn't removed: \(error)")
+                return .failure(HarnessFailure("macOS didn't let Dictator delete the \(name) key (\(error)). Delete the item \"\(Harness.keyAccount(id))\" of \"org.telegram.agent-harness\" in Keychain Access, then try again."))
+            }
+        }
         do {
             try changeConfig { config in
                 guard config.provider != id else {
@@ -455,8 +466,6 @@ extension Harness {
         }
         if LLMProviders.provider(id: id)?.signIn == true {
             _ = signOutChatGPT()
-        } else {
-            try? secrets.remove(account: Harness.keyAccount(id))
         }
         journal.log("pairing", config.customEndpoint(id) != nil ? "custom endpoint \(name) removed" : "\(name) account removed")
         return .success(())

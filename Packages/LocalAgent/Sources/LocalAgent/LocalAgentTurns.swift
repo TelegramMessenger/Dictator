@@ -6,9 +6,29 @@ public enum LocalAgentTurnEvent: Equatable {
     case started
 }
 
+public struct LocalAgentTurnFailure: Codable, Equatable {
+    public let turn: String?
+    public let summary: String
+    public let details: String
+    public let completed: Int
+    public let canContinue: Bool
+
+    init?(_ event: [String: Any], turn: String?) {
+        guard let summary = event["error"] as? String, let card = event["failure"] as? [String: Any],
+              let details = card["details"] as? String, let action = card["action"] as? String,
+              ["continue", "retry"].contains(action) else { return nil }
+        self.turn = turn
+        self.summary = summary
+        self.details = details
+        self.completed = card["completed"] as? Int ?? 0
+        self.canContinue = action == "continue"
+    }
+}
+
 public final class LocalAgentTurnSink {
     public let clientTurn: String
     public let onEvent: (LocalAgentTurnEvent) -> Void
+    public var onFailure: ((LocalAgentTurnFailure) -> Void)?
 
     public init(clientTurn: String = UUID().uuidString.lowercased(), onEvent: @escaping (LocalAgentTurnEvent) -> Void) {
         self.clientTurn = clientTurn
@@ -86,6 +106,12 @@ final class LocalAgentTurnStream {
     }
 
     func handle(_ event: [String: Any]) {
+        guard final == nil else { return }
+        if let failure = LocalAgentTurnFailure(event, turn: turn) {
+            final = event
+            sink?.onFailure?(failure)
+            return
+        }
         if let delta = event["delta"] as? String {
             textBytes += delta.utf8.count
             onDelta(delta)
@@ -150,6 +176,9 @@ extension LocalAgentClient {
             if stream.progress > before {
                 attempt = 0
             }
+        }
+        if let summary = stream.final?["error"] as? String, stream.final?["failure"] != nil {
+            return .failure(.agent(summary))
         }
         return LocalAgentClient.outcome(result, final: stream.final, onTranscript: onTranscript)
     }

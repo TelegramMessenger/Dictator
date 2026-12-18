@@ -241,6 +241,16 @@ public final class ResponsesStreamTranslator {
     private var pending = Data()
     private var errorBody = Data()
     private var started = false
+    var deferTextUntilCommit = false
+    private(set) var sawToolCall = false
+    var completedCalls = Set<CompletedCall>()
+    private var streamCalls: Bool { streaming && completedCalls.isEmpty }
+
+    func fresh() -> ResponsesStreamTranslator {
+        let next = ResponsesStreamTranslator(streaming: streaming, model: model, outputLimit: outputLimit, loopGuard: loopGuard)
+        next.completedCalls = completedCalls
+        return next
+    }
     private var finished = false
     private var id = "chatcmpl-harness"
     private struct TextPart: Hashable {
@@ -418,6 +428,11 @@ public final class ResponsesStreamTranslator {
         if failure == nil && finishReason == nil {
             failure = (502, transportError.map { "The ChatGPT connection broke: \($0)" } ?? "ChatGPT ended the answer early. Try again.", nil)
         }
+        if failure == nil, !completedCalls.isEmpty, calls.contains(where: {
+            completedCalls.contains(CompletedCall(name: $0.name, arguments: $0.arguments))
+        }) {
+            failure = (409, "A tool call already returned a result in the interrupted turn. Check that result before continuing.", "duplicate_tool_call")
+        }
         if let failure {
             if streaming && started {
                 emissions.append(.chunk(ResponsesStreamTranslator.sse(["error": ["message": failure.message, "type": "chatgpt", "code": failure.code ?? ""]])))
@@ -429,6 +444,13 @@ public final class ResponsesStreamTranslator {
         }
         if streaming {
             emissions += startIfNeeded()
+            if !streamCalls, finishReason == "tool_calls" {
+                for (index, call) in calls.enumerated() {
+                    let item: [String: Any] = ["index": index, "id": call.callId, "type": "function",
+                                               "function": ["name": call.name, "arguments": call.arguments]]
+                    emissions.append(.chunk(Self.sse(chunk(delta: ["tool_calls": [item]], finish: nil))))
+                }
+            }
             var last: [String: Any] = chunk(delta: [:], finish: finishReason)
             if let usage {
                 last["usage"] = usage
@@ -456,6 +478,7 @@ public final class ResponsesStreamTranslator {
         produced += delta.utf8.count
         lastOutput = "text"
         remember(delta)
+        if deferTextUntilCommit && !started { return [] }
         return streaming ? startIfNeeded() + [.chunk(ResponsesStreamTranslator.sse(chunk(delta: ["content": delta], finish: nil)))] : []
     }
 
@@ -469,6 +492,10 @@ public final class ResponsesStreamTranslator {
         lastType = event["type"] as? String ?? "untyped"
         if firstOutput == nil, lastType.hasPrefix("response."), !["response.created", "response.in_progress", "response.queued"].contains(lastType) {
             firstOutput = Date().timeIntervalSince(began)
+        }
+        if lastType.hasPrefix("response.function_call_arguments.") || lastType.hasPrefix("response.custom_tool_call.") ||
+            ((event["item"] as? [String: Any])?["type"] as? String)?.hasSuffix("_call") == true {
+            sawToolCall = true
         }
         switch lastType {
         case "response.created", "response.in_progress":
@@ -527,7 +554,7 @@ public final class ResponsesStreamTranslator {
             let call = (itemId: item["id"] as? String ?? UUID().uuidString, callId: item["call_id"] as? String ?? "call_\(calls.count)", name: item["name"] as? String ?? "", arguments: "")
             calls.append(call)
             let delta: [String: Any] = ["tool_calls": [["index": calls.count - 1, "id": call.callId, "type": "function", "function": ["name": call.name, "arguments": ""]]]]
-            return streaming ? startIfNeeded() + [.chunk(ResponsesStreamTranslator.sse(chunk(delta: delta, finish: nil)))] : []
+            return streamCalls ? startIfNeeded() + [.chunk(ResponsesStreamTranslator.sse(chunk(delta: delta, finish: nil)))] : []
         case "response.function_call_arguments.delta":
             guard let delta = event["delta"] as? String, let index = calls.firstIndex(where: { $0.itemId == event["item_id"] as? String }) else {
                 return []
@@ -542,35 +569,37 @@ public final class ResponsesStreamTranslator {
             if ResponsesStreamTranslator.repairedNames.keys.contains(calls[index].name) {
                 return []
             }
-            return streaming ? [.chunk(ResponsesStreamTranslator.sse(chunk(delta: ["tool_calls": [["index": index, "function": ["arguments": delta]]]], finish: nil)))] : []
+            return streamCalls ? [.chunk(ResponsesStreamTranslator.sse(chunk(delta: ["tool_calls": [["index": index, "function": ["arguments": delta]]]], finish: nil)))] : []
         case "response.output_item.done":
             guard let item = event["item"] as? [String: Any], item["type"] as? String == "function_call" else {
                 return []
             }
-            var index = calls.firstIndex(where: { $0.itemId == item["id"] as? String })
+            let index: Int
             var emissions: [Emission] = []
-            if index == nil {
+            if let existing = calls.firstIndex(where: { $0.itemId == item["id"] as? String }) {
+                index = existing
+            } else {
                 calls.append((itemId: item["id"] as? String ?? "", callId: item["call_id"] as? String ?? "call_\(calls.count)", name: item["name"] as? String ?? "", arguments: ""))
                 index = calls.count - 1
-                if streaming {
-                    emissions += startIfNeeded() + [.chunk(ResponsesStreamTranslator.sse(chunk(delta: ["tool_calls": [["index": index!, "id": calls[index!].callId, "type": "function", "function": ["name": calls[index!].name, "arguments": ""]]]], finish: nil)))]
+                if streamCalls {
+                    emissions += startIfNeeded() + [.chunk(ResponsesStreamTranslator.sse(chunk(delta: ["tool_calls": [["index": index, "id": calls[index].callId, "type": "function", "function": ["name": calls[index].name, "arguments": ""]]]], finish: nil)))]
                 }
             }
             let full = item["arguments"] as? String ?? ""
-            if ResponsesStreamTranslator.repairedNames.keys.contains(calls[index!].name) {
-                let repaired = ResponsesStreamTranslator.repair(name: calls[index!].name, arguments: full.isEmpty ? calls[index!].arguments : full)
-                calls[index!].arguments = repaired
-                if streaming {
-                    emissions.append(.chunk(ResponsesStreamTranslator.sse(chunk(delta: ["tool_calls": [["index": index!, "function": ["arguments": repaired]]]], finish: nil))))
+            if ResponsesStreamTranslator.repairedNames.keys.contains(calls[index].name) {
+                let repaired = ResponsesStreamTranslator.repair(name: calls[index].name, arguments: full.isEmpty ? calls[index].arguments : full)
+                calls[index].arguments = repaired
+                if streamCalls {
+                    emissions.append(.chunk(ResponsesStreamTranslator.sse(chunk(delta: ["tool_calls": [["index": index, "function": ["arguments": repaired]]]], finish: nil))))
                 }
                 return emissions
             }
-            let sent = calls[index!].arguments
+            let sent = calls[index].arguments
             if full.count > sent.count, full.hasPrefix(sent) {
                 let rest = String(full.dropFirst(sent.count))
-                calls[index!].arguments = full
-                if streaming {
-                    emissions.append(.chunk(ResponsesStreamTranslator.sse(chunk(delta: ["tool_calls": [["index": index!, "function": ["arguments": rest]]]], finish: nil))))
+                calls[index].arguments = full
+                if streamCalls {
+                    emissions.append(.chunk(ResponsesStreamTranslator.sse(chunk(delta: ["tool_calls": [["index": index, "function": ["arguments": rest]]]], finish: nil))))
                 }
             }
             return emissions
@@ -619,7 +648,8 @@ public final class ResponsesStreamTranslator {
             return []
         }
         started = true
-        return [.start, .chunk(ResponsesStreamTranslator.sse(chunk(delta: ["role": "assistant", "content": ""], finish: nil)))]
+        let initial = deferTextUntilCommit ? text : ""
+        return [.start, .chunk(ResponsesStreamTranslator.sse(chunk(delta: ["role": "assistant", "content": initial], finish: nil)))]
     }
 
     private func chunk(delta: [String: Any], finish: String?) -> [String: Any] {

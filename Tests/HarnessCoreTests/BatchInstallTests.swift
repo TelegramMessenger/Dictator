@@ -119,9 +119,7 @@ final class BatchInstallTests: XCTestCase {
         XCTAssertTrue(marker("first"))
         XCTAssertTrue(marker("second"))
         let calls = try String(contentsOf: root.appendingPathComponent("apt.calls"), encoding: .utf8).split(separator: "\n").map(String.init)
-        XCTAssertEqual(calls.first, "update", "the package lists are refreshed once, before the jobs")
-        XCTAssertEqual(Set(calls.dropFirst()), ["install -y one", "install -y two", "clean"])
-        XCTAssertEqual(calls.filter { $0 == "update" }.count, 1)
+        XCTAssertEqual(Set(calls), ["install -y one", "install -y two", "clean"], "the shared package helper refreshes indexes only for jobs that need it")
     }
 
     func testOneFailedPluginFailsTheBootButTheOthersFinish() throws {
@@ -137,7 +135,7 @@ final class BatchInstallTests: XCTestCase {
         XCTAssertTrue(output.contains("plugin good: done"), output)
         XCTAssertTrue(output.contains("plugin bad: failed: boom"), output)
         XCTAssertFalse(output.contains("plugin bad: never"))
-        XCTAssertTrue(output.contains("\(GuestScripts.provisionFailed) bad"), output)
+        XCTAssertTrue(output.contains("\(GuestScripts.provisionFailed) bad: boom"), output)
         XCTAssertFalse(output.contains(GuestScripts.provisionSucceeded))
         XCTAssertFalse(marker("good"), "a failed boot is thrown away, so nothing is marked installed")
     }

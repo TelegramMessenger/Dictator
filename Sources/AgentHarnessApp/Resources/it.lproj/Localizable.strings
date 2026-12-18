@@ -1132,6 +1132,7 @@
 "settingsWindow.paired.with" = "Abbinato a %1$@";
 "settingsWindow.reach.dictator.from.your.phone" = "Dictator dal tuo telefono";
 "settingsWindow.read.chats.send.messages.and.more.by.the" = "Leggi chat, invia messaggi e altro con queste regole.";
+"settingsWindow.bot.disconnectedSince" = "Offline dalle %@";
 "settingsWindow.reconnecting.at" = "Riconnessione alle %1$@. %2$@";
 "settingsWindow.remove.the.bot.token" = "Rimuovere il token del bot?";
 "settingsWindow.search" = "Cerca";

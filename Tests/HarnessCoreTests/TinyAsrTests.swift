@@ -468,6 +468,26 @@ final class TinyAsrTests: XCTestCase {
         XCTAssertEqual(Harness.pluginInstallFailure(HarnessError.notProvisioned), "Set up the agent's VM first, in Computer.")
     }
 
+    func testAnAPTFailureIncludesTheFirstIndexAndItsSocketError() {
+        let first = "Err:3 https://deb.debian.org/debian trixie InRelease"
+        let detail = "Could not wait for server fd - select (11: Resource temporarily unavailable) [IP: 151.101.2.132 443]"
+        let log = """
+        \(first)
+          \(detail)
+        Err:4 https://deb.debian.org/debian-security trixie-security InRelease
+          Connection timed out
+        PROVISION_FAILED whisper: python3-venv
+        """
+        XCTAssertEqual(Harness.pluginFailureReason(log), "\(first) — \(detail)")
+        XCTAssertEqual(Harness.pluginInstallFailure(HarnessError.provisioning(log)), "Install failed: \(first) — \(detail)")
+    }
+
+    func testAnHTTPFailurePreservesTheStatusAndHost() {
+        XCTAssertEqual(Harness.pluginFailureReason("PROVISION_FAILED whisper: HTTP 429 from huggingface.co"), "HTTP 429 from huggingface.co")
+        let status = "429 Client Error: Too Many Requests for url: https://huggingface.co/api/models/Systran/faster-whisper-base/tree/main"
+        XCTAssertEqual(Harness.pluginFailureReason(status + "\nPROVISION_FAILED whisper: model download"), status)
+    }
+
     func testTheBuildUsesAPinnedRustThatIsNewEnoughForTinyasr() throws {
         let parts = HarnessPlugins.tinyasrRust.split(separator: ".").compactMap { Int($0) }
         XCTAssertEqual(parts.count, 3)

@@ -1421,23 +1421,13 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         guard AppActions.isRegistered(.localAgentConfirm), confirmation.handsOff else {
             return false
         }
-        if confirmation.draft?.tool == "send_message" {
-            return onMainBool {
-                var accepted = false
-                AppActions.perform(.localAgentConfirm, self.context, (confirmation, { accepted = $0 == .approved }))
-                return accepted
-            }
+        var confirmation = confirmation
+        confirmation.preview?.prepareImageMetadataSynchronously()
+        return onMainBool {
+            var accepted = false
+            AppActions.perform(.localAgentConfirm, self.context, (confirmation, { accepted = $0 == .approved }))
+            return accepted
         }
-        let semaphore = DispatchSemaphore(value: 0)
-        var taken = false
-        let context = self.context
-        self.onMainAsync {
-            AppActions.perform(.localAgentConfirm, context, (confirmation, { result in
-                taken = result == .approved
-                semaphore.signal()
-            }))
-        }
-        return waitForAgentOperation(semaphore, timeout: 5) && taken
     }
 }
 

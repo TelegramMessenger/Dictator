@@ -118,6 +118,7 @@ public final class AIAssistantService {
     public var onPairingRequested: (() -> Void)?
     public var presentPairingRequest: (() -> Bool)?
     public var relaunchHarness: (() -> Void)?
+    var primarySocket: () -> String? = { LocalAgentClient.socketCandidates.first }
     public static let relaunchInterval: TimeInterval = 60
     public static let healthyUptime: TimeInterval = 20
     private var lastRelaunch: Date?
@@ -262,7 +263,7 @@ public final class AIAssistantService {
         permissionsVersion = version
     }
 
-    private func poll() {
+    func poll() {
         var client = makeClient()
         client.account = LocalAgentActionService.shared.foregroundAccount
         let connection: AIAssistantConnection
@@ -280,7 +281,9 @@ public final class AIAssistantService {
             case .failure(.unavailable):
                 missedPolls = 0
                 connection = .notRunning
-                relaunchAfterCrash()
+                if client.socketPath == primarySocket() {
+                    relaunchAfterCrash()
+                }
             case let .failure(error):
                 missedPolls += 1
                 connection = AIAssistantService.afterMissedPoll(previous: currentConnection, missed: missedPolls, error: error.text)

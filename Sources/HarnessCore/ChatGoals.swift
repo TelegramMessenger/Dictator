@@ -692,7 +692,11 @@ public final class ChatGoals {
         }
     }
 
-    private func pause(_ chat: String, _ reason: String, goal id: String? = nil) {
+    func interrupted(chat: String, reason: String, goal: String) {
+        pause(chat, reason, goal: goal, notify: false)
+    }
+
+    private func pause(_ chat: String, _ reason: String, goal id: String? = nil, notify: Bool = true) {
         lock.lock()
         guard var goal = goals[chat], goal.status == .active, id == nil || goal.id == id else {
             lock.unlock()
@@ -704,7 +708,7 @@ public final class ChatGoals {
         saveLocked()
         lock.unlock()
         journal.log("goals", "chat \(chat): goal paused: \(reason)")
-        post(chat, CoreL10n.tr("chatGoals.goal.paused", CoreL10n.argument(reason)))
+        if notify { post(chat, CoreL10n.tr("chatGoals.goal.paused", CoreL10n.argument(reason))) }
         announce(goal)
     }
 

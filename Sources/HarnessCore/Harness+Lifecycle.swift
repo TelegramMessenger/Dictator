@@ -126,6 +126,8 @@ extension Harness {
 
     func saveProvisionedSnapshot(installed: [HarnessPlugin], pending: [String]) throws {
         try Harness.replace(paths.baseDisk, with: paths.disk)
+        PluginInstallCheckpoint(target: paths.baseDisk).discard()
+        PluginInstallCheckpoint(target: paths.disk).discard()
         try? FileManager.default.removeItem(at: paths.plugins)
         if !installed.isEmpty {
             var store = PluginStore()
@@ -546,7 +548,7 @@ extension Harness {
             proxy.gmailConnector = GmailConnector(isConfigured: { [weak self] in self?.gmail.isConfigured ?? false }, isSignedIn: { [weak self] in self?.gmail.isSignedIn ?? false }, signIn: { [weak self] in self?.signInGmailInBackground() })
             proxy.loops = loops
             proxy.tools.register("memory", AccountMemoryTools { [weak self] tool in
-                guard let self, let origin = self.tasks.reportChat(tool: tool), let chat = self.telegramAccountChat(origin) else { return nil }
+                guard let self, let origin = self.tasks.accountChat(tool: tool), let chat = self.telegramAccountChat(origin) else { return nil }
                 let store = self.accountMemories.store(chat: chat)
                 return MemoryToolHandler(memory: store.memory, deep: store.deep) { [weak self] in
                     self?.reviewMemory(store.memory, usage: store.usage) ?? .failure(HarnessFailure("the agent isn't running"))
@@ -1331,6 +1333,9 @@ extension Harness {
             switch result {
             case .success:
                 if transaction != nil {
+                    for target in targets {
+                        PluginInstallCheckpoint(target: target, plugins: [plugin]).discard()
+                    }
                     self.pendingDiskPlugins.installed([plugin.id])
                 }
                 self.journal.log("plugin", "\(plugin.name) installed")
@@ -1339,7 +1344,11 @@ extension Harness {
                 self.journal.log("plugin", "\(plugin.name) install \(error is VMStopRequested ? "stopped" : "cancelled")")
                 self.setPhase(self.idlePhase)
             case let .failure(error):
-                self.journal.log("plugin", "\(plugin.name) failed: \(error)")
+                if case let .provisioning(message) = error as? HarnessError {
+                    self.journal.log("plugin", "\(plugin.name) failed: \(Harness.pluginFailureReason(message))")
+                } else {
+                    self.journal.log("plugin", "\(plugin.name) failed: \(error)")
+                }
                 self.setPhase(.failed, "\(plugin.name): \(Harness.pluginInstallFailure(error))")
             }
             finish(result)
@@ -1359,12 +1368,33 @@ extension Harness {
     }
 
     static func pluginFailureReason(_ message: String) -> String {
-        guard message.hasPrefix(GuestScripts.provisionFailed) else {
+        let lines = message.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        guard let marker = lines.first(where: { $0.hasPrefix(GuestScripts.provisionFailed) }) else {
             return message
         }
-        var reason = message.dropFirst(GuestScripts.provisionFailed.count).drop { $0 == " " }
+        var reason = marker.dropFirst(GuestScripts.provisionFailed.count).drop { $0 == " " }
         if let colon = reason.range(of: ": "), !reason[..<colon.lowerBound].contains(" ") {
             reason = reason[colon.upperBound...]
+        }
+        let diagnostics = lines.map { $0 == marker ? String(reason) : $0 }
+        for (index, line) in diagnostics.enumerated() {
+            if line.range(of: #"^Err:\d+ https?://"#, options: .regularExpression) != nil {
+                if !line.contains(" — "), index + 1 < diagnostics.count, lines[index + 1] != marker {
+                    let detail = diagnostics[index + 1]
+                    if detail.range(of: #"^(Err:|[EWN]:|Hit:|Get:|Ign:)"#, options: .regularExpression) == nil {
+                        return "\(line) — \(detail)"
+                    }
+                }
+                return line
+            }
+            if line.range(of: #"^[EW]: Failed to fetch https?://"#, options: .regularExpression) != nil {
+                return line
+            }
+            if line.range(of: #"\b(?:HTTP (?:Error )?[45]\d\d|[45]\d\d (?:Client|Server) Error)\b"#, options: .regularExpression) != nil {
+                return line
+            }
         }
         return reason.isEmpty ? CoreL10n.tr("plugin.installerStopped") : String(reason)
     }
@@ -1470,6 +1500,7 @@ extension Harness {
             return
         }
         let target = targets[index]
+        let checkpoint = PluginInstallCheckpoint(target: target, plugins: plugins)
         let log = paths.root.appendingPathComponent("plugin-install-\(UUID().uuidString).log")
         var created: HarnessVirtualMachine?
         var stopTimer: DispatchWorkItem?
@@ -1482,7 +1513,7 @@ extension Harness {
         do {
             let config = HarnessResources.setup(try loadConfig(), plugins: plugins)
             try? FileManager.default.removeItem(at: paths.maintenanceDisk)
-            try FileManager.default.copyItem(at: target, to: paths.maintenanceDisk)
+            try FileManager.default.copyItem(at: checkpoint.resumeSource(), to: paths.maintenanceDisk)
             let proxy = ProxyServer(config: config, llmKey: nil, agentAPIKey: Harness.randomKey(), journal: journal, usageURL: nil)
             proxy.models = memoryModels
             proxy.resolvesGuestNames = true
@@ -1528,12 +1559,20 @@ extension Harness {
                     completion(.failure(interrupted))
                     return
                 }
+                if error == nil && (result?.hasPrefix(GuestScripts.provisionFailed) == true || (succeeded && whisper != nil)) {
+                    do {
+                        try checkpoint.save(self.paths.maintenanceDisk, keepingPrepared: succeeded)
+                    } catch {
+                        self.journal.log("plugin", "couldn't save install progress for \(target.lastPathComponent): \(error)")
+                    }
+                }
                 if succeeded {
                     do {
                         if let whisper {
                             try whisper.replace(target, with: self.paths.maintenanceDisk)
                         } else {
                             try Harness.replace(target, with: self.paths.maintenanceDisk)
+                            checkpoint.discard()
                         }
                         try? FileManager.default.removeItem(at: log)
                     } catch {
@@ -1568,6 +1607,56 @@ extension Harness {
             try? FileManager.default.removeItem(at: paths.maintenanceDisk)
             completion(.failure(error))
         }
+    }
+}
+
+struct PluginInstallCheckpoint {
+    let target: URL
+    let disk: URL
+    private let stamp: URL
+    private let key: String?
+
+    init(target: URL, plugins: [HarnessPlugin] = []) {
+        self.target = target
+        disk = target.appendingPathExtension("plugin-install")
+        stamp = disk.appendingPathExtension("stamp")
+        let signatures = plugins.map(HarnessPlugins.signature).joined(separator: ",")
+        key = Harness.fileStamp(target).map { "\($0)|\(signatures)" }
+    }
+
+    func resumeSource() -> URL {
+        if let key, (try? String(contentsOf: stamp, encoding: .utf8)) == key,
+           FileManager.default.fileExists(atPath: disk.path) {
+            return disk
+        }
+        discard()
+        return target
+    }
+
+    func save(_ prepared: URL, keepingPrepared: Bool) throws {
+        guard let key else { return }
+        let fileManager = FileManager.default
+        discard()
+        do {
+            if keepingPrepared {
+                do {
+                    try fileManager.linkItem(at: prepared, to: disk)
+                } catch {
+                    try fileManager.copyItem(at: prepared, to: disk)
+                }
+            } else {
+                try fileManager.moveItem(at: prepared, to: disk)
+            }
+            try key.write(to: stamp, atomically: true, encoding: .utf8)
+        } catch {
+            discard()
+            throw error
+        }
+    }
+
+    func discard() {
+        try? FileManager.default.removeItem(at: stamp)
+        try? FileManager.default.removeItem(at: disk)
     }
 }
 

@@ -1262,6 +1262,12 @@
 "agentLink.notConnected" = "the VM is not running";
 "agentLink.notReady" = "the agent is still starting";
 "agentLink.transport" = "connection to the agent failed: %1$@";
+"turn.continue" = "The reply was interrupted. Completed steps: %1$@. Send /continue to resume from the last safe step.";
+"turn.retry" = "The model stopped responding. Send your message again.";
+"turn.expired" = "There is no interrupted turn to continue in this session. Check what was completed before starting again.";
+"command.help.quiet" = "/quiet on|off: hide or show ordinary progress in this chat";
+"turn.quietOn" = "Quiet view is on. Confirmations and security warnings remain visible. Send /quiet off to show progress.";
+"turn.quietOff" = "Progress is visible. Send /quiet on to hide ordinary steps.";
 "agentLink.error" = "the agent returned %1$@: %2$@";
 "agentLink.stopped" = "stopped";
 "command.automation.background.tasks.are.not.available" = "Background tasks are not available.";
@@ -1457,8 +1463,10 @@
 "agentUpdate.reason.to.stop.after.the.update" = "to stop after the update (%1$@)";
 "agentUpdate.reason.to.start" = "to start (%1$@)";
 "agentUpdate.reason.to.start.the.update" = "to start the update";
+"agentUpdate.reason.releaseUnavailable" = "the download check (GitHub could not find the release or one of its files. Try again later)";
 "agentUpdate.reason.the.update.command.exit" = "the update command (exit %1$@)";
 "agentUpdate.reason.the.update.command.which.didn.t.finish.in" = "the update command, which didn't finish in %1$@ minutes";
+"agentUpdate.reason.the.update.command.made.no.progress.for" = "the update command, which made no progress for %1$@ minutes";
 "agentUpdate.reason.the.version.check.hermes.didn.t.answer" = "the version check (Hermes didn't answer)";
 "agentUpdate.reason.the.version.check.it.reports" = "the version check (it reports %1$@)";
 "agentUpdate.reason.the.tools.check.missing" = "the tools check (missing %1$@)";

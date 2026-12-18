@@ -338,10 +338,9 @@ final class RootScriptTemporaryPathTests: XCTestCase {
 
     func testMemoryInstallWorksInARootOnlyFolder() {
         let script = HarnessPlugins.memory.installScript
-        XCTAssertTrue(script.contains("uvwork=/var/lib/harness/hindsight-install"))
-        XCTAssertTrue(script.contains("rm -rf \"$uvwork\"\n"))
-        XCTAssertTrue(script.contains("install -d -m 700 -o root -g root \"$uvwork\""))
-        XCTAssertTrue(script.contains("UV_CACHE_DIR=\"$uvwork/cache\""))
+        XCTAssertTrue(script.contains("model_stage=/var/lib/harness/memory-model-download"))
+        XCTAssertTrue(script.contains("install -d -m 700 -o root -g root \"$model_stage\""))
+        XCTAssertTrue(GuestPluginInstall.script.contains("mktemp -d /run/harness-plugin.XXXXXXXX"))
     }
 
     func testTheAgentInstallerIsDownloadedIntoAFreshRootFolder() {

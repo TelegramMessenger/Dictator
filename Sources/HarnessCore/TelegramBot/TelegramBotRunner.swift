@@ -62,6 +62,8 @@ public struct TelegramBotStatus: Equatable {
     public var guest: Bool?
     public var inlineFeedback = false
     public var pairingBurned = false
+    public var disconnectedSince: Date?
+    public var connected: Bool { enabled && state == .polling && disconnectedSince == nil }
     public var conflict: Date?
     public var topics: TelegramBotTopics?
     public var topicsBusy = false
@@ -127,6 +129,10 @@ public final class TelegramBotRunner {
         return chats.contains(key) || isSingleUse(key) || isGroupChat(key) || isTopicChat(key)
     }
 
+    public static func isOwnerPrivateChat(_ key: String) -> Bool {
+        return key == chat || isTopicChat(key)
+    }
+
     public static func isOwnerSession(_ key: String) -> Bool {
         return key == chat || isGroupChat(key) || isTopicChat(key)
     }
@@ -169,11 +175,14 @@ public final class TelegramBotRunner {
     private var inlineRefusals = TelegramBotRefusals()
     private var guestRefusals = TelegramBotRefusals()
     private var pressRefusals = TelegramBotRefusals()
+    private var pressModeRequested: Date?
+    static let pressModeRetry: TimeInterval = 60
     private var suspicious = TelegramBotSecurityThrottle()
     private var turnRunning = false
     private var halted = false
     private var upcoming: String?
     private var conflictExplained = false
+    private var outage: (start: Date, firstFailure: String)?
     private var pollStarted: Date?
     private var lastPolled: Date?
     public var serverlessConsent: TelegramBotServerlessConsent?
@@ -278,6 +287,7 @@ public final class TelegramBotRunner {
         status.enabled = settings.enabled
         status.hasToken = token != nil
         status.state = machine.state
+        status.disconnectedSince = outage?.start
         status.bot = bot?.username
         status.error = machine.lastError == nil ? nil : displayError?.localizedDescription ?? machine.lastError
         status.owner = owner
@@ -589,7 +599,7 @@ public final class TelegramBotRunner {
     public func ask(_ ask: TelegramBotAsk, timeout: TimeInterval = TelegramBotConfirm.timeout, onAnswer: @escaping (TelegramBotConfirm.Answer) -> Bool, onUnposted: @escaping () -> Void = {}) -> TelegramBotRemoteAsk? {
         condition.lock()
         let eligible = ask.kind == TelegramBotConfirm.website || (turnRunning && !(activeChat.map(TelegramBotRunner.isSingleUse) ?? false))
-        guard TelegramBotConfirm.allowsRemote(ask.kind), eligible, machine.isRunning, let target = owner, ask.account == nil || ask.account == target.userId, let token else {
+        guard TelegramBotConfirm.allowsRemote(ask.kind), eligible, machine.isRunning, let target = owner, ask.account.map({ String($0) == TelegramAccount.accountId(botUserId: target.userId) }) ?? true, let token else {
             condition.unlock()
             return nil
         }
@@ -701,10 +711,23 @@ public final class TelegramBotRunner {
             condition.unlock()
             return
         }
-        guard callback.chat == target.chatId, let parsed = TelegramBotConfirm.parse(callback.data), let pending = asks[parsed.token], pending.outcome == nil, !pending.answering, pending.owner == target, pending.message != nil, pending.message == callback.message, now() < pending.expires else {
+        let parsed = TelegramBotConfirm.parse(callback.data)
+        let waiting = parsed.flatMap { asks[$0.token] }
+        let refusal = TelegramBotRunner.refusal(callback, pending: waiting, owner: target, now: now())
+        guard refusal == nil, let parsed, let pending = waiting else {
+            let repair = callback.chat == nil && callback.inlineMessage != nil && pressModeRequested.map { now().timeIntervalSince($0) >= TelegramBotRunner.pressModeRetry } ?? true
+            if repair {
+                pressModeRequested = now()
+            }
+            let current = generation
             condition.unlock()
-            journal.log("telegram-bot", "a button press came for a question that isn't waiting any more")
+            journal.log("telegram-bot", "a button press came for a question that isn't waiting any more\(refusal.map { " (\($0))" } ?? "")")
             api.answerCallbackQuery(callback.id, text: TelegramBotConfirm.expiredAnswer)
+            if repair {
+                outbox.async { [weak self] in
+                    self?.requestPressesWithMessages(api: api, generation: current)
+                }
+            }
             return
         }
         let answer: TelegramBotConfirm.Answer = parsed.answer == .always && pending.ask.always == nil ? .approve : parsed.answer
@@ -739,6 +762,41 @@ public final class TelegramBotRunner {
         }
     }
 
+    static func refusal(_ callback: TelegramBotCallback, pending: PendingAsk?, owner target: TelegramBotOwner, now moment: Date) -> String? {
+        guard callback.chat == target.chatId else {
+            guard callback.chat == nil else {
+                return "chat: the press came from another chat"
+            }
+            return callback.inlineMessage == nil ? "chat: the press came without its message" : "chat: the press came with an inline message id instead of its message"
+        }
+        guard let pending else {
+            return "token: no question has this button"
+        }
+        guard pending.outcome == nil, !pending.answering else {
+            return "state: the question is answered already"
+        }
+        guard moment < pending.expires else {
+            return "state: the question expired"
+        }
+        guard pending.owner == target else {
+            return "owner: the question was asked of an earlier pairing"
+        }
+        guard let message = pending.message else {
+            return "message: the question's card isn't posted yet"
+        }
+        guard message == callback.message else {
+            return "message: the press came from another message"
+        }
+        return nil
+    }
+
+    private func requestPressesWithMessages(api: TelegramBotAPI, generation current: Int) {
+        guard isRunning(generation: current) else { return }
+        if case let .failure(error) = api.setMySettings(callbackQueryMode: TelegramBotAPI.callbackQueryMode) {
+            journal.log("telegram-bot", "couldn't ask Telegram to send button presses with their message: \(error.description)")
+        }
+    }
+
     private func loadLocked() {
         guard !loaded else { return }
         loaded = true
@@ -758,6 +816,7 @@ public final class TelegramBotRunner {
     private func startLocked() {
         generation += 1
         album = nil
+        endOutage("stopped")
         machine.handle(.stop, now: now(), backoff: backoff)
         machine.handle(.start, now: now(), backoff: backoff)
         transport.cancelAll()
@@ -774,6 +833,7 @@ public final class TelegramBotRunner {
     private func stopLocked() {
         generation += 1
         album = nil
+        endOutage("stopped")
         machine.handle(.stop, now: now(), backoff: backoff)
         transport.cancelAll()
         condition.broadcast()
@@ -801,6 +861,7 @@ public final class TelegramBotRunner {
                     _ = condition.wait(until: until)
                 } else {
                     machine.handle(.elapsed, now: now(), backoff: backoff)
+                    notify()
                 }
             case .validating:
                 condition.unlock()
@@ -810,9 +871,11 @@ public final class TelegramBotRunner {
                 switch result {
                 case let .success(user):
                     bot = user
+                    endOutage("recovered")
                     machine.handle(.validated, now: now(), backoff: backoff)
                     journal.log("telegram-bot", "connected as @\(user.username ?? String(user.id))\(user.supportsInline == true ? ", inline mode on" : "")\(user.supportsGuest == true ? ", guest mode on" : "")\(user.canJoinGroups == false ? ", groups not allowed in @BotFather" : "")")
                     outbox.async { [weak self] in
+                        self?.requestPressesWithMessages(api: api, generation: current)
                         self?.registerCommands(api: api, generation: current)
                     }
                 case .failure(.cancelled):
@@ -835,15 +898,21 @@ public final class TelegramBotRunner {
                 switch result {
                 case let .success(updates):
                     let wasRetrying = machine.lastError != nil
+                    endOutage("recovered")
                     machine.handle(.polled, now: now(), backoff: backoff)
                     conflictExplained = false
                     lastPolled = now()
-                    if let last = updates.compactMap(TelegramBotInbox.updateId).max(), last >= (settings.offset ?? 0) {
-                        settings.offset = last + 1
-                        saveLocked()
-                    }
                     let shown = (pairing.code, pairing.burned)
-                    var effects = updates.flatMap { effectsLocked(for: $0) }
+                    let batch = updates.compactMap { update in
+                        TelegramBotInbox.updateId(update).map { ($0, update) }
+                    }.sorted { $0.0 < $1.0 }
+                    let restarted = (batch.last?.0).map { $0 < (offset ?? 0) } ?? false
+                    var next = restarted ? nil : offset
+                    var effects: [Effect] = []
+                    for (id, update) in batch where id >= (next ?? 0) && id < Int64.max {
+                        effects += effectsLocked(for: update)
+                        next = id + 1
+                    }
                     if let album, now().timeIntervalSince(album.last) >= albumWait {
                         effects += flushAlbumLocked()
                     }
@@ -854,6 +923,10 @@ public final class TelegramBotRunner {
                     }
                     perform(effects, api: api, generation: current)
                     condition.lock()
+                    if token == self.token, next != offset {
+                        settings.offset = next
+                        saveLocked()
+                    }
                 case .failure(.cancelled):
                     continue
                 case let .failure(error):
@@ -893,6 +966,13 @@ public final class TelegramBotRunner {
         }
     }
 
+    private func endOutage(_ outcome: String) {
+        guard let outage else { return }
+        self.outage = nil
+        let duration = max(0, now().timeIntervalSince(outage.start))
+        journal.log("telegram-bot", "outage started \(outage.start.ISO8601Format()), \(outcome) after \(String(format: "%.1f", duration)) s (\(machine.attempt) failures). \(outage.firstFailure)")
+    }
+
     private func report(_ error: TelegramBotAPIError, api method: String) {
         displayError = error
         if case .conflict = error {
@@ -900,8 +980,11 @@ public final class TelegramBotRunner {
         }
         if error.isTransient {
             machine.handle(.transient(error), now: now(), backoff: backoff)
-            journal.log("telegram-bot", "\(method) failed (attempt \(machine.attempt)): \(error.description)")
+            if outage == nil {
+                outage = (now(), "\(method): \(error.description)")
+            }
         } else {
+            endOutage("stopped")
             machine.handle(.rejected(error.description), now: now(), backoff: backoff)
             journal.log("telegram-bot", "\(method) failed; the bot stops until the token or the switch changes: \(error.description)")
         }
@@ -1537,6 +1620,7 @@ extension TelegramBotRunner {
         if case .backoff = machine.state {
             _ = machine.handle(.elapsed, now: now(), backoff: backoff)
             condition.broadcast()
+            notify()
         }
         condition.unlock()
     }

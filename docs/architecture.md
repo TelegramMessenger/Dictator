@@ -171,6 +171,10 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
     hours: after 170 s the desk answers `waiting` instead of `expired`, Telegram asks again with `resume: true` (same
     question, never posted twice), and a tap made in between is handed to the next poll. The agent's tool call has
     already returned `awaiting_approval` by then; Telegram runs the request and tells the agent when the user answers.
+    A press counts only from the owner, in the owner's chat, on that question's own card, once and before it expires.
+    When the bot connects, Dictator sets its `callback_query_mode` to `default`, so a press on the bot's own message
+    carries that message; a press that still arrives with only an `inline_message_id` makes Dictator set it again (at
+    most once a minute). The journal line for a refused press names the check that failed, without ids.
   - Every Mac confirmation except the Accessibility prompt and a combined guard card has an **Always** checkbox. Allow
     with it ticked answers yes from then on, Don't Allow answers no (`RememberedAnswers`, `remembered-answers.json`;
     MCP tools keep both answers as the tool's Allow or Never rule in Plugins, where the user sees and changes them, and

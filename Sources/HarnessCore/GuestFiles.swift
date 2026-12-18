@@ -412,6 +412,8 @@ def call_harness(action, arguments):
         if fence.isalnum():
             text = "<data_%s>\n%s\n</data_%s>" % (fence, text, fence)
         return True, text
+    if SERVICE == "macmcp" and action == "call_mac_tool" and isinstance(payload.get("mac_tool_status"), str):
+        return True, json.dumps({"status": payload["mac_tool_status"], "message": payload["error"]}, ensure_ascii=False)
     return False, str(payload.get("error") or "failed")
 
 

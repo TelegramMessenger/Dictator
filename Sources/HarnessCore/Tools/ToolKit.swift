@@ -48,12 +48,17 @@ public struct ToolService {
 
 public struct ToolReply {
     public var body: [String: Any]
+    private(set) var isPending = false
 
     public static func ok(_ result: Any, _ extra: [String: Any] = [:]) -> ToolReply {
         var body = extra
         body["ok"] = true
         body["result"] = result
         return ToolReply(body: body)
+    }
+
+    static func pending(_ result: [String: Any]) -> ToolReply {
+        return ToolReply(body: ["ok": true, "result": result], isPending: true)
     }
 
     public static func fail(_ message: String) -> ToolReply {
@@ -195,7 +200,7 @@ public final class ToolRouter {
         }
         return (fallback, fallback == InjectionGuard.unattributed ? nil : fallback)
     }
-    public static let hostOnlyParameters: Set<String> = [InjectionGuard.taintedParameter, InjectionGuard.saidParameter, InjectionGuard.sourceParameter, InjectionGuard.hostRunParameter, "_host", RedirectGates.parameter]
+    public static let hostOnlyParameters: Set<String> = [InjectionGuard.taintedParameter, InjectionGuard.saidParameter, InjectionGuard.sourceParameter, InjectionGuard.hostRunParameter, MacToolRequests.sessionParameter, "_host", RedirectGates.parameter]
 
     public init() {}
 
@@ -246,7 +251,10 @@ public final class ToolRouter {
         }
         let started = Date()
         guard let guardian, !fromUser else {
-            let trusted: [String: Any] = InjectionGuard.needsHostTrust(service: service, tool: tool) ? [InjectionGuard.hostRunParameter: ClaudeCodeTrust.owner.rawValue] : [:]
+            var trusted: [String: Any] = InjectionGuard.needsHostTrust(service: service, tool: tool) ? [InjectionGuard.hostRunParameter: ClaudeCodeTrust.owner.rawValue] : [:]
+            if service == "macmcp", tool == "call_mac_tool", !fromUser {
+                trusted[MacToolRequests.sessionParameter] = ToolCallScope.current?.pinned ?? InjectionGuard.unattributed
+            }
             let reply = handler.call(tool, body: ToolRouter.marked(ToolSchemas.fit(body, tool: tool, in: spec), trusted))
             onCall?(service, tool, Date().timeIntervalSince(started), reply)
             return reply
@@ -273,6 +281,9 @@ public final class ToolRouter {
             extra[InjectionGuard.sourceParameter] = guardian.source(session: session)
         } else if InjectionGuard.needsHostTrust(service: service, tool: tool) {
             extra[InjectionGuard.hostRunParameter] = guardian.hostRunTrust(sessions: [session] + (caller.exact ? [] : busy)).rawValue
+        }
+        if service == "macmcp", tool == "call_mac_tool" {
+            extra[MacToolRequests.sessionParameter] = session
         }
         var redirectGate: String?
         if service == "web", tool == "web_fetch" || tool == "web_download", session == InjectionGuard.unattributed || guardian.isTainted(session) {
@@ -303,7 +314,7 @@ public final class ToolRouter {
         } else {
             reply = handler.call(tool, body: marked)
         }
-        var effect = guardian.effect(service: service, tool: tool)
+        var effect = reply.isPending ? InjectionGuard.Effect.none : guardian.effect(service: service, tool: tool)
         if scoped, let checked = guardian.scopedReply(session: session, service: service, tool: tool, reply: reply) {
             reply = checked
             effect = InjectionGuard.Effect(privateData: false, outside: true)

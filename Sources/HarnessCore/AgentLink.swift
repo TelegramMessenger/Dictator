@@ -161,6 +161,7 @@ public final class AgentLink {
     private var stopEpochs: [String: Int] = [:]
     public let identity = UUID().uuidString
     private var activeTurns: Set<String> = []
+    private var checkpoints: [String: TurnCheckpoint] = [:]
     private var asking: Set<String> = []
     private var lastUse = ProcessInfo.processInfo.systemUptime
 
@@ -865,7 +866,7 @@ public final class AgentLink {
         onHandOff?(parent, child)
     }
 
-    public func message(chat: String, text: String, memoryText: String? = nil, remember: Bool = true, record: Bool = true, history: [ChatTurn] = [], lane: AgentLane? = nil, temporary: Bool = false, onDelta: ((String) -> Void)? = nil, onProgress: (([String: Any]) -> Void)? = nil, onQueued: ((Int) -> Void)? = nil, onStarted: (() -> Void)? = nil, begins: (() -> Bool)? = nil) throws -> AgentReply {
+    public func message(chat: String, text: String, memoryText: String? = nil, remember: Bool = true, record: Bool = true, history: [ChatTurn] = [], lane: AgentLane? = nil, temporary: Bool = false, continuing: Bool = false, onDelta: ((String) -> Void)? = nil, onProgress: (([String: Any]) -> Void)? = nil, onQueued: ((Int) -> Void)? = nil, onStarted: (() -> Void)? = nil, begins: (() -> Bool)? = nil) throws -> AgentReply {
         TurnClock.note(chat)
         lock.lock()
         let lane = AgentLink.lanesAllowed(rejectedAt: lanesRejectedAt) ? lane : nil
@@ -874,13 +875,13 @@ public final class AgentLink {
         let record = record && !temporary
         var retriedHistory = false
         do {
-            return try deliver(chat: chat, text: text, memoryText: memoryText, remember: remember, record: record, history: history, lane: lane, temporary: temporary, onQueued: onQueued, onStarted: onStarted, onDelta: onDelta, onProgress: onProgress, begins: begins, onHistoryRetry: { retriedHistory = true })
+            return try deliver(chat: chat, text: text, memoryText: memoryText, remember: remember, record: record, history: history, lane: lane, temporary: temporary, continuing: continuing, onQueued: onQueued, onStarted: onStarted, onDelta: onDelta, onProgress: onProgress, begins: begins, onHistoryRetry: { retriedHistory = true })
         } catch let AgentLinkError.agent(status, message) where !retriedHistory && lane != nil && AgentLink.rejectsLanes(status: status, message: message) {
             lock.lock()
             lanesRejectedAt = Date()
             lock.unlock()
             journal.log("agent", "chat \(chat): the agent refused the \(lane?.rawValue ?? "") lane (\(message)); sending on the default route, lanes stay off for \(Int(AgentLink.laneCooldown / 60)) minutes")
-            return try deliver(chat: chat, text: text, memoryText: memoryText, remember: remember, record: record, history: history, lane: nil, temporary: temporary, onQueued: onQueued, onStarted: onStarted, onDelta: onDelta, onProgress: onProgress, begins: begins)
+            return try deliver(chat: chat, text: text, memoryText: memoryText, remember: remember, record: record, history: history, lane: nil, temporary: temporary, continuing: continuing, onQueued: onQueued, onStarted: onStarted, onDelta: onDelta, onProgress: onProgress, begins: begins)
         }
     }
 
@@ -902,7 +903,7 @@ public final class AgentLink {
         return (status == 502 || status == 409) && message.contains("permission_denied")
     }
 
-    private func deliver(chat: String, text: String, memoryText: String? = nil, remember: Bool, record: Bool, history: [ChatTurn], lane: AgentLane?, temporary: Bool, onQueued: ((Int) -> Void)?, onStarted: (() -> Void)?, onDelta: ((String) -> Void)?, onProgress: (([String: Any]) -> Void)?, begins: (() -> Bool)? = nil, onHistoryRetry: (() -> Void)? = nil) throws -> AgentReply {
+    private func deliver(chat: String, text original: String, memoryText: String? = nil, remember: Bool, record: Bool, history: [ChatTurn], lane: AgentLane?, temporary: Bool, continuing: Bool, onQueued: ((Int) -> Void)?, onStarted: (() -> Void)?, onDelta: ((String) -> Void)?, onProgress: (([String: Any]) -> Void)?, begins: (() -> Bool)? = nil, onHistoryRetry: (() -> Void)? = nil) throws -> AgentReply {
         guard isReady else { throw AgentLinkError.agentNotReady }
         if remember {
             lock.lock()
@@ -936,16 +937,28 @@ public final class AgentLink {
                 throw AgentLinkError.cancelled
             }
             let existing = sessions.session(for: chat)
+            let prior = lock.withLock { checkpoints.removeValue(forKey: chat) }
             let sent = existing ?? AgentLink.mintSessionId()
+            let prompt: String
+            var checkpoint = TurnCheckpoint(session: sent)
+            if continuing {
+                guard let prior, prior.session == existing else {
+                    return AgentReply(text: CoreL10n.tr("turn.expired"), sessionId: existing)
+                }
+                checkpoint = prior
+                prompt = prior.instruction
+            } else {
+                prompt = original
+            }
             register(agentSession: sent, for: chat)
             let headers = [("X-Hermes-Session-Key", TelegramBotRunner.sessionKey(chat)), ("X-Hermes-Session-Id", sent)]
-            let userText = memoryText ?? text
+            let userText = memoryText ?? prompt
             var pendingNotes = takeNotes(for: chat)
             let seed = existing == nil ? AgentLink.seed(history) : nil
             if seed != nil, CustomAgents.groupChat(forSession: chat) != nil {
                 pendingNotes.removeAll(where: GroupTurn.isGroupNote)
             }
-            var content = pendingNotes.isEmpty ? text : "[Updates since the user's last message, already shown to them in the chat:\n\(pendingNotes.joined(separator: "\n\n"))]\n\n\(text)"
+            var content = pendingNotes.isEmpty ? prompt : "[Updates since the user's last message, already shown to them in the chat:\n\(pendingNotes.joined(separator: "\n\n"))]\n\n\(prompt)"
             if let seed {
                 content = seed + "\n\n" + content
                 journal.log("agent", "chat \(chat): new session seeded with \(history.count) messages from Telegram")
@@ -978,19 +991,33 @@ public final class AgentLink {
             let response: HTTPResponse
             let raw: String?
             let streamError: String?
+            var activeSession = sent
+            func interrupted(_ error: Error, session: String) -> Error {
+                let detail = String(describing: error)
+                guard !checkpoint.calls.isEmpty || TurnInterruption.isProviderFailure(detail) else { return error }
+                if !checkpoint.calls.isEmpty {
+                    checkpoint.session = session
+                    if sessions.session(for: chat) != session { sessions.set(session, for: chat) }
+                    lock.withLock { checkpoints[chat] = checkpoint }
+                }
+                return TurnInterruption(details: detail, completed: checkpoint.completed.count, canContinue: !checkpoint.calls.isEmpty)
+            }
             do {
                 let filter = SilentReplyFilter(forward: onDelta ?? { _ in })
                 if wasStopped(chat) {
                     throw AgentLinkError.cancelled
                 }
-                (response, raw, streamError) = try chatReply(headers: headers, text: content, onDelta: { filter.feed($0) }, onProgress: onProgress ?? { _ in }, cancelKey: chat, lane: lane, patient: true, onHistoryRetry: onHistoryRetry)
+                (response, raw, streamError) = try chatReply(headers: headers, text: content, onDelta: { filter.feed($0) }, onProgress: { progress in
+                    if progress["type"] as? String == "tool" { checkpoint.note(progress) }
+                    onProgress?(progress)
+                }, cancelKey: chat, lane: lane, patient: true, onSession: { activeSession = $0 }, onHistoryRetry: onHistoryRetry)
             } catch {
                 pendingNotes.forEach { addNote($0, for: chat) }
                 memoryLost?(chat)
                 if wasStopped(chat) {
                     throw AgentLinkError.cancelled
                 }
-                throw error
+                throw interrupted(error, session: activeSession)
             }
             if wasStopped(chat) {
                 throw AgentLinkError.cancelled
@@ -1000,8 +1027,9 @@ public final class AgentLink {
                 memoryLost?(chat)
                 if existing != nil && (response.status == 404 || response.status == 409) {
                     sessions.set(nil, for: chat)
+                    if continuing { return AgentReply(text: CoreL10n.tr("turn.expired"), sessionId: nil) }
                 }
-                throw AgentLinkError.agent(status: response.status, message: AgentLink.errorMessage(response.body))
+                throw interrupted(AgentLinkError.agent(status: response.status, message: AgentLink.errorMessage(response.body)), session: sent)
             }
             let echoed = response.header("X-Hermes-Session-Id").flatMap { $0.isEmpty ? nil : $0 }
             let sessionId: String? = echoed ?? sent
@@ -1014,9 +1042,9 @@ public final class AgentLink {
                     memoryLost?(chat)
                 }
             }
-            if let failure = streamError {
+            if let failure = streamError ?? raw.flatMap({ TurnInterruption.isNotice($0) ? $0 : nil }) {
                 memoryLost?(chat)
-                throw AgentLinkError.agent(status: 502, message: failure)
+                throw interrupted(AgentLinkError.agent(status: 502, message: failure), session: echoed ?? sent)
             }
             let media = AgentLink.mediaLines(raw ?? CoreL10n.tr("agentLink.historyMarker.repeated"))
             let text = SilentReplyFilter.isSilent(media.text) ? "" : media.text
@@ -1215,6 +1243,7 @@ public final class AgentLink {
                 raw.append(chunk)
             }
         }
+        if let onDelta { streamed?.flushText(onDelta) }
         response.body = raw
         return (response, streamed)
     }
@@ -1497,6 +1526,31 @@ final class SSEReply {
     private(set) var error: String?
     private(set) var finished = false
     private(set) var completionId: String?
+    private var collectingNotice = false
+    private var possibleNotice = ""
+
+    private func append(_ content: String, onDelta: (String) -> Void) {
+        if collectingNotice {
+            if let error, error.utf8.count < 4096 { self.error = error + content }
+            return
+        }
+        possibleNotice += content
+        let candidate = TurnInterruption.noticeCandidate(possibleNotice)
+        if candidate.hasPrefix(TurnInterruption.noticePrefix) {
+            collectingNotice = true
+            error = possibleNotice
+            possibleNotice = ""
+        } else if !TurnInterruption.noticePrefix.hasPrefix(candidate) || possibleNotice.utf8.count > 512 {
+            flushText(onDelta)
+        }
+    }
+
+    func flushText(_ onDelta: (String) -> Void) {
+        guard error == nil, !possibleNotice.isEmpty else { return }
+        text += possibleNotice
+        onDelta(possibleNotice)
+        possibleNotice = ""
+    }
 
     func feed(_ data: Data, onDelta: (String) -> Void, onProgress: (([String: Any]) -> Void)? = nil, onId: ((String) -> Void)? = nil) {
         pending.append(data)
@@ -1514,6 +1568,7 @@ final class SSEReply {
             guard line.hasPrefix("data:") else { continue }
             let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
             if payload == "[DONE]" {
+                flushText(onDelta)
                 finished = true
                 continue
             }
@@ -1522,19 +1577,27 @@ final class SSEReply {
                 completionId = id
                 onId?(id)
             }
-            if let event {
+            if let event, event != "error" {
+                if event == "hermes.status", let detail = object["text"] as? String, TurnInterruption.isNotice(detail) {
+                    error = detail
+                    continue
+                }
                 if let progress = SSEReply.progress(event: event, object), let onProgress {
                     onProgress(progress)
                 }
                 continue
             }
-            if let failure = object["error"] {
-                error = (failure as? [String: Any])?["message"] as? String ?? failure as? String ?? "the agent failed"
+            if let failure = object["error"] ?? (event == "error" ? object["message"] : nil) {
+                let detail = (failure as? [String: Any])?["message"] as? String ?? failure as? String ?? "the agent failed"
+                if let prior = error, !detail.contains(prior) {
+                    error = prior.contains(detail) ? prior : prior + "\n" + detail
+                } else {
+                    error = detail
+                }
                 continue
             }
             guard let choices = object["choices"] as? [[String: Any]], let delta = choices.first?["delta"] as? [String: Any], let content = delta["content"] as? String, !content.isEmpty else { continue }
-            text += content
-            onDelta(content)
+            append(content, onDelta: onDelta)
         }
     }
 
@@ -1547,6 +1610,9 @@ final class SSEReply {
             var progress: [String: Any] = ["type": "tool", "id": id, "status": status]
             if let tool = object["tool"] as? String {
                 progress["tool"] = tool
+            }
+            for flag in ["kind", "warning", "security", "confirmation"] where object[flag] != nil {
+                progress[flag] = object[flag]
             }
             if let emoji = object["emoji"] as? String, !emoji.isEmpty {
                 progress["emoji"] = emoji

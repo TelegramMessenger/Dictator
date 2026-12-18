@@ -898,7 +898,11 @@ public final class LocalAgentActionService {
             return !stopLoopIfUnavailable(client)
         }
         reportToolsIfNeeded(client: client)
-        let polled = client.nextAction(wait: 20)
+        lock.lock()
+        var accounts = Set(background.keys)
+        if let account { accounts.insert(account) }
+        lock.unlock()
+        let polled = client.nextAction(wait: 20, accounts: accounts)
         if case .success = polled {
             backoff.succeeded()
         }
