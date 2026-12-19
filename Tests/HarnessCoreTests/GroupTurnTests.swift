@@ -77,6 +77,51 @@ final class GroupTurnTests: XCTestCase {
         XCTAssertEqual(AgentGroups.addressees(members, text: "and you?", to: nil, replyTo: 99).ids, members.map(\.id))
     }
 
+    func testRepeatedFullNamesOnlyCallTheNamedMember() throws {
+        let hermes = FakeHermes()
+        hermes.answer = { _, _ in "Ready" }
+        let (server, _, members, group) = try setUp(hermes, names: ["Release", "Release manager", "Editor"], discuss: true, summary: true)
+        let text = "@Release manager check the build. @Release manager report back."
+        let response = groupsRequest(server, "POST", "/v1/groups/message", ["chat": "777", "group": group.id, "text": text])
+        XCTAssertEqual(response.status, 200)
+        XCTAssertEqual(hermes.requests.compactMap { who($0, members)?.id }, [members[1].id])
+    }
+
+    func testEachMentionUsesTheLongestWholeName() throws {
+        let store = CustomAgents(url: nil, journal: Journal(url: nil))
+        let members = try ["Build", "Build team", "Build team EU", "Editor"].map { try store.create(name: $0, instructions: "x").get() }
+        func targets(_ text: String) -> [Int] {
+            AgentGroups.addressees(members, text: text, to: nil, replyTo: members[3].id).ids
+        }
+        XCTAssertEqual(targets("@Build team @BUILD TEAM"), [members[1].id])
+        XCTAssertEqual(targets("@Build team EU,@Build team EU,@Build team EU"), [members[2].id])
+        XCTAssertEqual(targets("@Build team EU and @Build and @Build team EU"), [members[0].id, members[2].id])
+        XCTAssertEqual(targets("@Build team EU @Build team @Build"), members.prefix(3).map(\.id))
+        XCTAssertEqual(targets("🛠 @Editor, @Build team EU, @Build team EU"), [members[2].id, members[3].id])
+    }
+
+    func testQuotedMentionsStayInThePromptWithoutChoosingRecipients() throws {
+        let hermes = FakeHermes()
+        hermes.answer = { _, _ in "Ready" }
+        let (server, _, members, group) = try setUp(hermes)
+        let own = "@Mia check this"
+        let text = "> @all please review\n" + own
+        let response = groupsRequest(server, "POST", "/v1/groups/message", ["chat": "777", "group": group.id, "text": text, "own": own])
+        XCTAssertEqual(response.status, 200)
+        XCTAssertEqual(hermes.requests.compactMap { who($0, members)?.id }, [members[1].id])
+        let request = try XCTUnwrap(hermes.requests.first { who($0, members)?.id == members[1].id })
+        XCTAssertTrue(content(request).contains(text))
+    }
+
+    func testGroupMessageWithoutOwnWordsUsesTheSubmittedText() throws {
+        let hermes = FakeHermes()
+        hermes.answer = { _, _ in "Ready" }
+        let (server, _, members, group) = try setUp(hermes)
+        let response = groupsRequest(server, "POST", "/v1/groups/message", ["chat": "777", "group": group.id, "text": "[Build] @Mia please check"])
+        XCTAssertEqual(response.status, 200)
+        XCTAssertEqual(hermes.requests.compactMap { who($0, members)?.id }, [members[1].id])
+    }
+
     func testMemberHistoryNamesTheOtherAgents() throws {
         let history: [[String: Any]] = [["role": "summary", "text": "Earlier: Lisbon."], ["role": "user", "text": "plan it"], ["role": "assistant", "text": "Trains!", "agent": 3, "name": "Kai"], ["role": "assistant", "text": "Food!", "agent": 5, "name": "Mia"]]
         let turns = AgentGroups.history(history, for: 3)
