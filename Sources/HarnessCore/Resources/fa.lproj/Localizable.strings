@@ -1716,6 +1716,7 @@
 "diagnostic.automations.agent.was.removed" = "عامل شمارهٔ %1$@ حذف شد";
 "diagnostic.backgroundTasks.interrupted.by.restarts.times.start.it.again.if.it.is.still.needed" = "تعداد وقفه‌ها به‌دلیل راه‌اندازی مجدد: %1$@. اگر هنوز لازم است، کار را دوباره آغاز کنید.";
 "diagnostic.backgroundTasks.background.task.failed" = "**کار پس‌زمینه ناموفق بود:** %1$@\n\n%2$@";
+"diagnostic.backgroundTasks.couldn.t.save.the.background.task" = "ذخیرهٔ کار پس‌زمینه ممکن نشد";
 "diagnostic.backgroundTasks.no.background.task" = "کار پس‌زمینهٔ شمارهٔ %1$@ وجود ندارد";
 "diagnostic.backgroundTasks.background.task.is.still.running" = "کار پس‌زمینهٔ شمارهٔ %1$@ هنوز در حال اجراست";
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "عامل %1$@ که این کار به او واگذار شده بود دیگر وجود ندارد؛ کار را با عامل دیگری آغاز کنید";

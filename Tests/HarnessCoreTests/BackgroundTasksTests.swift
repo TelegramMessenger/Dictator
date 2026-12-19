@@ -529,6 +529,52 @@ final class BackgroundTasksTests: WidgetCompilerTestCase {
         XCTAssertEqual(tasks.all.last?.status, .stopped)
     }
 
+    func testAJobMustBeSavedBeforeItRuns() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        let hermes = FakeHermes()
+        let link = AgentLink(apiKey: "test", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        XCTAssertTrue(link.waitUntilReady(timeout: 5))
+        let inbox = Inbox()
+        let tasks = BackgroundTasks(url: url, journal: Journal(url: nil), link: { link }, isAppConnected: { true }, deliver: inbox.deliver)
+
+        XCTAssertThrowsError(try tasks.start(title: "Build", prompt: "Build sample", chat: "42").get())
+        XCTAssertTrue(tasks.all.isEmpty)
+        XCTAssertTrue(inbox.messages.isEmpty)
+
+        try FileManager.default.removeItem(at: url)
+        let task = try tasks.start(title: "Build", prompt: "Build sample", chat: "42").get()
+        XCTAssertEqual(task.id, 1)
+        XCTAssertTrue(waitFor { tasks.task(id: task.id)?.status == .finished && !tasks.hasPendingDeliveries })
+        XCTAssertEqual(inbox.messages.count, 1)
+        XCTAssertEqual(hermes.requests.filter { $0.header("X-Hermes-Session-Key")?.hasPrefix("background-task-") == true }.count, 1)
+    }
+
+    func testFailedHandoffKeepsTheOriginalStopAndProgress() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let hermes = FakeHermes()
+        let link = AgentLink(apiKey: "test", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        XCTAssertTrue(link.waitUntilReady(timeout: 5))
+        let inbox = Inbox()
+        let tasks = BackgroundTasks(url: url, journal: Journal(url: nil), link: { link }, isAppConnected: { true }, deliver: inbox.deliver)
+        var stopped = false
+        let command = tasks.track(title: "Build", prompt: "Build sample", chat: "42", source: "Team", session: "42") { stopped = true }
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        tasks.noteTracked(command.id, step: ["type": "status", "text": "Building"])
+        XCTAssertThrowsError(try tasks.start(title: "Build", prompt: "Build sample", chat: "42").get())
+        XCTAssertEqual(tasks.all.map(\.id), [command.id])
+
+        try FileManager.default.removeItem(at: url)
+        tasks.flushSave()
+        let saved = BackgroundTasks(url: url, journal: Journal(url: nil), link: { link }, isAppConnected: { true }, deliver: inbox.deliver)
+        XCTAssertEqual(saved.task(id: command.id)?.transcript?.first?.text, "Building")
+        _ = try tasks.stop(id: command.id).get()
+        XCTAssertTrue(stopped)
+    }
+
     func testTasksSurviveARestartAndResumeWhenTheAgentIsBack() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("tasks-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

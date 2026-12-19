@@ -1716,6 +1716,7 @@
 "diagnostic.automations.agent.was.removed" = "Se eliminó el agente n.º %1$@";
 "diagnostic.backgroundTasks.interrupted.by.restarts.times.start.it.again.if.it.is.still.needed" = "Interrupciones por reinicios: %1$@. Inicia la tarea de nuevo si aún la necesitas.";
 "diagnostic.backgroundTasks.background.task.failed" = "**La tarea en segundo plano falló:** %1$@\n\n%2$@";
+"diagnostic.backgroundTasks.couldn.t.save.the.background.task" = "No se pudo guardar la tarea en segundo plano";
 "diagnostic.backgroundTasks.no.background.task" = "No existe la tarea en segundo plano n.º %1$@";
 "diagnostic.backgroundTasks.background.task.is.still.running" = "La tarea en segundo plano n.º %1$@ sigue en curso";
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "El agente %1$@ al que se delegó esta tarea ya no existe. Iníciala con otro agente";

@@ -1726,6 +1726,7 @@
 "diagnostic.automations.agent.was.removed" = "agent #%1$@ was removed";
 "diagnostic.backgroundTasks.interrupted.by.restarts.times.start.it.again.if.it.is.still.needed" = "Interrupted by restarts %1$@ times; start it again if it is still needed.";
 "diagnostic.backgroundTasks.background.task.failed" = "**Background task failed:** %1$@\n\n%2$@";
+"diagnostic.backgroundTasks.couldn.t.save.the.background.task" = "couldn't save the background task";
 "diagnostic.backgroundTasks.no.background.task" = "no background task #%1$@";
 "diagnostic.backgroundTasks.background.task.is.still.running" = "background task #%1$@ is still running";
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "%1$@ this job was delegated to no longer exists; start it again with another agent";
