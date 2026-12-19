@@ -210,7 +210,12 @@ The packages install with uv (`UV_HTTP_TIMEOUT=30`, three tries, a retry after 9
 their size as they arrive. Extraction calls go through the proxy on the fast lane
 (`harness-fast`). Conversations are sent in batches (4 turns, or after 10 minutes), saved facts mirror one document
 each, and with "Learn from how I use Telegram" on, a daily digest of which chats and features were opened (names and
-times, never message text) is added too. Hindsight turns them into dated facts, entities and observations. Every
+times, never message text) is added too.
+Turning off Deep Memory during a sync lets the current request finish and stops further batches.
+When you turn it back on, the next sync picks up pending items. Turning off usage learning also
+stops any remaining daily digests in the current sync.
+
+Hindsight turns these records into dated facts, entities and observations. Every
 message gets up to 6 matching ones within 1.5 seconds, `recall` returns them as `learned`, and `reflect_memory`
 reasons across all of them. The Mac stays the source of truth (`deep-memory.json` tracks what was sent): if the VM disk
 is reset, the bank is rebuilt from `memory.json`. The Memory page turns it off and on, shows what it learned and

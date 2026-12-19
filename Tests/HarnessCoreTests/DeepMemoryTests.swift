@@ -105,6 +105,58 @@ final class DeepMemoryTests: XCTestCase {
         XCTAssertEqual(accepted.count, chats.count, "every chat's turn arrives exactly once")
     }
 
+    func testPauseAndResumeAcrossDeepMemoryBatches() throws {
+        let count = DeepMemory.itemsPerRequest + 1
+        let start = Date(timeIntervalSince1970: 86400)
+        let memory = makeMemory(turns: (0..<count).map { ("chat-\($0)", start.addingTimeInterval(Double($0))) })
+        for index in 0..<count {
+            _ = try memory.remember("Sample fact \(index)", source: "test").get()
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let usage = UsageLog(url: nil, journal: Journal(url: nil), calendar: calendar, now: { start.addingTimeInterval(3 * 86400) })
+        usage.setEnabled(true)
+        usage.record([start, start.addingTimeInterval(86400)].map { UsageEvent(kind: .chat, name: "Sample", date: $0) })
+        for pauseAfter in 1...5 {
+            let server = FakeHindsight()
+            let deep = makeDeep(server)
+            server.reply = { [weak deep, weak server] call in
+                if call.path.hasSuffix("/memories"), server?.calls.filter({ $0.path.hasSuffix("/memories") }).count == pauseAfter {
+                    deep?.setPaused(true)
+                }
+                return (200, ["success": true])
+            }
+            XCTAssertNil(deep.sync(memory: memory, usage: usage, force: true).failureMessage)
+            XCTAssertTrue(deep.isPaused)
+            XCTAssertEqual(server.calls.filter { $0.path.hasSuffix("/memories") }.count, pauseAfter)
+            let requests = server.calls.count
+            XCTAssertFalse(deep.sync(memory: memory, usage: usage, force: true).didWork)
+            XCTAssertEqual(server.calls.count, requests)
+            deep.setPaused(false)
+            XCTAssertNil(deep.sync(memory: memory, usage: usage, force: true).failureMessage)
+            let documents = server.calls.flatMap { $0.body["items"] as? [[String: Any]] ?? [] }.compactMap { $0["document_id"] as? String }
+            XCTAssertEqual(documents.count, count * 2 + 2)
+            XCTAssertEqual(Set(documents).count, documents.count)
+        }
+    }
+
+    func testPausingBeforeARetryLeavesItAvailableOnResume() {
+        let server = FakeHindsight()
+        let deep = makeDeep(server)
+        let response = ["operations": [["id": "sample", "task_type": "retain", "error_message": "recovery attempts"]]]
+        server.reply = { [weak deep] call in
+            if call.path.contains("/operations?status=failed") {
+                deep?.setPaused(true)
+                return (200, response)
+            }
+            return (200, ["success": true])
+        }
+        XCTAssertEqual(deep.retryCrashedRetains(), 0)
+        deep.setPaused(false)
+        server.reply = { _ in (200, response) }
+        XCTAssertEqual(deep.retryCrashedRetains(), 1)
+    }
+
     func testBatchesStoppedByACrashAreRetriedOnce() {
         let server = FakeHindsight()
         server.reply = { call in
@@ -578,6 +630,23 @@ final class UsageLogTests: XCTestCase {
         XCTAssertEqual(log.digests(after: "2026-10-28").count, 0)
         log.setEnabled(false)
         XCTAssertEqual(log.count, 0)
+    }
+
+    func testDisablingUsageStopsPreparedDigests() {
+        let log = makeLog()
+        log.setEnabled(true)
+        log.record([1, 2, 3].map { UsageEvent(kind: .chat, name: "Sample", date: clock.addingTimeInterval(-86400 * Double($0))) })
+        XCTAssertEqual(log.digests(after: nil).count, 3)
+        let server = FakeHindsight()
+        server.reply = { call in
+            if call.path.hasSuffix("/memories") {
+                log.setEnabled(false)
+            }
+            return (200, ["success": true])
+        }
+        let deep = DeepMemory(stateURL: nil, journal: Journal(url: nil)) { try server.connect() }
+        _ = deep.sync(memory: UserMemory(url: nil, journal: Journal(url: nil)), usage: log, force: true)
+        XCTAssertEqual(server.calls.filter { $0.path.hasSuffix("/memories") }.count, 1)
     }
 
     func testDeepSyncSendsUsageDigestsOnce() {
