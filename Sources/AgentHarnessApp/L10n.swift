@@ -20,7 +20,7 @@ internal enum L10n {
         return result
     }
 
-    static let languages = ["en", "ru", "uk", "es", "it", "fa"]
+    static let languages = ["en", "ru", "uk", "es", "it", "fa", "zh-Hans"]
 
     static func resourceBundle(in application: Bundle) -> Bundle? {
         guard let url = application.resourceURL?.appendingPathComponent("AgentHarness_AgentHarnessApp.bundle") else { return nil }

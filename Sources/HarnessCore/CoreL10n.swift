@@ -13,7 +13,7 @@ public enum CoreL10n {
         return Message(english: string(key, language: "en", arguments: english), localized: string(key, language: language, arguments: localized))
     }
 
-    public static let languages = ["en", "ru", "uk", "es", "it", "fa"]
+    public static let languages = ["en", "ru", "uk", "es", "it", "fa", "zh-Hans"]
 
     public static func resourceBundle(in application: Bundle) -> Bundle? {
         guard let url = application.resourceURL?.appendingPathComponent("AgentHarness_HarnessCore.bundle") else { return nil }
