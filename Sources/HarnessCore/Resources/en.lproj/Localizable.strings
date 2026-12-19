@@ -1840,7 +1840,7 @@
 "diagnostic.AgentAvatar.avatar.must.be.emoji.palette.shape" = "avatar must be {\"emoji\", \"palette\", \"shape\"}";
 "diagnostic.AgentAvatar.the.avatar.needs.exactly.one.emoji" = "the avatar needs exactly one emoji";
 "diagnostic.AgentGroups.members.must.be.a.list.of.agent.ids" = "members must be a list of agent ids";
-"diagnostic.AgentGroups.there.is.no.agent.see.list.agents" = "there is no agent %1$@; see list_agents";
+"diagnostic.AgentGroups.single.member.match" = "expected one matching agent for %1$@; use an id from list_agents";
 "diagnostic.AgentGroups.a.group.needs.at.least.one.agent" = "a group needs at least one agent";
 "diagnostic.AgentGroups.a.group.has.at.most.agents" = "a group has at most %1$@ agents";
 "diagnostic.AgentGroups.an.agent.can.be.in.a.group.only.once" = "an agent can be in a group only once";

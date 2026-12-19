@@ -1830,7 +1830,7 @@
 "diagnostic.AgentAvatar.avatar.must.be.emoji.palette.shape" = "Аватар должен иметь вид {\"emoji\", \"palette\", \"shape\"}";
 "diagnostic.AgentAvatar.the.avatar.needs.exactly.one.emoji" = "В аватаре должен быть ровно один эмодзи";
 "diagnostic.AgentGroups.members.must.be.a.list.of.agent.ids" = "members должен быть списком идентификаторов агентов";
-"diagnostic.AgentGroups.there.is.no.agent.see.list.agents" = "Агента %1$@ нет; см. list_agents";
+"diagnostic.AgentGroups.single.member.match" = "По запросу «%1$@» нужен ровно один агент. Укажи ID из list_agents.";
 "diagnostic.AgentGroups.a.group.needs.at.least.one.agent" = "В группе должен быть хотя бы один агент";
 "diagnostic.AgentGroups.a.group.has.at.most.agents" = "Агентов в группе — не более %1$@";
 "diagnostic.AgentGroups.an.agent.can.be.in.a.group.only.once" = "Агент может быть в группе только один раз";

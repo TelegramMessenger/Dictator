@@ -134,6 +134,8 @@ final class AgentGroupsStoreTests: XCTestCase {
         let id = try XCTUnwrap(group["id"] as? Int)
         XCTAssertEqual(group["summary"] as? Bool, true)
         XCTAssertEqual(groupsRequest(server, "POST", "/v1/groups", ["name": "Bad", "members": [42]]).status, 422)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/groups", ["id": id, "members": ["Agent"]]).status, 422)
+        XCTAssertEqual(groups.group(id)?.members, [2, 1])
         XCTAssertEqual(groupsRequest(server, "POST", "/v1/groups", ["name": "Bad", "members": [1], "avatar": ["emoji": "xy"]]).status, 422)
         XCTAssertEqual(groupsRequest(server, "POST", "/v1/groups", ["id": 99, "name": "Nope"]).status, 422)
         let renamed = groupsRequest(server, "POST", "/v1/groups", ["id": id, "members": [3, 2, 1]])
@@ -369,6 +371,54 @@ final class GroupToolsTests: XCTestCase {
         XCTAssertEqual(call(handler, "update_hook", ["id": hook.id, "chats": [String]()])["ok"] as? Bool, true)
         XCTAssertNil(hooks.all.first?.chats)
         XCTAssertEqual(hooks.all.first?.title, "Grammar")
+    }
+
+    func testAgentAndGroupEditsRejectAmbiguousShortNames() throws {
+        for names in [["East", "West"], ["West", "East"]] {
+            let journal = Journal(url: nil)
+            let agents = CustomAgents(url: nil, journal: journal)
+            let groups = AgentGroups(url: nil, journal: journal, agents: agents)
+            let handler = TaskToolHandler(tasks: nil, automations: nil, agents: agents, groups: groups, account: { _ in nil })
+            for name in names {
+                let agent = try agents.create(name: "\(name) editor", instructions: "Review.").get()
+                _ = try groups.create(name: "\(name) team", members: [agent.id]).get()
+            }
+            let originalAgents = agents.all
+            let originalGroups = groups.all
+            XCTAssertEqual(agents.find("editor"), originalAgents.first)
+            XCTAssertEqual(groups.find("team"), originalGroups.first)
+            XCTAssertEqual(call(handler, "update_agent", ["agent": "EDITOR", "instructions": "Rewrite."])["ok"] as? Bool, false)
+            XCTAssertEqual(call(handler, "update_group", ["group": "team", "discuss": true])["ok"] as? Bool, false)
+            XCTAssertEqual(call(handler, "update_group", ["group": "West team", "members": ["editor"]])["ok"] as? Bool, false)
+            let creation = call(handler, "create_group", ["name": "New", "members": ["editor"]])
+            XCTAssertEqual(creation["ok"] as? Bool, false)
+            XCTAssertTrue((creation["error"] as? String)?.contains("list_agents") == true)
+            XCTAssertEqual(agents.all, originalAgents)
+            XCTAssertEqual(groups.all, originalGroups)
+            XCTAssertEqual(call(handler, "remove_group", ["group": " Team "])["ok"] as? Bool, false)
+            XCTAssertEqual(call(handler, "remove_agent", ["agent": "editor"])["ok"] as? Bool, false)
+            XCTAssertEqual(agents.all, originalAgents)
+            XCTAssertEqual(groups.all, originalGroups)
+        }
+    }
+
+    func testEditsPreferExactNamesAndKeepUniqueShortNamesAndIds() throws {
+        let journal = Journal(url: nil)
+        let agents = CustomAgents(url: nil, journal: journal)
+        let groups = AgentGroups(url: nil, journal: journal, agents: agents)
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: agents, groups: groups, account: { _ in nil })
+        let east = try agents.create(name: "East editor", instructions: "Review.").get()
+        let editor = try agents.create(name: "Editor", instructions: "Review.").get()
+        let team = try groups.create(name: "East team", members: [east.id]).get()
+        let exact = try groups.create(name: "Team", members: [east.id]).get()
+        XCTAssertEqual(call(handler, "update_group", ["group": "TEAM", "members": ["editor"]])["ok"] as? Bool, true)
+        XCTAssertEqual(groups.group(exact.id)?.members, [editor.id])
+        XCTAssertEqual(call(handler, "update_agent", ["agent": " east ", "instructions": "Rewrite."])["ok"] as? Bool, true)
+        XCTAssertEqual(agents.find(east.id)?.instructions, "Rewrite.")
+        XCTAssertEqual(call(handler, "remove_group", ["group": "#\(exact.id)"])["ok"] as? Bool, true)
+        XCTAssertEqual(call(handler, "remove_agent", ["agent": "\(editor.id)"])["ok"] as? Bool, true)
+        XCTAssertEqual(groups.all, [team])
+        XCTAssertEqual(agents.all.map(\.id), [east.id])
     }
 
     func testGroupToolsCreateListUpdateAndRemove() throws {

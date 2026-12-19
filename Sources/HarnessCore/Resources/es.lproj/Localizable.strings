@@ -1830,7 +1830,7 @@
 "diagnostic.AgentAvatar.avatar.must.be.emoji.palette.shape" = "El avatar debe ser {\"emoji\", \"palette\", \"shape\"}";
 "diagnostic.AgentAvatar.the.avatar.needs.exactly.one.emoji" = "El avatar necesita un solo emoji";
 "diagnostic.AgentGroups.members.must.be.a.list.of.agent.ids" = "members debe ser una lista de identificadores de agentes";
-"diagnostic.AgentGroups.there.is.no.agent.see.list.agents" = "No existe el agente %1$@; consulta list_agents";
+"diagnostic.AgentGroups.single.member.match" = "Se esperaba un solo agente para «%1$@». Usa un ID de list_agents.";
 "diagnostic.AgentGroups.a.group.needs.at.least.one.agent" = "El grupo necesita al menos un agente";
 "diagnostic.AgentGroups.a.group.has.at.most.agents" = "Máximo de agentes por grupo: %1$@";
 "diagnostic.AgentGroups.an.agent.can.be.in.a.group.only.once" = "Cada agente solo puede aparecer una vez en el grupo";

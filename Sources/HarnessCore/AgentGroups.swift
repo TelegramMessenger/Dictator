@@ -57,17 +57,11 @@ public final class AgentGroups {
     }
 
     public func find(_ reference: Any?) -> AgentGroup? {
-        let all = self.all
-        if let number = reference as? NSNumber {
-            return all.first { $0.id == number.intValue }
-        }
-        guard let raw = (reference as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return nil
-        }
-        if let id = Int(raw.hasPrefix("#") ? String(raw.dropFirst()) : raw) {
-            return all.first { $0.id == id }
-        }
-        return all.first { $0.name.caseInsensitiveCompare(raw) == .orderedSame } ?? all.first { $0.name.localizedCaseInsensitiveContains(raw) }
+        return CustomAgents.resolve(reference, in: all, id: \.id, name: \.name, requireUniqueName: false)
+    }
+
+    func findForEdit(_ reference: Any?) -> AgentGroup? {
+        return CustomAgents.resolve(reference, in: all, id: \.id, name: \.name, requireUniqueName: true)
     }
 
     public func groups(containing agent: Int) -> [AgentGroup] {
@@ -83,8 +77,8 @@ public final class AgentGroups {
         }
         var ids: [Int] = []
         for entry in list {
-            guard let agent = agents.find(entry), !agent.isScratch else {
-                return .failure(HarnessFailure("there is no agent \(entry); see list_agents"))
+            guard let agent = agents.find(entry, requireUniqueName: true), !agent.isScratch else {
+                return .failure(HarnessFailure("expected one matching agent for \(entry); use an id from list_agents"))
             }
             ids.append(agent.id)
         }

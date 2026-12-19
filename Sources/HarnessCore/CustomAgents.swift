@@ -363,17 +363,37 @@ public final class CustomAgents {
     }
 
     public func find(_ reference: Any?) -> CustomAgent? {
-        let all = self.all
+        return find(reference, requireUniqueName: false)
+    }
+
+    func find(_ reference: Any?, requireUniqueName: Bool) -> CustomAgent? {
+        return CustomAgents.resolve(reference, in: all, id: \.id, name: \.name, requireUniqueName: requireUniqueName)
+    }
+
+    static func resolve<T>(_ reference: Any?, in items: [T], id: (T) -> Int, name: (T) -> String, requireUniqueName: Bool) -> T? {
         if let number = reference as? NSNumber {
-            return all.first { $0.id == number.intValue }
+            return items.first { id($0) == number.intValue }
         }
         guard let raw = (reference as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
         }
-        if let id = Int(raw.hasPrefix("#") ? String(raw.dropFirst()) : raw) {
-            return all.first { $0.id == id }
+        if let number = Int(raw.hasPrefix("#") ? String(raw.dropFirst()) : raw) {
+            return items.first { id($0) == number }
         }
-        return all.first { $0.name.caseInsensitiveCompare(raw) == .orderedSame } ?? all.first { $0.name.localizedCaseInsensitiveContains(raw) }
+        if let exact = items.first(where: { name($0).caseInsensitiveCompare(raw) == .orderedSame }) {
+            return exact
+        }
+        var match: T?
+        for item in items where name(item).localizedCaseInsensitiveContains(raw) {
+            if !requireUniqueName {
+                return item
+            }
+            guard match == nil else {
+                return nil
+            }
+            match = item
+        }
+        return match
     }
 
     public static let maximumScratch = 10
