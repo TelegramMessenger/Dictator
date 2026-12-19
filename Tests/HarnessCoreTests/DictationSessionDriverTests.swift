@@ -41,6 +41,40 @@ final class DictationSessionDriverTests: XCTestCase {
         var recognizers: [FakeRecognizer] = []
     }
 
+    func testDiscardReleasesTheLiveTranscript() {
+        let plan = DictationEnginePlan(choice: .automatic, primary: .speechTranscriber, locale: "en-US", fallback: .whisper)
+        let dependencies = DictationSessionDependencies(
+            locale: { Locale(identifier: "en-US") },
+            makeRecognizer: { FakeRecognizer(kind: $0, reply: .success("")) },
+            insert: { _, _, _ in XCTFail("Discarded speech was inserted") }
+        )
+        let driver = DictationSessionDriver(machine: DictationSessionMachine(plan: plan), dependencies: dependencies)
+        driver.queue.sync {
+            func check(_ id: UInt64, finish: (UInt64) -> Void) {
+                let start = id * 10 * DictationClock.second
+                let update = DictationTranscriptUpdate(committed: "sample", volatile: "phrase")
+                driver.handle(.menuStart(at: start))
+                driver.handle(.transcript(session: id, update: update))
+                XCTAssertEqual(driver.rescueText(for: id), "sample phrase")
+                finish(start + DictationClock.second)
+                driver.handle(.transcript(session: id, update: update))
+                XCTAssertTrue(driver.machine.isIdle)
+                XCTAssertNil(driver.rescueText(for: id))
+            }
+            check(1) { driver.handle(.menuCancel(at: $0)) }
+            check(2) { _ in driver.handle(.audioFailed(session: 2, reason: "input stopped")) }
+            check(3) { stop in
+                driver.handle(.menuStop(at: stop))
+                driver.handle(.menuCancel(at: stop))
+                driver.handle(.captured(session: 3, clip: DictationClipStats(samples: 16_000, loudestDBFS: -20)))
+            }
+            check(4) { stop in
+                driver.handle(.menuStop(at: stop))
+                driver.handle(.captured(session: 4, clip: DictationClipStats(samples: 0, loudestDBFS: -120)))
+            }
+        }
+    }
+
     func testTheDriverRunsAPressThroughAFallbackToAPaste() throws {
         let ms = DictationClock.millisecond
         let t0: UInt64 = 20 * DictationClock.second
