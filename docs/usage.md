@@ -18,6 +18,12 @@ Existing automations that call `today_events` use the Mac Calendar connection an
 
 Builds with a configured Google OAuth client also show **Google Calendar**. Choose **Connect** there to sign in directly with Google. When both connections are active, the agent uses the Mac calendars by default. Choose **Use Google Calendar** in the Google Calendar row to switch.
 
+## Numbers in dictation
+
+When both the transcript and its corrected version contain decimal digits, clean-up keeps the original
+text if the digit groups change or move out of order. This can also skip formatting such as changing
+1000 to 1,000. It does not check numbers written out as words.
+
 ## Import a dictation vocabulary
 
 In Dictation settings, choose **Import from Handy**, review the selected words and click **Add Checked**.

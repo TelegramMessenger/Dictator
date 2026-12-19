@@ -118,9 +118,20 @@ public enum DictationCleanup {
     public static func run(_ text: String, router: SmallModelRouter, glossary: [String] = []) -> (result: Result<String, HarnessFailure>, route: SmallModelRouter.Route) {
         let bare = withoutTerms(text, glossary)
         let language = router.detectLanguage(bare)
-        return router.run(job: "dictation clean-up", system: system(glossary: glossary), user: prompt(text), input: bare, accept: { answer in
+        let outcome = router.run(job: "dictation clean-up", system: system(glossary: glossary), user: prompt(text), input: bare, accept: { answer in
             accept(original: text, answer: answer, glossary: glossary).flatMap { router.sameLanguage(withoutTerms($0, glossary), as: language) ? $0 : nil }
         })
+        let result = outcome.result.map { corrected in
+            let before = digitGroups(text)
+            guard !before.isEmpty else { return corrected }
+            let after = digitGroups(corrected)
+            return after.isEmpty || before == after ? corrected : text
+        }
+        return (result, outcome.route)
+    }
+
+    private static func digitGroups(_ text: String) -> [String] {
+        text.unicodeScalars.split { $0.properties.numericType != .decimal }.map(String.init)
     }
 
     static func withoutTerms(_ text: String, _ glossary: [String]) -> String {
