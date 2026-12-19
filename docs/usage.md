@@ -47,6 +47,8 @@ whole words after normalization. For example, “Review project 10” no longer 
 
 If you replace a goal while a chat reply is streaming, the old turn cannot spend the new goal’s budget, retry it or cancel it.
 Resetting an assistant conversation clears both its current goal and its last finished goal from the local goal store.
+Removing a custom agent from the agent list also clears its active and paused goals in every chat,
+whether you remove it in the app or ask the assistant to remove it. The last finished goal remains available for status checks.
 
 For a repeating prompt, put the interval before or after the text. Both `/loop every 5m <prompt>` and `/loop <prompt> every 5 minutes` keep line breaks, tabs and spacing inside the prompt.
 

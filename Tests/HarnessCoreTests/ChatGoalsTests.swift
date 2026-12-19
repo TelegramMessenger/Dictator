@@ -449,6 +449,34 @@ final class ChatGoalsTests: XCTestCase {
         XCTAssertNil(reloaded.goal(chat: "7"), "removing the agent clears its goal")
     }
 
+    func testRemoveAgentToolStopsGoalsAcrossRestarts() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let harness = try Harness(paths: HarnessPaths(root: root), secrets: SecretStore(service: UUID().uuidString))
+        let agents = try XCTUnwrap(harness.agents)
+        let goals = try XCTUnwrap(harness.goals)
+        let agent = try agents.create(name: "Sample", instructions: "Review drafts").get()
+        let other = try agents.create(name: "Control", instructions: "Review notes").get()
+        for chat in ["1", "2"] {
+            let goal = goals.set(chat: chat, key: agent.session(in: chat), agent: agent.id, condition: "Review draft", turns: 2, seconds: 60)
+            if chat == "2" {
+                goals.interrupted(chat: chat, reason: "waiting", goal: goal.id)
+            }
+        }
+        XCTAssertEqual(goals.goal(chat: "2")?.status, .paused)
+        let keep = goals.set(chat: "3", key: other.session(in: "3"), agent: other.id, condition: "Review notes", turns: 2, seconds: 60)
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: agents, account: { _ in "1" })
+        let reply = handler.call("remove_agent", body: try JSONSerialization.data(withJSONObject: ["agent": agent.id]))
+        XCTAssertEqual(reply.body["ok"] as? Bool, true)
+        XCTAssertNil(agents.find(agent.id))
+        let reloaded = ChatGoals(url: root.appendingPathComponent("goals.json"), journal: Journal(url: nil))
+        for store in [goals, reloaded] {
+            XCTAssertNil(store.goal(chat: "1"))
+            XCTAssertNil(store.goal(chat: "2"))
+            XCTAssertEqual(store.active.map(\.id), [keep.id])
+        }
+    }
+
     func testResetForgetsTheCurrentAndPreviousGoalsAcrossRestart() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("goal-reset-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

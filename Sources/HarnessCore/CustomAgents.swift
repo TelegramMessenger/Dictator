@@ -245,6 +245,7 @@ public final class CustomAgents {
     private var items: [CustomAgent] = []
     private let now: () -> Date
     public var onChange: (() -> Void)?
+    weak var goals: ChatGoals?
     public var run: ((_ key: String, _ prompt: String) -> Result<String, HarnessFailure>)?
     public var converse: ((_ chat: String, _ prompt: String, _ lane: AgentLane?, _ onProgress: (([String: Any]) -> Void)?) -> Result<String, HarnessFailure>)?
     public var onExchange: ((AgentExchange) -> Void)?
