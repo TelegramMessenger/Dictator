@@ -18,7 +18,9 @@ extension ClientServer {
             guard input.arguments.count == 2, input.arguments[1].lowercased() == "confirm" else {
                 return CoreL10n.tr("command.memory.this.erases.all.memories.and.past.conversations", CoreL10n.argument(memory.all.count))
             }
-            memory.clear()
+            if case let .failure(error) = memory.clear() {
+                return error.localizedMessage
+            }
             return CoreL10n.tr("command.memory.the.memory.is.empty")
         default:
             break
@@ -64,10 +66,14 @@ extension ClientServer {
         guard let memory = commandMemory(chat: input.chat), let id else {
             return CoreL10n.tr("command.memory.usage.forget.memory.id.see.memory")
         }
-        guard memory.forget(id: id) else {
+        switch memory.forgetItem(id: id) {
+        case .success(true):
+            journal.log("memory", "forgot #\(id) by command")
+            return CoreL10n.tr("command.memory.forgot", CoreL10n.argument(id))
+        case .success(false):
             return CoreL10n.tr("command.memory.no.memory", CoreL10n.argument(id))
+        case let .failure(error):
+            return error.localizedMessage
         }
-        journal.log("memory", "forgot #\(id) by command")
-        return CoreL10n.tr("command.memory.forgot", CoreL10n.argument(id))
     }
 }

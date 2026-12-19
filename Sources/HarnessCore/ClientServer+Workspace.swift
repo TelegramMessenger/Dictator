@@ -247,12 +247,15 @@ extension ClientServer {
                 writer.respondJSON(status: 400, ["error": "expected {\"id\": <memory id>}"])
                 return true
             }
-            guard memory.forget(id: id) else {
+            switch memory.forgetItem(id: id) {
+            case .success(true):
+                journal.log("memory", "forgot #\(id) from a client")
+                writer.respondJSON(status: 200, ["ok": true])
+            case .success(false):
                 writer.respondJSON(status: 404, ["error": "no memory #\(id)"])
-                return true
+            case let .failure(error):
+                writer.respondJSON(status: 500, ["error": error.message])
             }
-            journal.log("memory", "forgot #\(id) from a client")
-            writer.respondJSON(status: 200, ["ok": true])
         default:
             return false
         }

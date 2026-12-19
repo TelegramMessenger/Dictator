@@ -274,6 +274,18 @@ public final class UserMemory {
         return true
     }
 
+    private static let saveFailure = HarnessFailure("Couldn't save changes to memory. Try again.")
+
+    private func commitLocked(_ previous: Stored) -> Bool {
+        let pending = saveScheduled
+        guard url == nil || saveLocked() else {
+            stored = previous
+            saveScheduled = pending
+            return false
+        }
+        return true
+    }
+
     @discardableResult
     public func remember(_ rawText: String, kind: MemoryItem.Kind = .fact, source: String) -> Result<MemoryItem, HarnessFailure> {
         remember(rawText, kind: kind, source: source, generation: nil)
@@ -288,6 +300,7 @@ public final class UserMemory {
         guard lockForChange(generation: generation) else {
             return .failure(HarnessFailure("memory was cleared during the review"))
         }
+        let previous = stored
         if let index = stored.items.firstIndex(where: { item in
             let existing = UserMemory.normalized(item.text)
             return existing == key || (existing.count > 12 && " \(key) ".contains(" \(existing) "))
@@ -295,12 +308,7 @@ public final class UserMemory {
             stored.items[index].text = text
             stored.items[index].kind = kind
             stored.items[index].updated = now()
-            let item = stored.items[index]
-            saveLocked()
-            self.index?.warm([item.text])
-            lock.unlock()
-            onChange?()
-            return .success(item)
+            return saveItemLocked(stored.items[index], previous: previous)
         }
         let date = now()
         let item = MemoryItem(id: stored.nextId, text: text, kind: kind, source: String(source.prefix(60)), created: date, updated: date, uses: 0)
@@ -314,10 +322,19 @@ public final class UserMemory {
                 stored.items.remove(at: victim.offset)
             }
         }
-        saveLocked()
+        return saveItemLocked(item, previous: previous, added: true)
+    }
+
+    private func saveItemLocked(_ item: MemoryItem, previous: Stored, added: Bool = false) -> Result<MemoryItem, HarnessFailure> {
+        guard commitLocked(previous) else {
+            lock.unlock()
+            return .failure(Self.saveFailure)
+        }
         index?.warm([item.text])
         lock.unlock()
-        journal.log("memory", "remembered #\(item.id) (\(kind.rawValue)) from \(item.source)")
+        if added {
+            journal.log("memory", "remembered #\(item.id) (\(item.kind.rawValue)) from \(item.source)")
+        }
         onChange?()
         return .success(item)
     }
@@ -337,6 +354,7 @@ public final class UserMemory {
             lock.unlock()
             return .failure(HarnessFailure("no memory #\(id); call recall or list_memory"))
         }
+        let previous = stored
         if let text {
             stored.items[index].text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -344,49 +362,56 @@ public final class UserMemory {
             stored.items[index].kind = kind
         }
         stored.items[index].updated = now()
-        let item = stored.items[index]
-        saveLocked()
-        self.index?.warm([item.text])
-        lock.unlock()
-        onChange?()
-        return .success(item)
+        return saveItemLocked(stored.items[index], previous: previous)
     }
 
     @discardableResult
     public func forget(id: Int) -> Bool {
+        (try? forgetItem(id: id).get()) == true
+    }
+
+    public func forgetItem(id: Int) -> Result<Bool, HarnessFailure> {
         forget(id: id, generation: nil)
     }
 
-    private func forget(id: Int, generation: UInt64?) -> Bool {
-        guard lockForChange(generation: generation) else { return false }
-        let before = stored.items.count
+    private func forget(id: Int, generation: UInt64?) -> Result<Bool, HarnessFailure> {
+        guard lockForChange(generation: generation) else { return .success(false) }
+        let previous = stored
         stored.items.removeAll { $0.id == id }
-        let removed = stored.items.count != before
-        if removed {
-            saveLocked()
+        guard stored.items.count != previous.items.count else {
+            lock.unlock()
+            return .success(false)
+        }
+        guard commitLocked(previous) else {
+            lock.unlock()
+            return .failure(Self.saveFailure)
         }
         lock.unlock()
-        if removed {
-            journal.log("memory", "forgot #\(id)")
-            onChange?()
-        }
-        return removed
+        journal.log("memory", "forgot #\(id)")
+        onChange?()
+        return .success(true)
     }
 
-    public func clear() {
+    @discardableResult
+    public func clear() -> Result<Void, HarnessFailure> {
         lock.lock()
+        let previous = stored
         stored.items = []
         stored.turns = []
+        guard commitLocked(previous) else {
+            lock.unlock()
+            return .failure(Self.saveFailure)
+        }
         recallGeneration &+= 1
         lateRecalls.removeAll()
         shownInSession.removeAll()
         let index = self.index
         index?.invalidateAndClear()
-        saveLocked()
         lock.unlock()
         index?.flush()
         journal.log("memory", "cleared")
         onChange?()
+        return .success(())
     }
 
     public static let semanticFloor = 0.12
@@ -866,7 +891,7 @@ public final class UserMemory {
                     applied += 1
                 }
             case "remove":
-                if let id, forget(id: id, generation: generation) {
+                if let id, case .success(true) = forget(id: id, generation: generation) {
                     applied += 1
                 }
             default:
