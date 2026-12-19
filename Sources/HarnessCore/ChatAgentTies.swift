@@ -1,5 +1,12 @@
 import Foundation
 
+extension AppHook {
+    var isDefaultChatAgentHook: Bool {
+        event == .mentionReceived && agent != nil && chats != nil &&
+            title == AppHooks.chatAgentTitle && instructions == AppHooks.chatAgentInstructions
+    }
+}
+
 extension AppHooks {
     public static let chatAgentTitle = "Mentions and replies to you"
     public static let chatAgentInstructions = "You are in this Telegram chat for the user. When someone here mentions the user or replies to them, tell the user in one short line only if it needs them; otherwise answer NOTHING."
@@ -18,7 +25,7 @@ extension AppHooks {
             return .failure(HarnessFailure("\(rawChat) is not a chat id; use the numeric id from the chat's context line, list_chats or chat_info"))
         }
         let active = chatAgentHooks(agent, in: chat, account: reportTo).filter { !$0.paused }
-        let tie = active.first { $0.event == .mentionReceived && $0.title == AppHooks.chatAgentTitle }
+        let tie = active.first(where: \.isDefaultChatAgentHook)
         guard let current = tie ?? active.first else {
             return join(agent: agent, chat: chat, reportTo: reportTo)
         }
@@ -39,7 +46,7 @@ extension AppHooks {
     }
 
     private func join(agent: Int, chat: String, reportTo: String?) -> Result<(hook: AppHook, added: Bool), HarnessFailure> {
-        if let shared = all.first(where: { $0.agent == agent && $0.event == .mentionReceived && !$0.paused && $0.chats != nil && $0.title == AppHooks.chatAgentTitle && $0.reportTo == reportTo && $0.chats?.contains(chat) != true }) {
+        if let shared = all.first(where: { $0.isDefaultChatAgentHook && $0.agent == agent && !$0.paused && $0.reportTo == reportTo && $0.chats?.contains(chat) != true }) {
             return update(id: shared.id, chats: .some((shared.chats ?? []) + [chat])).map { ($0, true) }
         }
         return create(event: AppHook.Event.mentionReceived.rawValue, instructions: AppHooks.chatAgentInstructions, title: AppHooks.chatAgentTitle, agent: agent, chats: [chat], reportTo: reportTo).map { ($0, true) }

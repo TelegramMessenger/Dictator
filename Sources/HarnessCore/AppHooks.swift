@@ -653,7 +653,7 @@ public final class AppHooks {
 
     static func reportParams(hook: AppHook, reportTo: String, text: String) -> [String: Any] {
         var params: [String: Any] = ["chat": reportTo, "text": text]
-        if hook.title == AppHooks.chatAgentTitle, let chats = hook.chats, chats.count == 1, let chat = chats.first {
+        if hook.isDefaultChatAgentHook, let chats = hook.chats, chats.count == 1, let chat = chats.first {
             params["about"] = chat
         }
         return params

@@ -175,4 +175,34 @@ final class ChatAgentTiesTests: XCTestCase {
         XCTAssertFalse(LockdownPolicy.allows(service: "tasks", tool: "add_agent_to_chat"))
         XCTAssertTrue(LockdownPolicy.allows(service: "tasks", tool: "remove_agent_from_chat"))
     }
+
+    func testAddingAnotherChatKeepsEditedInstructionsLocal() throws {
+        let hooks = AppHooks(url: nil, journal: Journal(url: nil))
+        let first = try hooks.addToChat(agent: 1, chat: "42", reportTo: "7-1").get().hook
+        let edited = try hooks.update(id: first.id, instructions: "Summarize release notes").get()
+        let second = try hooks.addToChat(agent: 1, chat: "43", reportTo: "7-1").get().hook
+        XCTAssertEqual(hooks.active(.mentionReceived, chat: "42"), [edited])
+        XCTAssertEqual(second.instructions, AppHooks.chatAgentInstructions)
+        XCTAssertEqual(second.chats, ["43"])
+    }
+
+    func testAddingAgainKeepsTheCustomHookAndDestination() throws {
+        let hooks = AppHooks(url: nil, journal: Journal(url: nil))
+        let first = try hooks.addToChat(agent: 1, chat: "42", reportTo: "7-1").get().hook
+        let edited = try hooks.update(id: first.id, instructions: "Summarize release notes").get()
+        let again = try hooks.addToChat(agent: 1, chat: "42", reportTo: "7-2").get()
+        XCTAssertFalse(again.added)
+        XCTAssertEqual(hooks.all, [edited])
+        XCTAssertNil(AppHooks.reportParams(hook: edited, reportTo: "7-1", text: "Summary")["about"])
+    }
+
+    func testMatchingTitleAloneDoesNotRouteAReportToTheChat() throws {
+        let hooks = AppHooks(url: nil, journal: Journal(url: nil))
+        for (event, agent) in [("message_received", 1), ("mention_received", nil)] {
+            let hook = try hooks.create(event: event, instructions: AppHooks.chatAgentInstructions, title: AppHooks.chatAgentTitle, agent: agent, chats: ["42"], reportTo: "7-1").get()
+            let params = AppHooks.reportParams(hook: hook, reportTo: "7-1", text: "Summary")
+            XCTAssertEqual(params["chat"] as? String, "7-1")
+            XCTAssertNil(params["about"])
+        }
+    }
 }
