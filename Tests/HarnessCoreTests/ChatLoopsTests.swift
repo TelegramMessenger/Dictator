@@ -156,6 +156,24 @@ final class ChatLoopsTests: XCTestCase {
         XCTAssertEqual(everyMinute.nextRun, minute.clock.addingTimeInterval(60), "one-minute loops get no jitter")
     }
 
+    func testFixedLoopSkipsIntervalsMissedDuringARun() throws {
+        let bench = Bench()
+        let start = bench.clock
+        _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "Check progress", interval: 60).get()
+        bench.during = { [unowned bench] _, _ in bench.advance(150) }
+        bench.loops.tick()
+        bench.during = nil
+        let stored = try XCTUnwrap(bench.loops.all.first)
+        XCTAssertEqual(stored.lastRun, start)
+        XCTAssertEqual(stored.scheduled, start.addingTimeInterval(180))
+        XCTAssertEqual(stored.nextRun, stored.scheduled)
+        bench.loops.tick()
+        XCTAssertEqual(bench.prompts.count, 1)
+        bench.advance(30)
+        bench.loops.tick()
+        XCTAssertEqual(bench.prompts.count, 2)
+    }
+
     func testASelfPacedLoopFollowsLoopNextAndEndsAfterTheFallback() throws {
         let bench = Bench()
         _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "watch CI", interval: nil).get()

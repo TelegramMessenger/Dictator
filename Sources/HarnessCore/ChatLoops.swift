@@ -500,8 +500,9 @@ public final class ChatLoops {
                 ended = CoreL10n.tr("chatLoops.loop.is.done", CoreL10n.argument(current.id), CoreL10n.argument(decision?.reason.map { ": \($0)" } ?? "."))
             } else if current.pace == .fixed, let interval = current.interval {
                 let step = TimeInterval(interval)
+                let finished = max(date, now())
                 var scheduled = current.scheduled.addingTimeInterval(step)
-                while scheduled <= date {
+                while scheduled <= finished {
                     scheduled = scheduled.addingTimeInterval(step)
                 }
                 current.scheduled = scheduled
