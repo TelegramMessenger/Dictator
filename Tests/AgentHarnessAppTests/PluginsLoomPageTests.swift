@@ -84,7 +84,7 @@ final class PluginsLoomPageTests: XCTestCase {
         let weather = try titleLayer("service-weather", text: "Weather")
         let gmail = try titleLayer("service-gmail", text: "Gmail")
         let field = try XCTUnwrap(loom.element(id: "plugins-search"))
-        let search = try XCTUnwrap(loom.nativeView(for: field) as? LoomSearchView)
+        let search = try XCTUnwrap(loom.searchField(for: field))
         time += DictatorLoomPageView.settleDelay + 0.05
 
         search.setString("gmail")
@@ -93,12 +93,12 @@ final class PluginsLoomPageTests: XCTestCase {
         XCTAssertNil(weather.superlayer)
         XCTAssertTrue(try titleLayer("service-gmail", text: "Gmail") === gmail)
         XCTAssertNil(gmail.animation(forKey: "position"))
-        XCTAssertTrue(loom.nativeView(for: field) === search)
+        XCTAssertTrue(loom.searchField(for: field) === search)
 
         search.cancelSearch()
         XCTAssertEqual(state.query, "")
         XCTAssertNotNil(loom.element(id: "service-weather"))
-        XCTAssertTrue(loom.nativeView(for: field) === search)
+        XCTAssertTrue(loom.searchField(for: field) === search)
     }
 
     func testPluginsDocumentCompiles() throws {
@@ -261,7 +261,7 @@ final class PluginsLoomPageTests: XCTestCase {
         let field = try XCTUnwrap(loom.element(id: "plugins-search"))
         let capsule = try XCTUnwrap(loom.element(id: "plugins-search-capsule"))
         let row = try XCTUnwrap(loom.element(id: "plugins-search-row"))
-        let search = try XCTUnwrap(loom.nativeView(for: field) as? LoomSearchView)
+        let search = try XCTUnwrap(loom.searchField(for: field))
         XCTAssertEqual(loom.absoluteFrame(row).height, 42, accuracy: 0.5)
         XCTAssertEqual(loom.absoluteFrame(field), loom.absoluteFrame(capsule))
         XCTAssertEqual(search.bounds.height, 30, accuracy: 0.5)

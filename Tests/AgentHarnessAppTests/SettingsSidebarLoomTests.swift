@@ -225,7 +225,7 @@ final class SettingsSidebarLoomTests: XCTestCase {
         XCTAssertEqual(opened.first?.1, focusedResult.focus)
 
         let element = try XCTUnwrap(findElement(id: "sidebar-search", in: view))
-        let search = try XCTUnwrap(view.loomView.nativeView(for: element) as? LoomSearchView)
+        let search = try XCTUnwrap(view.loomView.searchField(for: element))
         XCTAssertEqual(search.query, "telegram")
         XCTAssertTrue(search.textView(search.textInput, doCommandBy: #selector(NSResponder.insertNewline(_:))))
         XCTAssertEqual(opened.count, 2)
@@ -405,16 +405,17 @@ final class SettingsSidebarLoomTests: XCTestCase {
         view.loomView.updateNow()
 
         let element = try XCTUnwrap(findElement(id: "sidebar-search", in: view))
-        let search = try XCTUnwrap(view.loomView.nativeView(for: element) as? LoomSearchView)
+        let search = try XCTUnwrap(view.loomView.searchField(for: element))
         XCTAssertEqual(search.frame, NSRect(x: 10, y: 43, width: SettingsSidebarLoomView.width - 20, height: 30))
-        let prompt = try XCTUnwrap(search.layer?.sublayers?.first)
+        let prompt = try XCTUnwrap(search.layer.sublayers?.first)
         XCTAssertEqual(prompt.frame.midX, search.bounds.midX, accuracy: 0.5)
 
         view.focusSearch()
         XCTAssertTrue(host.firstResponder === search.textInput)
         XCTAssertEqual(search.state, .focus)
         XCTAssertEqual(prompt.frame.minX, 10, accuracy: 0.5)
-        let textOrigin = search.convert(CGPoint.zero, from: search.textInput)
+        let inHost = try XCTUnwrap(search.host).convert(CGPoint.zero, from: search.textInput)
+        let textOrigin = CGPoint(x: inHost.x - search.frame.minX, y: inHost.y - search.frame.minY)
         let caretX = textOrigin.x + search.textInput.textContainerOrigin.x + (search.textInput.textContainer?.lineFragmentPadding ?? 0)
         XCTAssertEqual(caretX, prompt.frame.minX + 28, accuracy: 1)
 

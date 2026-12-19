@@ -333,7 +333,7 @@ final class SettingsSidebarLoomView: NSView {
 
     private func configureSearchCommands() {
         guard let element = loomView.element(id: "sidebar-search"),
-              let search = loomView.nativeView(for: element) as? LoomSearchView, search.onCommand == nil else { return }
+              let search = loomView.searchField(for: element), search.onCommand == nil else { return }
         search.onCommand = { [weak loomView, weak element] selector in
             guard selector == #selector(NSResponder.insertNewline(_:)), let loomView, let element,
                   let submit = element.style.onTap else { return false }

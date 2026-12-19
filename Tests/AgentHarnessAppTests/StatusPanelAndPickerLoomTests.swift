@@ -454,7 +454,7 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
         loom.updateNow()
         let capsule = try XCTUnwrap(loom.element(id: "picker-search-capsule"))
         let field = try XCTUnwrap(loom.element(id: "picker-search"))
-        let search = try XCTUnwrap(loom.nativeView(for: field) as? LoomSearchView)
+        let search = try XCTUnwrap(loom.searchField(for: field))
         let rectangle = NSRect(x: 20, y: 58, width: 360, height: 30)
         XCTAssertEqual(loom.absoluteFrame(capsule), rectangle)
         XCTAssertEqual(loom.absoluteFrame(field), rectangle)
@@ -690,8 +690,8 @@ final class StatusPanelAndPickerLoomTests: XCTestCase {
         XCTAssertEqual(picker.loomView.absoluteFrame(second).minY - picker.loomView.absoluteFrame(first).minY, 44)
         XCTAssertEqual(picker.loomView.runtime.value(of: "keyboardHighlight"), .bool(false))
         let search = try XCTUnwrap(picker.loomView.element(id: "picker-search"))
-        let searchView = try XCTUnwrap(picker.loomView.nativeView(for: search))
-        XCTAssertEqual(searchView.layer?.backgroundColor?.alpha, 0)
+        let searchField = try XCTUnwrap(picker.loomView.searchField(for: search))
+        XCTAssertEqual(searchField.layer.backgroundColor?.alpha, 0)
         #if arch(arm64)
         if #available(macOS 26.0, *) {
             let glass = picker.loomView.subviews.flatMap(\.subviews).compactMap { $0 as? NSGlassEffectView }

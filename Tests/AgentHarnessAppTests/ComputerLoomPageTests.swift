@@ -547,7 +547,7 @@ final class ComputerLoomPageTests: XCTestCase {
         let filter = try XCTUnwrap(loom.element(id: "computer-activity-filter"))
         let row = try XCTUnwrap(loom.element(id: "computer-activity-search-row"))
         let copy = try XCTUnwrap(loom.element(id: "computer-activity-copy"))
-        let search = try XCTUnwrap(loom.nativeView(for: filter) as? LoomSearchView)
+        let search = try XCTUnwrap(loom.searchField(for: filter))
         XCTAssertEqual(loom.absoluteFrame(row).height, 42, accuracy: 0.5)
         XCTAssertEqual(loom.absoluteFrame(copy).minX - loom.absoluteFrame(filter).maxX, 10, accuracy: 0.5)
         XCTAssertEqual(search.bounds.height, 30, accuracy: 0.5)
