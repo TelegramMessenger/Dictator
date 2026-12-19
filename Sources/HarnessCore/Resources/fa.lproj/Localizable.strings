@@ -1772,6 +1772,7 @@
 "diagnostic.harness+Credentials.provider.changed.reopen.the.model.menu.and.try.again" = "ارائه‌دهنده تغییر کرد. منوی مدل را دوباره باز کنید و تلاش کنید.";
 "diagnostic.harness+Credentials.unknown.provider" = "ارائه‌دهندهٔ ناشناخته: %1$@";
 "diagnostic.harness+Credentials.is.in.use.switch.to.another.account.first" = "%1$@ در حال استفاده است. ابتدا به حساب دیگری بروید.";
+"diagnostic.harness+Credentials.could.not.delete.key" = "macOS به Dictator اجازه نداد کلید %1$@ را حذف کند (%2$@). در Keychain Access مورد «%3$@» را از «org.telegram.agent-harness» حذف کنید و دوباره تلاش کنید.";
 "diagnostic.imageStore.checksum.mismatch.for" = "مجموع مقابله‌ای %1$@ مطابقت ندارد";
 "diagnostic.imageStore.disk.raw.is.missing.from.the.image.archive" = "disk.raw در بایگانی تصویر دیسک نیست";
 "diagnostic.imageStore.sha512sums.is.not.text" = "SHA512SUMS فایل متنی نیست";
@@ -1973,6 +1974,11 @@
 "diagnostic.PhoneCalls.unknown.phone.call.provider" = "ارائه‌دهندهٔ تماس ناشناخته %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "درخواست Speko معتبر نیست";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko شناسهٔ نشست برنگرداند: %1$@";
+"diagnostic.Plugins.packages.unknown.argument" = "install_packages فقط آرگومان‌های apt و pip را می‌پذیرد. آرگومان %1$@ پشتیبانی نمی‌شود";
+"diagnostic.Plugins.packages.list" = "%1$@ باید فهرستی از نام بسته‌ها باشد";
+"diagnostic.Plugins.packages.limit" = "در apt یا pip یا هر دو، نام ۱ تا %1$@ بسته را وارد کنید";
+"diagnostic.Plugins.packages.invalid.name" = "«%1$@» نام معتبری برای بسته نیست";
+"diagnostic.Plugins.packages.too.long" = "فهرست بسته‌ها برای نمایش کامل بیش از حد طولانی است. هر بار بسته‌های کمتری نصب کنید";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "پیام صوتی خالی یا بیش از حد طولانی است.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper هنوز در ماشین مجازی اجرا نشده است.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "ارسال صدا به Whisper ممکن نشد.";
@@ -2062,6 +2068,12 @@
 "diagnostic.install.voices" = "در حال بارگیری صداهای انگلیسی و روسی";
 "diagnostic.install.libreOffice" = "در حال نصب LibreOffice";
 "diagnostic.install.missing" = "نصب ممکن نشد%1$@";
+"diagnostic.install.package.error" = "نصب %1$@ ممکن نشد: %2$@";
+"diagnostic.install.apt.failed" = "نصب با apt ناموفق بود";
+"diagnostic.install.pip.failed" = "نصب با pip ناموفق بود";
+"diagnostic.install.npm.prefix" = "تنظیم پیشوند npm ممکن نشد";
+"diagnostic.install.embedding.model" = "در حال بررسی مدل بردارهای تعبیه";
+"diagnostic.install.speech.model" = "در حال بررسی مدل تشخیص گفتار";
 "diagnostic.install.conversion" = "در حال آزمایش تبدیل";
 "diagnostic.install.devtools" = "در حال نصب ابزارهای توسعه";
 "diagnostic.install.chromium" = "در حال نصب Chromium و Playwright";

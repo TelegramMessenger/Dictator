@@ -339,7 +339,10 @@ written by Telegram's `python3 -B tools/l10n gen`, translations from Telegram's 
 while `HarnessMessage.diagnostic` keeps English for the journal, the model and retry logic. CLI usage, debug routes,
 tool payloads for the model and evaluation fixtures stay English and are never reused as UI labels.
 `LocalizationTests` runs `Tests/LocalizationLint.py`, which finds hard-coded UI text, and checks every language has
-every key.
+every key. For installer progress, give each shell substitution its own numbered placeholder.
+Translate literal fallback messages separately so the same template also works with a runtime error.
+Record zero-based identifier positions in `identifierPositions` in `LocalizedDiagnostics.swift` so
+package and account names such as `testing` are preserved when translating nested messages.
 
 - Concise, neutral UI language. Product names, commands, tool names and code stay as they are.
 - Address the user politely in Russian and Ukrainian. Persian uses Persian punctuation and half-spaces.

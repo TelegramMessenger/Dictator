@@ -153,6 +153,60 @@ final class LocalizationTests: XCTestCase {
         XCTAssertTrue(number.localized.contains("۱"))
     }
 
+    func testPackageAndKeychainErrorsKeepTheirDetails() {
+        let key = #"macOS didn't let Dictator delete the testing key (denied). Delete the item "1234" of "org.telegram.agent-harness" in Keychain Access, then try again."#
+        let requests: [([String: Any], [String])] = [
+            (["testing": []], ["install_packages", "testing", "apt", "pip"]),
+            (["apt": "sample"], ["apt"]),
+            ([:], ["apt", "pip"]),
+            (["pip": ["Bad Name"]], ["Bad Name"]),
+            (["apt": (0 ..< 30).map { String(repeating: "a", count: 42) + String($0) }], [])
+        ]
+        for (request, names) in requests {
+            guard case let .failure(error) = ToolboxExtras.requested(request) else { return XCTFail("Expected a package error") }
+            let english = HarnessMessage.diagnostic(error)
+            for language in languages where language != "en" {
+                let text = CoreL10n.diagnostic(english, language: language)
+                XCTAssertNotEqual(text, english, language)
+                XCTAssertTrue(names.allSatisfy(text.contains), language)
+            }
+        }
+        for language in languages where language != "en" {
+            let text = CoreL10n.diagnostic(key, language: language)
+            XCTAssertNotEqual(text, key, language)
+            for value in ["testing", "denied", "1234", "org.telegram.agent-harness"] {
+                XCTAssertTrue(text.contains(value), language)
+            }
+        }
+    }
+
+    func testInstallProgressTranslatesFallbacksAndKeepsOtherErrors() throws {
+        for (plugin, detail) in [
+            ("devkit", "could not set the npm prefix"),
+            ("search", "checking the embedding model"),
+            ("whisper", "checking the speech model"),
+            ("toolbox", "could not install testing: apt install failed"),
+            ("toolbox", "could not install testing: pip install failed")
+        ] {
+            var progress = PluginInstallProgress(plugin: plugin, name: plugin)
+            progress.apply(.guest("plugin \(plugin): \(detail)"))
+            let note = try XCTUnwrap(progress.note)
+            XCTAssertEqual(note, detail)
+            XCTAssertEqual(CoreL10n.diagnostic(note, language: "en"), detail)
+            for language in languages where language != "en" {
+                let text = CoreL10n.diagnostic(note, language: language)
+                XCTAssertNotEqual(text, note, language)
+                if plugin == "toolbox" {
+                    XCTAssertTrue(text.contains("testing"), language)
+                    XCTAssertFalse(text.contains("install failed"), language)
+                }
+            }
+        }
+        let failure = "could not install 1234: HTTP 503"
+        XCTAssertEqual(CoreL10n.diagnostic(failure, language: "en"), failure)
+        XCTAssertTrue(CoreL10n.diagnostic(failure, language: "ru").contains("1234: HTTP 503"))
+    }
+
     func testForcedLanguage() {
         XCTAssertEqual(L10n.string("shortcutRecorder.left", language: "ru"), "Слева")
         XCTAssertEqual(L10n.string("shortcutRecorder.left", language: "uk"), "Ліворуч")

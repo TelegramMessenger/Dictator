@@ -1782,6 +1782,7 @@
 "diagnostic.harness+Credentials.provider.changed.reopen.the.model.menu.and.try.again" = "Provider changed. Reopen the model menu and try again.";
 "diagnostic.harness+Credentials.unknown.provider" = "unknown provider %1$@";
 "diagnostic.harness+Credentials.is.in.use.switch.to.another.account.first" = "%1$@ is in use. Switch to another account first.";
+"diagnostic.harness+Credentials.could.not.delete.key" = "macOS didn't let Dictator delete the %1$@ key (%2$@). Delete the item \"%3$@\" of \"org.telegram.agent-harness\" in Keychain Access, then try again.";
 "diagnostic.imageStore.checksum.mismatch.for" = "checksum mismatch for %1$@";
 "diagnostic.imageStore.disk.raw.is.missing.from.the.image.archive" = "disk.raw is missing from the image archive";
 "diagnostic.imageStore.sha512sums.is.not.text" = "SHA512SUMS is not text";
@@ -1983,6 +1984,11 @@
 "diagnostic.PhoneCalls.unknown.phone.call.provider" = "unknown phone-call provider %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "bad Speko request";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko didn't return a session id: %1$@";
+"diagnostic.Plugins.packages.unknown.argument" = "install_packages takes only apt and pip; %1$@ is not an argument";
+"diagnostic.Plugins.packages.list" = "%1$@ is a list of package names";
+"diagnostic.Plugins.packages.limit" = "pass 1 to %1$@ package names in apt and/or pip";
+"diagnostic.Plugins.packages.invalid.name" = "%1$@ is not a package name";
+"diagnostic.Plugins.packages.too.long" = "the package list is too long to show the user in full; install fewer packages at a time";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "The voice message is empty or too long.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper isn't running in the VM yet.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "Couldn't send the audio to Whisper.";
@@ -2072,6 +2078,12 @@
 "diagnostic.install.voices" = "downloading English and Russian voices";
 "diagnostic.install.libreOffice" = "installing LibreOffice";
 "diagnostic.install.missing" = "could not install%1$@";
+"diagnostic.install.package.error" = "could not install %1$@: %2$@";
+"diagnostic.install.apt.failed" = "apt install failed";
+"diagnostic.install.pip.failed" = "pip install failed";
+"diagnostic.install.npm.prefix" = "could not set the npm prefix";
+"diagnostic.install.embedding.model" = "checking the embedding model";
+"diagnostic.install.speech.model" = "checking the speech model";
 "diagnostic.install.conversion" = "testing a conversion";
 "diagnostic.install.devtools" = "installing developer tools";
 "diagnostic.install.chromium" = "installing Chromium and Playwright";

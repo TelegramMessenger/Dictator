@@ -55,6 +55,14 @@ extension CoreL10n {
         }
     }()
 
+    private static let identifierPositions: [String: Set<Int>] = [
+        "diagnostic.harness+Credentials.could.not.delete.key": [0, 2],
+        "diagnostic.Plugins.packages.unknown.argument": [0],
+        "diagnostic.Plugins.packages.list": [0],
+        "diagnostic.Plugins.packages.invalid.name": [0],
+        "diagnostic.install.package.error": [0]
+    ]
+
     public static func diagnostic(_ value: String, language: String? = nil) -> String {
         diagnostic(value, language: language, depth: 0)
     }
@@ -65,9 +73,12 @@ extension CoreL10n {
         for template in diagnosticTemplates {
             guard let match = template.expression.firstMatch(in: value, range: NSRange(location: 0, length: source.length)) else { continue }
             var arguments = [CVarArg](repeating: "", count: (template.positions.max() ?? -1) + 1)
+            let identifiers = identifierPositions[template.key]
             for (capture, position) in template.positions.enumerated() {
                 let raw = source.substring(with: match.range(at: capture + 1))
-                if let number = Int64(raw), String(number) == raw {
+                if identifiers?.contains(position) == true {
+                    arguments[position] = raw
+                } else if let number = Int64(raw), String(number) == raw {
                     arguments[position] = diagnosticPluralPositions[template.key]?.contains(position) == true ? Int(number) : argument(number, locale: formatLocale(language: language))
                 } else {
                     arguments[position] = diagnostic(raw, language: language, depth: depth + 1)
