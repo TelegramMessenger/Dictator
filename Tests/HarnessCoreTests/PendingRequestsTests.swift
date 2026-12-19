@@ -541,6 +541,21 @@ final class PendingRequestsTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { tasks.task(id: task.id)?.status == .finished }, "the gateway came back on the same VM: the watchdog's resume picks the task up without a reboot")
     }
 
+    func testRestartLeavesTrackedCommandsWithTheirOriginalRunner() throws {
+        let hermes = FakeHermes()
+        let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        XCTAssertTrue(link.waitUntilReady(timeout: 5))
+        let tasks = BackgroundTasks(journal: Journal(url: nil), link: { link }, isAppConnected: { true }, deliver: { _ in true })
+        var stops = 0
+        let command = tasks.track(title: "Check", prompt: "Check progress", chat: "42", source: "Team", session: "command", stop: { stops += 1 })
+        tasks.prepareForRestart()
+        XCTAssertFalse(tasks.hasInterrupted)
+        tasks.resumeInterrupted()
+        XCTAssertEqual(tasks.task(id: command.id)?.attempts, 1)
+        XCTAssertEqual(try tasks.stop(id: command.id).get().status, .stopped)
+        XCTAssertEqual(stops, 1)
+    }
+
     func testAStopDoesNotWaitForTelegramToTakeTheRestartNotes() throws {
         let hermes = FakeHermes()
         hermes.hang = true

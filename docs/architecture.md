@@ -123,6 +123,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   Task details and retries keep the full original request, including any headings in it. New tasks save
   the length of the generated retry introduction so repeated retries remove only that introduction.
   Older records use the original retry header and separator when both are present.
+  A bot command appears in the task list while the bot handles it. An agent restart leaves the command
+  with the bot. If the command hands work off to a background task, that new task can resume.
 - Secrets (Settings → Secrets): the agent asks for keys by name, you paste them in Agent Harness, and they reach the VM
   as environment variables, never through the chat. The proxy strips them from model requests.
 - Terminal commands in the VM run without Hermes approval prompts (Settings → Model → Run commands without asking).
