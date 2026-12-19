@@ -221,6 +221,7 @@ public final class ChatLoops {
     private let deliver: (_ chat: String, _ text: String) -> Void
     private let dispatch: (@escaping () -> Void) -> Void
     private var items: [ChatLoop] = []
+    private var needsSave = false
     private let ids: IdCounter
     private var running: [Int: String] = [:]
     private var decisions: [Int: Decision] = [:]
@@ -284,8 +285,12 @@ public final class ChatLoops {
         }
         let session = CustomAgent.scopeLegacySession(session, to: chat)
         let loop = ChatLoop(id: ids.take(after: items.map(\.id)), chat: chat, agent: agent, session: session, prompt: prompt, pace: interval == nil ? .selfPaced : .fixed, interval: interval, scheduled: date, nextRun: date, runs: 0, quiet: 0, failures: 0, lastRun: nil, lastReply: nil, reason: nil, fallback: false, created: date, expires: date.addingTimeInterval(ChatLoops.lifetime))
+        guard writeLocked(items + [loop]) else {
+            lock.unlock()
+            return .failure(HarnessFailure(CoreL10n.message("chatLoops.startNotSaved")))
+        }
         items.append(loop)
-        saveLocked()
+        needsSave = false
         lock.unlock()
         nudge()
         journal.log("loops", "#\(loop.id) started in chat \(chat) (\(loop.paceText))")
@@ -295,22 +300,26 @@ public final class ChatLoops {
 
     @discardableResult
     public func stop(chat: String, id: Int) -> ChatLoop? {
-        return remove { $0.chat == chat && $0.id == id }.first
+        return stopLoops(chat: chat, id: id).stopped.first
     }
 
     @discardableResult
     public func stopAll(chat: String) -> [ChatLoop] {
-        return remove { $0.chat == chat }
+        return stopLoops(chat: chat, id: nil).stopped
+    }
+
+    func stopLoops(chat: String, id: Int?) -> (stopped: [ChatLoop], saved: Bool) {
+        return remove { $0.chat == chat && (id == nil || $0.id == id) }
     }
 
     @discardableResult
     public func stopAll(session: String) -> [ChatLoop] {
-        return remove { $0.session == session }
+        return remove { $0.session == session }.stopped
     }
 
     @discardableResult
     public func removeAll(agent: Int) -> [ChatLoop] {
-        return remove { $0.agent == agent }
+        return remove { $0.agent == agent }.stopped
     }
 
     @discardableResult
@@ -318,16 +327,17 @@ public final class ChatLoops {
         lock.lock()
         let ids = Set(running.filter { $0.value == session }.map(\.key))
         lock.unlock()
-        return remove { ids.contains($0.id) }.first
+        return remove { ids.contains($0.id) }.stopped.first
     }
 
-    private func remove(_ matches: (ChatLoop) -> Bool) -> [ChatLoop] {
+    private func remove(_ matches: (ChatLoop) -> Bool) -> (stopped: [ChatLoop], saved: Bool) {
         lock.lock()
         let removed = items.filter(matches)
         items.removeAll(where: matches)
-        if !removed.isEmpty {
-            saveLocked()
+        if !removed.isEmpty || needsSave {
+            needsSave = !writeLocked(items)
         }
+        let saved = !needsSave
         lock.unlock()
         for loop in removed {
             journal.log("loops", "#\(loop.id) stopped")
@@ -335,7 +345,7 @@ public final class ChatLoops {
         if !removed.isEmpty {
             onChange?()
         }
-        return removed
+        return (removed, saved)
     }
 
     public func next(session: String?, delay: Int?, reason: String?, stop: Bool, quiet: Bool) -> Result<[String: Any], HarnessFailure> {
@@ -413,10 +423,12 @@ public final class ChatLoops {
     }
 
     public func tick() {
-        if let agentExists {
-            for loop in remove({ $0.agent.map { !agentExists($0) } ?? false }) {
-                deliver(loop.chat, CoreL10n.tr("chatLoops.loop.ended.its.agent.was.removed", CoreL10n.argument(loop.id)))
-            }
+        let removed = remove { [agentExists] loop in
+            guard let agentExists, let agent = loop.agent else { return false }
+            return !agentExists(agent)
+        }
+        for loop in removed.stopped {
+            deliver(loop.chat, CoreL10n.tr("chatLoops.loop.ended.its.agent.was.removed", CoreL10n.argument(loop.id)))
         }
         guard isReady() else {
             return
@@ -529,7 +541,7 @@ public final class ChatLoops {
         } else {
             items[index] = current
         }
-        saveLocked()
+        needsSave = !writeLocked(items)
         lock.unlock()
         journal.log("loops", "#\(loop.id) ran (run \(current.runs)\(ended != nil ? ", ended" : ""))")
         for post in posts {
@@ -557,11 +569,16 @@ public final class ChatLoops {
         return (notes + [loop.prompt]).joined(separator: "\n\n")
     }
 
-    private func saveLocked() {
-        guard let url else { return }
+    private func writeLocked(_ loops: [ChatLoop]) -> Bool {
+        guard let url else { return true }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try? encoder.encode(items).write(to: url, options: .atomic)
+        do {
+            try encoder.encode(loops).write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 }

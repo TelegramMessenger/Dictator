@@ -49,6 +49,7 @@ If you replace a goal while a chat reply is streaming, the old turn cannot spend
 Resetting an assistant conversation clears both its current goal and its last finished goal from the local goal store.
 
 For a repeating prompt, put the interval before or after the text. Both `/loop every 5m <prompt>` and `/loop <prompt> every 5 minutes` keep line breaks, tabs and spacing inside the prompt.
+If Dictator cannot save a new loop, it does not start. If saving a stop fails, the loop stops immediately and Dictator retries the write on the next scheduler check. Restarting before the write succeeds can bring the loop back. `/loop stop` warns you in chat. `POST /v1/loops/stop` returns HTTP 500 with the locally stopped IDs and an error.
 
 The scheduler checks for work at startup and waits 15 seconds after each check. Restarting it replaces the previous timer so checks stay on a single schedule.
 
