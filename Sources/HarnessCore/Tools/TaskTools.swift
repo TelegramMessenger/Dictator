@@ -554,12 +554,10 @@ final class TaskToolHandler: ToolHandler {
             }
             return respond(automations.update(id: id, title: arguments.optionalString("title"), instructions: arguments.optionalString("prompt") ?? arguments.optionalString("instructions"), everyMinutes: arguments.int("every_minutes"), at: at, chat: arguments.optionalString("chat")), "Updated.")
         case "remove_automation":
-            let removed = arguments.int("id").map { automations.remove(id: $0) } ?? false
-            return removed ? .ok(["removed": true]) : .fail("no automation with that id")
+            return .from(automations.apply(.remove, id: id)) { _ in ["removed": true] }
         default:
             let paused = arguments.bool("paused") ?? true
-            let done = arguments.int("id").map { automations.setPaused(id: $0, paused) } ?? false
-            return done ? .ok(["paused": paused]) : .fail("no automation with that id")
+            return .from(automations.apply(.setPaused(paused), id: id)) { _ in ["paused": paused] }
         }
     }
 }

@@ -374,6 +374,48 @@ final class AutomationsTests: XCTestCase {
         XCTAssertEqual(make(url: url).all.map(\.id), [saved.id])
     }
 
+    func testFailedChangesKeepSavedAutomationsAndCanBeRetried() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let url = root.appendingPathComponent("automations.json")
+        let saved = root.appendingPathComponent("saved.json")
+        let automations = make(url: url)
+        let watch = try automations.watch(chat: "First", instructions: "Updates", everyMinutes: 5, reportTo: "42").get()
+        messages = [message(10, "Seen")]
+        automations.tick()
+        let job = try automations.schedule(title: "Once", prompt: "Check", at: clock, inMinutes: nil, everyMinutes: nil, reportTo: "42").get()
+        XCTAssertTrue(automations.setPaused(id: job.id, true))
+        clock += 120
+        let original = automations.all
+        let server = ClientServer(socketURL: root.appendingPathComponent("unused"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil), automations: automations)
+        let tools = TaskToolHandler(tasks: nil, automations: automations, agents: nil, account: { _ in "42" })
+        var changes = 0
+        automations.onChange = { changes += 1 }
+
+        try files.moveItem(at: url, to: saved)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try automations.update(id: watch.id, everyMinutes: 7, chat: "Second").get())
+        XCTAssertEqual(server.command("/resume \(job.id)", chat: "42"), "couldn't save the automation")
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/automations/pause", ["id": watch.id]).status, 422)
+        let body = try JSONSerialization.data(withJSONObject: ["id": watch.id])
+        XCTAssertEqual(tools.call("remove_automation", body: body).body["error"] as? String, "couldn't save the automation")
+        XCTAssertEqual(automations.all, original)
+        XCTAssertEqual(changes, 0)
+
+        try files.removeItem(at: url)
+        try files.moveItem(at: saved, to: url)
+        XCTAssertEqual(make(url: url).all, original)
+        XCTAssertTrue(automations.setPaused(id: job.id, false))
+        XCTAssertTrue(automations.remove(id: watch.id))
+        XCTAssertEqual(changes, 2)
+        let reloaded = make(url: url)
+        XCTAssertEqual(reloaded.all.map(\.id), [job.id])
+        XCTAssertEqual(reloaded.all.first?.nextRun, clock)
+        XCTAssertEqual(reloaded.all.first?.paused, false)
+    }
+
     func testUndeliveredReportsWaitForTelegram() throws {
         let automations = make()
         accepting = false
