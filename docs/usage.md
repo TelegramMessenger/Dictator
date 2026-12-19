@@ -174,6 +174,9 @@ unless they allow otherwise. Once a mission reaches 40 contacts, existing contac
 addition rejected at the limit leaves the saved mission and its update time alone. See CONTRIBUTING.md for
 how these features fit together and how to extend them.
 
+If you reschedule a mission deadline or follow-up while a check runs, a failure of that check only counts
+if at least one of its original reminders is still due. Cancelling or completing the mission stops retries.
+
 The shared memory is searched by meaning as well as words. Saved facts and past conversations from every chat are
 embedded with the provider's embeddings endpoint and kept on the Mac in `memory-vectors.json`. `embeddingModel`
 picks the model: the default is `nvidia/nemotron-3.5-embed-8b:free` on OpenRouter (it works without credits),
