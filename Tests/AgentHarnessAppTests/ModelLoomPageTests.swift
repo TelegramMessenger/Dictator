@@ -14,6 +14,31 @@ final class ModelLoomPageTests: XCTestCase {
         DictatorLoomCatalog.clearCache()
     }
 
+    func testOnlyTheLatestModelLoadUpdatesThePicker() {
+        let controller = HarnessController.preview()
+        let page = ModelLoomPage(controller: controller, invalidate: {})
+        var options: [String] = []
+        page.showModelPicker = { _, models, _, _, _ in
+            options = models.map(\.id)
+        }
+        let earlier = controller.beginModelLoad()
+        let latest = controller.beginModelLoad()
+        latest(.success(["current"]), nil)
+        earlier(.failure(HarnessFailure("Earlier failure")), ("Earlier suggestion", "previous"))
+        page.handle(event: "pickModel", args: [])
+        XCTAssertEqual(options, ["current"])
+        XCTAssertNil(controller.modelsError)
+        XCTAssertNil(controller.modelAddressSuggestion)
+
+        let slow = controller.beginModelLoad()
+        let retry = controller.beginModelLoad()
+        retry(.failure(HarnessFailure("Current failure")), ("Current suggestion", "next"))
+        slow(.success(["outdated"]), nil)
+        XCTAssertTrue(controller.models.isEmpty)
+        XCTAssertNotNil(controller.modelsError)
+        XCTAssertEqual(controller.modelAddressSuggestion?.address, "next")
+    }
+
     func testModelDocumentCompiles() throws {
         let document = try DictatorLoomCatalog.document(id: "model")
         XCTAssertFalse(document.nodes.isEmpty)

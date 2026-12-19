@@ -59,6 +59,7 @@ final class HarnessController {
     private(set) var models: [String] = []
     private(set) var modelsError: String?
     private(set) var modelAddressSuggestion: (message: String, address: String)?
+    @ObservationIgnored private var modelLoadRevision = 0
     private(set) var resources = HarnessResources(HarnessConfig.default)
     private(set) var storage: VMStorageInfo?
     private(set) var storageProgress: Double?
@@ -1082,6 +1083,7 @@ final class HarnessController {
 
     func loadModels() {
         guard let harness else { return }
+        let finish = beginModelLoad()
         DispatchQueue.global().async {
             let result = harness.availableModels()
             var suggestion: (message: String, address: String)?
@@ -1089,15 +1091,24 @@ final class HarnessController {
                 suggestion = (health.message ?? address, address)
             }
             DispatchQueue.main.async {
-                self.modelAddressSuggestion = suggestion
-                switch result {
-                case let .success(list):
-                    self.models = list
-                    self.modelsError = nil
-                case let .failure(error):
-                    self.models = []
-                    self.modelsError = error.localizedMessage
-                }
+                finish(result, suggestion)
+            }
+        }
+    }
+
+    func beginModelLoad() -> @MainActor (Result<[String], HarnessFailure>, (message: String, address: String)?) -> Void {
+        modelLoadRevision &+= 1
+        let revision = modelLoadRevision
+        return { [weak self] result, suggestion in
+            guard let self, self.modelLoadRevision == revision else { return }
+            self.modelAddressSuggestion = suggestion
+            switch result {
+            case let .success(list):
+                self.models = list
+                self.modelsError = nil
+            case let .failure(error):
+                self.models = []
+                self.modelsError = error.localizedMessage
             }
         }
     }

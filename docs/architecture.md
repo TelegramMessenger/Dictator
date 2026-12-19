@@ -93,6 +93,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
 - The Computer overview polls VM stats every five seconds while the Settings window is visible. Polling
   pauses while the window is fully covered and resumes on the next timer tick after it becomes visible.
   Only one request runs at a time, and results from a previous VM run are discarded.
+- Only the latest model list request can update the picker, its error or the suggested local address.
+  An earlier request can finish after a reload or an account switch.
 - A plugin install completes only after Dictator saves its registration. If registration fails, Dictator reports that failure and ends the current startup attempt.
 - Home preselects profiles from installed apps only when no selection has been saved. Keep an empty
   selection so reopening Home respects a user who deselected every profile in For You.
