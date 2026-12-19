@@ -29,6 +29,7 @@ public final class UsageLog {
     private struct Stored: Codable {
         var enabled = false
         var events: [UsageEvent] = []
+        var acceptEventsFrom: Date?
     }
 
     private let url: URL?
@@ -68,10 +69,10 @@ public final class UsageLog {
 
     public func setEnabled(_ enabled: Bool) {
         lock.lock()
-        stored.enabled = enabled
-        if !enabled {
-            stored.events = []
+        if !enabled || (!stored.enabled && stored.acceptEventsFrom != nil) {
+            clearEventsLocked()
         }
+        stored.enabled = enabled
         saveLocked()
         lock.unlock()
         journal.log("usage", enabled ? "learning from how the user uses Telegram" : "stopped learning from app usage and deleted the usage log")
@@ -80,9 +81,14 @@ public final class UsageLog {
 
     public func clearEvents() {
         lock.lock()
-        stored.events = []
+        clearEventsLocked()
         saveLocked()
         lock.unlock()
+    }
+
+    private func clearEventsLocked() {
+        stored.events = []
+        stored.acceptEventsFrom = Date(timeIntervalSince1970: floor(now().timeIntervalSince1970) + 1)
     }
 
     @discardableResult
@@ -96,6 +102,7 @@ public final class UsageLog {
         let previousCount = stored.events.count
         var added = 0
         for event in events.sorted(by: { $0.date < $1.date }) {
+            if let start = stored.acceptEventsFrom, event.date < start { continue }
             let name = event.name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
             guard !name.isEmpty, event.date <= current.addingTimeInterval(60), current.timeIntervalSince(event.date) < Double(UsageLog.keepDays) * 86400 else {
                 continue
