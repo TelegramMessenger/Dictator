@@ -85,18 +85,18 @@ public struct DictationVocabulary: Equatable, Sendable {
         }
 
         func blocks(_ words: [String]) -> Bool {
-            near(words).contains { DictationVocabulary.overlaps(words, $0.words) }
+            matches(words) { DictationVocabulary.overlaps(words, $0.words) }
         }
 
-        func near(_ words: [String]) -> [(owner: Int, words: [String])] {
-            var seen = Set<Int>()
-            var found: [(owner: Int, words: [String])] = []
-            for word in Set(words) {
-                for id in buckets[word] ?? [] where seen.insert(id).inserted {
-                    found.append(items[id])
+        func matches(_ words: [String], where predicate: ((owner: Int, words: [String])) -> Bool) -> Bool {
+            var visited = [Bool](repeating: false, count: items.count)
+            for word in words {
+                for id in buckets[word] ?? [] where !visited[id] {
+                    if predicate(items[id]) { return true }
+                    visited[id] = true
                 }
             }
-            return found
+            return false
         }
     }
 
@@ -194,7 +194,7 @@ public struct DictationVocabulary: Equatable, Sendable {
             written.add(row.written, owner: index)
         }
         rows = rows.enumerated().filter { index, row in
-            let nested = written.near(row.heard + row.written).contains { candidate in
+            let nested = written.matches(row.heard + row.written) { candidate in
                 let other = candidate.words
                 if candidate.owner != index, other.count >= row.heard.count, Self.contains(other, row.heard) {
                     return true
@@ -214,7 +214,7 @@ public struct DictationVocabulary: Equatable, Sendable {
         var accepted = TokenIndex()
         var kept: [Row] = []
         for row in rows {
-            let overlaps = Self.selfOverlap(row.heard) || accepted.near(row.heard).contains { Self.edge(row.heard, $0.words, top: min(row.heard.count, $0.words.count) - 1) }
+            let overlaps = Self.selfOverlap(row.heard) || accepted.matches(row.heard) { Self.edge(row.heard, $0.words, top: min(row.heard.count, $0.words.count) - 1) }
             if overlaps {
                 reject(row.pair.heard, .overlap)
             } else {
@@ -239,7 +239,7 @@ public struct DictationVocabulary: Equatable, Sendable {
             var blocked = mine.contains(where: Self.selfOverlap)
             blocked = blocked || (spellings[row.writtenKey] ?? []).contains { $0 != row.pair.written }
             blocked = blocked || mine.contains { words in
-                alternatives.near(words).contains { Self.edge(words, $0.words, top: min(words.count, $0.words.count) - 1) }
+                alternatives.matches(words) { Self.edge(words, $0.words, top: min(words.count, $0.words.count) - 1) }
             }
             if blocked {
                 reject(row.pair.heard, .conflict)
@@ -336,15 +336,25 @@ public struct DictationVocabulary: Equatable, Sendable {
         key(text).split(separator: " ").map(String.init)
     }
 
+    private static func matches(_ words: [String], at start: Int, prefixOf other: [String], length: Int) -> Bool {
+        for index in 0 ..< length where words[start + index] != other[index] {
+            return false
+        }
+        return true
+    }
+
     private static func contains(_ big: [String], _ small: [String]) -> Bool {
         guard !small.isEmpty, small.count <= big.count else { return false }
-        return (0 ... big.count - small.count).contains { big[$0 ..< $0 + small.count].elementsEqual(small) }
+        return (0 ... big.count - small.count).contains { matches(big, at: $0, prefixOf: small, length: small.count) }
     }
 
     private static func edge(_ first: [String], _ second: [String], top: Int) -> Bool {
         let limit = min(top, first.count, second.count)
         guard limit >= 1 else { return false }
-        return (1 ... limit).contains { first.suffix($0).elementsEqual(second.prefix($0)) || first.prefix($0).elementsEqual(second.suffix($0)) }
+        return (1 ... limit).contains { length in
+            matches(first, at: first.count - length, prefixOf: second, length: length)
+                || matches(second, at: second.count - length, prefixOf: first, length: length)
+        }
     }
 
     private static func selfOverlap(_ words: [String]) -> Bool {

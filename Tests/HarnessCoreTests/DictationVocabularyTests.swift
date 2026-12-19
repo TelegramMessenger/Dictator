@@ -73,6 +73,18 @@ extension DictationVocabularyTests {
         XCTAssertEqual(DictationVocabulary(entries: [Self.pair(composed, "Cafe"), Self.pair(decomposed, "Coffee")]).rejected, [decomposed])
     }
 
+    func testSharedWordsStillFindConflictsInTheLastRule() {
+        let tickets = (0 ..< 120).map { Self.pair("ticket number \($0)", "Ticket #\($0)") }
+        let vocabulary = DictationVocabulary(entries: tickets + [
+            Self.pair("number 119 today", "Urgent"),
+            Self.pair("last issue", "#119 next"),
+            Self.word("open ticket number 119")
+        ])
+        XCTAssertEqual(vocabulary.rejected, ["number 119 today", "open ticket number 119", "last issue"])
+        XCTAssertEqual(vocabulary.rejectedReasons, [.overlap, .overlap, .conflict])
+        XCTAssertEqual(vocabulary.apply("ticket number 119"), "Ticket #119")
+    }
+
     func testHintsAndEmptiness() {
         let entries = [Self.word("T1"), Self.pair("т два", "T2"), Self.word("T2"), Self.pair("з", "Z")]
         let vocabulary = DictationVocabulary(entries: entries)

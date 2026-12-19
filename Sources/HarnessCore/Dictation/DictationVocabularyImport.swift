@@ -87,7 +87,11 @@ public enum DictationVocabularyImport {
 
     public static func validatedAddition(_ chosen: [DictationImportCandidate], to terms: [DictationTerm]) -> [DictationTerm]? {
         let updated = adding(chosen, to: terms)
-        return DictationVocabulary.rejectedLines(in: updated) == DictationVocabulary.rejectedLines(in: terms) ? updated : nil
+        let rejected = DictationVocabulary.rejectedLines(in: updated)
+        if rejected.isEmpty, updated.dropFirst(terms.count).allSatisfy({ $0.heard.isEmpty }) {
+            return updated
+        }
+        return rejected == DictationVocabulary.rejectedLines(in: terms) ? updated : nil
     }
 
     public static func visible(_ candidates: [DictationImportCandidate]) -> [DictationImportCandidate] {
