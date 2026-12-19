@@ -362,6 +362,15 @@ public final class Automations {
     static let oneOffAttempts = 3
     static let oneOffRetryDelay: TimeInterval = 5 * 60
 
+    private func runIndexLocked(_ automation: Automation, at date: Date) -> Int? {
+        return items.firstIndex { current in
+            guard current.id == automation.id else { return false }
+            guard automation.kind == .watch else { return true }
+            return !current.paused && current.nextRun <= date && current.chat == automation.chat
+                && current.instructions == automation.instructions && current.lastSeen == automation.lastSeen
+        }
+    }
+
     private func perform(_ automation: Automation, at date: Date) {
         var lastSeen = automation.lastSeen
         var result: String?
@@ -388,6 +397,7 @@ public final class Automations {
                     result = "No new messages."
                     break
                 }
+                guard lock.withLock({ runIndexLocked(automation, at: date) != nil }) else { return }
                 switch execute(automation, "automation-\(automation.id)", Automations.watchPrompt(automation, title: read.title, messages: fresh)) {
                 case let .success(reply):
                     let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -421,11 +431,14 @@ public final class Automations {
             }
         }
         lock.lock()
-        if let index = items.firstIndex(where: { $0.id == automation.id }) {
+        let index = runIndexLocked(automation, at: date)
+        if automation.kind == .watch, index == nil {
+            lock.unlock()
+            return
+        }
+        if let index {
             let stored = items[index]
-            if stored.chat == automation.chat {
-                items[index].lastSeen = lastSeen
-            }
+            items[index].lastSeen = lastSeen
             items[index].lastRun = date
             items[index].lastResult = result
             items[index].runs += 1

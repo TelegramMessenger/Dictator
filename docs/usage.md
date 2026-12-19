@@ -54,6 +54,8 @@ The scheduler checks for work at startup and waits 15 seconds after each check. 
 
 If recurring automations miss runs while paused or while the app is closed, they run once when they resume and keep their original schedule. Whole-day intervals follow the local calendar.
 
+Chat watches check for changes after reading the chat and when the agent returns. If the watch is paused, removed, postponed or now uses a different chat or instructions, Dictator discards the old result without sending a report or advancing the watch's read position.
+
 An automation that is waiting to start uses its current settings. Pausing, removing, or moving it to a later time takes effect before the next run starts. A run that has already started can still finish.
 
 ## Command line
