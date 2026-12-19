@@ -48,6 +48,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   - `AIAssistantChatContents` is the pinned chat (`ChatCustomContentsKind.aiAssistant`). History is stored in the
     account folder (`ai-assistant/history.json`). Voice messages are sent as audio and transcribed by the Whisper
     plugin in the VM. Whisper decodes the uploaded bytes in memory without staging a temporary audio file.
+    Direct and group voice messages start with a 180-second read timeout and use the same model
+    multiplier as dictation. The result is capped at 540 seconds, one minute below the message client's
+    read timeout. `/v1/transcribe` keeps its 180-second timeout. Dictation still scales with clip duration.
     `/new` or `/reset` starts a fresh conversation.
     When Dictator hands a reply off for delivery as a separate chat message, the live turn keeps its delivery marker and releases its copy of the final reply body.
   - `AIAssistantSettingsController` is Settings → AI Assistant: status, model, provider and key, clear history and

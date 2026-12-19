@@ -118,6 +118,28 @@ final class AgentGroupsStoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
 
+    func testVoiceAndStandaloneTranscriptionRoutes() throws {
+        let agents = try agents(1)
+        let journal = Journal(url: nil)
+        let groups = AgentGroups(url: nil, journal: journal, agents: agents)
+        let group = try groups.create(name: "Team", members: agents.all.map(\.id)).get()
+        var hooks = ClientHooks(link: { nil }, transcribe: { _, _ in .success(HarnessTranscript(text: "clip", language: "en")) })
+        let audio = Data([1, 2, 3])
+        hooks.transcribeVoiceMessage = { bytes, languages in
+            XCTAssertEqual(bytes, audio)
+            XCTAssertEqual(languages, ["en", "it"])
+            return .failure(HarnessFailure("voice message"))
+        }
+        let server = ClientServer(socketURL: FileManager.default.temporaryDirectory.appendingPathComponent("unused.sock"), hooks: hooks, journal: journal, agents: agents, groups: groups)
+        let body: [String: Any] = ["chat": "7", "group": group.id, "audio": audio.base64EncodedString(), "languages": ["en", "it"]]
+        for path in ["/v1/message", "/v1/groups/message"] {
+            let response = groupsRequest(server, "POST", path, body)
+            XCTAssertEqual(response.status, 422)
+            XCTAssertEqual(response.json["error"] as? String, "voice message")
+        }
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/transcribe", body).json["text"] as? String, "clip")
+    }
+
     func testRoutesForGroupsProfilesAndRoutines() throws {
         let agents = try agents(3)
         let groups = AgentGroups(url: nil, journal: Journal(url: nil), agents: agents)

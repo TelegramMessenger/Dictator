@@ -16,6 +16,7 @@ public struct ClientHooks {
     public var credentials: ([String: Any]) -> (Int, [String: Any])
     public var disconnect: () -> (Int, [String: Any])
     public var transcribe: (Data, [String]) -> Result<HarnessTranscript, HarnessFailure>
+    var transcribeVoiceMessage: ((Data, [String]) -> Result<HarnessTranscript, HarnessFailure>)?
     public var widgetRequest: (String, String) -> Result<String?, HarnessFailure> = { _, _ in .failure(HarnessFailure("widgets are not available")) }
     public var pending: PendingRequests?
     public var confirmDesk: TelegramBotConfirmDesk?
@@ -65,6 +66,10 @@ public struct ClientHooks {
         self.credentials = credentials
         self.disconnect = disconnect
         self.transcribe = transcribe
+    }
+
+    func transcribeMessage(_ audio: Data, in object: [String: Any]) -> Result<HarnessTranscript, HarnessFailure> {
+        (transcribeVoiceMessage ?? transcribe)(audio, object["languages"] as? [String] ?? [])
     }
 }
 
@@ -730,7 +735,7 @@ public final class ClientServer {
                 writer.respondJSON(status: 400, ["error": "audio must be base64 or a transferred file"])
                 return
             }
-            switch hooks.transcribe(audio, object["languages"] as? [String] ?? []) {
+            switch hooks.transcribeMessage(audio, in: object) {
             case let .success(value):
                 transcript = value.text
                 journal.log("client", "chat \(chat): voice message transcribed (\(value.text.count) chars, \(value.language ?? "unknown language"))")

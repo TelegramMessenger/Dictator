@@ -413,7 +413,7 @@ extension ClientServer {
                 writer.respondJSON(status: 400, ["error": "audio must be base64 or a transferred file"])
                 return
             }
-            switch hooks.transcribe(audio, object["languages"] as? [String] ?? []) {
+            switch hooks.transcribeMessage(audio, in: object) {
             case let .success(value):
                 transcript = value.text
             case let .failure(error):
