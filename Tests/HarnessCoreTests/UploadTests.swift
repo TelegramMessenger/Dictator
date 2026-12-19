@@ -125,6 +125,57 @@ final class UploadTests: XCTestCase {
         XCTAssertFalse(UploadStore.note([UploadStore().add(name: "a.txt", mimeType: "text/plain", data: Data("x".utf8))]).contains("transcribe_audio"))
     }
 
+    func testGuestKeepsBothAttachmentsWhenNamesCollide() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let module = directory.appendingPathComponent("harness_mcp.py")
+        try GuestFiles.harnessMCP.write(to: module, atomically: true, encoding: .utf8)
+        let script = #"""
+        import base64, io, json, os, runpy, sys
+        from pathlib import Path
+        from unittest.mock import patch
+
+        root = Path(sys.argv[1]).parent
+        os.environ["HOME"] = str(root)
+        guest = runpy.run_path(sys.argv[1])
+        original = open
+
+        def competing_writer(path, mode):
+            if Path(path).name == "report.pdf":
+                Path(path).write_bytes(b"first")
+            return original(path, mode)
+
+        def attachment(name):
+            result = {"name": name, "bytes": 6, "mime_type": "application/pdf", "data": base64.b64encode(b"second").decode()}
+            with patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps({"result": result}).encode())):
+                ok, text = guest["open_attachment"]({"id": "up_sample"})
+            info = json.loads(text)
+            assert ok and info["name"] == name and info["bytes"] == 6 and "data" not in info
+            return Path(info["path"])
+
+        with patch("builtins.open", side_effect=competing_writer):
+            saved = attachment("report.pdf")
+        assert saved == root / "uploads" / "report-1.pdf"
+        assert saved.read_bytes() == b"second"
+        assert (saved.parent / "report.pdf").read_bytes() == b"first"
+
+        limit = os.pathconf(root, "PC_NAME_MAX")
+        for name in ("a" * (limit - 4) + ".pdf", "資料" * 50 + ".pdf"):
+            first = attachment(name)
+            other = attachment(name)
+            assert first != other and other.name.endswith("-1.pdf")
+            assert first.read_bytes() == other.read_bytes() == b"second"
+            assert max(len(first.name.encode()), len(other.name.encode())) <= limit
+        """#
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = ["-I", "-c", script, module.path]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+    }
+
     func testBridgeListsAttachmentTool() {
         XCTAssertTrue(ToolCatalog.telegram.tools.contains { $0["name"] as? String == "open_attachment" })
         XCTAssertTrue(GuestFiles.harnessMCP.contains("def open_attachment"))
