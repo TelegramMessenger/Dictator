@@ -1873,6 +1873,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "Non puoi cambiare la modalità di blocco qui";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "I messaggi vocali richiedono il plugin Whisper.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "Il modello non ha fornito un titolo";
+"diagnostic.CustomAgents.saveFailed" = "Impossibile salvare le modifiche all’agente. Riprova.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "Indica un nome per l’agente";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "Descrivi nelle istruzioni cosa fa l’agente";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "Lunghezza massima delle istruzioni: %1$@ caratteri";

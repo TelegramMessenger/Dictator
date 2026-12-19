@@ -1873,6 +1873,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "В этом режиме нельзя изменить режим блокировки";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "Для голосовых сообщений нужен плагин Whisper.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "Модель не указала название";
+"diagnostic.CustomAgents.saveFailed" = "Не удалось сохранить изменения агента. Повторите попытку.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "Укажите имя агента";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "Опишите в инструкциях, что делает агент";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "Максимальная длина инструкций: %1$@ символов";

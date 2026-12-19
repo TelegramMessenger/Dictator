@@ -334,7 +334,11 @@ public struct AgentRemoval {
 
 extension CustomAgents {
     public func remove(id: Int, automations: Automations?, appHooks: AppHooks?, groups: AgentGroups?) -> AgentRemoval? {
-        guard let agent = all.first(where: { $0.id == id }), remove(id: id) else {
+        try? removeWithCleanup(id: id, automations: automations, appHooks: appHooks, groups: groups)
+    }
+
+    func removeWithCleanup(id: Int, automations: Automations?, appHooks: AppHooks?, groups: AgentGroups?) throws -> AgentRemoval? {
+        guard let agent = try removeSaved(id: id) else {
             return nil
         }
         let changed: (left: [Int], removed: [Int]) = groups?.remove(member: id) ?? ([], [])

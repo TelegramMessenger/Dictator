@@ -151,19 +151,23 @@ extension ClientServer {
             case let .success(agent):
                 writer.respondJSON(status: 200, ["ok": true, "agent": agentJSON(agent, account: account)])
             case let .failure(error):
-                writer.respondJSON(status: 422, ["error": error.message])
+                writer.respondJSON(status: error == CustomAgents.saveFailure ? 500 : 422, ["error": error.message])
             }
         case ("POST", "/v1/agents/remove"):
             guard let agents, let object = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any], let id = (object["id"] as? NSNumber)?.intValue else {
                 writer.respondJSON(status: 400, ["error": "expected {\"id\": <agent>}"])
                 return true
             }
-            guard let removal = agents.remove(id: id, automations: automations, appHooks: appHooks, groups: groups) else {
-                writer.respondJSON(status: 404, ["error": "no agent #\(id)"])
-                return true
+            do {
+                guard let removal = try agents.removeWithCleanup(id: id, automations: automations, appHooks: appHooks, groups: groups) else {
+                    writer.respondJSON(status: 404, ["error": "no agent #\(id)"])
+                    return true
+                }
+                goals?.forget(agent: id)
+                writer.respondJSON(status: 200, ["ok": true, "removed": removal.json])
+            } catch {
+                writer.respondJSON(status: 500, ["error": CustomAgents.saveFailure.message])
             }
-            goals?.forget(agent: id)
-            writer.respondJSON(status: 200, ["ok": true, "removed": removal.json])
         case ("GET", "/v1/memory"):
             guard let memory else {
                 writer.respondJSON(status: 404, ["error": "memory is not available"])

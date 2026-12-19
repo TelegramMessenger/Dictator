@@ -1873,6 +1873,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "حالت قفل را در این حالت نمی‌توان تغییر داد";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "پیام‌های صوتی به افزونهٔ Whisper نیاز دارند.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "مدل عنوانی نداد";
+"diagnostic.CustomAgents.saveFailed" = "ذخیره تغییرات عامل ممکن نشد. دوباره تلاش کنید.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "نام عامل را وارد کنید";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "در دستورالعمل توضیح دهید عامل چه می‌کند";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "حداکثر طول دستورالعمل: %1$@ نویسه";

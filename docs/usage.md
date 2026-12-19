@@ -159,6 +159,9 @@ When the agent is stopped, they read the last saved count.
 
 ## Agents working together
 
+If a custom agent cannot be saved, its previous settings stay in effect. A failed write to the agent list
+also stops removal before groups, schedules or hooks are changed. Restore access to the file and retry.
+
 Renaming a custom agent keeps its current work folder in the VM. If a new agent's name would give it the
 same folder as an existing agent, it gets a separate folder. Existing files are never moved by a rename.
 
