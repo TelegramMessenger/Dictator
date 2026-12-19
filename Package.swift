@@ -17,6 +17,7 @@ let package = Package(
     dependencies: [
         .package(name: "ColorPalette", path: "\(packagesDir)/ColorPalette"),
         .package(name: "NeuralActivityViews", path: "\(packagesDir)/NeuralActivityViews"),
+        .package(name: "PlatformServices", path: "\(packagesDir)/PlatformServices"),
         .package(name: "Loom", path: "\(packagesDir)/Loom"),
         .package(name: "LoomWidgets", path: "\(packagesDir)/LoomWidgets"),
         .package(name: "LoomCompilerXPC", path: "\(packagesDir)/LoomCompilerXPC"),
@@ -67,6 +68,7 @@ let package = Package(
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "NeuralActivityViews", package: "NeuralActivityViews"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "ColorPalette", package: "ColorPalette")
             ],
             resources: [.process("Resources"), .copy("LoomScreens")]
