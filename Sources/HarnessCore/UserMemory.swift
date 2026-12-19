@@ -310,9 +310,13 @@ public final class UserMemory {
             let victim = stored.items.enumerated().filter { $0.element.kind != .profile }.min { lhs, rhs in
                 (lhs.element.uses, lhs.element.updated) < (rhs.element.uses, rhs.element.updated)
             }
-            if let victim {
-                stored.items.remove(at: victim.offset)
+            guard let victim, victim.offset != stored.items.count - 1 else {
+                stored.items.removeLast()
+                stored.nextId = item.id
+                lock.unlock()
+                return .failure(HarnessFailure("Memory is full. Forget an item and try again."))
             }
+            stored.items.remove(at: victim.offset)
         }
         saveLocked()
         index?.warm([item.text])

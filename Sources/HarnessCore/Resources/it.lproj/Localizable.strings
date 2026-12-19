@@ -2019,6 +2019,7 @@
 "diagnostic.Uploads.files.must.be.a.list.of.at.most.name.mime.type.data.objects" = "files deve essere un elenco di massimo %1$@ oggetti {name, mime_type, data}";
 "diagnostic.Uploads.file.data.must.be.base64" = "I dati del file devono essere in base64";
 "diagnostic.Uploads.attachments.are.at.most.40.mb.per.message" = "Gli allegati non possono superare i 40 MB per messaggio.";
+"diagnostic.UserMemory.full" = "La memoria è piena. Elimina una voce e riprova.";
 "diagnostic.UserMemory.no.memory.call.recall.or.list.memory" = "Il ricordo n. %1$@ non esiste; esegui recall o list_memory";
 "diagnostic.server" = "il server";
 "diagnostic.server.this" = "questo server";
