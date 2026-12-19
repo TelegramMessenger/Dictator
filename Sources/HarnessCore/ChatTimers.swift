@@ -144,30 +144,31 @@ public final class ChatTimers {
     }
 
     public func cancel(id: Int, chat: String?) -> Bool {
-        if case .success = cancelPending(id: id, chat: chat) {
-            return true
-        }
-        return false
+        cancelPending(id: id, chat: chat) == .cancelled
     }
 
-    func cancelPending(id: Int?, chat: String?) -> Result<Void, HarnessFailure> {
+    enum Cancellation {
+        case cancelled, notFound, saveFailed
+    }
+
+    func cancelPending(id: Int?, chat: String?) -> Cancellation {
         lock.lock()
         guard let id, let index = items.firstIndex(where: { $0.id == id && $0.chat == chat }) else {
             lock.unlock()
-            return .failure(HarnessFailure("no pending timer with that id in this chat"))
+            return .notFound
         }
         let timer = items.remove(at: index)
         guard saveLocked() else {
             items.insert(timer, at: index)
             lock.unlock()
-            return .failure(HarnessFailure("couldn't save the timer"))
+            return .saveFailed
         }
         let source = sources.removeValue(forKey: id)
         firstTry.removeValue(forKey: id)
         lock.unlock()
         source?.cancel()
         journal.log("timers", "#\(id) cancelled")
-        return .success(())
+        return .cancelled
     }
 
     @discardableResult
