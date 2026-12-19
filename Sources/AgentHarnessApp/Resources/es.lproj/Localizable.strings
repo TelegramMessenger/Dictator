@@ -258,6 +258,7 @@
 "dictationPage.vocabulary.import.not.a.term" = "No parece un término";
 "dictationPage.vocabulary.import.skipped" = "Ya en el vocabulario: %1$d. No válidas: %2$d.";
 "dictationPage.vocabulary.import.summary" = "%1$d de %2$d seleccionadas";
+"dictationPage.vocabulary.save.failed" = "No se pudo guardar el vocabulario.";
 "dictationPage.vocabulary.format" = "Una por línea: «oído → escrito» o solo la palabra. Nueva línea: Shift+Retorno.";
 "dictationPage.vocabulary.rejected" = "No se aplican: %@";
 "dictationPage.vocabulary.about" = "Palabras y nombres que el dictado debe escribir bien.";

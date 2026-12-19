@@ -44,21 +44,31 @@ public final class DictationVocabularyStore: @unchecked Sendable {
 
     @discardableResult
     public func update(_ change: ([DictationTerm]) -> [DictationTerm]) -> Bool {
+        updateResult(change) == .saved
+    }
+
+    public enum UpdateResult {
+        case saved, reloaded, failed
+    }
+
+    public func updateResult(_ change: ([DictationTerm]) -> [DictationTerm]) -> UpdateResult {
         lock.lock()
         defer { lock.unlock() }
         guard !changedOutside else {
             load()
-            return false
+            return .reloaded
         }
         let updated = change(stored)
         guard updated != stored else {
-            return true
+            return .saved
+        }
+        guard write(updated) else {
+            return .failed
         }
         stored = updated
-        write()
         built = DictationVocabulary(entries: updated)
         builds += 1
-        return true
+        return .saved
     }
 
     private var changedOutside: Bool {
@@ -82,20 +92,22 @@ public final class DictationVocabularyStore: @unchecked Sendable {
         builds += 1
     }
 
-    private func write() {
+    private func write(_ terms: [DictationTerm]) -> Bool {
         guard let url else {
-            return
+            return true
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try encoder.encode(Stored(terms: stored)).write(to: url, options: .atomic)
+            try encoder.encode(Stored(terms: terms)).write(to: url, options: .atomic)
             chmod(url.path, 0o600)
             stamp = Harness.fileStamp(url)
+            return true
         } catch {
             journal?.log("state", "\(url.lastPathComponent) couldn't be saved: \(error.localizedDescription)")
+            return false
         }
     }
 }

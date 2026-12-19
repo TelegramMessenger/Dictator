@@ -107,6 +107,7 @@ final class DictationLoomPage: DictatorLoomPage {
             state.vocabularyPending?.cancel()
             state.vocabularyPending = nil
             state.vocabularyDraft = nil
+            state.vocabularySaveFailed = false
             state.vocabularyRejected = []
         }
         let vocabulary = store.vocabulary.current
@@ -228,6 +229,7 @@ final class DictationLoomPage: DictatorLoomPage {
             "cleanUpSubtitle": .string(cleanUpSubtitle),
             "vocabulary": .string(vocabularyText),
             "vocabularySubtitle": .string(vocabularySubtitle),
+            "vocabularySaveFailed": .bool(state.vocabularySaveFailed),
             "showsImport": .bool(state.importCandidates != nil),
             "importRows": .list(importRows),
             "importSubtitle": .string(importSubtitle),
@@ -269,18 +271,23 @@ final class DictationLoomPage: DictatorLoomPage {
     }
 
     func flushVocabulary() {
-        guard let work = state.vocabularyPending else { return }
-        work.perform()
-        work.cancel()
-        state.vocabularyPending = nil
+        if let work = state.vocabularyPending {
+            work.perform()
+            work.cancel()
+            state.vocabularyPending = nil
+        } else if state.vocabularySaveFailed {
+            Self.saveVocabulary(state: state, store: store)
+            invalidate()
+        }
     }
 
     private static func saveVocabulary(state: DictationPageState, store: DictationSettingsStore) {
         let text = state.vocabularyDraft ?? ""
         let parsed = DictationVocabulary.parseDetailed(text, now: Date())
-        let saved = store.vocabulary.update { DictationVocabulary.merged(parsed.entries, into: $0) }
-        state.vocabularyRejected = parsed.rejected
-        if !saved {
+        let result = store.vocabulary.updateResult { DictationVocabulary.merged(parsed.entries, into: $0) }
+        state.vocabularySaveFailed = result == .failed
+        state.vocabularyRejected = result == .reloaded ? [] : parsed.rejected
+        if result == .reloaded {
             state.vocabularyDraft = nil
         }
         state.vocabularyPending = nil
@@ -320,7 +327,7 @@ final class DictationLoomPage: DictatorLoomPage {
             lines.append(L10n.tr("dictationPage.vocabulary.import.skipped", summary.existing, summary.unfit))
         }
         if let error = state.importError {
-            lines.append(error)
+            lines.insert(error, at: 0)
         }
         return lines.joined(separator: "\n")
     }
@@ -340,6 +347,7 @@ final class DictationLoomPage: DictatorLoomPage {
 
     private func addImport() {
         flushVocabulary()
+        guard !state.vocabularySaveFailed else { return }
         let chosen = state.importCandidates ?? []
         var needsReview = false
         func add(to entries: [DictationTerm]) -> [DictationTerm] {
@@ -349,13 +357,16 @@ final class DictationLoomPage: DictatorLoomPage {
             }
             return updated
         }
-        var saved = store.vocabulary.update(add)
-        if !saved {
-            saved = store.vocabulary.update(add)
+        var result = store.vocabulary.updateResult(add)
+        if result == .reloaded {
+            result = store.vocabulary.updateResult(add)
         }
-        if needsReview {
+        if result == .failed {
+            state.importError = L10n.tr("dictationPage.vocabulary.save.failed")
+        } else if needsReview || result == .reloaded {
+            state.importError = nil
             state.importCandidates = DictationVocabularyImport.candidates(chosen, existing: store.vocabulary.entries)
-        } else if saved {
+        } else {
             closeImport()
             let kept = state.vocabularyRejected.map(\.line)
             let text = ([DictationVocabulary.render(store.vocabulary.entries)] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
@@ -579,6 +590,10 @@ final class DictationLoomPage: DictatorLoomPage {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
             invalidate()
 
+        case "retryVocabulary":
+            guard state.vocabularySaveFailed else { return }
+            flushVocabulary()
+
         case "startImport":
             guard !state.importReading else { return }
             state.importReading = true
@@ -586,6 +601,7 @@ final class DictationLoomPage: DictatorLoomPage {
                 state.importReading = false
                 guard let self else { return }
                 self.flushVocabulary()
+                guard !state.vocabularySaveFailed else { return }
                 self.state.importCandidates = DictationVocabularyImport.candidates(found, existing: self.store.vocabulary.entries)
                 self.state.importError = error
                 self.invalidate()

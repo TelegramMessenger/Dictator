@@ -258,6 +258,7 @@
 "dictationPage.vocabulary.import.not.a.term" = "Non sembra un termine";
 "dictationPage.vocabulary.import.skipped" = "Già nel vocabolario: %1$d. Non adatte: %2$d.";
 "dictationPage.vocabulary.import.summary" = "%1$d di %2$d selezionate";
+"dictationPage.vocabulary.save.failed" = "Impossibile salvare il vocabolario.";
 "dictationPage.vocabulary.format" = "Una per riga: «sentito → scritto» oppure solo la parola. A capo: Maiusc+Invio.";
 "dictationPage.vocabulary.rejected" = "Non applicate: %@";
 "dictationPage.vocabulary.about" = "Parole e nomi che la dettatura deve scrivere correttamente.";
