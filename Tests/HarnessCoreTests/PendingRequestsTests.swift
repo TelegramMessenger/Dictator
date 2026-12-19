@@ -99,6 +99,31 @@ final class PendingRequestsTests: XCTestCase {
         XCTAssertEqual(reloaded.claim()?.text, "deploy the site", "it waits for the host it started on")
     }
 
+    func testReplayStopsWhenTheBackendChangesDuringDelivery() throws {
+        let pending = PendingRequests(url: nil, journal: Journal(url: nil))
+        pending.backend = "remote"
+        let waiting = pending.add(chat: "second", key: "second", text: "remote request", remember: false)
+        pending.backend = nil
+        _ = pending.add(chat: "first", key: "first", text: "local request", remember: false)
+        let local = FakeHermes()
+        weak var worker: AgentLink?
+        do {
+            let link = AgentLink(apiKey: "", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: local.connect)
+            XCTAssertTrue(link.waitUntilReady(timeout: 5))
+            worker = link
+            pending.replay(link: link) { chat, _ in
+                XCTAssertEqual(chat, "first")
+                pending.backend = "remote"
+            }
+        }
+        XCTAssertTrue(waitFor(5) { worker == nil })
+        XCTAssertEqual(pending.backend, "remote")
+        let remaining = try XCTUnwrap(pending.all.first)
+        XCTAssertEqual(remaining.id, waiting)
+        XCTAssertEqual(remaining.attempts, 0)
+        XCTAssertEqual(pending.claim()?.id, waiting)
+    }
+
     func testAPendingMessageKeepsOnlyTheRecentChat() {
         let long = String(repeating: "a", count: AgentLink.historyLimit / 2 + 1)
         let history = [ChatTurn(role: "summary", text: "earlier"), ChatTurn(role: "user", text: "first " + long), ChatTurn(role: "assistant", text: long), ChatTurn(role: "user", text: "last")]

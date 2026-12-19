@@ -32,6 +32,7 @@ public final class PendingRequests {
     private var replaying: Set<String> = []
     private var live: Set<String> = []
     private var currentBackend: String?
+    private var backendRevision = 0
     public var onAnswered: ((_ chat: String, _ reply: String) -> Void)?
     public var onDropped: ((_ chat: String) -> Void)?
     public var onStopped: ((_ chat: String) -> Void)?
@@ -57,6 +58,7 @@ public final class PendingRequests {
         set {
             lock.lock()
             currentBackend = newValue
+            backendRevision &+= 1
             lock.unlock()
         }
     }
@@ -141,16 +143,21 @@ public final class PendingRequests {
     }
 
     public func replay(link: AgentLink, after delay: TimeInterval = 0, deliver: @escaping (_ chat: String, _ text: String) -> Void) {
+        let revision = lock.withLock { backendRevision }
+        replay(link: link, revision: revision, after: delay, deliver: deliver)
+    }
+
+    private func replay(link: AgentLink, revision: Int, after delay: TimeInterval, deliver: @escaping (_ chat: String, _ text: String) -> Void) {
         let work = { [weak self] in
             guard let self else { return }
-            for stale in self.takeStale() {
+            for stale in self.takeStale(revision: revision) {
                 self.journal.log("client", "chat \(stale.chat): gave up on a cut-off message after \(stale.attempts) attempts")
                 deliver(stale.chat, PendingRequests.staleNote(stale))
                 self.onDropped?(stale.chat)
             }
-            while link.isReady, let entry = self.claim() {
+            while link.isReady, let entry = self.claim(revision: revision) {
                 if let wait = self.run(entry, link: link, deliver: deliver) {
-                    self.replay(link: link, after: wait, deliver: deliver)
+                    self.replay(link: link, revision: revision, after: wait, deliver: deliver)
                     return
                 }
             }
@@ -186,9 +193,10 @@ public final class PendingRequests {
         return retryAt <= now
     }
 
-    func takeStale(now: Date = Date()) -> [Entry] {
+    func takeStale(now: Date = Date(), revision: Int? = nil) -> [Entry] {
         lock.lock()
         defer { lock.unlock() }
+        if let revision, revision != backendRevision { return [] }
         let stale = entries.filter { isFree($0) && PendingRequests.isSpent($0, now: now) }
         guard !stale.isEmpty else {
             return []
@@ -199,9 +207,10 @@ public final class PendingRequests {
         return stale
     }
 
-    func claim(now: Date = Date()) -> Entry? {
+    func claim(now: Date = Date(), revision: Int? = nil) -> Entry? {
         lock.lock()
         defer { lock.unlock() }
+        if let revision, revision != backendRevision { return nil }
         guard let index = entries.firstIndex(where: { isFree($0) && $0.backend == currentBackend && PendingRequests.isDue($0, now: now) }) else {
             return nil
         }
