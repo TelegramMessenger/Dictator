@@ -1759,6 +1759,7 @@
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes: de 0 (cancelar) a 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "Máximo de contactos por misión: %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "No existe esa misión; ejecuta mission_list";
+"diagnostic.missions.saveFailed" = "No se pudo guardar la misión. Los recordatorios anteriores siguen sin cambios.";
 "diagnostic.missions.the.mission.s.deadline.has.passed" = "El plazo de la misión ha vencido.";
 "diagnostic.missions.follow.ups.paused.after.failed.tries" = "Seguimientos en pausa. Intentos fallidos: %1$@. %2$@";
 "diagnostic.harness+Credentials.choose.a.provider" = "Elige un proveedor: %1$@.";

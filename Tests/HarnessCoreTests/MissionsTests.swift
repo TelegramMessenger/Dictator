@@ -411,6 +411,45 @@ final class MissionsTests: XCTestCase {
         XCTAssertFalse(runs.all.contains { $0.contains("\"Closed\"") })
     }
 
+    func testMissionToolsReportFailedWritesAndAllowRetry() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("missions.json")
+        let clock = Clock()
+        let journal = Journal(url: nil)
+        let missions = Missions(url: url, journal: journal, now: { clock.date })
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: nil, missions: missions, account: { _ in "42" })
+        let mission = try missions.create(title: "Check", goal: "Collect quotes", kind: nil, chat: "42").get()
+        let saved = directory.appendingPathComponent("saved.json")
+        try FileManager.default.moveItem(at: url, to: saved)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        var changes = 0
+        missions.onChange = { changes += 1 }
+        let requests: [(String, [String: Any])] = [
+            ("mission_create", ["title": "Review", "goal": "Review offers"]),
+            ("mission_contact", ["id": mission.id, "name": "Vendor", "follow_up_minutes": 5]),
+            ("mission_update", ["id": mission.id, "status": "cancelled"])
+        ]
+        for (tool, arguments) in requests {
+            XCTAssertEqual(call(handler, tool, arguments)["ok"] as? Bool, false)
+            XCTAssertEqual(missions.all, [mission])
+        }
+        XCTAssertFalse(missions.remove(mission.id))
+        XCTAssertEqual(missions.all, [mission])
+        XCTAssertEqual(changes, 0)
+
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: saved, to: url)
+        for (tool, arguments) in requests {
+            XCTAssertEqual(call(handler, tool, arguments)["ok"] as? Bool, true)
+            XCTAssertEqual(Missions(url: url, journal: journal).all, missions.all)
+        }
+        XCTAssertEqual(missions.mission(mission.id)?.status, .cancelled)
+        XCTAssertTrue(missions.remove(mission.id))
+        XCTAssertEqual(changes, 4)
+        XCTAssertEqual(Missions(url: url, journal: journal).all.map(\.title), ["Review"])
+    }
+
     func testMissionsSurviveARestart() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("missions-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

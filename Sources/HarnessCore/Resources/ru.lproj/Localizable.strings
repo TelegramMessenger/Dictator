@@ -1759,6 +1759,7 @@
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes: от 0 (отмена) до 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "Контактов в миссии — не более %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "Такой миссии нет; вызовите mission_list";
+"diagnostic.missions.saveFailed" = "Не удалось сохранить миссию. Прежние напоминания остались без изменений.";
 "diagnostic.missions.the.mission.s.deadline.has.passed" = "Срок миссии истёк.";
 "diagnostic.missions.follow.ups.paused.after.failed.tries" = "Повторные обращения приостановлены. Неудачных попыток: %1$@. %2$@";
 "diagnostic.harness+Credentials.choose.a.provider" = "Выберите провайдера: %1$@.";

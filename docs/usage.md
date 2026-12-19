@@ -173,6 +173,8 @@ contacts, offers and follow-ups that wake the agent, and every message to a cont
 unless they allow otherwise. Once a mission reaches 40 contacts, existing contacts can still be updated. An
 addition rejected at the limit leaves the saved mission and its update time alone. See CONTRIBUTING.md for
 how these features fit together and how to extend them.
+If Dictator cannot save a mission or a contact change, the command returns an error. Existing reminders
+keep their previous schedule, so retry a failed cancellation once the file can be written again.
 
 The shared memory is searched by meaning as well as words. Saved facts and past conversations from every chat are
 embedded with the provider's embeddings endpoint and kept on the Mac in `memory-vectors.json`. `embeddingModel`

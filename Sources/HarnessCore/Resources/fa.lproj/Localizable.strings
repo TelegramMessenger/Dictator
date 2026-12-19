@@ -1759,6 +1759,7 @@
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes باید بین 0 (لغو) و 86400 باشد";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "حداکثر تعداد مخاطب در مأموریت: %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "این مأموریت وجود ندارد؛ mission_list را فراخوانی کنید";
+"diagnostic.missions.saveFailed" = "ذخیرهٔ مأموریت ممکن نشد. یادآورهای قبلی تغییری نکردند.";
 "diagnostic.missions.the.mission.s.deadline.has.passed" = "مهلت مأموریت تمام شده است.";
 "diagnostic.missions.follow.ups.paused.after.failed.tries" = "پیگیری‌ها متوقف شدند. تعداد تلاش‌های ناموفق: %1$@. %2$@";
 "diagnostic.harness+Credentials.choose.a.provider" = "ارائه‌دهنده را انتخاب کنید: %1$@.";
