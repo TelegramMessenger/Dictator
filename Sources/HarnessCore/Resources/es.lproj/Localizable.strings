@@ -502,6 +502,8 @@
 "miniApp.publish.noCode" = "sin código, solo el cargador de la página";
 "miniApp.migrate.title" = "¿Cambiar las tablas de datos de tu bot?";
 "miniApp.migrate.text" = "Publicar esta actualización de la Mini App de %1$@ en %2$@ cambia sus tablas de datos: %3$@. Lo que contienen esas tablas y columnas se borra para siempre.";
+"usageLog.enableFailed" = "No se pudo guardar el ajuste para activar el aprendizaje basado en el uso. Inténtalo de nuevo.";
+"usageLog.disableFailed" = "El aprendizaje basado en el uso se ha detenido por ahora. El registro y el ajuste podrían restaurarse al reiniciar. Intenta desactivarlo de nuevo.";
 "vm.memory.name" = "Memoria profunda";
 "vm.speech.name" = "Respuestas de voz";
 "vm.office.name" = "Ofimática";

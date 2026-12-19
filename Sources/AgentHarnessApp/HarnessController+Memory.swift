@@ -54,8 +54,13 @@ extension HarnessController {
     }
 
     func setLearnUsage(_ enabled: Bool) {
-        harness?.appUsage.setEnabled(enabled)
+        guard let harness else { return }
+        let result = harness.appUsage.setEnabled(enabled)
         refreshMemory()
+        if case let .failure(error) = result {
+            message = error.localizedMessage
+            return
+        }
         message = enabled ? L10n.tr("harnessController.Memory.the.agent.will.learn.your.routines.from.which") : L10n.tr("harnessController.Memory.stopped.learning.from.app.usage.and.deleted.the")
     }
 

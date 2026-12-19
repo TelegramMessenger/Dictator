@@ -67,16 +67,29 @@ public final class UsageLog {
         return stored.events.count
     }
 
-    public func setEnabled(_ enabled: Bool) {
+    @discardableResult
+    public func setEnabled(_ enabled: Bool) -> Result<Void, HarnessFailure> {
         lock.lock()
+        let previous = stored
         if !enabled || (!stored.enabled && stored.acceptEventsFrom != nil) {
             clearEventsLocked()
         }
         stored.enabled = enabled
-        saveLocked()
+        let saved = saveLocked(notify: false)
+        if !saved && enabled {
+            stored = previous
+        }
         lock.unlock()
+        guard saved else {
+            if enabled {
+                return .failure(HarnessFailure(CoreL10n.message("usageLog.enableFailed")))
+            }
+            onChange?()
+            return .failure(HarnessFailure(CoreL10n.message("usageLog.disableFailed")))
+        }
         journal.log("usage", enabled ? "learning from how the user uses Telegram" : "stopped learning from app usage and deleted the usage log")
         onChange?()
+        return .success(())
     }
 
     public func clearEvents() {
@@ -223,14 +236,20 @@ public final class UsageLog {
         saveLocked(notify: false)
     }
 
-    private func saveLocked(notify: Bool = true) {
+    @discardableResult
+    private func saveLocked(notify: Bool = true) -> Bool {
         guard let url else {
-            return
+            return true
         }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? encoder.encode(stored).write(to: url, options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try encoder.encode(stored).write(to: url, options: .atomic)
+        } catch {
+            return false
+        }
         if notify { onChange?() }
+        return true
     }
 }

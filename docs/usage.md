@@ -224,6 +224,8 @@ entries even when Telegram has sent no new activity.
 Telegram can send openings in batches. After Forget Everything or turning learning off and back on, the log
 ignores older openings even if the batch arrives after a restart. Telegram reports whole seconds, so recording
 resumes at the next full second after the clear or restart of learning.
+Turning usage learning off stops collection immediately. If saving fails, the previous log and preference can
+return after a restart. Dictator reports the error so you can retry. Turning learning on requires a successful save.
 
 Files live in `~/Library/Application Support/AgentHarness` (`AGENT_HARNESS_HOME` overrides it for the tools and the
 client):
