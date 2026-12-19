@@ -218,7 +218,9 @@ answers questions about it.
 Forget Everything clears the displayed facts and answers immediately. The page waits for Deep Memory to finish
 clearing before fetching facts or answering another question.
 
-The local app-usage log keeps 30 days of chat and feature openings. On load it orders saved events by time so that
+The local app-usage log counts openings of the same chat or feature less than two minutes apart only once,
+even when Telegram retries a batch. Openings exactly two minutes apart count separately.
+It keeps 30 days of chat and feature openings. On load it orders saved events by time so that
 a recent entry cannot hide an expired one. Opening the log, reading its count or building a digest removes expired
 entries even when Telegram has sent no new activity.
 

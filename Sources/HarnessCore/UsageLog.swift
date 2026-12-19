@@ -94,6 +94,7 @@ public final class UsageLog {
         }
         let current = now()
         let previousCount = stored.events.count
+        var savedStart = previousCount
         var added = 0
         for event in events.sorted(by: { $0.date < $1.date }) {
             let name = event.name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
@@ -104,11 +105,20 @@ public final class UsageLog {
             func matches(_ prior: UsageEvent) -> Bool {
                 return prior.kind == clean.kind && prior.name == clean.name
             }
-            let last = stored.events[previousCount...].last(where: matches)
-                ?? stored.events[..<previousCount].reversed().lazy
-                    .prefix(while: { clean.date.timeIntervalSince($0.date) < UsageLog.repeatWindow })
-                    .first(where: matches)
-            if let last, abs(clean.date.timeIntervalSince(last.date)) < UsageLog.repeatWindow {
+            while savedStart > 0, clean.date.timeIntervalSince(stored.events[savedStart - 1].date) < UsageLog.repeatWindow {
+                savedStart -= 1
+            }
+            while savedStart < previousCount, clean.date.timeIntervalSince(stored.events[savedStart].date) >= UsageLog.repeatWindow {
+                savedStart += 1
+            }
+            if stored.events[previousCount...].reversed().lazy
+                .prefix(while: { clean.date.timeIntervalSince($0.date) < UsageLog.repeatWindow })
+                .contains(where: matches) {
+                continue
+            }
+            if stored.events[savedStart..<previousCount].lazy
+                .prefix(while: { $0.date.timeIntervalSince(clean.date) < UsageLog.repeatWindow })
+                .contains(where: matches) {
                 continue
             }
             stored.events.append(clean)
