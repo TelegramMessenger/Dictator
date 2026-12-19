@@ -53,6 +53,8 @@ For a repeating prompt, put the interval before or after the text. Both `/loop e
 The scheduler checks for work at startup and waits 15 seconds after each check. Restarting it replaces the previous timer so checks stay on a single schedule.
 
 If recurring automations miss runs while paused or while the app is closed, they run once when they resume and keep their original schedule. Whole-day intervals follow the local calendar.
+When no first run is given, that calendar rule also applies to the first run. If the clocks skip the scheduled
+hour, only that occurrence moves forward. An explicit delay in minutes still measures elapsed time.
 
 An automation that is waiting to start uses its current settings. Pausing, removing, or moving it to a later time takes effect before the next run starts. A run that has already started can still finish.
 
