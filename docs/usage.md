@@ -215,6 +215,11 @@ message gets up to 6 matching ones within 1.5 seconds, `recall` returns them as 
 reasons across all of them. The Mac stays the source of truth (`deep-memory.json` tracks what was sent): if the VM disk
 is reset, the bank is rebuilt from `memory.json`. The Memory page turns it off and on, shows what it learned and
 answers questions about it.
+
+After three failed lookups, Deep Memory pauses automatic recall for up to ten minutes. The next eligible
+query checks for recovery in the background. Queries shorter than 12 characters after cleanup skip the
+lookup and leave the check available for the next message.
+
 Forget Everything clears the displayed facts and answers immediately. The page waits for Deep Memory to finish
 clearing before fetching facts or answering another question.
 
