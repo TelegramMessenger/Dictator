@@ -374,3 +374,6 @@ cd Packages/LocalAgent && swift test
 
 Every plugin file is parsed and its setup is checked with `bash -n`. Every tool service must have instructions and
 unique tool names. Add a test with every change, especially when you refactor.
+
+Use `WidgetCompilerTestCase` for tests that compile widgets, including calls to `sendWidget`.
+It starts the test compiler even when you run a single test in isolation.

@@ -1,7 +1,7 @@
 import XCTest
 @testable import HarnessCore
 
-final class GroupAttributionTests: XCTestCase {
+final class GroupAttributionTests: WidgetCompilerTestCase {
     private struct Rig {
         let hermes: FakeHermes
         let link: AgentLink
@@ -79,6 +79,20 @@ final class GroupAttributionTests: XCTestCase {
         XCTAssertEqual(both.params["_account"] as? String, group, "never the last main chat")
         XCTAssertNil(both.params["_agent"], "two members running can't be told apart")
         stop(rig)
+    }
+
+    func testAWidgetFromTwoMembersGoesToTheirSharedGroup() throws {
+        let rig = try rig()
+        let group = "12345-7"
+        start(rig, [rig.kai.memberKey(in: group), rig.mia.memberKey(in: group)])
+        defer { stop(rig) }
+        var destinations: [String] = []
+        rig.tasks.divertDelivery = { params in
+            destinations.append(params["chat"] as? String ?? "")
+            return true
+        }
+        try rig.tasks.sendWidget(source: "Text(\"x\")", state: nil, name: "", width: 300, height: 100, caption: "").get()
+        XCTAssertEqual(destinations, [group])
     }
 
     func testAMemberAndAnotherChatThatCantBeToldApartFailTheAction() throws {
