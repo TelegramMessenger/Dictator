@@ -233,6 +233,55 @@ final class PhoneCallsTests: XCTestCase {
         XCTAssertEqual(calls.dailyLimit, PhoneCalls.maximumDaily)
     }
 
+    func testFailedPhoneEditsKeepConfirmationAndSavedSettings() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = root.appendingPathComponent("settings.json")
+        let saved = root.appendingPathComponent("saved.json")
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let first = FakePhoneProvider(id: "first")
+        let second = FakePhoneProvider(id: "second")
+        func open() -> PhoneCalls {
+            PhoneCalls(providers: [first, second], readKey: { _ in first.validKey }, writeKey: { _, _ in }, url: url, journal: nil)
+        }
+        let initial = PhoneCallSettings(from: "fixture", dailyLimit: 2, concurrentLimit: 1, askFirst: true)
+        try JSONEncoder().encode(initial).write(to: url)
+        let calls = open()
+        try files.moveItem(at: url, to: saved)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        calls.setOptions(askFirst: false, dailyLimit: 0, concurrentLimit: 4)
+        let warning = CoreL10n.tr("phone.settingsSaveFailed")
+        XCTAssertThrowsError(try calls.setFrom(nil).get()) { XCTAssertEqual($0.localizedDescription, warning) }
+        XCTAssertThrowsError(try calls.choose(provider: second.id).get()) { XCTAssertEqual($0.localizedDescription, warning) }
+        XCTAssertEqual(calls.provider.id, first.id)
+        XCTAssertEqual(calls.from, initial.from)
+        XCTAssertTrue(calls.askFirst)
+        XCTAssertEqual(calls.dailyLimit, 2)
+        XCTAssertEqual(calls.concurrentLimit, 1)
+        var confirmations = 0
+        XCTAssertThrowsError(try place(calls, confirm: { _ in
+            confirmations += 1
+            return false
+        }).get())
+        XCTAssertEqual(confirmations, 1)
+        XCTAssertTrue(first.started.isEmpty && second.started.isEmpty)
+
+        try files.removeItem(at: url)
+        try files.moveItem(at: saved, to: url)
+        XCTAssertTrue(open().askFirst)
+        calls.setOptions(askFirst: false, dailyLimit: 3, concurrentLimit: 2)
+        _ = try calls.setFrom(nil).get()
+        _ = try calls.choose(provider: second.id).get()
+        let reopened = open()
+        XCTAssertEqual(reopened.provider.id, second.id)
+        XCTAssertFalse(reopened.askFirst)
+        XCTAssertEqual(reopened.dailyLimit, 3)
+        XCTAssertEqual(reopened.concurrentLimit, 2)
+        _ = try reopened.choose(provider: first.id).get()
+        XCTAssertNil(reopened.from)
+    }
+
     func testPhoneSettingsSurviveARestart() {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("phone-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

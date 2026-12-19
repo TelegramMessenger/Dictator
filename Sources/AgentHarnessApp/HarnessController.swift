@@ -1617,7 +1617,9 @@ final class HarnessController {
             }
             return
         }
-        harness.phoneCalls.setOptions(askFirst: askFirst, dailyLimit: dailyLimit, concurrentLimit: concurrentLimit)
+        if case let .failure(error) = harness.phoneCalls.setOptions(askFirst: askFirst, dailyLimit: dailyLimit, concurrentLimit: concurrentLimit) {
+            message = error.localizedMessage
+        }
         refreshPhone()
     }
 
