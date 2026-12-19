@@ -121,6 +121,7 @@ public final class AgentLink {
     private var probeWanted = false
     private let chatLocks = ChatLocks()
     private var notes: [String: [String]] = [:]
+    private var notesInFlight = Set<String>()
     private var lastChatValue: String?
     private var lanesRejectedAt: Date?
     static let laneCooldown: TimeInterval = 10 * 60
@@ -727,14 +728,16 @@ public final class AgentLink {
     public static let maximumNoteCharacters = 24_000
 
     public func addNote(_ note: String, for chat: String) {
-        lock.lock()
+        lock.withLock { addNoteLocked(note, for: chat) }
+    }
+
+    private func addNoteLocked(_ note: String, for chat: String) {
         var list = notes[chat] ?? []
         list.append(note.count > AgentLink.maximumNoteCharacters ? String(note.prefix(AgentLink.maximumNoteCharacters)) + "…" : note)
         while list.count > AgentLink.maximumNotes || (list.count > 1 && list.reduce(0, { $0 + $1.count }) > AgentLink.maximumNoteCharacters) {
             list.removeFirst()
         }
         notes[chat] = list
-        lock.unlock()
     }
 
     func pendingNotes(for chat: String) -> [String] {
@@ -758,10 +761,21 @@ public final class AgentLink {
         lock.unlock()
     }
 
-    func takeNotes(for chat: String) -> [String] {
+    private func takeNotes(for chat: String) -> [String] {
         lock.lock()
         defer { lock.unlock() }
-        return notes.removeValue(forKey: chat) ?? []
+        guard let pending = notes.removeValue(forKey: chat) else { return [] }
+        notesInFlight.insert(chat)
+        return pending
+    }
+
+    private func restoreNotes(_ pending: [String], for chat: String) {
+        lock.withLock {
+            guard notesInFlight.remove(chat) != nil else { return }
+            for note in pending {
+                addNoteLocked(note, for: chat)
+            }
+        }
     }
 
     public static let historyLimit = 24_000
@@ -927,6 +941,7 @@ public final class AgentLink {
             defer {
                 lock.lock()
                 activeTurns.remove(chat)
+                notesInFlight.remove(chat)
                 stopped.remove(chat)
                 lock.unlock()
                 onTurnEnded?(chat)
@@ -1012,7 +1027,7 @@ public final class AgentLink {
                     onProgress?(progress)
                 }, cancelKey: chat, lane: lane, patient: true, onSession: { activeSession = $0 }, onHistoryRetry: onHistoryRetry)
             } catch {
-                pendingNotes.forEach { addNote($0, for: chat) }
+                restoreNotes(pendingNotes, for: chat)
                 memoryLost?(chat)
                 if wasStopped(chat) {
                     throw AgentLinkError.cancelled
@@ -1023,7 +1038,7 @@ public final class AgentLink {
                 throw AgentLinkError.cancelled
             }
             guard response.status == 200 else {
-                pendingNotes.forEach { addNote($0, for: chat) }
+                restoreNotes(pendingNotes, for: chat)
                 memoryLost?(chat)
                 if existing != nil && (response.status == 404 || response.status == 409) {
                     sessions.set(nil, for: chat)
@@ -1299,6 +1314,10 @@ public final class AgentLink {
     var sessionsURL: URL? { sessions.url }
 
     func forgetAllSessions() -> Int {
+        lock.withLock {
+            notes.removeAll()
+            notesInFlight.removeAll()
+        }
         let queued = sessions.forgetAll()
         if queued > 0 {
             scheduleDeletes(after: 0, attempt: 0)
@@ -1335,6 +1354,8 @@ public final class AgentLink {
         sessions.set(nil, for: chat)
         lock.lock()
         asking.remove(chat)
+        notes.removeValue(forKey: chat)
+        notesInFlight.remove(chat)
         lock.unlock()
         journal.log("agent", "chat \(chat): conversation reset")
     }
@@ -1346,6 +1367,7 @@ public final class AgentLink {
         for key in notes.keys where CustomAgents.groupChat(forSession: key) == chat {
             notes.removeValue(forKey: key)
         }
+        notesInFlight = notesInFlight.filter { CustomAgents.groupChat(forSession: $0) != chat }
         lock.unlock()
         for key in keys {
             journal.log("agent", "chat \(key): conversation reset")
