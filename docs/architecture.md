@@ -14,6 +14,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
     For a reconnecting chat client it keeps up to 400,000 UTF-8 bytes of streamed reply text per turn.
     The replay ends on a complete Unicode scalar. The connected client still receives each full update.
     Replay keeps up to 2,000 events with their sequence numbers after coalescing progress updates.
+    A turn sends replay and final replies outside its state lock so a slow reader cannot block
+    the turn list in other chats. Live events wait for replay to finish before reaching the new listener.
     Once a finished turn is older than 15 minutes, the next cleanup releases both along with the replay
     text. Delivery status remains available for up to 24 hours after completion.
   - On-device media and language tools cancel their worker task when the caller's deadline expires. Audio
