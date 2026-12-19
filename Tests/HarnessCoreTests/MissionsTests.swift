@@ -68,6 +68,41 @@ final class MissionsTests: XCTestCase {
         XCTAssertEqual((done.summary["by_status"] as? [String: Int])?["replied"], 1)
     }
 
+    func testLongContactNamesCannotLeaveDuplicateFollowUps() throws {
+        let clock = Clock()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = folder.appendingPathComponent("missions.json")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let journal = Journal(url: nil)
+        let missions = Missions(url: url, journal: journal, now: { clock.date })
+        let mission = try missions.create(title: "Quotes", goal: "Compare offers", kind: "purchase", chat: "42").get()
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: nil, missions: missions, account: { _ in "42" })
+        let prefix = String(repeating: "A", count: 79) + "📦"
+        let before = try Data(contentsOf: url)
+        var changes = 0
+        missions.onChange = { changes += 1 }
+
+        for (name, minutes) in [(prefix + "1", 10), (prefix + "1", 0), (prefix + "2", 10)] {
+            let reply = call(handler, "mission_contact", ["id": mission.id, "name": name, "follow_up_minutes": minutes])
+            XCTAssertEqual(reply["ok"] as? Bool, false)
+            XCTAssertTrue((reply["error"] as? String)?.contains("80") == true)
+        }
+        XCTAssertEqual(missions.mission(mission.id)?.contacts.count, 0)
+        XCTAssertEqual(changes, 0)
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        clock.date.addTimeInterval(601)
+        let reloaded = Missions(url: url, journal: journal, now: { clock.date })
+        XCTAssertEqual(reloaded.takeDue().flatMap(\.contacts).count, 0)
+
+        let added = try reloaded.contact(mission.id, .init(name: " \(prefix) ", followUpMinutes: 10)).get()
+        XCTAssertEqual(added.contacts.map(\.name), [prefix])
+        let updated = try reloaded.contact(mission.id, .init(name: prefix.lowercased(), followUpMinutes: 0)).get()
+        XCTAssertEqual(updated.contacts.count, 1)
+        XCTAssertNil(updated.contacts.first?.followUpAt)
+        clock.date.addTimeInterval(601)
+        XCTAssertTrue(Missions(url: url, journal: journal, now: { clock.date }).takeDue().isEmpty)
+    }
+
     func testARejectedContactLeavesTheMissionAndItsSavedFileAlone() throws {
         let clock = Clock()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

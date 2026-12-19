@@ -1756,6 +1756,7 @@
 "diagnostic.missions.autonomy.is.draft.or.send" = "Режим автономности: draft или send";
 "diagnostic.missions.goal.changed" = "Цель изменена";
 "diagnostic.missions.name.is.required" = "Укажите имя";
+"diagnostic.missions.contactNameLength" = "Укажите уникальное имя контакта длиной до %1$@ символов.";
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes: от 0 (отмена) до 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "Контактов в миссии — не более %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "Такой миссии нет; вызовите mission_list";

@@ -170,7 +170,9 @@ payment, a booking or a risky command on your behalf, those still ask you. Quest
 automation are marked as such all the way down the chain, and agents asked that way only answer and research.
 Missions keep long jobs with other people (hotel quotes, bookings, staff tasks) on record with
 contacts, offers and follow-ups that wake the agent, and every message to a contact waits for the user's approval
-unless they allow otherwise. Once a mission reaches 40 contacts, existing contacts can still be updated. An
+unless they allow otherwise. Use a distinct name of up to 80 characters for each contact. Use the same name
+to update an offer or cancel a follow-up. Longer names are rejected before saving the contact.
+Once a mission reaches 40 contacts, existing contacts can still be updated. An
 addition rejected at the limit leaves the saved mission and its update time alone. See CONTRIBUTING.md for
 how these features fit together and how to extend them.
 
