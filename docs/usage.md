@@ -50,6 +50,8 @@ Resetting an assistant conversation clears both its current goal and its last fi
 
 For a repeating prompt, put the interval before or after the text. Both `/loop every 5m <prompt>` and `/loop <prompt> every 5 minutes` keep line breaks, tabs and spacing inside the prompt.
 
+For a self-paced `/loop`, the delay starts when `loop_next` accepts it. A rejected request leaves any previous decision in place. If no time was chosen, the fallback or retry delay starts when the run finishes.
+
 The scheduler checks for work at startup and waits 15 seconds after each check. Restarting it replaces the previous timer so checks stay on a single schedule.
 
 If recurring automations miss runs while paused or while the app is closed, they run once when they resume and keep their original schedule. Whole-day intervals follow the local calendar.

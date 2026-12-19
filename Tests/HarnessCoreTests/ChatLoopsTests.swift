@@ -193,6 +193,54 @@ final class ChatLoopsTests: XCTestCase {
         XCTAssertEqual(stopping.posts.last?.text, "🔁 Loop #1 is done: it shipped")
     }
 
+    func testSelfPacedDelayStartsWhenTheNextRunIsRequested() throws {
+        let bench = Bench()
+        _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "Check progress", interval: nil).get()
+        bench.during = { [unowned bench] loops, _ in
+            bench.advance(90)
+            let result = loops.next(session: "42", delay: 60, reason: "In progress", stop: false, quiet: false)
+            XCTAssertNil(result.failureMessage)
+            bench.advance(10)
+        }
+        bench.loops.tick()
+        bench.during = nil
+        let stored = try XCTUnwrap(bench.loops.all.first)
+        XCTAssertEqual(stored.nextRun, bench.clock.addingTimeInterval(50))
+        bench.advance(49)
+        bench.loops.tick()
+        XCTAssertEqual(bench.prompts.count, 1)
+        bench.advance(1)
+        bench.loops.tick()
+        XCTAssertEqual(bench.prompts.count, 2)
+    }
+
+    func testRejectedLoopNextCannotReplaceAnAcceptedDecision() throws {
+        let bench = Bench()
+        _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "Check progress", interval: nil).get()
+        bench.during = { loops, _ in
+            XCTAssertNil(loops.next(session: "42", delay: 300, reason: "Waiting", stop: false, quiet: false).failureMessage)
+            XCTAssertNotNil(loops.next(session: "42", delay: nil, reason: nil, stop: false, quiet: true).failureMessage)
+        }
+        bench.loops.tick()
+        let stored = try XCTUnwrap(bench.loops.all.first)
+        XCTAssertEqual(stored.nextRun, bench.clock.addingTimeInterval(300))
+        XCTAssertEqual(stored.reason, "Waiting")
+        XCTAssertFalse(stored.fallback)
+        XCTAssertEqual(bench.posts.count, 1)
+    }
+
+    func testSlowRunsKeepTheFullRetryAndFallbackDelays() throws {
+        let bench = Bench()
+        _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "Check progress", interval: nil).get()
+        bench.during = { [unowned bench] _, _ in bench.advance(150) }
+        bench.replies = [.failure(HarnessFailure("restarting", retryable: true)), .success("news")]
+        bench.loops.tick()
+        XCTAssertEqual(bench.loops.all.first?.nextRun, bench.clock.addingTimeInterval(ChatLoops.restartRetryDelay))
+        bench.advance(ChatLoops.restartRetryDelay)
+        bench.loops.tick()
+        XCTAssertEqual(bench.loops.all.first?.nextRun, bench.clock.addingTimeInterval(ChatLoops.fallbackDelay))
+    }
+
     func testQuietRunsAreNotPostedButCounted() throws {
         let bench = Bench()
         _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "check mail", interval: 300).get()
