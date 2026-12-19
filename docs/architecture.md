@@ -107,6 +107,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   users change the main shortcut while Cancel is hidden. A conflict would discard the recording on the second tap.
 - When the macOS user session becomes inactive, Dictator suspends the dictation shortcut and microphone readiness. Dictation uses its usual availability checks when the session becomes active again.
 - Dictation releases its audio players after five idle minutes. When tones overlap, the countdown starts when the last sound ends.
+- Live dictation tracks the text produced by each edit. Unchanged letters keep their original UTF-16
+  representation because the text field uses those offsets even when the recognizer changes how it encodes an accent.
 - Apple dictation cancels its pending timer when recognition succeeds or fails. If the deadline expires first,
   the timeout handler finishes cleanup even when a result arrives late.
 - Queued app hook batches are checked against the hook’s current explicit chat list before running or retrying delivery.
