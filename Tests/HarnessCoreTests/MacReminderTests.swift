@@ -61,6 +61,21 @@ final class MacReminderTests: XCTestCase {
         XCTAssertTrue(fixture.prompts.allSatisfy { !$0.remembers })
     }
 
+    func testImpossibleReminderDatesNeverReachConfirmation() throws {
+        let invalid = "2027-02-29T10:00:00.500-08:00"
+        let fields: [[String: Any]] = [
+            ["due": invalid],
+            ["due": "2027-02-20", "alarms": [["at": invalid]]],
+            ["due": "2027-02-20", "recurrence": ["frequency": "daily", "until": invalid]]
+        ]
+        for input in fields {
+            let reply = try fixture.call("reminders_create", input.merging(["title": "Review"]) { _, new in new })
+            XCTAssertEqual(reply["ok"] as? Bool, false)
+        }
+        XCTAssertTrue(fixture.prompts.isEmpty)
+        XCTAssertTrue(store.records.isEmpty)
+    }
+
     func testInvalidInputAndRevocationCannotWrite() throws {
         for invalid: [String: Any] in [["priority": true], ["priority": 10], ["due": "2027-02-30"], ["recurrence": ["frequency": "weekly", "interval": 0]], ["alarms": [["at": "bad"]]], ["list_id": "shared"], ["unexpected": 1]] {
             XCTAssertEqual(try fixture.call("reminders_create", invalid.merging(["title": "Test"]) { _, new in new })["ok"] as? Bool, false)

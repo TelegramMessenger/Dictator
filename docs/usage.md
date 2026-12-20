@@ -14,6 +14,9 @@ To see Google calendars here, add your Google account in **System Settings → I
 
 Ask “Which calendars can you see?”, “What’s on my work calendar today?” or “When am I free across Work and Home tomorrow?” Dictator asks before it creates, changes or deletes an event. For a repeating event it changes just the selected occurrence unless you ask for this and future events. **Disconnect** in the Calendar row stops the agent from using this connection.
 
+Calendar and Reminders reject impossible dates before asking for confirmation. Use hours from 00 to 23.
+For midnight UTC after April 30, use `2027-05-01T00:00:00Z` instead of `2027-04-30T24:00:00Z`.
+
 Existing automations that call `today_events` use the Mac Calendar connection and keep their Mac script approval rule.
 
 Builds with a configured Google OAuth client also show **Google Calendar**. Choose **Connect** there to sign in directly with Google. When both connections are active, the agent uses the Mac calendars by default. Choose **Use Google Calendar** in the Google Calendar row to switch.
