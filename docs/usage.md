@@ -6,6 +6,11 @@ Chat commands, the command line, agents working together, and Loom widgets.
 
 Type one or more words in the Settings sidebar. Each word can match the setting name, its section or a keyword. Nonbreaking spaces and tabs separate words just like ordinary spaces.
 
+## Model accounts
+
+You can open another account while a connection check is running. When the check succeeds, the
+newly connected account becomes active, but the other form stays open with your edits intact.
+
 ## Connect Calendar
 
 Choose **Plugins → Calendar → Connect → Allow** to give Dictator full calendar access. You can connect before starting the VM. The Calendar row shows the number of visible calendars and their accounts, including iCloud, Exchange, CalDAV and Google accounts that sync with Calendar on this Mac.

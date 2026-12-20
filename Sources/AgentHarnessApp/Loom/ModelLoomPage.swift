@@ -375,9 +375,7 @@ final class ModelLoomPage: DictatorLoomPage {
                 }
                 self.saveCustom(id, name, address, model, effectiveContext, key, self.state.api, self.state.sendsEffort) { [weak self] message in
                     if message == nil, let self {
-                        self.state.key = ""
-                        self.state.expanded = nil
-                        self.pendingClearFormKey = true
+                        self.closeSavedForm(id)
                         let displayName = name.isEmpty
                             ? (URL(string: address)?.host ?? L10n.tr("model.endpoint.fallback"))
                             : name
@@ -403,9 +401,7 @@ final class ModelLoomPage: DictatorLoomPage {
                 guard let self else { return }
                 self.saveCredentials(provider, "", address) { [weak self] message in
                     if message == nil, let self {
-                        self.state.key = ""
-                        self.state.expanded = nil
-                        self.pendingClearFormKey = true
+                        self.closeSavedForm(id)
                         self.controller.message = L10n.tr("harnessController.now.using", L10n.argument(provider.title))
                         self.loadModels()
                     }
@@ -428,9 +424,7 @@ final class ModelLoomPage: DictatorLoomPage {
                 guard let self else { return }
                 self.saveCredentials(provider, key, "") { [weak self] message in
                     if message == nil, let self {
-                        self.state.key = ""
-                        self.state.expanded = nil
-                        self.pendingClearFormKey = true
+                        self.closeSavedForm(id)
                         self.controller.message = L10n.tr("harnessController.now.using", L10n.argument(provider.title))
                         self.loadModels()
                     }
@@ -516,6 +510,13 @@ final class ModelLoomPage: DictatorLoomPage {
         if controller.accounts.contains(where: { $0.provider.id == target }) {
             state.showsAll = true
         }
+    }
+
+    private func closeSavedForm(_ id: String) {
+        guard state.expanded == id else { return }
+        state.key = ""
+        state.expanded = nil
+        pendingClearFormKey = true
     }
 
     private func toggle(_ account: Harness.ModelAccount) {
