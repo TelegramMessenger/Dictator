@@ -298,6 +298,12 @@ On every boot `hermes-gateway.service` fetches `/harness/bootstrap.sh` from the 
 endpoint, the placeholder key, the per-boot API key, the toolsets and the two MCP servers (`telegram` and `mac`, both
 `harness_mcp.py`, which loads its tool list from the proxy). Config changes don't need a new image.
 
+## Attachment names
+
+When two attachments have the same name, the guest keeps both files even if they arrive together.
+Use the returned path to open the saved copy. Its name may be shortened to fit the folder’s byte limit
+and include a suffix such as `-1` before the extension.
+
 ## Blender renders
 
 For Blender renders on the Mac, Dictator checks the 40 MiB attachment limit before loading the finished image.

@@ -259,14 +259,23 @@ def save_download(result, folder="~/downloads", suggest_vision=True):
     os.makedirs(folder, exist_ok=True)
     name = os.path.basename(str(result.get("name") or "file")) or "file"
     stem, extension = os.path.splitext(name)
-    path = os.path.join(folder, name)
-    counter = 1
+    limit = os.pathconf(folder, "PC_NAME_MAX")
+    counter = 0
     while True:
+        suffix = "-%d" % counter if counter else ""
+        tail = suffix + extension
+        base = stem
+        if limit > 0:
+            room = max(0, limit - len(tail.encode()))
+            base = stem.encode()[:room].decode(errors="ignore")
+            if not base:
+                tail = suffix
+                base = name.encode()[:limit - len(tail)].decode(errors="ignore")
+        path = os.path.join(folder, base + tail)
         try:
             handle = open(path, "xb")
             break
         except FileExistsError:
-            path = os.path.join(folder, "%s-%d%s" % (stem, counter, extension))
             counter += 1
     with handle:
         handle.write(base64.b64decode(result.pop("data", "") or ""))
@@ -289,19 +298,9 @@ def open_attachment(arguments):
     except (urllib.error.URLError, OSError, ValueError) as error:
         return False, "harness unreachable: %s" % error
     result = payload.get("result") or {}
-    folder = os.path.expanduser("~/uploads")
-    os.makedirs(folder, exist_ok=True)
+    save_download(result, "~/uploads", suggest_vision=False)
     name = os.path.basename(str(result.get("name") or "file")) or "file"
-    stem, extension = os.path.splitext(name)
-    path = os.path.join(folder, name)
-    counter = 1
-    while os.path.exists(path):
-        path = os.path.join(folder, "%s-%d%s" % (stem, counter, extension))
-        counter += 1
-    import base64
-    with open(path, "wb") as handle:
-        handle.write(base64.b64decode(result.get("data") or ""))
-    return True, json.dumps({"path": path, "name": name, "mime_type": result.get("mime_type"), "bytes": result.get("bytes")})
+    return True, json.dumps({"path": result["path"], "name": name, "mime_type": result.get("mime_type"), "bytes": result.get("bytes")})
 
 
 def install_plugin(arguments, action="install_plugin"):
