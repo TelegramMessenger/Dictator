@@ -49,12 +49,7 @@ public final class WhisperVMRecognizer: DictationRecognizer, @unchecked Sendable
 
     public static func timeout(samples: Int, model: WhisperModel = .base) -> TimeInterval {
         let base = max(minimumTimeout, 0.5 * Double(samples) / DictationAudioFormat.sampleRate)
-        switch model {
-        case .tiny, .base: return base
-        case .small: return base * 2
-        case .medium, .turbo: return base * 3
-        case .large: return base * 4
-        }
+        return base * model.timeoutMultiplier
     }
 
     public func prepare(locale: Locale) async throws {

@@ -1048,6 +1048,9 @@ public final class Harness {
             disconnect: { [weak self] in self?.disconnect() ?? (503, ["error": "Dictator is shutting down"]) },
             transcribe: { [weak self] audio, languages in self?.transcribe(audio, languages: languages) ?? .failure(HarnessFailure("Dictator is shutting down")) }
         )
+        hooks.transcribeVoiceMessage = { [weak self] audio, languages in
+            self?.transcribe(audio, languages: languages, hints: [], timeoutForModel: \.voiceMessageTimeout) ?? .failure(HarnessFailure("Dictator is shutting down"))
+        }
         hooks.pending = pending
         hooks.messageArriving = { [weak self] in
             self?.renewModelSignIn()
@@ -1480,9 +1483,14 @@ public final class Harness {
     var diskFailureReported = false
 
     public func transcribe(_ audio: Data, languages: [String] = [], hints: [String] = [], timeout: TimeInterval = 180) -> Result<HarnessTranscript, HarnessFailure> {
+        transcribe(audio, languages: languages, hints: hints, timeoutForModel: { _ in timeout })
+    }
+
+    private func transcribe(_ audio: Data, languages: [String], hints: [String], timeoutForModel: (WhisperModel) -> TimeInterval) -> Result<HarnessTranscript, HarnessFailure> {
         if let config = try? loadConfig(), config.isRemoteBackend {
             return .failure(HarnessFailure(HarnessError.notAvailableRemote(.voice)))
         }
+        let plugins = self.plugins
         guard plugins.isInstalled("whisper") else {
             return .failure(HarnessFailure("Voice messages need the Whisper plugin. Install it in Dictator → Plugins."))
         }
@@ -1492,7 +1500,7 @@ public final class Harness {
         guard let machine else {
             return .failure(HarnessFailure("The agent isn't running. Start it in Dictator."))
         }
-        let result = PluginClient.transcribe(audio: audio, languages: languages, hints: hints, timeout: timeout) {
+        let result = PluginClient.transcribe(audio: audio, languages: languages, hints: hints, timeout: timeoutForModel(plugins.whisperModel)) {
             try machine.connectToGuest(port: HarnessPlugins.whisperPort)
         }
         if case let .failure(error) = result {
