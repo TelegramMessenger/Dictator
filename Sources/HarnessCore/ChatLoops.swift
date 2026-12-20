@@ -204,7 +204,7 @@ public final class ChatLoops {
     public typealias Run = (_ loop: ChatLoop, _ prompt: String) -> Result<String, HarnessFailure>
 
     struct Decision: Equatable {
-        var delay: Int?
+        var nextRun: Date?
         var reason: String?
         var stop: Bool
         var quiet: Bool
@@ -340,25 +340,27 @@ public final class ChatLoops {
 
     public func next(session: String?, delay: Int?, reason: String?, stop: Bool, quiet: Bool) -> Result<[String: Any], HarnessFailure> {
         lock.lock()
+        defer { lock.unlock() }
         let candidates = running.filter { session == nil || $0.value == session }
         guard candidates.count == 1, let id = candidates.first?.key, let loop = items.first(where: { $0.id == id }) else {
-            lock.unlock()
             return .failure(HarnessFailure(candidates.isEmpty ? "loop_next only works inside a loop's own run, which a user starts with /loop." : "several loops are running at once and Dictator couldn't tell which one called; try again."))
         }
-        let clamped = delay.map { min(ChatLoops.delayRange.upperBound, max(ChatLoops.delayRange.lowerBound, $0)) }
-        let trimmedReason = reason.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160)) }.flatMap { $0.isEmpty ? nil : $0 }
-        decisions[id] = Decision(delay: loop.pace == .selfPaced ? clamped : nil, reason: trimmedReason, stop: stop, quiet: quiet)
-        lock.unlock()
+        var nextRun: Date?
+        let reply: [String: Any]
         if stop {
-            return .success(["loop": id, "stopping": true, "message": "The loop ends after this run. Finish your answer: it is posted unless it is \(SilentReplyFilter.token)."])
-        }
-        guard loop.pace == .selfPaced else {
-            return .success(["loop": id, "message": "This loop runs \(loop.paceText), so its schedule doesn't change; only stop: true ends it early."])
-        }
-        guard let clamped else {
+            reply = ["loop": id, "stopping": true, "message": "The loop ends after this run. Finish your answer: it is posted unless it is \(SilentReplyFilter.token)."]
+        } else if loop.pace == .fixed {
+            reply = ["loop": id, "message": "This loop runs \(loop.paceText), so its schedule doesn't change; only stop: true ends it early."]
+        } else if let delay {
+            let clamped = min(ChatLoops.delayRange.upperBound, max(ChatLoops.delayRange.lowerBound, delay))
+            nextRun = now().addingTimeInterval(TimeInterval(clamped))
+            reply = ["loop": id, "delay_seconds": clamped, "message": clamped != delay ? "Next run in \(clamped) seconds (kept within 60 to 3600)." : "Next run in \(clamped) seconds."]
+        } else {
             return .failure(HarnessFailure("give delay_seconds (60 to 3600), or stop: true to end the loop"))
         }
-        return .success(["loop": id, "delay_seconds": clamped, "message": clamped != delay ? "Next run in \(clamped) seconds (kept within 60 to 3600)." : "Next run in \(clamped) seconds."])
+        let trimmedReason = reason.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160)) }.flatMap { $0.isEmpty ? nil : $0 }
+        decisions[id] = Decision(nextRun: nextRun, reason: trimmedReason, stop: stop, quiet: quiet)
+        return .success(reply)
     }
 
     public func start() {
@@ -498,26 +500,27 @@ public final class ChatLoops {
                 ended = CoreL10n.tr("chatLoops.loop.is.done", CoreL10n.argument(current.id), CoreL10n.argument(decision?.reason.map { ": \($0)" } ?? "."))
             } else if current.pace == .fixed, let interval = current.interval {
                 let step = TimeInterval(interval)
+                let finished = max(date, now())
                 var scheduled = current.scheduled.addingTimeInterval(step)
-                while scheduled <= date {
+                while scheduled <= finished {
                     scheduled = scheduled.addingTimeInterval(step)
                 }
                 current.scheduled = scheduled
                 let spread = interval <= 60 ? 0 : min(ChatLoops.maximumJitter, interval / 10)
                 current.nextRun = scheduled.addingTimeInterval(TimeInterval(min(spread, max(0, jitter(spread)))))
             } else if decision == nil, let retryAfter {
-                current.nextRun = date.addingTimeInterval(retryAfter)
+                current.nextRun = now().addingTimeInterval(retryAfter)
                 current.scheduled = current.nextRun
                 current.reason = CoreL10n.tr("chatLoops.the.last.run.couldn.t.finish.so.it")
-            } else if let delay = decision?.delay {
-                current.nextRun = date.addingTimeInterval(TimeInterval(delay))
+            } else if let nextRun = decision?.nextRun {
+                current.nextRun = nextRun
                 current.scheduled = current.nextRun
                 current.reason = decision?.reason
                 current.fallback = false
             } else if current.fallback {
                 ended = CoreL10n.tr("chatLoops.loop.ended.the.agent.didn.t.choose.when", CoreL10n.argument(current.id))
             } else {
-                current.nextRun = date.addingTimeInterval(ChatLoops.fallbackDelay)
+                current.nextRun = now().addingTimeInterval(ChatLoops.fallbackDelay)
                 current.scheduled = current.nextRun
                 current.reason = CoreL10n.tr("chatLoops.the.agent.didn.t.choose.a.time.so")
                 current.fallback = true
