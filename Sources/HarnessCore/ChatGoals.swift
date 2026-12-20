@@ -756,7 +756,7 @@ public final class ChatGoals {
         let since = goal.waitingSince ?? current
         goal.waitingSince = since
         let due = since.addingTimeInterval(ChatGoals.checkInDelay(after: goal.checkIns))
-        let checkIn = current >= due && goal.checkIns < ChatGoals.maxCheckIns
+        let checkIn = current >= due && goal.turns < goal.maxTurns && goal.checkIns < ChatGoals.maxCheckIns
         if checkIn {
             goal.checkIns += 1
             goal.waitingSince = current

@@ -400,6 +400,48 @@ final class ChatGoalsTests: XCTestCase {
         XCTAssertEqual(ChatGoals.checkInDelay(after: 3), ChatGoals.maxCheckInGap)
     }
 
+    func testBackgroundCheckInsRespectTheTurnBudget() throws {
+        for limit in [1, 2] {
+            let fake = Fake()
+            let goals = fake.goals()
+            fake.busy = true
+            let finished = expectation(description: "goal completed with a limit of \(limit)")
+            goals.report = { event in
+                if event["status"] as? String == ChatGoal.Status.achieved.rawValue {
+                    finished.fulfill()
+                }
+            }
+            goals.set(chat: "1", key: "1", agent: nil, condition: "build passes", turns: limit, seconds: 24 * 3600)
+            goals.turnFinished(chat: "1", reply: "started a build", tools: ["start_task"])
+
+            func poll(after delay: TimeInterval, busy: Bool) throws {
+                XCTAssertTrue(waitFor { fake.read { !fake.scheduled.isEmpty } })
+                let work = try XCTUnwrap(fake.read { fake.scheduled.first?.1 })
+                fake.read {
+                    fake.scheduled.removeAll()
+                    fake.clock.addTimeInterval(delay)
+                    fake.busy = busy
+                }
+                work()
+            }
+
+            for index in 0 ..< ChatGoals.maxCheckIns {
+                try poll(after: ChatGoals.checkInDelay(after: index), busy: true)
+            }
+            XCTAssertTrue(waitFor { fake.read { !fake.scheduled.isEmpty } })
+            XCTAssertEqual(goals.goal(chat: "1")?.turns, limit)
+            XCTAssertEqual(goals.goal(chat: "1")?.checkIns, limit - 1)
+            XCTAssertEqual(fake.read { fake.prompts.count }, limit - 1)
+            XCTAssertTrue(fake.read { fake.evaluations.isEmpty })
+
+            fake.read { fake.verdicts = [#"{"verdict":"met","reason":"build passed"}"#] }
+            try poll(after: ChatGoals.busyPoll, busy: false)
+            wait(for: [finished], timeout: 5)
+            XCTAssertEqual(goals.lastFinished(chat: "1")?.turns, limit)
+            XCTAssertEqual(fake.read { fake.evaluations.count }, 1)
+        }
+    }
+
     func testWaitingOnBackgroundWorkStillEndsWithTheTimeBudget() {
         let fake = Fake()
         let goals = fake.goals()

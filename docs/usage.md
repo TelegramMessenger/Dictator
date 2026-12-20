@@ -52,6 +52,8 @@ letter and number matching. When you use `/remember` to expand a saved fact, the
 whole words after normalization. For example, “Review project 10” no longer replaces “Review project 1”.
 
 If you replace a goal while a chat reply is streaming, the old turn cannot spend the new goal’s budget, retry it or cancel it.
+Background check-ins count toward the goal’s `--turns` limit. Once the last turn is used, Dictator can still
+wait for work already running and evaluate the result when it finishes within the time budget.
 Resetting an assistant conversation clears both its current goal and its last finished goal from the local goal store.
 
 For a repeating prompt, put the interval before or after the text. Both `/loop every 5m <prompt>` and `/loop <prompt> every 5 minutes` keep line breaks, tabs and spacing inside the prompt.
