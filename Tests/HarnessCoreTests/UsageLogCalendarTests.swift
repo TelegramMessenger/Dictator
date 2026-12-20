@@ -151,12 +151,41 @@ final class UsageLogCalendarTests: XCTestCase {
         }
 
         XCTAssertEqual(log.record([opened("Alpha", -100), opened("Alpha", -500)]), 2)
-        XCTAssertEqual(log.record([opened("Alpha", -501), opened("Alpha", -502), opened("Alpha", -101)]), 2)
+        XCTAssertEqual(log.record([opened("Alpha", -501), opened("Alpha", -502), opened("Alpha", -101)]), 0)
         XCTAssertEqual(log.record([opened("Alpha", -101), opened("Beta", -400)]), 1)
         XCTAssertEqual(log.record([opened("Alpha", -220)]), 1)
         XCTAssertEqual(log.record([opened("Alpha", -219)]), 0)
         XCTAssertEqual(log.record([opened("Alpha", -100, kind: .feature)]), 1)
-        XCTAssertEqual(log.count, 7)
+        XCTAssertEqual(log.count, 5)
+    }
+
+    func testRetryingAUsageBatchKeepsTheOriginalDigest() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("usage.json")
+        let journal = Journal(url: nil)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        func open() -> UsageLog {
+            UsageLog(url: url, journal: journal, calendar: calendar, now: { now })
+        }
+        let events: [[String: Any]] = [0, 120, 240].map { offset in
+            ["kind": "chat", "name": "Team", "at": Int(now.timeIntervalSince1970) - 86_400 + offset]
+        }
+        func send(_ log: UsageLog) -> Int? {
+            let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: journal, appUsage: log)
+            return groupsRequest(server, "POST", "/v1/usage", ["events": events]).json["recorded"] as? Int
+        }
+        let log = open()
+        log.setEnabled(true)
+        XCTAssertEqual(send(log), 3)
+        let original = try XCTUnwrap(log.recentSummary())
+        XCTAssertEqual(send(log), 0)
+        let reopened = open()
+        XCTAssertEqual(send(reopened), 0)
+        XCTAssertEqual(reopened.count, 3)
+        XCTAssertEqual(reopened.recentSummary(), original)
     }
 
     func testRecordingKeepsCapacityCutoffAndEqualTimeOrder() throws {
