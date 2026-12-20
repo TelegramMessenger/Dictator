@@ -189,6 +189,11 @@ also stops removal before groups, schedules or hooks are changed. Restore access
 Renaming a custom agent keeps its current work folder in the VM. If a new agent's name would give it the
 same folder as an existing agent, it gets a separate folder. Existing files are never moved by a rename.
 
+In a group, each @mention picks the longest matching member name. If the group has both `Release` and
+`Release manager`, mentioning `@Release manager` twice still calls only that member. Mention `@Release`
+separately to ask both. When the client distinguishes your words from quoted context, only your
+words select recipients. The agents answering your message still see the quote.
+
 Custom agents are named specialists with their own memory. Any agent can ask another (`ask_agent`), ask several in
 parallel (`ask_agents`), or hand one a whole job in the background (`delegate_to_agent`); the delegating agent gets a
 turn with the result. An asked agent treats a teammate's request as work within its role, so a "director" agent can

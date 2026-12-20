@@ -428,6 +428,7 @@ extension ClientServer {
             text = text.isEmpty ? spoken : "\(spoken)\n\n\(text)"
         }
         let words = ClientServer.guardWords(object["own"], typed: text, transcript: transcript)
+        let mentionText = object["own"] is String ? words : text
         switch UploadStore.parse(object["files"], transfer: transfer, language: object["ui_language"] as? String) {
         case let .success(files) where !files.isEmpty:
             guard let uploads else {
@@ -456,7 +457,7 @@ extension ClientServer {
             return
         }
         let to = (object["to"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue }
-        let addressees = AgentGroups.addressees(members, text: text, to: to, replyTo: (object["reply_to"] as? NSNumber)?.intValue)
+        let addressees = AgentGroups.addressees(members, text: mentionText, to: to, replyTo: (object["reply_to"] as? NSNumber)?.intValue)
         let targets = members.filter { addressees.ids.contains($0.id) }
         journal.log("groups", "chat \(chat): group #\(group.id) message (\(text.count) chars) to \(targets.count) of \(members.count) agent(s)")
         writer.writeHead(status: 200, headers: [("Content-Type", "application/x-ndjson")], contentLength: nil)
