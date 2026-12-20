@@ -21,6 +21,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
     the turn list in other chats. Live events wait for replay to finish before reaching the new listener.
     Once a finished turn is older than 15 minutes, the next cleanup releases both along with the replay
     text. Delivery status remains available for up to 24 hours after completion.
+    Resetting a conversation discards updates queued for its next prompt. If an earlier request fails
+    after the reset, its updates stay discarded. A failure without a reset keeps them for the retry.
   - On-device media and language tools cancel their worker task when the caller's deadline expires. Audio
     extraction for transcription removes its temporary output if the export fails or is cancelled.
     Concurrent attachment briefs for the same content and MIME type share one local analysis. Each attachment

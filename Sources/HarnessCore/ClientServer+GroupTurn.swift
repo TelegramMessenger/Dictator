@@ -372,7 +372,6 @@ extension ClientServer {
                 }
                 for member in members {
                     link.reset(chat: member.memberKey(in: chat))
-                    _ = link.takeNotes(for: member.memberKey(in: chat))
                 }
                 journal.log("groups", "chat \(chat): compacted into \(summary.count) chars")
                 writer.respondJSON(status: 200, ["summary": summary])
