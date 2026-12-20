@@ -89,6 +89,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   Other messages still advance the scan cursor so the next pass can start after them.
 - Removing an app hook also removes its queued message batches from the local hook inbox. Removing an
   agent's hooks clears only the batches owned by those hooks.
+- Adding an agent to a chat can share or move a mention hook only while it keeps the default title
+  and instructions. A customized hook keeps its chat list and report destination. Only a default
+  single-chat hook routes reports to that chat's own assistant conversation.
 - A hook batch closes to new messages as soon as it stores 20 valid entries. Later deliveries can skip
   its JSON. Full batches still run in order, including after a restart. Older inboxes can contain full
   batches marked open, so the receiver also checks the stored count before appending. If the inbox write
