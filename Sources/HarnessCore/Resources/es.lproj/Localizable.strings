@@ -102,6 +102,8 @@
 "chatGoals.used.the.budget.while.background.work.was.still" = "Se agotó el tiempo de %1$@ mientras seguía el trabajo de fondo.";
 "chatGoals.value" = "%1$@ · %2$@";
 "chatGoals.write.the.time.like.time.90m.2h.or" = "Indica el tiempo como --time 90m, 2h o 1d.";
+"chatLoops.startNotSaved" = "No se pudo guardar el bucle y no se inició. Vuelve a intentarlo.";
+"chatLoops.stopNotSaved" = "Se detuvo la ejecución por ahora. No se pudo guardar el cambio, así que el bucle podría volver a ejecutarse tras reiniciar. Dictator volverá a intentar guardarlo.";
 "chatLoops.loop.ended.its.agent.was.removed" = "🔁 Bucle #%1$@ terminado: agente eliminado.";
 "chatLoops.loop.ended.loops.run.for.7.days.at" = "Bucle #%1$@ terminado: duran hasta 7 días. Usa /loop si aún lo necesitas.";
 "chatLoops.loop.ended.the.agent.didn.t.choose.when" = "Bucle #%1$@ terminado: el agente no eligió cuándo repetir.";

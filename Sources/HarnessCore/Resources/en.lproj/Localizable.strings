@@ -102,6 +102,8 @@
 "chatGoals.used.the.budget.while.background.work.was.still" = "Used the %1$@ budget while background work was still running.";
 "chatGoals.value" = "%1$@ · %2$@";
 "chatGoals.write.the.time.like.time.90m.2h.or" = "Write the time like --time 90m, 2h or 1d.";
+"chatLoops.startNotSaved" = "Couldn’t save the loop. It didn’t start. Try again.";
+"chatLoops.stopNotSaved" = "Stopped for now. Couldn’t save the change, so the loop may run again after a restart. Dictator will retry saving.";
 "chatLoops.loop.ended.its.agent.was.removed" = "🔁 Loop #%1$@ ended: its agent was removed.";
 "chatLoops.loop.ended.loops.run.for.7.days.at" = "Loop #%1$@ ended: loops run for 7 days at most. Start it again with /loop if you still need it.";
 "chatLoops.loop.ended.the.agent.didn.t.choose.when" = "Loop #%1$@ ended: the agent didn't choose when to run it again.";

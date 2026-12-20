@@ -102,6 +102,8 @@
 "chatGoals.used.the.budget.while.background.work.was.still" = "Лимит времени %1$@ исчерпан, пока фоновая работа ещё выполнялась.";
 "chatGoals.value" = "%1$@ · %2$@";
 "chatGoals.write.the.time.like.time.90m.2h.or" = "Укажите время как --time 90m, 2h или 1d.";
+"chatLoops.startNotSaved" = "Не удалось сохранить цикл. Он не запущен. Попробуй ещё раз.";
+"chatLoops.stopNotSaved" = "Выполнение остановлено. Не удалось сохранить изменение, поэтому после перезапуска цикл может возобновиться. Dictator повторит попытку сохранения.";
 "chatLoops.loop.ended.its.agent.was.removed" = "🔁 Цикл #%1$@ завершён: агент удалён.";
 "chatLoops.loop.ended.loops.run.for.7.days.at" = "Цикл #%1$@ завершён: срок не более 7 дней. Если ещё нужен, запустите через /loop.";
 "chatLoops.loop.ended.the.agent.didn.t.choose.when" = "Цикл #%1$@ завершён: агент не выбрал время следующего запуска.";

@@ -102,6 +102,8 @@
 "chatGoals.used.the.budget.while.background.work.was.still" = "Tempo di %1$@ esaurito mentre il lavoro in background continuava.";
 "chatGoals.value" = "%1$@ · %2$@";
 "chatGoals.write.the.time.like.time.90m.2h.or" = "Indica il tempo come --time 90m, 2h o 1d.";
+"chatLoops.startNotSaved" = "Impossibile salvare il ciclo. Il ciclo non è partito. Riprova.";
+"chatLoops.stopNotSaved" = "Esecuzione interrotta per ora. Non è stato possibile salvare la modifica, quindi il ciclo potrebbe ripartire dopo un riavvio. Dictator riproverà a salvare la modifica.";
 "chatLoops.loop.ended.its.agent.was.removed" = "🔁 Ciclo #%1$@ terminato: agente rimosso.";
 "chatLoops.loop.ended.loops.run.for.7.days.at" = "Ciclo #%1$@ terminato: dura al massimo 7 giorni. Usa /loop se serve ancora.";
 "chatLoops.loop.ended.the.agent.didn.t.choose.when" = "Ciclo #%1$@ terminato: l’agente non ha scelto quando ripetere.";

@@ -102,6 +102,8 @@
 "chatGoals.used.the.budget.while.background.work.was.still" = "بودجهٔ زمانی %1$@ هنگام اجرای کار پس‌زمینه تمام شد.";
 "chatGoals.value" = "%1$@ · %2$@";
 "chatGoals.write.the.time.like.time.90m.2h.or" = "زمان را به شکل --time 90m، 2h یا 1d بنویسید.";
+"chatLoops.startNotSaved" = "ذخیرهٔ چرخه ممکن نشد. چرخه شروع نشد. دوباره تلاش کنید.";
+"chatLoops.stopNotSaved" = "اجرای چرخه فعلاً متوقف شد. تغییر ذخیره نشد و ممکن است چرخه پس از شروع مجدد دوباره اجرا شود. Dictator دوباره برای ذخیره تلاش خواهد کرد.";
 "chatLoops.loop.ended.its.agent.was.removed" = "🔁 چرخهٔ #%1$@ پایان یافت: عامل حذف شده.";
 "chatLoops.loop.ended.loops.run.for.7.days.at" = "چرخهٔ #%1$@ پایان یافت: حداکثر ۷ روز اجرا می‌شود. اگر هنوز لازم است با /loop شروع کنید.";
 "chatLoops.loop.ended.the.agent.didn.t.choose.when" = "چرخهٔ #%1$@ پایان یافت: عامل زمان اجرای دوباره را انتخاب نکرد.";

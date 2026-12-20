@@ -382,6 +382,52 @@ final class ChatLoopsTests: XCTestCase {
         XCTAssertTrue(loops.isRunning(second.id))
     }
 
+    func testAnUnsavedLoopNeverStarts() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("loops.json")
+        let bench = Bench(url: url)
+        var changes = 0
+        bench.loops.onChange = { changes += 1 }
+        let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil))
+        server.loops = bench.loops
+        XCTAssertEqual(server.command("/loop 5m check", chat: "42"), CoreL10n.tr("chatLoops.startNotSaved"))
+        bench.loops.tick()
+        XCTAssertTrue(bench.prompts.isEmpty)
+        XCTAssertTrue(bench.loops.all.isEmpty)
+        XCTAssertEqual(changes, 0)
+
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        _ = server.command("/loop 5m check", chat: "42")
+        XCTAssertEqual(Bench(url: url).loops.all.map(\.prompt), ["check"])
+        bench.loops.tick()
+        XCTAssertEqual(bench.prompts.count, 1)
+    }
+
+    func testAStopStaysEffectiveWhileSavingIsRetried() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("loops.json")
+        let saved = directory.appendingPathComponent("saved.json")
+        let bench = Bench(url: url)
+        let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil))
+        server.loops = bench.loops
+        _ = server.command("/loop watch", chat: "42")
+        _ = server.command("/loop 5m other", chat: "43")
+        bench.busy.insert("43")
+        try FileManager.default.moveItem(at: url, to: saved)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        XCTAssertEqual(server.command("/loop stop", chat: "42"), CoreL10n.tr("chatLoops.stopNotSaved"))
+        bench.loops.tick()
+        XCTAssertTrue(bench.prompts.isEmpty)
+        XCTAssertEqual(bench.loops.all.map(\.chat), ["43"])
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: saved, to: url)
+        bench.loops.tick()
+        XCTAssertEqual(Bench(url: url).loops.all.map(\.chat), ["43"])
+    }
+
     func testLoopsSurviveARestartAndRespectLimits() throws {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("loops-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

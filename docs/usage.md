@@ -73,6 +73,7 @@ Removing a custom agent from the agent list also clears its active and paused go
 whether you remove it in the app or ask the assistant to remove it. The last finished goal remains available for status checks.
 
 For a repeating prompt, put the interval before or after the text. Both `/loop every 5m <prompt>` and `/loop <prompt> every 5 minutes` keep line breaks, tabs and spacing inside the prompt.
+If Dictator cannot save a new loop, it does not start. If saving a stop fails, the loop stops immediately and Dictator retries the write on the next scheduler check. Restarting before the write succeeds can bring the loop back. `/loop stop` warns you in chat. `POST /v1/loops/stop` returns HTTP 500 with the locally stopped IDs and an error.
 
 For a self-paced `/loop`, the delay starts when `loop_next` accepts it. A rejected request leaves any previous decision in place. If no time was chosen, the fallback or retry delay starts when the run finishes.
 Fixed loops skip intervals that pass during a run. A one-minute loop that finishes its first check after 150 seconds runs next at 180 seconds.

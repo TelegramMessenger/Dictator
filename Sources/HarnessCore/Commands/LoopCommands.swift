@@ -30,20 +30,20 @@ extension ClientServer {
             return ClientServer.loopList(loops.loops(chat: chat), running: loops.isRunning, now: Date())
         case let .stop(id):
             let current = loops.loops(chat: chat)
-            if let id {
-                guard let stopped = loops.stop(chat: chat, id: id) else {
-                    return CoreL10n.tr("loopCommands.there.is.no.loop.in.this.chat", CoreL10n.argument(id)) + ClientServer.loopList(current, running: loops.isRunning, now: Date())
-                }
-                return CoreL10n.tr("loopCommands.loop.stopped", CoreL10n.argument(stopped.id), CoreL10n.argument(stopped.title))
-            }
-            guard current.count == 1, let only = current.first else {
+            guard let target = id ?? (current.count == 1 ? current.first?.id : nil) else {
                 return current.isEmpty ? CoreL10n.tr("loopCommands.no.loops.run.in.this.chat") : CoreL10n.tr("loopCommands.which.one") + ClientServer.loopList(current, running: loops.isRunning, now: Date()) + CoreL10n.tr("loopCommands.use.loop.stop.id.or.loop.stop.all")
             }
-            loops.stop(chat: chat, id: only.id)
-            return CoreL10n.tr("loopCommands.loop.stopped", CoreL10n.argument(only.id), CoreL10n.argument(only.title))
+            let result = loops.stopLoops(chat: chat, id: target)
+            guard let stopped = result.stopped.first else {
+                return CoreL10n.tr("loopCommands.there.is.no.loop.in.this.chat", CoreL10n.argument(target)) + ClientServer.loopList(current, running: loops.isRunning, now: Date())
+            }
+            guard result.saved else { return CoreL10n.tr("chatLoops.stopNotSaved") }
+            return CoreL10n.tr("loopCommands.loop.stopped", CoreL10n.argument(stopped.id), CoreL10n.argument(stopped.title))
         case .stopAll:
-            let stopped = loops.stopAll(chat: chat)
-            return stopped.isEmpty ? CoreL10n.tr("loopCommands.no.loops.run.in.this.chat") : CoreL10n.tr("loopCommands.stopped", stopped.count)
+            let result = loops.stopLoops(chat: chat, id: nil)
+            guard !result.stopped.isEmpty else { return CoreL10n.tr("loopCommands.no.loops.run.in.this.chat") }
+            guard result.saved else { return CoreL10n.tr("chatLoops.stopNotSaved") }
+            return CoreL10n.tr("loopCommands.stopped", result.stopped.count)
         case let .invalid(message):
             return message + "\n\n" + LoopCommand.usage
         }
@@ -95,15 +95,18 @@ extension ClientServer {
             writer.respondJSON(status: 400, ["error": "expected {\"chat\": <id>, \"id\": <loop> or \"all\": true}"])
             return
         }
-        let stopped: [ChatLoop]
-        if object["all"] as? Bool == true {
-            stopped = loops.stopAll(chat: chat)
-        } else if let id = (object["id"] as? NSNumber)?.intValue {
-            stopped = loops.stop(chat: chat, id: id).map { [$0] } ?? []
-        } else {
+        let all = object["all"] as? Bool == true
+        let id = (object["id"] as? NSNumber)?.intValue
+        guard all || id != nil else {
             writer.respondJSON(status: 400, ["error": "expected \"id\" or \"all\""])
             return
         }
-        writer.respondJSON(status: 200, ["stopped": stopped.map(\.id)])
+        let result = loops.stopLoops(chat: chat, id: all ? nil : id)
+        let stopped = result.stopped.map(\.id)
+        guard result.saved else {
+            writer.respondJSON(status: 500, ["stopped": stopped, "error": CoreL10n.tr("chatLoops.stopNotSaved")])
+            return
+        }
+        writer.respondJSON(status: 200, ["stopped": stopped])
     }
 }
