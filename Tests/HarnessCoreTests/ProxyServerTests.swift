@@ -525,7 +525,7 @@ final class AgentBridgeTests: XCTestCase {
         XCTAssertTrue(link.waitUntilReady(timeout: 5))
         var deltas: [String] = []
         let reply = try link.message(chat: "9", text: "hi") { deltas.append($0) }
-        XCTAssertEqual(deltas, ["echo", ": ", "hi"])
+        XCTAssertEqual(deltas, ["echo", ":", " hi"])
         XCTAssertEqual(reply.text, "echo: hi")
         XCTAssertTrue(reply.sessionId?.hasPrefix("dictator-") == true)
 
@@ -535,7 +535,7 @@ final class AgentBridgeTests: XCTestCase {
         XCTAssertTrue(streamed.head.contains("application/x-ndjson"))
         let lines = streamed.body.split(separator: "\n").map { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: String] }
         XCTAssertNotNil(lines.first??["turn"], "the stream names its turn first")
-        XCTAssertEqual(Array(lines.dropFirst()), [["delta": "echo"], ["delta": ": "], ["delta": "yo"], ["reply": "echo: yo"]])
+        XCTAssertEqual(Array(lines.dropFirst()), [["delta": "echo"], ["delta": ":"], ["delta": " yo"], ["reply": "echo: yo"]])
     }
 
     func testUnixSocketEndToEnd() throws {

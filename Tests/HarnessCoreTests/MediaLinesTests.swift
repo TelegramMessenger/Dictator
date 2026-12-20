@@ -22,6 +22,29 @@ final class MediaLinesTests: XCTestCase {
         XCTAssertTrue(parsed.paths.isEmpty)
     }
 
+    func testReplyStreamHidesMediaLinesAndStillRequestsTheFiles() throws {
+        for newline in ["\n", "\r\n"] {
+            let hermes = FakeHermes()
+            let first = "First" + newline + "  `ME"
+            let chunk = try JSONSerialization.data(withJSONObject: ["choices": [["delta": ["content": first]]]])
+            hermes.events = { _ in "data: " + String(decoding: chunk, as: UTF8.self) + "\n\n" }
+            let reply = ["DIA: ~/images/a.png`", "MEDIA:/reports/b.pdf", "Last"].joined(separator: newline)
+            hermes.answer = { text, _ in text == "Show files" ? reply : "NO_REPLY" }
+            let link = AgentLink(apiKey: UUID().uuidString, sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+            XCTAssertTrue(link.waitUntilReady(timeout: 5))
+            var shown = ""
+            let result = try link.message(chat: "42", text: "Show files", onDelta: { shown += $0 })
+            XCTAssertEqual(result.text, "First" + newline + "Last")
+            XCTAssertEqual(shown, result.text)
+            let calls = hermes.requests.filter { $0.path == "/v1/chat/completions" }
+            XCTAssertEqual(calls.count, 2)
+            let request = try XCTUnwrap(calls.last)
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: request.body) as? [String: Any])
+            let prompt = (body["messages"] as? [[String: String]])?.last?["content"]
+            XCTAssertEqual(prompt, AgentLink.mediaFollowUp(["~/images/a.png", "/reports/b.pdf"]))
+        }
+    }
+
     func testTextWithoutMediaPathsIsUntouched() {
         let reply = "Use MEDIA: lines? No.\nMEDIA: is a Hermes tag"
         let parsed = AgentLink.mediaLines(reply)
