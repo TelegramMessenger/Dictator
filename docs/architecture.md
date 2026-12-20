@@ -162,6 +162,7 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
     hooks for that chat as text.
   - Timer callbacks keep only the timer ID. A cancelled timer cannot register a new callback from an earlier
     list of pending timers. Cancelling during delivery prevents a failed attempt from adding it to the outbox.
+    If saving a cancellation fails, `cancel_timer` reports an error and keeps the timer pending for a retry.
   - While a bot turn runs, a confirmation that may be answered remotely also comes to the bot with ✅/✖️ buttons;
     the first answer, on the Mac or in the bot, counts and the other side shows the outcome. Remote kinds: sending a
     Telegram message, file or edit as you (`POST /v1/confirm` from Telegram), a Gmail send and giving the agent a

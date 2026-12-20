@@ -160,6 +160,41 @@ final class ChatTimersTests: XCTestCase {
         XCTAssertEqual(reloaded.all.map(\.message), ["Synthetic reminder"])
     }
 
+    func testCancelTimerReportsAWriteFailureAndAllowsARetry() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = root.appendingPathComponent("timers.json")
+        let saved = root.appendingPathComponent("saved.json")
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let timers = ChatTimers(url: url, journal: journal()) { _ in
+            XCTFail("Neither timer is due")
+            return false
+        }
+        timers.start()
+        let first = try timers.set(seconds: 3600, message: "First", chat: "42-12").get()
+        let second = try timers.set(seconds: 3600, message: "Second", chat: "42-12").get()
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: nil, timers: timers, account: { _ in "42-12" })
+        let body = try JSONSerialization.data(withJSONObject: ["id": first.id])
+        let other = TaskToolHandler(tasks: nil, automations: nil, agents: nil, timers: timers, account: { _ in "42-34" })
+        let missing = "no pending timer with that id in this chat"
+        XCTAssertEqual(other.call("cancel_timer", body: body).body["error"] as? String, missing)
+        XCTAssertEqual(handler.call("cancel_timer", body: Data("{}".utf8)).body["error"] as? String, missing)
+        try files.moveItem(at: url, to: saved)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        let failed = handler.call("cancel_timer", body: body)
+        XCTAssertEqual(failed.body["error"] as? String, "couldn't save the timer")
+        XCTAssertNil(failed.body["result"])
+        XCTAssertEqual(timers.all, [first, second])
+        try files.removeItem(at: url)
+        try files.moveItem(at: saved, to: url)
+        let retried = handler.call("cancel_timer", body: body)
+        XCTAssertEqual((retried.body["result"] as? [String: Bool])?["cancelled"], true)
+        XCTAssertEqual(handler.call("cancel_timer", body: body).body["error"] as? String, missing)
+        let reloaded = ChatTimers(url: url, journal: journal()) { _ in true }
+        XCTAssertEqual(reloaded.all.map(\.id), [second.id])
+    }
+
     func testAnOverdueTimerRingsRightAfterARestart() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("timers-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

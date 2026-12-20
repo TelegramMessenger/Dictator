@@ -167,8 +167,11 @@ final class TaskToolHandler: ToolHandler {
             lazy var formatter = ISO8601DateFormatter()
             return .ok(["timers": timers.list(chat: chat).map { $0.json(using: formatter) }])
         default:
-            let cancelled = arguments.int("id").map { timers.cancel(id: $0, chat: chat) } ?? false
-            return cancelled ? .ok(["cancelled": true]) : .fail("no pending timer with that id in this chat")
+            switch timers.cancelPending(id: arguments.int("id"), chat: chat) {
+            case .cancelled: return .ok(["cancelled": true])
+            case .notFound: return .fail("no pending timer with that id in this chat")
+            case .saveFailed: return .fail("couldn't save the timer")
+            }
         }
     }
 
