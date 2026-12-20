@@ -297,6 +297,8 @@ With `backend remote` the agent runs on another host reached over SSH, and the V
 - SSH runs in batch mode: an unknown or changed host key is refused, never accepted on the user's behalf, and the
   tunnel never forwards the SSH agent or X11.
 - A dropped tunnel in the middle of a turn makes Dictator replay that turn, so remote side effects can run twice.
+- Each replay keeps the backend revision it started with, including delayed retries. When a new backend is
+  installed, the previous replay can finish its current request but cannot claim another one.
 - If a run doesn't stop cleanly, the next one starts from the clean snapshot instead of reusing a possibly damaged
   disk.
 
