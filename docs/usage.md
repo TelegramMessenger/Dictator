@@ -81,6 +81,8 @@ If recurring automations miss runs while paused or while the app is closed, they
 When no first run is given, that calendar rule also applies to the first run. If the clocks skip the scheduled
 hour, only that occurrence moves forward. An explicit delay in minutes still measures elapsed time.
 
+Chat watches check for changes after reading the chat and when the agent returns. If the watch is paused, removed, postponed or now uses a different chat or instructions, Dictator discards the old result without sending a report or advancing the watch's read position.
+
 An automation that is waiting to start uses its current settings. Pausing, removing, or moving it to a later time takes effect before the next run starts. A run that has already started can still finish.
 
 If Dictator cannot save an edit, pause, resume or removal, it reports an error and keeps the previous settings. A job that failed to pause or cancel can still run. Retry the change after restoring write access.

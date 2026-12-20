@@ -10,6 +10,7 @@ final class AutomationsTests: XCTestCase {
     private var accepting = true
     private var readAccounts: [String] = []
     private var failing: HarnessFailure?
+    private var duringRead: (() -> Void)?
     private var during: ((Automations) -> Void)?
     private var current: Automations?
 
@@ -22,6 +23,7 @@ final class AutomationsTests: XCTestCase {
     private func makeAsync(url: URL? = nil) -> Automations {
         return Automations(url: url, journal: Journal(url: nil), now: { [unowned self] in self.clock }, readMessages: { [unowned self] chat, account in
             self.readAccounts.append(account)
+            self.duringRead?()
             return .success(("Design Team", self.messages))
         }, run: { [unowned self] _, prompt in
             self.prompts.append(prompt)
@@ -319,6 +321,59 @@ final class AutomationsTests: XCTestCase {
         XCTAssertEqual(queued.count, 1)
         queued.forEach { $0() }
         XCTAssertEqual(readAccounts, ["42"])
+    }
+
+    func testChangingChatDuringReadSkipsOldMessages() throws {
+        let automations = make()
+        messages = [message(10, "earlier")]
+        let watch = try automations.watch(chat: "First", instructions: "Report updates", everyMinutes: 2, reportTo: "42").get()
+        automations.tick()
+        clock += 121
+        messages.append(message(11, "old chat update"))
+        reply = "Old report"
+        duringRead = {
+            _ = try? automations.update(id: watch.id, chat: "Second").get()
+        }
+        automations.tick()
+        duringRead = nil
+        XCTAssertTrue(prompts.isEmpty)
+        XCTAssertTrue(delivered.isEmpty)
+        XCTAssertEqual(automations.all.first?.chat, "Second")
+        XCTAssertEqual(automations.all.first?.runs, 1)
+        XCTAssertNil(automations.all.first?.lastSeen)
+
+        messages = [message(1, "new chat baseline")]
+        automations.tick()
+        XCTAssertEqual(automations.all.first?.lastSeen, 1)
+        XCTAssertTrue(prompts.isEmpty)
+    }
+
+    func testPausingDuringAnalysisKeepsUnreadMessages() throws {
+        let automations = make()
+        current = automations
+        var reports: [String] = []
+        automations.post = { _, text in reports.append(text) }
+        messages = [message(10, "earlier")]
+        let watch = try automations.watch(chat: "Team", instructions: "Report updates", everyMinutes: 2, reportTo: "42").get()
+        automations.tick()
+        clock += 121
+        messages.append(message(11, "update"))
+        reply = "First report"
+        during = { XCTAssertTrue($0.setPaused(id: watch.id, true)) }
+        automations.tick()
+        XCTAssertEqual(prompts.count, 1)
+        XCTAssertTrue(reports.isEmpty)
+        XCTAssertEqual(automations.all.first?.lastSeen, 10)
+        XCTAssertEqual(automations.all.first?.runs, 1)
+
+        during = nil
+        reply = "New report"
+        XCTAssertTrue(automations.setPaused(id: watch.id, false))
+        automations.tick()
+        XCTAssertEqual(prompts.count, 2)
+        XCTAssertEqual(reports.count, 1)
+        XCTAssertTrue(reports.first?.contains("New report") == true)
+        XCTAssertEqual(automations.all.first?.lastSeen, 11)
     }
 
     func testALongJobDoesNotHoldUpAWatchThatIsDue() throws {
