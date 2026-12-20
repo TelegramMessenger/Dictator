@@ -24,6 +24,9 @@ In Dictation settings, choose **Import from Handy**, review the selected words a
 If a vocabulary edit makes the selection conflict or exceed the line limit, the preview stays open and updates the checkboxes.
 Review the remaining selection and click **Add Checked** again. No words from that import are saved until the selection fits.
 
+If Dictator cannot save a vocabulary edit, the last saved words stay active. Leave Dictation settings open and click **Retry** once the file is writable.
+If an import fails to save, the preview keeps your selection. Click **Add Checked** again to retry.
+
 ## Chat commands
 
 Everything the Agent Harness window does can also be done from the assistant chat in Telegram, without the AI model.

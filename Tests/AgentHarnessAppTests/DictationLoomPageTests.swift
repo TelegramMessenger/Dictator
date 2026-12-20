@@ -1,7 +1,7 @@
 import AppKit
 import HarnessCore
 import LoomCore
-import LoomUI
+@_spi(LoomTools) import LoomUI
 import XCTest
 @testable import AgentHarnessApp
 
@@ -537,6 +537,59 @@ final class DictationLoomPageTests: XCTestCase {
         let broken = DictationLoomPage.readImportSource(handy: handy)
         XCTAssertEqual(broken.found, [])
         XCTAssertEqual(broken.error, HarnessMessage.text(DictationVocabularyImport.handyUnreadable()))
+    }
+
+    private func blockedVocabulary() throws -> (DictationLoomPage, DictationSettingsStore, URL) {
+        try Data().write(to: vocabularyFile)
+        let file = vocabularyFile.appendingPathComponent("words.json")
+        let store = DictationSettingsStore(url: tempDirectory.appendingPathComponent("settings.json"), vocabularyURL: file)
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+        page.readImport = { done in
+            let word = DictationTerm(written: "Cobalt", heard: [], source: DictationTerm.imported, added: nil)
+            done([DictationImportCandidate(term: word, origin: "Handy", checked: true)], nil)
+        }
+        return (page, store, file)
+    }
+
+    func testFailedEditKeepsTheDraftAndSelectionForRetry() throws {
+        let (page, store, file) = try blockedVocabulary()
+        page.handle(event: "startImport", args: [])
+        page.handle(event: "setVocabulary", args: [.string("Lapis")])
+        page.handle(event: "addImport", args: [])
+
+        XCTAssertEqual(page.makeState()["vocabulary"], .string("Lapis"))
+        XCTAssertEqual(page.makeState()["vocabularySaveFailed"], .bool(true))
+        XCTAssertEqual(page.makeState()["importCanAdd"], .bool(true))
+        XCTAssertTrue(store.vocabulary.entries.isEmpty)
+
+        let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 600))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+        let retry = try XCTUnwrap(view.loomView.element(id: "vocabulary-retry"))
+        try FileManager.default.removeItem(at: vocabularyFile)
+        view.loomView.tap(retry)
+        XCTAssertEqual(page.makeState()["vocabularySaveFailed"], .bool(false))
+        XCTAssertEqual(DictationVocabularyStore(url: file).entries.map(\.written), ["Lapis"])
+        page.handle(event: "addImport", args: [])
+        XCTAssertEqual(DictationVocabularyStore(url: file).entries.map(\.written), ["Lapis", "Cobalt"])
+    }
+
+    func testFailedImportKeepsCheckedWordsUntilSaved() throws {
+        let (page, store, file) = try blockedVocabulary()
+        page.handle(event: "startImport", args: [])
+        page.handle(event: "addImport", args: [])
+        XCTAssertTrue(store.vocabulary.entries.isEmpty)
+        XCTAssertEqual(page.makeState()["showsImport"], .bool(true))
+        XCTAssertEqual(page.makeState()["importCanAdd"], .bool(true))
+        let message = L10n.tr("dictationPage.vocabulary.save.failed")
+        XCTAssertTrue(page.makeState()["importSubtitle"]?.asString?.hasPrefix(message) == true)
+
+        try FileManager.default.removeItem(at: vocabularyFile)
+        page.handle(event: "addImport", args: [])
+        XCTAssertEqual(page.makeState()["showsImport"], .bool(false))
+        XCTAssertNil(page.state.importError)
+        XCTAssertEqual(DictationVocabularyStore(url: file).entries.map(\.written), ["Cobalt"])
     }
 
     func testUnreadableVocabularyIsMovedAsideAndLogged() throws {

@@ -449,6 +449,25 @@ extension DictationVocabularyTests {
         XCTAssertFalse(first.reload())
     }
 
+    func testStoreDoesNotActivateAnUnsavedRule() throws {
+        let blocker = try temporaryFile()
+        try Data().write(to: blocker)
+        let url = blocker.appendingPathComponent("vocabulary.json")
+        let store = DictationVocabularyStore(url: url)
+        let terms = [Self.pair("blue bird", "Bluebird")]
+        let builds = store.builds
+
+        XCTAssertFalse(store.update { _ in terms })
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertTrue(store.current.isEmpty)
+        XCTAssertEqual(store.builds, builds)
+
+        try FileManager.default.removeItem(at: blocker)
+        XCTAssertTrue(store.update { _ in terms })
+        XCTAssertEqual(store.builds, builds + 1)
+        XCTAssertEqual(DictationVocabularyStore(url: url).entries, terms)
+    }
+
     func testStoreReadsTheFileFormatAndWritesItBack() throws {
         let url = try temporaryFile()
         let text = #"{"terms":[{"added":"2027-01-15T08:00:00Z","heard":["холом 2-бит"],"source":"imported","written":"HLTB"},{"source":"manual","written":"OlmaBek","uses":3}]}"#

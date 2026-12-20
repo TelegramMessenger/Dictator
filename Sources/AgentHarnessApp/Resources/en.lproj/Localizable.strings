@@ -258,6 +258,7 @@
 "dictationPage.vocabulary.import.not.a.term" = "Doesn't look like a term";
 "dictationPage.vocabulary.import.skipped" = "Already in the vocabulary: %1$d. Not suitable: %2$d.";
 "dictationPage.vocabulary.import.summary" = "%1$d of %2$d selected";
+"dictationPage.vocabulary.save.failed" = "Couldn't save the vocabulary.";
 "dictationPage.vocabulary.format" = "One per line: heard → written, or just a word. New line: Shift+Return.";
 "dictationPage.vocabulary.rejected" = "Not applied: %@";
 "dictationPage.vocabulary.about" = "Words and names dictation should spell right.";

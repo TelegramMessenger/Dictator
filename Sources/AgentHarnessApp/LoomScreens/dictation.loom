@@ -56,6 +56,7 @@ state cleanUp = false
 state cleanUpSubtitle = ""
 state vocabulary = ""
 state vocabularySubtitle = ""
+state vocabularySaveFailed = false
 state showsImport = false
 state importRows = []
 state importSubtitle = ""
@@ -332,6 +333,12 @@ SettingsPage {
         }.padding(h: rowPadH, v: rowPadV).fillWidth()
 
         RowDivider(inset: 14)
+        if vocabularySaveFailed {
+            SettingsRow(title: l10n("dictationPage.vocabulary.save.failed")) {
+                SecondaryButton(title: l10n("dictationOnboardingView.retry")).onTap { emit("retryVocabulary") }.accessibilityLabel(l10n("dictationOnboardingView.retry")).id("vocabulary-retry")
+            }
+            RowDivider(inset: 14)
+        }
         if showsImport {
             for item, i in importRows key item.id {
                 VStack(spacing: 0, alignment: .leading) {

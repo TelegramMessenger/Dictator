@@ -258,6 +258,7 @@
 "dictationPage.vocabulary.import.not.a.term" = "Не похоже на термин";
 "dictationPage.vocabulary.import.skipped" = "Уже в словаре: %1$d. Не подходят: %2$d.";
 "dictationPage.vocabulary.import.summary" = "Выбрано %1$d из %2$d";
+"dictationPage.vocabulary.save.failed" = "Не удалось сохранить словарь.";
 "dictationPage.vocabulary.format" = "По одной на строку: «слышится → пишется» или просто слово. Новая строка – Shift+Return.";
 "dictationPage.vocabulary.rejected" = "Не применяются: %@";
 "dictationPage.vocabulary.about" = "Слова и имена, которые диктовка должна писать правильно.";
