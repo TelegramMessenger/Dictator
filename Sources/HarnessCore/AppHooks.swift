@@ -550,6 +550,10 @@ public final class AppHooks {
             lock.unlock()
             return
         }
+        guard validateBatchLocked(at: index) != nil else {
+            lock.unlock()
+            return
+        }
         inbox.batches[index].attempts += 1
         let batch = inbox.batches[index]
         if let item = items.firstIndex(where: { $0.id == batch.hook }) {
@@ -579,6 +583,35 @@ public final class AppHooks {
         schedule(id, after: retryDelay)
     }
 
+    private func validateBatchLocked(at index: Int) -> AppHook? {
+        let batch = inbox.batches[index]
+        guard let hook = items.first(where: { $0.id == batch.hook }), !hook.paused,
+              hook.chats?.contains(batch.chat) != false, hook.reportTo != nil else {
+            inbox.batches.remove(at: index)
+            inFlight.remove(batch.id)
+            saveInboxLocked()
+            return nil
+        }
+        return hook
+    }
+
+    private func currentHook(for id: String, savingReport report: String? = nil) -> AppHook? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let index = inbox.batches.firstIndex(where: { $0.id == id }) else {
+            inFlight.remove(id)
+            return nil
+        }
+        guard let hook = validateBatchLocked(at: index) else {
+            return nil
+        }
+        if let report, inbox.batches[index].report == nil {
+            inbox.batches[index].report = report
+            saveInboxLocked()
+        }
+        return hook
+    }
+
     func flush(batch id: String) {
         lock.lock()
         guard !inFlight.contains(id), let index = inbox.batches.firstIndex(where: { $0.id == id }) else {
@@ -586,10 +619,7 @@ public final class AppHooks {
             return
         }
         let batch = inbox.batches[index]
-        guard let hook = items.first(where: { $0.id == batch.hook }), !hook.paused,
-              hook.chats?.contains(batch.chat) != false, let reportTo = hook.reportTo else {
-            inbox.batches.remove(at: index)
-            saveInboxLocked()
+        guard validateBatchLocked(at: index) != nil else {
             lock.unlock()
             journal.log("hooks", "#\(batch.hook) is no longer active for this chat, dropping \(batch.messageList.count) waiting message(s) from \(batch.chat)")
             return
@@ -610,15 +640,24 @@ public final class AppHooks {
             return
         }
         if let pendingReport = batch.report {
-            report(id, hook: hook, reportTo: reportTo, text: pendingReport)
+            report(id, text: pendingReport)
             return
         }
         let messages = batch.messageList
-        let role = hook.agent.flatMap { agents?.find(NSNumber(value: $0)) }
-        if let screen, let question = AppHooks.screenPrompt(hook, agent: role, title: batch.title, messages: messages), case let .success(answer) = screen(AppHooks.screenSystem, question), AppHooks.skips(answer) {
-            noteRun(id: hook.id)
-            journal.log("hooks", "#\(hook.id) \(messages.count) message(s) in \(batch.chat), nothing to report (screened, the agent was not woken)")
-            finish(id, error: nil)
+        if let screen {
+            guard let hook = currentHook(for: id) else {
+                return
+            }
+            let role = hook.agent.flatMap { agents?.find(NSNumber(value: $0)) }
+            if let question = AppHooks.screenPrompt(hook, agent: role, title: batch.title, messages: messages),
+               case let .success(answer) = screen(AppHooks.screenSystem, question), AppHooks.skips(answer) {
+                noteRun(id: hook.id)
+                journal.log("hooks", "#\(hook.id) \(messages.count) message(s) in \(batch.chat), nothing to report (screened, the agent was not woken)")
+                finish(id, error: nil)
+                return
+            }
+        }
+        guard let hook = currentHook(for: id) else {
             return
         }
         let prompt = AppHooks.receivedPrompt(hook, chat: batch.chat, title: batch.title, messages: messages)
@@ -639,13 +678,7 @@ public final class AppHooks {
                 return
             }
             let formatted = "🔔 **\(batch.title)**\n\n\(text)"
-            lock.lock()
-            if let index = inbox.batches.firstIndex(where: { $0.id == id }) {
-                inbox.batches[index].report = formatted
-                saveInboxLocked()
-            }
-            lock.unlock()
-            report(id, hook: hook, reportTo: reportTo, text: formatted)
+            report(id, text: formatted)
         case let .failure(error):
             retry(id, error: error.message)
         }
@@ -659,7 +692,10 @@ public final class AppHooks {
         return params
     }
 
-    private func report(_ id: String, hook: AppHook, reportTo: String, text: String) {
+    private func report(_ id: String, text: String) {
+        guard let hook = currentHook(for: id, savingReport: text), let reportTo = hook.reportTo else {
+            return
+        }
         if deliver?(AppHooks.reportParams(hook: hook, reportTo: reportTo, text: text)) == true {
             journal.log("hooks", "#\(hook.id) reported to \(reportTo)")
             finish(id, error: nil)

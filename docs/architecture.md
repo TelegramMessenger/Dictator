@@ -118,7 +118,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   representation because the text field uses those offsets even when the recognizer changes how it encodes an accent.
 - Apple dictation cancels its pending timer when recognition succeeds or fails. If the deadline expires first,
   the timeout handler finishes cleanup even when a result arrives late.
-- Queued app hook batches are checked against the hook’s current explicit chat list before running or retrying delivery.
+- App hook batches are checked before screening, before starting the agent and before saving or sending a report.
+  If the hook was removed or paused, or its explicit list no longer includes the chat, the batch is discarded.
+  Work already sent to the agent or Telegram cannot be recalled.
 - The Desktop view forwards keyboard input to the guest only while Take Over is enabled. The preview thumbnail stays passive.
 - Chat loops wait on a one-shot timer without holding a thread between checks. Starting a loop or finishing
   a run requests an immediate check on the same serial queue, so the current check cannot overwrite it.
