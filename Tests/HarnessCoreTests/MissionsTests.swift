@@ -298,6 +298,57 @@ final class MissionsTests: XCTestCase {
         XCTAssertTrue(runs.all.last?.contains("deadline has passed") == true)
     }
 
+    func testAMovedDeadlineDoesNotInheritThePreviousFailure() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("missions.json")
+        let now = Clock().date
+        let missions = Missions(url: url, journal: Journal(url: nil), now: { now })
+        let earlier = now.addingTimeInterval(-3600)
+        let mission = try missions.create(title: "Check", goal: "Review progress", kind: nil, chat: "42", deadline: earlier).get()
+        let posts = Box<String>()
+        missions.deliver = { _, text in
+            posts.add(text)
+            return true
+        }
+        missions.run = { [weak missions] _, _ in
+            _ = missions?.update(mission.id, deadline: now)
+            return .failure(HarnessFailure("interrupted"))
+        }
+        missions.tick()
+        XCTAssertTrue(waitFor { missions.takeDue().first?.deadlinePassed == true })
+        XCTAssertTrue(posts.all.isEmpty)
+        let reopened = Missions(url: url, journal: Journal(url: nil))
+        let saved = try XCTUnwrap(reopened.mission(mission.id))
+        XCTAssertEqual(saved.deadline, now)
+        XCTAssertNil(saved.failedWakes)
+        XCTAssertNil(saved.deadlineRetryAt)
+    }
+
+    func testAnUnchangedContactStillRetriesWhenTheDeadlineMoves() throws {
+        let clock = Clock()
+        let missions = Missions(url: nil, journal: Journal(url: nil), now: { clock.date })
+        let mission = try missions.create(title: "Check", goal: "Review progress", kind: nil, chat: "42", deadline: clock.date).get()
+        _ = try missions.contact(mission.id, .init(name: "Host", followUpMinutes: 10)).get()
+        clock.date = clock.date.addingTimeInterval(601)
+        let later = clock.date.addingTimeInterval(3600)
+        let posted = expectation(description: "retry notice")
+        missions.deliver = { _, _ in
+            posted.fulfill()
+            return true
+        }
+        missions.run = { [weak missions] _, _ in
+            _ = missions?.update(mission.id, deadline: later)
+            return .failure(HarnessFailure("interrupted"))
+        }
+        missions.tick()
+        wait(for: [posted], timeout: 5)
+        let saved = try XCTUnwrap(missions.mission(mission.id))
+        XCTAssertEqual(saved.failedWakes, 1)
+        XCTAssertEqual(saved.contacts.first?.followUpAt, clock.date.addingTimeInterval(Missions.wakeRetryDelay))
+        XCTAssertNil(saved.deadlineRetryAt)
+    }
+
     func testFollowUpsThatKeepFailingPauseInsteadOfPostingForever() throws {
         let clock = Clock()
         let missions = Missions(url: nil, journal: Journal(url: nil), now: { clock.date })

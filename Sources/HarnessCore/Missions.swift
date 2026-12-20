@@ -471,12 +471,12 @@ public final class Missions {
 
     private func settle(_ due: Due, failed: Bool, note: (Int) -> String?) -> Int {
         lock.lock()
-        guard let index = items.firstIndex(where: { $0.id == due.mission.id }) else {
+        guard let index = items.firstIndex(where: { $0.id == due.mission.id }), !failed || items[index].status.isOpen else {
             lock.unlock()
             return 0
         }
         let failures = failed ? (items[index].failedWakes ?? 0) + 1 : 0
-        items[index].failedWakes = failures == 0 ? nil : failures
+        var matched = false
         let retryAt = failed && failures < Missions.maximumFailedWakes ? now().addingTimeInterval(Missions.wakeRetryDelay) : nil
         for contact in due.contacts {
             guard let position = items[index].contacts.firstIndex(where: { $0.id == contact.id }) else {
@@ -488,9 +488,11 @@ public final class Missions {
             guard items[index].contacts[position].followUpAt == contact.followUpAt else {
                 continue
             }
+            matched = true
             items[index].contacts[position].followUpAt = failed ? retryAt : nil
         }
         if due.deadlinePassed, items[index].deadline == due.mission.deadline {
+            matched = true
             if let retryAt {
                 items[index].deadlineRetryAt = retryAt
             } else {
@@ -498,6 +500,11 @@ public final class Missions {
                 items[index].deadlineRetryAt = nil
             }
         }
+        if failed && !matched {
+            lock.unlock()
+            return 0
+        }
+        items[index].failedWakes = failures == 0 ? nil : failures
         let event = Missions.clean(note(failures))
         if let event {
             let date = now()
@@ -536,6 +543,9 @@ public final class Missions {
         case let .failure(error):
             let failures = settle(due, failed: true) { count in
                 count >= Missions.maximumFailedWakes ? "Follow-ups paused after \(count) failed tries: \(error.message.prefix(200))" : nil
+            }
+            guard failures > 0 else {
+                return
             }
             journal.log("missions", "#\(mission.id) couldn't wake (\(failures) of \(Missions.maximumFailedWakes)): \(error.message)")
             if failures >= Missions.maximumFailedWakes {
