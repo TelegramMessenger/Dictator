@@ -265,6 +265,32 @@ final class DeepMemoryTests: XCTestCase {
         XCTAssertEqual(deep.contextLines(for: "when is my flight to Berlin?"), [])
     }
 
+    func testShortRecallQueriesLeaveTheRecoveryProbeAvailable() {
+        let deep = makeDeep(FakeHindsight())
+        let memory = UserMemory(url: nil, journal: Journal(url: nil))
+        _ = deep.sync(memory: memory, usage: nil, force: false)
+        for _ in 0 ..< DeepMemory.slowRecallsBeforePause {
+            deep.noteRecall(1, succeeded: false)
+        }
+        XCTAssertTrue(deep.isRecallPaused)
+        let short = "When\n\nis it?"
+        XCTAssertEqual(short.count, 12)
+        let lookup: (String) -> [String] = { deep.contextLines(for: $0) }
+        deep.recallRunner = { query in
+            XCTAssertGreaterThanOrEqual(query.count, 12)
+            return .success([DeepFact(text: "The meeting is on Friday", type: "world", date: nil, entities: [], score: 0.9)])
+        }
+        XCTAssertNil(memory.context(for: short, chat: "42", includeMemories: true, deep: { query in
+            XCTAssertEqual(query, "When is it?")
+            return lookup(query)
+        }))
+        XCTAssertNil(memory.context(for: "When is the meeting?", chat: "42", includeMemories: true, deep: lookup))
+        let resumed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !deep.isRecallPaused }, object: nil)
+        wait(for: [resumed], timeout: 2)
+        let next = memory.context(for: "Which day is the meeting?", chat: "42", includeMemories: true, deep: lookup)
+        XCTAssertTrue(next?.contains("The meeting is on Friday") == true)
+    }
+
     func testFailingRecallsPauseDeepContextThenAProbeResumesIt() {
         let server = FakeHindsight()
         let deep = makeDeep(server)

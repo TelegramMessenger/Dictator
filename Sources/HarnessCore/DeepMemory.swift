@@ -633,17 +633,20 @@ public final class DeepMemory {
     }
 
     public func contextLines(for text: String, excluding known: [String] = []) -> [String] {
+        guard text.count >= 12, isEnabled() else {
+            return []
+        }
         lock.lock()
-        let ready = state.bankReady
+        guard state.bankReady, !state.paused else {
+            lock.unlock()
+            return []
+        }
         let paused = recallPausedUntil.map { Date() < $0 } ?? false
         let startProbe = paused && !probing
         if startProbe {
             probing = true
         }
         lock.unlock()
-        guard isActive, ready, text.count >= 12 else {
-            return []
-        }
         if paused {
             if startProbe {
                 DispatchQueue.global(qos: .utility).async { [weak self] in
