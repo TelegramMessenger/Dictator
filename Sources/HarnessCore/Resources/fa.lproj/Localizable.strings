@@ -1836,7 +1836,7 @@
 "diagnostic.AgentAvatar.avatar.must.be.emoji.palette.shape" = "آواتار باید به‌شکل {\"emoji\", \"palette\", \"shape\"} باشد";
 "diagnostic.AgentAvatar.the.avatar.needs.exactly.one.emoji" = "آواتار باید دقیقاً یک ایموجی داشته باشد";
 "diagnostic.AgentGroups.members.must.be.a.list.of.agent.ids" = "members باید فهرست شناسه‌های عامل‌ها باشد";
-"diagnostic.AgentGroups.there.is.no.agent.see.list.agents" = "عامل %1$@ وجود ندارد؛ list_agents را ببینید";
+"diagnostic.AgentGroups.single.member.match" = "برای «%1$@» باید دقیقاً یک عامل پیدا شود. شناسهٔ عامل را از list_agents بگیرید.";
 "diagnostic.AgentGroups.a.group.needs.at.least.one.agent" = "گروه باید دست‌کم یک عامل داشته باشد";
 "diagnostic.AgentGroups.a.group.has.at.most.agents" = "حداکثر تعداد عامل در گروه: %1$@";
 "diagnostic.AgentGroups.an.agent.can.be.in.a.group.only.once" = "هر عامل فقط یک بار می‌تواند در گروه باشد";

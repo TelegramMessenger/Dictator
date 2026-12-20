@@ -194,8 +194,9 @@ final class TaskToolHandler: ToolHandler {
         default:
             break
         }
-        guard let agent = agents.find(arguments["agent"]) else {
-            return .fail("no such agent; call list_agents")
+        let editing = tool == "update_agent" || tool == "remove_agent"
+        guard let agent = agents.find(arguments["agent"], requireUniqueName: editing) else {
+            return .fail(editing ? "expected one matching agent; use an id from list_agents" : "no such agent; call list_agents")
         }
         switch tool {
         case "ask_agent":
@@ -714,8 +715,8 @@ extension TaskToolHandler {
         default:
             break
         }
-        guard let group = groups.find(arguments["group"]) else {
-            return .fail("no such group; call list_groups")
+        guard let group = groups.findForEdit(arguments["group"]) else {
+            return .fail("expected one matching group; use an id from list_groups")
         }
         if tool == "remove_group" {
             groups.remove(id: group.id)

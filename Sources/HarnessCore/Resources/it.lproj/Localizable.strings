@@ -1836,7 +1836,7 @@
 "diagnostic.AgentAvatar.avatar.must.be.emoji.palette.shape" = "L’avatar deve essere {\"emoji\", \"palette\", \"shape\"}";
 "diagnostic.AgentAvatar.the.avatar.needs.exactly.one.emoji" = "L’avatar richiede una sola emoji";
 "diagnostic.AgentGroups.members.must.be.a.list.of.agent.ids" = "members deve essere un elenco di identificativi degli agenti";
-"diagnostic.AgentGroups.there.is.no.agent.see.list.agents" = "L’agente %1$@ non esiste; vedi list_agents";
+"diagnostic.AgentGroups.single.member.match" = "Serve un solo agente per «%1$@». Usa un ID da list_agents.";
 "diagnostic.AgentGroups.a.group.needs.at.least.one.agent" = "Il gruppo richiede almeno un agente";
 "diagnostic.AgentGroups.a.group.has.at.most.agents" = "Numero massimo di agenti per gruppo: %1$@";
 "diagnostic.AgentGroups.an.agent.can.be.in.a.group.only.once" = "Ogni agente può apparire nel gruppo una sola volta";
