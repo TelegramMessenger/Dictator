@@ -1500,7 +1500,7 @@ public final class BackgroundTasks {
 
     public func prepareForRestart() {
         condition.lock()
-        let runningTasks = tasks.filter { $0.status == .running }
+        let runningTasks = tasks.filter { $0.status == .running && !$0.isExternal }
         let running = runningTasks.map(\.id)
         interrupted.formUnion(running)
         condition.unlock()
