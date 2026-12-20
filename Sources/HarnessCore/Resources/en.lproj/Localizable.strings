@@ -1769,6 +1769,7 @@
 "diagnostic.missions.autonomy.is.draft.or.send" = "autonomy is draft or send";
 "diagnostic.missions.goal.changed" = "Goal changed";
 "diagnostic.missions.name.is.required" = "name is required";
+"diagnostic.missions.contactNameLength" = "Use a unique contact name of at most %1$@ characters.";
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes is 0 (cancel) to 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "a mission holds at most %1$@ contacts";
 "diagnostic.missions.no.such.mission.call.mission.list" = "no such mission; call mission_list";

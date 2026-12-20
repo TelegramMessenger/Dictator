@@ -117,6 +117,7 @@ public struct Mission: Codable, Equatable {
 public final class Missions {
     public static let maximumOpen = 20
     public static let maximumContacts = 40
+    public static let maximumContactNameLength = 80
     public static let maximumEvents = 200
     public static let shownEvents = 30
     public static let maximumFollowUps = 3
@@ -282,6 +283,9 @@ public final class Missions {
         guard !name.isEmpty else {
             return .failure(HarnessFailure("name is required"))
         }
+        guard name.count <= Missions.maximumContactNameLength else {
+            return .failure(HarnessFailure("Use a unique contact name of at most \(Missions.maximumContactNameLength) characters."))
+        }
         let status = change.status.map { $0.lowercased().replacingOccurrences(of: " ", with: "_") }
         if let status, !status.isEmpty, !Missions.contactStatuses.contains(status) {
             return .failure(HarnessFailure("status is one of \(Missions.contactStatuses.joined(separator: ", "))"))
@@ -297,7 +301,7 @@ public final class Missions {
                 guard mission.contacts.count < Missions.maximumContacts else {
                     return HarnessFailure("a mission holds at most \(Missions.maximumContacts) contacts")
                 }
-                mission.contacts.append(.init(id: (mission.contacts.map(\.id).max() ?? 0) + 1, name: String(name.prefix(80)), status: "new"))
+                mission.contacts.append(.init(id: (mission.contacts.map(\.id).max() ?? 0) + 1, name: name, status: "new"))
                 index = mission.contacts.count - 1
                 mission.events.append(.init(at: date, text: "Added \(name)"))
             }

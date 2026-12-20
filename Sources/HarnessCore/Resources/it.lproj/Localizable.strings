@@ -1759,6 +1759,7 @@
 "diagnostic.missions.autonomy.is.draft.or.send" = "L’autonomia deve essere draft o send";
 "diagnostic.missions.goal.changed" = "Obiettivo modificato";
 "diagnostic.missions.name.is.required" = "Indica un nome";
+"diagnostic.missions.contactNameLength" = "Usa un nome univoco di massimo %1$@ caratteri per il contatto.";
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes: da 0 (annulla) a 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "Numero massimo di contatti per missione: %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "La missione non esiste; esegui mission_list";

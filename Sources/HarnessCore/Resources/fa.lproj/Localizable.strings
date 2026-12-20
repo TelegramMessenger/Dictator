@@ -1759,6 +1759,7 @@
 "diagnostic.missions.autonomy.is.draft.or.send" = "autonomy باید draft یا send باشد";
 "diagnostic.missions.goal.changed" = "هدف تغییر کرد";
 "diagnostic.missions.name.is.required" = "نام را وارد کنید";
+"diagnostic.missions.contactNameLength" = "برای مخاطب نامی یکتا با حداکثر %1$@ نویسه انتخاب کنید.";
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes باید بین 0 (لغو) و 86400 باشد";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "حداکثر تعداد مخاطب در مأموریت: %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "این مأموریت وجود ندارد؛ mission_list را فراخوانی کنید";
