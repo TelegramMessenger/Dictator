@@ -92,7 +92,7 @@ If Dictator cannot save an edit, pause, resume or removal, it reports an error a
 
 ## Command line
 
-`dictator` (above) is the setup tool for end users and their AI agents. `agent-harness` is the developer tool;
+[`dictator` helper](setup.md#set-up-dictator-with-an-ai-agent) is the setup tool for end users and their AI agents. `agent-harness` is the developer tool;
 it isn't shipped in the app.
 
 | Command | Effect |
@@ -108,7 +108,7 @@ it isn't shipped in the app.
 | `agent-harness permissions` | Telegram policy: `full-access on\|off`, `set <action> allow\|confirm\|deny`, `block @chat`, `disable` |
 | `agent-harness secret env` | Secrets for the agent: `list`, `set NAME` (value from stdin), `remove NAME` |
 | `agent-harness mac` | Mac scripts: `set <script> allow\|confirm\|deny`, `disable` |
-| `agent-harness eval [--suite default\|quick\|team\|work\|cases] [--case id] [--json]` | live checks against the running agent in throwaway evaluation chats (read-only Telegram, temporary agents); `cases` replays everyday jobs and honesty checks from `EvalSuites` in `Evals.swift` |
+| `agent-harness eval [--suite default\|quick\|team\|work\|cases] [--case id] [--json]` | live checks against the running agent in throwaway evaluation chats (read-only Telegram, temporary agents); `cases` replays everyday jobs and honesty checks from `EvalSuites` in [`Evals.swift`](../Sources/HarnessCore/Evals.swift) |
 
 Settings: `model` (default `anthropic/claude-sonnet-5.5`), `allowedModels`, `dailyRequestLimit` (default 0, no limit), `maxTokens`,
 `toolsets` (Hermes tools for the API server; default `terminal, file, skills, todo, cronjob`, which run inside
@@ -208,7 +208,7 @@ Custom agents are named specialists with their own memory. Any agent can ask ano
 parallel (`ask_agents`), or hand one a whole job in the background (`delegate_to_agent`); the delegating agent gets a
 turn with the result. An asked agent treats a teammate's request as work within its role, so a "director" agent can
 split a request you gave it between specialists. A teammate is never you, though: no agent can approve a send, a
-payment, a booking or a risky command on your behalf, those still ask you. Questions that start in a hook or an
+payment, a booking or a risky command on your behalf. These actions still require your approval. Questions that start in a hook or an
 automation are marked as such all the way down the chain, and agents asked that way only answer and research.
 
 When editing or removing an agent or group by name, or choosing group members, a full name takes precedence.
@@ -220,7 +220,7 @@ contacts, offers and follow-ups that wake the agent, and every message to a cont
 unless they allow otherwise. Use a distinct name of up to 80 characters for each contact. Use the same name
 to update an offer or cancel a follow-up. Longer names are rejected before saving the contact.
 Once a mission reaches 40 contacts, existing contacts can still be updated. An
-addition rejected at the limit leaves the saved mission and its update time alone. See CONTRIBUTING.md for
+addition rejected at the limit leaves the saved mission and its update time alone. See [Agent teams](../CONTRIBUTING.md#agent-teams) and [Missions](../CONTRIBUTING.md#missions) for
 how these features fit together and how to extend them.
 If Dictator cannot save a mission or a contact change, the command returns an error. Existing reminders
 keep their previous schedule, so retry a failed cancellation once the file can be written again.
@@ -327,7 +327,7 @@ Telegram and chooses a model. Removing the VM turns that off until the user sets
 
    When the VM has internet (the default), the default plugins (Toolbox, Deep Memory) are not part of this step: the
    agent starts first, and `HarnessPlugins.backgroundLauncher` installs them in a `systemd-run` unit on the agent's
-   own disk once the agent answers. Home shows them as still installing. They are recorded with `diskOnly`, every boot
+   own disk once the agent answers. Home shows them as still installing. They are recorded with `diskOnly`. On every boot, Dictator
    compares the disk's `/var/lib/harness/defaults/<id>` with the plugin's signature and installs what is missing,
    and a reset to the clean snapshot installs them in the background again. Without internet they install during
    setup and before the first start, as before (`HarnessPlugins.setupScript`, served as `/harness/maintenance.sh`;
@@ -365,7 +365,7 @@ The agent writes simple widgets as one `.loom` file and games or multi-file tool
 | `widget_docs` | One English query: a symbol, a topic (long topics come in parts, `animation 2`), `search <words>` for the best sections of every widget doc, a section id from a search, `guide`, `examples`, a library or a named example (`example calculator`; `example beacon` for 3D, `example platformer` or `example arcade` for 2D). |
 | `check_widget` | Compiles at `.untrusted` trust in XPC. The profile admits bounded 2D and 3D games, inline art and the widget libraries. Compiler errors carry line and column. |
 | `preview_widget` | Renders the widget with LoomUI (light or dark, any width, optional taps and state) and saves a PNG to `~/previews` in the VM, with the element tree, final state, emitted events and notes about events Telegram would ignore. |
-| `send_widget` | Sends a saved widget by name or a tested bubble project by ID (`assistant.<name>`). Resending a project updates its message. Install opens Telegram's install sheet. For saved widgets, `LoomWidget.verify` validates the state, compiles the source once and renders the light and dark themes independently at the requested size. Compiler warnings and rendering errors block delivery. The model receives each failure and answers in text after five consecutive failures. Telegram receives `{loom, loomVersion, width, height, name, state}` and recompiles the source. The payload excludes `.loomb` files and is specified in `docs/loom/plugins/loom-widgets.md`. |
+| `send_widget` | Sends a saved widget by name or a tested bubble project by ID (`assistant.<name>`). Resending a project updates its message. Install opens Telegram's install sheet. For saved widgets, `LoomWidget.verify` validates the state, compiles the source once and renders the light and dark themes independently at the requested size. Compiler warnings and rendering errors block delivery. The model receives each failure and answers in text after five consecutive failures. Telegram receives `{loom, loomVersion, width, height, name, state}` and recompiles the source. The [payload](../Sources/LoomWidgetKit/LoomWidget.swift) carries source, never compiled `.loomb` files. See the [widget guide](../Sources/LoomWidgetKit/Resources/loom-widgets.md) for examples. |
 | `show_table`, `show_review` | Built-in Loom cards (`TableCard.loom`, `ReviewCard.loom`) filled through `state`; a review's picture is sent as a photo before the card. |
 
 The agent writes `~/widgets/<name>/widget.loom` directly and sends it by name. The guest attaches the source.

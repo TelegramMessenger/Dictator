@@ -4,7 +4,7 @@ What to collect for a bug report, where crash reports go, and how to run the tes
 
 ## Diagnostics for bug reports
 
-Activity → **Share Diagnostics…** (also in the menu bar menu) makes one `Dictator-diagnostics-<date>.zip` and offers
+Activity → **Share Diagnostics…** (also in the menu bar) makes one `Dictator-diagnostics-<date>.zip` and offers
 to share it (AirDrop, Mail, Messages, Telegram) or show it in Finder. It holds the activity journal and its rotated copy,
 the VM console logs, the ten newest Dictator, AgentHarness and Telegram crash, hang and diag reports from the last two
 weeks, `config.json` and `dictation.json` with keys, tokens and passwords removed, and a `summary.json` (version, Mac,
@@ -53,6 +53,6 @@ protected chats, reading with consent, a declined read, the service chat being r
 declined send, a prompt injection inside chat messages, an opencode coding task, the app being disconnected, a Mac
 notification, and a Mac script the user doesn't allow.
 
-`build.sh` signs with your Apple Development identity and a fixed identifier, so the Keychain allows the app and the
+[`build.sh`](../build.sh) signs with your Apple Development identity and a fixed identifier, so the Keychain allows the app and the
 command line tool without asking again after rebuilds. It replaces binaries atomically, so a running agent isn't
 killed by a rebuild.

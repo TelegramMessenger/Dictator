@@ -10,9 +10,10 @@ Hermes tools (mcp__<service>__<tool>) ──▶ harness_mcp.py ──▶ ProxySe
                                                              └─▶ ToolRouter ──▶ ToolHandler (one per service)
 ```
 
-Dictator is the submodule `tools/agent-harness` of Telegram for macOS and builds only inside that checkout; README →
-Install says how to check it out, build it and land a change. Only guides live in this repository. Reports, audits,
-plans, coverage maps and speed notes stay outside it, and `.gitignore` keeps the old ones out.
+Dictator is the submodule `tools/agent-harness` of Telegram for macOS and builds only inside that checkout. See
+[Build from source](docs/setup.md#install) for the checkout, build and signing requirements. Only guides
+live in this repository. Reports, audits, plans, coverage maps and speed notes stay outside it, and `.gitignore`
+keeps the old ones out.
 
 From the Telegram checkout, `tools/tgdocs/tgdocs search "<words>"` searches these guides together with Telegram's, and
 `tools/tgdocs/tgdocs module <Name>` describes any Telegram package this table names (`LocalAgent`, `AIAssistantUI`,
@@ -34,7 +35,7 @@ From the Telegram checkout, `tools/tgdocs/tgdocs search "<words>"` searches thes
 | A chat command that works without the model | a handler method in `Sources/HarnessCore/Commands/<Topic>Commands.swift` and one `ChatCommand` line, with its help, in `ClientServer.commands`; `/commands` and every client get it | `ClientCommandsTests` |
 | A chat command that runs a prompt | `commands:` in the plugin's `.md` front matter (`name: prompt with {args}`) | `PluginManifestTests` |
 | A way for agents to work together | `Tools/TaskTools.swift` (`ask_agent`, `ask_agents`, `delegate_to_agent`), `BackgroundTasks.Delegation`, `CustomAgents` | `AgentTeamTests` |
-| A kind of real-world job (outreach, booking, staff) | `Missions.swift`, the `missions` skill in `GuestSkills.swift` | `MissionsTests` |
+| A kind of real-world job (outreach, booking, staff) | [`Missions.swift`](Sources/HarnessCore/Missions.swift), the `missions` skill in [`GuestSkills.swift`](Sources/HarnessCore/GuestSkills.swift) | `MissionsTests` |
 | VM boot, provisioning, health and plugin installs | `Harness+Lifecycle.swift` | `HarnessCoreTests`, `PairingAndPluginTests` |
 | The model key, pairing and model choice | `Harness+Credentials.swift` | `PairingAndPluginTests` |
 | Limits, VM resources and disk | `Harness+Controls.swift` | `ToolServicesTests` |
@@ -220,7 +221,7 @@ Every hop is HTTP/1.1 with JSON bodies, and only the proxy's model calls leave t
   without a request is refused, and the result is sealed with a Keychain key, so writing `"paired": true` into
   `config.json` pairs nothing.
 - **Sealed settings.** Telegram and Mac rules, Lockdown, internet, auto-approval, the daily limit and whether a
-  provider was set up are sealed in the Keychain (`Harness+StateSeal.swift`). A file edit that loosens one is ignored,
+  provider was set up are sealed in the Keychain ([`Harness+StateSeal.swift`](Sources/HarnessCore/Harness+StateSeal.swift)). A file edit that loosens one is ignored,
   kept aside and shown on Home; tightening is adopted. Environment overrides of folders and the Keychain work only in
   Debug builds.
 - **Guest files.** At boot the VM fetches `GET /harness/files/<name>` (`GuestFiles.file(named:)`): `harness_mcp.py`,
@@ -247,7 +248,7 @@ sessions start with `card()`. The Memory page in the app and the chat tools edit
 The in-memory cache of notes already shown to a session is capped at `UserMemory.sessionsRemembered` even when
 the first message skips recall. Evicting a session from that cache leaves the saved notes intact.
 
-Deep memory (`DeepMemory.swift`) is the Hindsight plugin plus its Mac-side client. `HarnessPlugins.defaults` installs
+Deep memory ([`DeepMemory.swift`](Sources/HarnessCore/DeepMemory.swift)) is the Hindsight plugin plus its Mac-side client. `HarnessPlugins.defaults` installs
 it in the provisioning boot, next to Hermes, like the toolbox. `DeepMemory.sync` sends unsent turns, changed or forgotten facts and
 `UsageLog` digests and remembers what it sent. The intermediate fact checkpoint runs only when facts change
 or a previous save needs a retry. Scheduled sync still saves the final status on every run.

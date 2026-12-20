@@ -1,4 +1,4 @@
-# Building interface from plain words (maintainers)
+# Building an interface from plain words (maintainers)
 
 The assistant changes Telegram's interface for the user. The user says "make me a panel that shows unread mentions from work chats", "put the chat list on the right" or "the unread widget is wrong", and the change appears live: a screen change at once with an Undo card, an add-on after one confirmation. The user never has to know the words Loom, plugin or manifest. There are three paths:
 
