@@ -219,6 +219,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   On failure the previous settings remain active. Call records still reflect calls already placed.
 - The Settings evaluation summary reads the newest run and its preceding run from the same suite from the end of the local log.
 - Tool learning: the harness watches every turn's tool calls through the proxy.
+  - When several pending turns contain the same request, lessons and shortcuts prefer a complete request match
+    after removing context headers. If none matches in full, the latest containing turn is still used.
+    When recalling shortcuts, an eligible exact request wins over a newer partial match with the same score.
   - **Shortcuts.** Calls that worked are kept as shortcuts (`recipes.json`), and a similar request gets them up front, so it skips searching for and describing tools.
   - **Lessons.** A failed call becomes a lesson (`tool-learning.json`): a fix lesson when a later, similar call to the same tool got past the error, and a pitfall lesson once the same error repeats. Lessons are keyed by tool and error, and a new sighting updates the entry instead of rewriting it. Hermes's `<untrusted_tool_result>` wrapper is removed before a result is judged.
   - **What isn't learned.** Errors about the user or the app (declined, not connected, switching accounts, read-only evaluation chats, permissions) never become lessons. Transient errors (try again, timeouts) only teach that retrying the same call worked.

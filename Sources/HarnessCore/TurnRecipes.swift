@@ -97,6 +97,22 @@ public final class TurnRecipes {
         lock.unlock()
     }
 
+    static func pendingIndex<T>(in pending: [T], request: String, user: (T) -> String) -> Int? {
+        lazy var plain = stripped(request)
+        var fallback: Int?
+        for index in pending.indices.reversed() {
+            let text = user(pending[index])
+            guard text.contains(request) else { continue }
+            if pending.count == 1 || text == request || stripped(text) == plain {
+                return index
+            }
+            if fallback == nil {
+                fallback = index
+            }
+        }
+        return fallback
+    }
+
     public func learn(chat: String, request rawRequest: String, now: Date = Date()) {
         let full = rawRequest.trimmingCharacters(in: .whitespacesAndNewlines)
         let request = TurnRecipes.stripped(full)
@@ -104,7 +120,7 @@ public final class TurnRecipes {
             return
         }
         lock.lock()
-        guard let index = pending.lastIndex(where: { $0.user.contains(full) }) else {
+        guard let index = TurnRecipes.pendingIndex(in: pending, request: full, user: { $0.user }) else {
             lock.unlock()
             return
         }
@@ -142,7 +158,8 @@ public final class TurnRecipes {
                 continue
             }
             let score = Double(common.count) / Double(min(words.count, candidate.words.count))
-            guard score >= TurnRecipes.threshold, score > (best?.score ?? 0) else {
+            let exact = candidate.recipe.request == text
+            guard score >= TurnRecipes.threshold, exact || score > (best?.score ?? 0) else {
                 continue
             }
             if function == nil {
@@ -150,6 +167,7 @@ public final class TurnRecipes {
             }
             let meaningful = shared.subtracting(function ?? [])
             if meaningful.count >= 2, meaningful.contains(where: { $0.count >= 4 }) {
+                if exact { return candidate.recipe }
                 best = (candidate.recipe, score)
             }
         }

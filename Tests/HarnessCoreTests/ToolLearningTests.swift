@@ -134,6 +134,43 @@ final class ToolLearningTests: XCTestCase {
         XCTAssertNil(ToolTurnSnapshot(Data("[]".utf8)))
     }
 
+    func testOverlappingRequestsKeepTheirOwnCalls() throws {
+        let recipes = TurnRecipes(url: nil)
+        let learning = ToolLearning(url: nil, recipes: recipes, catalog: [:])
+        let first = "Read the sample summary"
+        let second = first + " and the archive"
+        let read = "mcp__telegram__get_messages"
+        let summary = body(user: first, calls: [
+            bridged("read", read, #"{"chat":"Summary","limit":10}"#, ok)
+        ])
+        let archive = body(user: second, calls: [
+            bridged("retry", read, #"{"chat":"Archive","limit":500}"#, limitError),
+            bridged("read", read, #"{"chat":"Archive","limit":20}"#, ok)
+        ])
+        for input in [summary, archive] {
+            let turn = try XCTUnwrap(ToolTurnSnapshot(input))
+            recipes.note(turn)
+            learning.note(turn)
+        }
+
+        learning.finish(chat: "first", request: first)
+        recipes.learn(chat: "first", request: first)
+        XCTAssertEqual(learning.profiles["telegram_get_messages"]?.calls, 1)
+        XCTAssertEqual(learning.profiles["telegram_get_messages"]?.failures, 0)
+        let hint = try XCTUnwrap(recipes.hint(for: first, chat: "first"))
+        XCTAssertTrue(hint.contains("Summary"))
+        XCTAssertFalse(hint.contains("Archive"))
+
+        learning.finish(chat: "second", request: second)
+        recipes.learn(chat: "second", request: second)
+        XCTAssertEqual(learning.profiles["telegram_get_messages"]?.calls, 3)
+        XCTAssertEqual(learning.profiles["telegram_get_messages"]?.failures, 1)
+        XCTAssertEqual(recipes.all.count, 2)
+        XCTAssertTrue(recipes.all.last?.steps.first?.arguments.contains("Archive") == true)
+        XCTAssertEqual(recipes.match(first, chat: "first")?.request, first)
+        XCTAssertEqual(recipes.match(second, chat: "second")?.request, second)
+    }
+
     func testErrorSignaturesIgnoreNumbersAndQuotedValues() {
         XCTAssertEqual(ToolLearning.signature("Limit must be at most 100, got 500"), ToolLearning.signature("limit must be at most 100, got 7"))
         XCTAssertEqual(ToolLearning.signature("no chat named \"Mom\""), ToolLearning.signature("no chat named \"Dad's group\""))
