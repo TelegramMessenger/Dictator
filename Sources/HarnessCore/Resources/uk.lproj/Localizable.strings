@@ -2029,6 +2029,7 @@
 "diagnostic.Uploads.files.must.be.a.list.of.at.most.name.mime.type.data.objects" = "files має бути списком об’єктів {name, mime_type, data}, не більш ніж %1$@";
 "diagnostic.Uploads.file.data.must.be.base64" = "Дані файлу мають бути в base64";
 "diagnostic.Uploads.attachments.are.at.most.40.mb.per.message" = "Загальний розмір вкладень — до 40 МБ на повідомлення.";
+"diagnostic.UserMemory.full" = "Пам’ять заповнена. Видаліть один запис і спробуйте ще раз.";
 "diagnostic.UserMemory.no.memory.call.recall.or.list.memory" = "Немає запису пам’яті №%1$@; викличте recall або list_memory";
 "diagnostic.server" = "сервер";
 "diagnostic.server.this" = "цей сервер";

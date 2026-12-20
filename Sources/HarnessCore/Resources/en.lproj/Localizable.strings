@@ -2039,6 +2039,7 @@
 "diagnostic.Uploads.files.must.be.a.list.of.at.most.name.mime.type.data.objects" = "files must be a list of at most %1$@ {name, mime_type, data} objects";
 "diagnostic.Uploads.file.data.must.be.base64" = "file data must be base64";
 "diagnostic.Uploads.attachments.are.at.most.40.mb.per.message" = "Attachments are at most 40 MB per message.";
+"diagnostic.UserMemory.full" = "Memory is full. Forget an item and try again.";
 "diagnostic.UserMemory.no.memory.call.recall.or.list.memory" = "no memory #%1$@; call recall or list_memory";
 "diagnostic.server" = "the server";
 "diagnostic.server.this" = "this server";

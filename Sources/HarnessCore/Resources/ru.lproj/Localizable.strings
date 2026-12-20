@@ -2029,6 +2029,7 @@
 "diagnostic.Uploads.files.must.be.a.list.of.at.most.name.mime.type.data.objects" = "files должен быть списком объектов {name, mime_type, data}, не более %1$@";
 "diagnostic.Uploads.file.data.must.be.base64" = "Данные файла должны быть в base64";
 "diagnostic.Uploads.attachments.are.at.most.40.mb.per.message" = "Общий размер вложений — до 40 МБ на сообщение.";
+"diagnostic.UserMemory.full" = "Память заполнена. Удалите одну запись и повторите попытку.";
 "diagnostic.UserMemory.no.memory.call.recall.or.list.memory" = "Нет записи памяти №%1$@; вызовите recall или list_memory";
 "diagnostic.server" = "сервер";
 "diagnostic.server.this" = "этот сервер";

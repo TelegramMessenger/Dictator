@@ -51,6 +51,9 @@ Local memory search and deduplication normalize ASCII text directly. Text with n
 letter and number matching. When you use `/remember` to expand a saved fact, the existing phrase must match
 whole words after normalization. For example, “Review project 10” no longer replaces “Review project 1”.
 
+If the 400 saved items leave no eligible entry to replace, Dictator reports that memory is full.
+You can still update an existing item or use `/forget <id>` to make room before retrying.
+
 If you replace a goal while a chat reply is streaming, the old turn cannot spend the new goal’s budget, retry it or cancel it.
 Background check-ins count toward the goal’s `--turns` limit. Once the last turn is used, Dictator can still
 wait for work already running and evaluate the result when it finishes within the time budget.

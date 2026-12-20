@@ -2029,6 +2029,7 @@
 "diagnostic.Uploads.files.must.be.a.list.of.at.most.name.mime.type.data.objects" = "files باید فهرستی از حداکثر %1$@ شیء {name, mime_type, data} باشد";
 "diagnostic.Uploads.file.data.must.be.base64" = "دادهٔ فایل باید base64 باشد";
 "diagnostic.Uploads.attachments.are.at.most.40.mb.per.message" = "حداکثر حجم پیوست‌ها در هر پیام ۴۰ مگابایت است.";
+"diagnostic.UserMemory.full" = "حافظه پر است. یک مورد را حذف کنید و دوباره تلاش کنید.";
 "diagnostic.UserMemory.no.memory.call.recall.or.list.memory" = "حافظهٔ شمارهٔ %1$@ وجود ندارد؛ recall یا list_memory را فراخوانی کنید";
 "diagnostic.server" = "سرور";
 "diagnostic.server.this" = "این سرور";

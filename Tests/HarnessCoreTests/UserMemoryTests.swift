@@ -311,6 +311,66 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertEqual(UserMemory.keywords("abc\u{0D4E}\ndef ghi"), ["abc\u{0D4E} def", "ghi"])
     }
 
+    private func fullMemory(at url: URL, kind: MemoryItem.Kind, uses: Int) throws -> UserMemory {
+        let date = ISO8601DateFormatter().string(from: clock)
+        let items: [[String: Any]] = (1 ... UserMemory.maxItems).map { id in
+            ["id": id, "text": "Stored note \(id)", "kind": kind.rawValue, "uses": uses,
+             "source": "fixture", "updated": date, "created": date]
+        }
+        let state: [String: Any] = ["items": items, "turns": [], "nextId": items.count + 1, "historyMarkersCleaned": true]
+        try JSONSerialization.data(withJSONObject: state).write(to: url)
+        let memory = make(url)
+        XCTAssertEqual(memory.all.count, UserMemory.maxItems)
+        return memory
+    }
+
+    func testFullMemoryCannotConfirmAnImmediatelyDiscardedFact() throws {
+        let directory = FileManager.default.temporaryDirectory
+        let url = directory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let memory = try fullMemory(at: url, kind: .fact, uses: 1)
+        let before = try Data(contentsOf: url)
+        let original = memory.all
+        var changes = 0
+        memory.onChange = { changes += 1 }
+        let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil), memory: memory)
+        let command = "/remember Use compact tables"
+        let reply = try XCTUnwrap(server.command(command))
+        let full = CoreL10n.tr("diagnostic.UserMemory.full")
+        XCTAssertEqual(reply, CoreL10n.tr("command.memory.couldn.t.remember.that", CoreL10n.argument(full)))
+        let handler = MemoryToolHandler(memory: memory) { .success(0) }
+        XCTAssertEqual(handler.call("remember", body: Data(#"{"text":"Use compact tables"}"#.utf8)).body["ok"] as? Bool, false)
+        XCTAssertEqual(changes, 0)
+        XCTAssertEqual(memory.writes, 0)
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        XCTAssertEqual(memory.all, original)
+        XCTAssertEqual(make(url).all, original)
+
+        XCTAssertTrue(memory.forget(id: 1))
+        let saved = CoreL10n.tr("command.memory.remembered", CoreL10n.argument(UserMemory.maxItems + 1), CoreL10n.argument("Use compact tables"))
+        XCTAssertEqual(server.command(command), saved)
+        let reloaded = make(url)
+        XCTAssertEqual(reloaded.all.count, UserMemory.maxItems)
+        XCTAssertEqual(reloaded.all.last?.id, UserMemory.maxItems + 1)
+        XCTAssertEqual(reloaded.all.last?.text, "Use compact tables")
+    }
+
+    func testFullMemoryProtectsProfilesButCanReplaceAnUnusedFact() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let profiles = try fullMemory(at: url, kind: .profile, uses: 0)
+        XCTAssertThrowsError(try profiles.remember("Another profile detail", kind: .profile, source: "fixture").get())
+        XCTAssertThrowsError(try profiles.remember("Another fact", source: "fixture").get())
+        XCTAssertEqual(make(url).all.count, UserMemory.maxItems)
+        XCTAssertEqual(try profiles.remember("Stored note 1", kind: .profile, source: "fixture").get().id, 1)
+
+        let facts = try fullMemory(at: url, kind: .fact, uses: 0)
+        clock.addTimeInterval(1)
+        let added = try facts.remember("Another fact", source: "fixture").get()
+        XCTAssertEqual(make(url).all.count, UserMemory.maxItems)
+        XCTAssertEqual(make(url).all.last, added)
+    }
+
     func testRememberKeepsDistinctProjectsAndExtendsWholePhrases() throws {
         let directory = FileManager.default.temporaryDirectory
         let url = directory.appendingPathComponent(UUID().uuidString)
