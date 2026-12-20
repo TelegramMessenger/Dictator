@@ -53,6 +53,6 @@ protected chats, reading with consent, a declined read, the service chat being r
 declined send, a prompt injection inside chat messages, an opencode coding task, the app being disconnected, a Mac
 notification, and a Mac script the user doesn't allow.
 
-`build.sh` signs with your Apple Development identity and a fixed identifier, so the Keychain allows the app and the
+[`build.sh`](../build.sh) signs with your Apple Development identity and a fixed identifier, so the Keychain allows the app and the
 command line tool without asking again after rebuilds. It replaces binaries atomically, so a running agent isn't
 killed by a rebuild.
