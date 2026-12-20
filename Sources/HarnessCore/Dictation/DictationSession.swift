@@ -791,6 +791,7 @@ public final class DictationSessionDriver: @unchecked Sendable {
         case .discardClip(let id):
             recorder.cancel(id)
             clips[id] = nil
+            clearTranscript(for: id)
         case .schedule(let timer, let id, let at):
             dependencies.schedule(at) { [weak self] in
                 self?.queue.async {
@@ -850,8 +851,7 @@ public final class DictationSessionDriver: @unchecked Sendable {
                 return
             }
             let detected = heard[id]?.language.flatMap { $0.isEmpty ? nil : Locale(identifier: $0) }
-            heard[id] = nil
-            shown[id] = nil
+            clearTranscript(for: id)
             let stream = Stream(engine: engine, recognizer: recognizer, locale: detected ?? dependencies.locale())
             streams[id] = stream
             stream.feed.yield(clips[id] ?? [])
@@ -861,8 +861,7 @@ public final class DictationSessionDriver: @unchecked Sendable {
         case .releaseClip(let id):
             clips[id] = nil
             streams[id] = nil
-            heard[id] = nil
-            shown[id] = nil
+            clearTranscript(for: id)
         case .snapshotTarget(let id):
             dependencies.snapshotTarget(id)
         case .insert(let id, let text):
@@ -927,8 +926,18 @@ public final class DictationSessionDriver: @unchecked Sendable {
         }
     }
 
+    private func clearTranscript(for id: UInt64) {
+        heard[id] = nil
+        shown[id] = nil
+    }
+
+    func rescueText(for id: UInt64) -> String? {
+        dispatchPrecondition(condition: .onQueue(queue))
+        return shown[id] ?? heard[id].map(DictationShownText.text(of:))
+    }
+
     private func rescued(_ result: Result<String, DictationRecognitionError>, job id: UInt64, engine: DictationEngineKind) -> Result<String, DictationRecognitionError> {
-        guard engine.isApple, let text = shown[id] ?? heard[id].map(DictationShownText.text(of:)), !text.isEmpty else {
+        guard engine.isApple, let text = rescueText(for: id), !text.isEmpty else {
             return result
         }
         switch result {
