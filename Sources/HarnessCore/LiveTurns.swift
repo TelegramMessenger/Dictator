@@ -43,6 +43,7 @@ public final class LiveTurn {
     public let started: Date
     private let lock = NSCondition()
     private let writeLock = NSLock()
+    private var replayingOrFinishing = false
     private var stateValue: State = .running
     private var position: Int?
     private var events: [ReplayEvent] = []
@@ -163,10 +164,17 @@ public final class LiveTurn {
         return events
     }
 
+    private func lockForOutput() {
+        lock.lock()
+        while replayingOrFinishing {
+            lock.wait()
+        }
+    }
+
     public func emit(_ line: [String: Any]) {
         writeLock.lock()
         defer { writeLock.unlock() }
-        lock.lock()
+        lockForOutput()
         guard finishedAt == nil else {
             lock.unlock()
             return
@@ -216,28 +224,25 @@ public final class LiveTurn {
     public func finish(_ line: [String: Any], state: State) -> Delivery {
         writeLock.lock()
         defer { writeLock.unlock() }
-        lock.lock()
-        defer {
-            lock.broadcast()
-            lock.unlock()
-        }
+        lockForOutput()
         if let deliveryValue, finishedAt != nil {
+            lock.unlock()
             return deliveryValue
         }
-        let waiting = successors
-        successors.removeAll()
-        final = line
-        stateValue = state
-        finishedAt = now()
-        position = nil
+        replayingOrFinishing = true
+        let primary = stream
+        let targets = listeners
+        let post = postUnattended
+        let revision = queuedRevision
+        lock.unlock()
         var delivery = Delivery.none
-        if let stream, !stream.failed {
-            stream.writeLine(line)
-            if !stream.failed {
+        if let primary, !primary.failed {
+            primary.writeLine(line)
+            if !primary.failed {
                 delivery = .stream
             }
         }
-        for listener in listeners {
+        for listener in targets {
             if delivery == .stream {
                 listener.writeLine(["delivered": Delivery.stream.rawValue])
             } else {
@@ -247,19 +252,28 @@ public final class LiveTurn {
                 }
             }
         }
-        listeners = []
-        stream = nil
-        if delivery == .none, state != .stopped, let postUnattended, let clientTurn {
-            let receipt = QueuedTurnReceipt(id: id, chat: chat, token: clientTurn, state: state.rawValue, revision: queuedRevision)
-            if postUnattended(receipt, (line["reply"] ?? line["error"]) as? String) {
-                final = nil
+        if delivery == .none, state != .stopped, let post, let clientTurn {
+            let receipt = QueuedTurnReceipt(id: id, chat: chat, token: clientTurn, state: state.rawValue, revision: revision)
+            if post(receipt, (line["reply"] ?? line["error"]) as? String) {
                 delivery = .message
             } else {
                 delivery = .replay
             }
         }
+        lock.lock()
+        let waiting = successors
+        successors.removeAll()
+        final = delivery == .message ? nil : line
+        stateValue = state
+        finishedAt = now()
+        position = nil
+        listeners = []
+        stream = nil
         postUnattended = nil
         deliveryValue = delivery
+        replayingOrFinishing = false
+        lock.broadcast()
+        lock.unlock()
         for resume in waiting { DispatchQueue.global(qos: .userInitiated).async { resume() } }
         return delivery
     }
@@ -309,41 +323,60 @@ public final class LiveTurn {
         return String(decoding: utf8[start...], as: UTF8.self)
     }
 
-    public func attach(_ writer: SocketWriter, afterText: Int = 0, afterEvents: Int = 0, timeout: TimeInterval = TimeInterval(BackgroundTasks.timeout), hangupCheck: TimeInterval = LiveTurn.hangupCheck) {
-        lock.lock()
+    private func replayAndListen(_ writer: SocketWriter, afterText: Int, afterEvents: Int) -> Bool {
+        lockForOutput()
         var meta = header
         meta["state"] = stateValue.rawValue
         if let position, stateValue == .queued {
             meta["position"] = position
         }
+        let replay = events
+        let reply = text
+        let queued = stateValue == .queued ? position ?? 1 : nil
+        let ended = finishedAt != nil
+        let posted = deliveryValue == .message
+        let last = final
+        replayingOrFinishing = !ended
+        lock.unlock()
         writer.writeLine(meta)
-        for event in events where event.sequence > afterEvents {
+        for event in replay where event.sequence > afterEvents {
             writer.writeLine(event.line)
         }
-        let rest = LiveTurn.skip(text, bytes: afterText)
+        let rest = LiveTurn.skip(reply, bytes: afterText)
         if !rest.isEmpty {
             writer.writeLine(["delta": rest])
         }
-        if stateValue == .queued {
-            writer.writeLine(["queued": true, "position": position ?? 1])
+        if let queued {
+            writer.writeLine(["queued": true, "position": queued])
         }
-        if finishedAt != nil {
-            if deliveryValue == .message {
+        if ended {
+            if posted {
                 writer.writeLine(["delivered": Delivery.message.rawValue])
-            } else if let final {
-                writer.writeLine(final)
+            } else if let last {
+                writer.writeLine(last)
             }
-            lock.unlock()
-            return
+            return false
         }
-        guard !writer.failed else {
-            lock.unlock()
-            return
-        }
+        lock.lock()
+        defer { lock.unlock() }
+        replayingOrFinishing = false
+        lock.broadcast()
+        guard !writer.failed else { return false }
         listeners.append(writer)
+        return true
+    }
+
+    public func attach(_ writer: SocketWriter, afterText: Int = 0, afterEvents: Int = 0, timeout: TimeInterval = TimeInterval(BackgroundTasks.timeout), hangupCheck: TimeInterval = LiveTurn.hangupCheck) {
+        guard replayAndListen(writer, afterText: afterText, afterEvents: afterEvents) else { return }
+        lock.lock()
         let deadline = Date().addingTimeInterval(timeout)
-        while finishedAt == nil, !writer.failed, listeners.contains(where: { $0 === writer }), Date() < deadline {
-            if !lock.wait(until: min(deadline, Date().addingTimeInterval(hangupCheck))), writer.peerClosed {
+        while finishedAt == nil, listeners.contains(where: { $0 === writer }) {
+            if replayingOrFinishing {
+                lock.wait()
+                continue
+            }
+            guard Date() < deadline else { break }
+            if !lock.wait(until: min(deadline, Date().addingTimeInterval(hangupCheck))), !replayingOrFinishing, writer.peerClosed {
                 break
             }
         }

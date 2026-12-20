@@ -9,9 +9,12 @@ final class LiveTurnsTests: XCTestCase {
         private var readerOpen = true
         private var buffer = Data()
 
-        init() {
+        init(sendBuffer: Int32? = nil) {
             var fds: [Int32] = [0, 0]
             precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
+            if var sendBuffer {
+                XCTAssertEqual(setsockopt(fds[0], SOL_SOCKET, SO_SNDBUF, &sendBuffer, socklen_t(MemoryLayout<Int32>.size)), 0)
+            }
             var one: Int32 = 1
             setsockopt(fds[0], SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
             setsockopt(fds[1], SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
@@ -19,6 +22,16 @@ final class LiveTurnsTests: XCTestCase {
             writeEnd = fds[0]
             readEnd = fds[1]
             writer = SocketWriter(fd: fds[0])
+        }
+
+        func waitForBackpressure() -> Bool {
+            var output = pollfd(fd: writeEnd, events: Int16(POLLOUT), revents: 0)
+            let deadline = Date().addingTimeInterval(2)
+            while Date() < deadline {
+                if poll(&output, 1, 0) == 0 { return true }
+                usleep(1_000)
+            }
+            return false
         }
 
         func hangUp() {
@@ -203,6 +216,35 @@ final class LiveTurnsTests: XCTestCase {
         _ = turns.turns(chat: "42").map(\.json)
         XCTAssertLessThan(Date().timeIntervalSince(started), 0.5, "listing and reattaching don't wait behind a stuck write")
         wait(for: [writing], timeout: 5)
+    }
+
+    func testStalledReplayAndFinalReplyDoNotBlockOtherChats() {
+        for replay in [false, true] {
+            let turns = LiveTurns()
+            let line = Line(sendBuffer: 4096)
+            let turn = turns.begin(chat: "1", key: "1", clientTurn: nil, stream: replay ? nil : line.writer)
+            let other = turns.begin(chat: "2", key: "2", clientTurn: nil, stream: nil)
+            let payload = String(repeating: "x", count: LiveTurn.maxText)
+            let sent = expectation(description: "writer returned")
+            DispatchQueue.global().async {
+                if replay {
+                    turn.emit(["delta": payload])
+                    turn.attach(line.writer, timeout: 2)
+                } else {
+                    turn.finish(["reply": payload], state: .done)
+                }
+                sent.fulfill()
+            }
+            XCTAssertTrue(line.waitForBackpressure())
+            let listed = expectation(description: "other chat remains available")
+            DispatchQueue.global().async {
+                XCTAssertEqual(turns.turns(chat: "2").map(\.id), [other.id])
+                listed.fulfill()
+            }
+            wait(for: [listed], timeout: 1)
+            line.hangUp()
+            wait(for: [sent], timeout: 5)
+        }
     }
 
     func testTheFinalLineIsAlwaysLastEvenWithProgressFromOtherThreads() {
