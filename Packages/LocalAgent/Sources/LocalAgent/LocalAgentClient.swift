@@ -201,7 +201,15 @@ public struct LocalAgentClient {
     }
 
     public func send(chat: Int64, text: String) -> Result<String, LocalAgentError> {
-        switch request(method: "POST", path: "/v1/message", json: ["chat": String(chat), "text": text]) {
+        send(chat: chat, text: text, agent: nil)
+    }
+
+    public func send(chat: Int64, text: String, agent: Int?) -> Result<String, LocalAgentError> {
+        var message: [String: Any] = ["chat": String(chat), "text": text]
+        if let agent {
+            message["agent"] = agent
+        }
+        switch request(method: "POST", path: "/v1/message", json: message) {
         case let .success((status, object)):
             if status == 200, let reply = object["reply"] as? String {
                 return .success(reply)

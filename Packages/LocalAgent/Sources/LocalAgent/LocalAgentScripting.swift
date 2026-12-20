@@ -30,13 +30,17 @@ public enum LocalAgentScripting {
     private static let queue = DispatchQueue(label: "LocalAgentScripting", qos: .default, attributes: .concurrent)
 
     public static func ask(_ text: String, client: LocalAgentClient = LocalAgentClient(), completion: @escaping (Result<String, LocalAgentError>) -> Void) {
+        ask(text, agent: nil, client: client, completion: completion)
+    }
+
+    public static func ask(_ text: String, agent: Int?, client: LocalAgentClient = LocalAgentClient(), completion: @escaping (Result<String, LocalAgentError>) -> Void) {
         guard let chat = LocalAgentActionService.shared.foregroundAccount else {
             completion(.failure(.agent(L.localAgent.actionServiceTelegramIsSwitchingAccountsTryAgain)))
             return
         }
         let access = LocalAgentOperationAccess(gates: [.shared])
         queue.async {
-            let result: Result<String, LocalAgentError> = access.isValid ? access.perform { client.isAvailable ? client.send(chat: chat, text: text) : .failure(.unavailable) } : .failure(.agent(LocalAgentActionError.accessEnded(access.passcodeGate).text))
+            let result: Result<String, LocalAgentError> = access.isValid ? access.perform { client.isAvailable ? client.send(chat: chat, text: text, agent: agent) : .failure(.unavailable) } : .failure(.agent(LocalAgentActionError.accessEnded(access.passcodeGate).text))
             DispatchQueue.main.async {
                 completion(access.isValid ? result : .failure(.agent(LocalAgentActionError.accessEnded(access.passcodeGate).text)))
             }
