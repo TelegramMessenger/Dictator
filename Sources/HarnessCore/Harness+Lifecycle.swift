@@ -1328,14 +1328,13 @@ extension Harness {
         let transaction = plugin.whisperModel == nil ? nil : WhisperInstall()
         maintain(targets: targets, plugins: [plugin], whisper: transaction) { [weak self] result in
             guard let self else { return }
-            let registration = result.flatMap { self.registerInstalledPlugins([plugin]) }
-            let result = transaction?.finish(registration) ?? registration
+            let result = result.flatMap {
+                let register = { self.registerInstalledPlugins([plugin]) }
+                return transaction?.commit(register) ?? register()
+            }
             switch result {
             case .success:
                 if transaction != nil {
-                    for target in targets {
-                        PluginInstallCheckpoint(target: target, plugins: [plugin]).discard()
-                    }
                     self.pendingDiskPlugins.installed([plugin.id])
                 }
                 self.journal.log("plugin", "\(plugin.name) installed")
@@ -1559,9 +1558,9 @@ extension Harness {
                     completion(.failure(interrupted))
                     return
                 }
-                if error == nil && (result?.hasPrefix(GuestScripts.provisionFailed) == true || (succeeded && whisper != nil)) {
+                if error == nil && result?.hasPrefix(GuestScripts.provisionFailed) == true {
                     do {
-                        try checkpoint.save(self.paths.maintenanceDisk, keepingPrepared: succeeded)
+                        try checkpoint.save(self.paths.maintenanceDisk)
                     } catch {
                         self.journal.log("plugin", "couldn't save install progress for \(target.lastPathComponent): \(error)")
                     }
@@ -1569,7 +1568,7 @@ extension Harness {
                 if succeeded {
                     do {
                         if let whisper {
-                            try whisper.replace(target, with: self.paths.maintenanceDisk)
+                            try whisper.stage(checkpoint, from: self.paths.maintenanceDisk)
                         } else {
                             try Harness.replace(target, with: self.paths.maintenanceDisk)
                             checkpoint.discard()
@@ -1613,6 +1612,7 @@ extension Harness {
 struct PluginInstallCheckpoint {
     let target: URL
     let disk: URL
+    let original: String?
     private let stamp: URL
     private let key: String?
 
@@ -1621,7 +1621,8 @@ struct PluginInstallCheckpoint {
         disk = target.appendingPathExtension("plugin-install")
         stamp = disk.appendingPathExtension("stamp")
         let signatures = plugins.map(HarnessPlugins.signature).joined(separator: ",")
-        key = Harness.fileStamp(target).map { "\($0)|\(signatures)" }
+        original = Harness.fileStamp(target)
+        key = original.map { "\($0)|\(signatures)" }
     }
 
     func resumeSource() -> URL {
@@ -1633,20 +1634,12 @@ struct PluginInstallCheckpoint {
         return target
     }
 
-    func save(_ prepared: URL, keepingPrepared: Bool) throws {
-        guard let key else { return }
+    func save(_ prepared: URL) throws {
+        guard let key else { throw CocoaError(.fileReadNoSuchFile) }
         let fileManager = FileManager.default
         discard()
         do {
-            if keepingPrepared {
-                do {
-                    try fileManager.linkItem(at: prepared, to: disk)
-                } catch {
-                    try fileManager.copyItem(at: prepared, to: disk)
-                }
-            } else {
-                try fileManager.moveItem(at: prepared, to: disk)
-            }
+            try fileManager.moveItem(at: prepared, to: disk)
             try key.write(to: stamp, atomically: true, encoding: .utf8)
         } catch {
             discard()
@@ -1654,47 +1647,75 @@ struct PluginInstallCheckpoint {
         }
     }
 
-    func discard() {
+    func invalidate() {
         try? FileManager.default.removeItem(at: stamp)
+    }
+
+    func discard() {
+        invalidate()
         try? FileManager.default.removeItem(at: disk)
     }
 }
 
 final class WhisperInstall {
-    private var originals: [(target: URL, backup: URL)] = []
+    private var staged: [(checkpoint: PluginInstallCheckpoint, stamp: String)] = []
 
-    func replace(_ target: URL, with prepared: URL) throws {
+    func stage(_ checkpoint: PluginInstallCheckpoint, from prepared: URL) throws {
+        try checkpoint.save(prepared)
+        guard let stamp = Harness.fileStamp(checkpoint.disk) else { throw CocoaError(.fileReadNoSuchFile) }
+        staged.append((checkpoint, stamp))
+    }
+
+    private func keep(_ source: URL, at destination: URL) throws {
         let fileManager = FileManager.default
-        let backup = target.appendingPathExtension("whisper-\(UUID().uuidString)")
         do {
-            try fileManager.linkItem(at: target, to: backup)
+            try fileManager.linkItem(at: source, to: destination)
         } catch {
-            try fileManager.copyItem(at: target, to: backup)
-        }
-        do {
-            try Harness.replace(target, with: prepared)
-            originals.append((target, backup))
-        } catch {
-            try? fileManager.removeItem(at: backup)
-            throw error
+            try fileManager.copyItem(at: source, to: destination)
         }
     }
 
-    func finish(_ result: Result<Void, Error>) -> Result<Void, Error> {
+    func commit(_ register: () -> Result<Void, Error>) -> Result<Void, Error> {
+        var originals: [(checkpoint: PluginInstallCheckpoint, backup: URL)] = []
+        var replaced = 0
+        let result = Result {
+            for (checkpoint, _) in staged {
+                let backup = checkpoint.target.appendingPathExtension("whisper-\(UUID().uuidString)")
+                try keep(checkpoint.target, at: backup)
+                originals.append((checkpoint, backup))
+            }
+            for (checkpoint, stamp) in staged {
+                guard Harness.fileStamp(checkpoint.target) == checkpoint.original, Harness.fileStamp(checkpoint.disk) == stamp else {
+                    checkpoint.invalidate()
+                    throw POSIXError(.EBUSY)
+                }
+                try Harness.replace(checkpoint.target, with: checkpoint.disk)
+                replaced += 1
+            }
+            try register().get()
+        }
+        for (_, backup) in originals.dropFirst(replaced) {
+            try? FileManager.default.removeItem(at: backup)
+        }
         var outcome = result
-        for (target, backup) in originals.reversed() {
+        for (checkpoint, backup) in originals.prefix(replaced).reversed() {
             switch result {
             case .success:
+                checkpoint.invalidate()
                 try? FileManager.default.removeItem(at: backup)
             case .failure:
                 do {
-                    try Harness.replace(target, with: backup)
+                    try keep(checkpoint.target, at: checkpoint.disk)
+                } catch {
+                    checkpoint.discard()
+                }
+                do {
+                    try Harness.replace(checkpoint.target, with: backup)
                 } catch {
                     outcome = .failure(PluginRegistrationFailed(underlying: error))
                 }
             }
         }
-        originals.removeAll()
         return outcome
     }
 }

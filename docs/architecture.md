@@ -94,6 +94,10 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   pauses while the window is fully covered and resumes on the next timer tick after it becomes visible.
   Only one request runs at a time, and results from a previous VM run are discarded.
 - A plugin install completes only after Dictator saves its registration. If registration fails, Dictator reports that failure and ends the current startup attempt.
+- A Whisper model switch prepares the clean snapshot and any working disk in their install checkpoints before
+  replacing either disk. An interruption during preparation leaves the original disks in use. A retry can
+  reuse a checkpoint for the same disk and model. If replacement or registration fails, Dictator rolls back
+  the disks it already replaced.
 - Home preselects profiles from installed apps only when no selection has been saved. Keep an empty
   selection so reopening Home respects a user who deselected every profile in For You.
 - VM Add-ons shows plugins queued from For You as busy. The queue checks the installed set again before starting work so a successful install elsewhere is not repeated.

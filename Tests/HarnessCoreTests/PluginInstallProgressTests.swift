@@ -141,7 +141,53 @@ final class PluginInstallProgressTests: XCTestCase {
         XCTAssertEqual(store.whisperModel, .base)
     }
 
-    func testWhisperDiskSwitchRollsBackCancellationAndRegistrationFailure() throws {
+    func testInterruptedWhisperStagingKeepsBothOriginals() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let base = root.appendingPathComponent("base.raw")
+        let current = root.appendingPathComponent("disk.raw")
+        let prepared = root.appendingPathComponent("maintenance.raw")
+        let plugins = [HarnessPlugins.whisper(model: .small)]
+        try Data("base".utf8).write(to: base)
+        try Data("current".utf8).write(to: current)
+        try Data("prepared base".utf8).write(to: prepared)
+        let checkpoint = PluginInstallCheckpoint(target: base, plugins: plugins)
+        try WhisperInstall().stage(checkpoint, from: prepared)
+
+        XCTAssertEqual(try Data(contentsOf: base), Data("base".utf8))
+        XCTAssertEqual(try Data(contentsOf: current), Data("current".utf8))
+        let files = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertFalse(files.contains { $0.contains(".whisper-") })
+        let retry = PluginInstallCheckpoint(target: base, plugins: plugins)
+        XCTAssertEqual(try Data(contentsOf: retry.resumeSource()), Data("prepared base".utf8))
+        XCTAssertEqual(retry.resumeSource(), retry.disk)
+    }
+
+    func testWhisperSwitchStopsIfEitherDiskChangesWhileStaged() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let target = root.appendingPathComponent("base.raw")
+        let prepared = root.appendingPathComponent("maintenance.raw")
+        for changeOriginal in [false, true] {
+            try Data("base".utf8).write(to: target)
+            try Data("prepared".utf8).write(to: prepared)
+            let transaction = WhisperInstall()
+            let checkpoint = PluginInstallCheckpoint(target: target, plugins: [HarnessPlugins.whisper])
+            try transaction.stage(checkpoint, from: prepared)
+            try Data("other".utf8).write(to: changeOriginal ? target : checkpoint.disk, options: .atomic)
+            let result = transaction.commit {
+                XCTFail("Registration requires both original and prepared disks")
+                return .success(())
+            }
+            XCTAssertThrowsError(try result.get())
+            XCTAssertEqual(try Data(contentsOf: target), Data((changeOriginal ? "other" : "base").utf8))
+            XCTAssertEqual(PluginInstallCheckpoint(target: target, plugins: [HarnessPlugins.whisper]).resumeSource(), target)
+        }
+    }
+
+    func testWhisperRollsBackOnDiskOrRegistrationFailure() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -150,22 +196,37 @@ final class PluginInstallProgressTests: XCTestCase {
         let prepared = root.appendingPathComponent("prepared")
         try Data("base".utf8).write(to: base)
         try Data("current".utf8).write(to: current)
-        for count in 1...2 {
+        let disks = [base, current].map { PluginInstallCheckpoint(target: $0, plugins: [HarnessPlugins.whisper]) }
+        for failRegistration in [false, true] {
             let transaction = WhisperInstall()
-            for target in [base, current].prefix(count) {
+            for disk in disks {
                 try Data("new".utf8).write(to: prepared)
-                try transaction.replace(target, with: prepared)
+                try transaction.stage(disk, from: prepared)
             }
-            let error: Error = count == 1 ? PluginInstallCancelled() : PluginRegistrationFailed(underlying: HarnessFailure("write failed"))
-            XCTAssertThrowsError(try transaction.finish(.failure(error)).get())
+            if !failRegistration {
+                try FileManager.default.removeItem(at: disks[1].disk)
+            }
+            var registered = false
+            let result = transaction.commit {
+                registered = true
+                XCTAssertEqual(try? Data(contentsOf: base), Data("new".utf8))
+                XCTAssertEqual(try? Data(contentsOf: current), Data("new".utf8))
+                return .failure(PluginRegistrationFailed(underlying: HarnessFailure("write failed")))
+            }
+            XCTAssertThrowsError(try result.get())
+            XCTAssertEqual(registered, failRegistration)
             XCTAssertEqual(try Data(contentsOf: base), Data("base".utf8))
             XCTAssertEqual(try Data(contentsOf: current), Data("current".utf8))
+            XCTAssertEqual(try Data(contentsOf: disks[0].resumeSource()), Data("new".utf8))
         }
         let transaction = WhisperInstall()
-        try Data("new".utf8).write(to: prepared)
-        try transaction.replace(base, with: prepared)
-        try transaction.finish(.success(())).get()
+        for disk in disks {
+            try FileManager.default.copyItem(at: disk.resumeSource(), to: prepared)
+            try transaction.stage(disk, from: prepared)
+        }
+        try transaction.commit { .success(()) }.get()
         XCTAssertEqual(try Data(contentsOf: base), Data("new".utf8))
+        XCTAssertEqual(try Data(contentsOf: current), Data("new".utf8))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["base", "current"])
     }
 
