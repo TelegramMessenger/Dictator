@@ -1719,6 +1719,7 @@
 "diagnostic.automations.agent.was.removed" = "L’agente n. %1$@ è stato rimosso";
 "diagnostic.backgroundTasks.interrupted.by.restarts.times.start.it.again.if.it.is.still.needed" = "Interruzioni dovute a riavvii: %1$@. Riavvia l’attività se serve ancora.";
 "diagnostic.backgroundTasks.background.task.failed" = "**Attività in background non riuscita:** %1$@\n\n%2$@";
+"diagnostic.backgroundTasks.couldn.t.save.the.background.task" = "Non è stato possibile salvare l’attività in background";
 "diagnostic.backgroundTasks.no.background.task" = "L’attività in background n. %1$@ non esiste";
 "diagnostic.backgroundTasks.background.task.is.still.running" = "L’attività in background n. %1$@ è ancora in corso";
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "L’agente %1$@ a cui era assegnato il lavoro non esiste più. Avvialo con un altro agente";

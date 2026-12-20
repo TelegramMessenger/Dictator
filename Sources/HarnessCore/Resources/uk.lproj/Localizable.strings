@@ -1719,6 +1719,7 @@
 "diagnostic.automations.agent.was.removed" = "Агента №%1$@ видалено";
 "diagnostic.backgroundTasks.interrupted.by.restarts.times.start.it.again.if.it.is.still.needed" = "Кількість переривань через перезапуск: %1$@. Запустіть завдання знову, якщо воно ще потрібне.";
 "diagnostic.backgroundTasks.background.task.failed" = "**Фонове завдання не виконано:** %1$@\n\n%2$@";
+"diagnostic.backgroundTasks.couldn.t.save.the.background.task" = "Не вдалося зберегти фонове завдання";
 "diagnostic.backgroundTasks.no.background.task" = "Немає фонового завдання №%1$@";
 "diagnostic.backgroundTasks.background.task.is.still.running" = "Фонове завдання №%1$@ ще виконується";
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "Агент %1$@, якому передали це завдання, більше не існує. Запустіть його з іншим агентом";

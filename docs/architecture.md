@@ -125,7 +125,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   A queued worker checks that its loop still exists before calling the agent. If the user stopped the loop
   while it waited, the worker releases the session without starting a turn.
 - Background tasks: ask the agent to do something in the background and keep chatting. It runs in its own session
-  and the report appears in the AI Assistant chat when it's done. When a task reaches the restart limit,
+  and the report appears in the AI Assistant chat when it's done. If the task file can't be saved, a new
+  job or retry returns an error before work starts. A chat command handing off the work stays listed
+  and can still be stopped. When a task reaches the restart limit,
   Dictator saves its failed state before notifying Telegram, and the task list stays readable while the
   notification waits. Live tool progress still reaches the chat without rewriting an unchanged task file.
   A later update can save pending text from any task or retry a failed write.
