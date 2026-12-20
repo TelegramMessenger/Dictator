@@ -67,6 +67,34 @@ final class LocalAgentClientTests: LocalAgentTestCase {
         XCTAssertTrue(received.hasPrefix("POST /v1/message HTTP/1.1"))
         XCTAssertTrue(received.contains("\"chat\":\"42\""))
         XCTAssertTrue(received.contains("\"text\":\"ping\""))
+        XCTAssertFalse(received.contains("\"agent\""))
+    }
+
+    func testTextToAgentKeepsTheAccountAndQuestion() throws {
+        let server = ScriptedAgentServer("ask")
+        defer { server.stop() }
+        server.serve([.answer(200, #"{"reply":"pong"}"#)])
+        let client = LocalAgentClient(socketPath: server.path)
+        XCTAssertEqual(client.send(chat: 42, text: "ping", agent: 7), .success("pong"))
+
+        XCTAssertEqual(server.requests.count, 1)
+        let request = try XCTUnwrap(server.requests.first)
+        XCTAssertTrue(request.hasPrefix("POST /v1/message HTTP/1.1"))
+        let separator = try XCTUnwrap(request.range(of: "\r\n\r\n"))
+        let data = Data(request[separator.upperBound...].utf8)
+        let message = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(message["chat"] as? String, "42")
+        XCTAssertEqual(message["agent"] as? Int, 7)
+        XCTAssertEqual(message["text"] as? String, "ping")
+    }
+
+    func testMissingAgentDoesNotRetryWithTheDefaultAssistant() {
+        let server = ScriptedAgentServer("gone")
+        defer { server.stop() }
+        server.serve([.answer(404, #"{"error":"This agent was removed."}"#)])
+        let client = LocalAgentClient(socketPath: server.path)
+        XCTAssertEqual(client.send(chat: 42, text: "ping", agent: 99), .failure(.agent("This agent was removed.")))
+        XCTAssertEqual(server.requests.count, 1)
     }
 
     private func serveOnce(_ path: String, body: String, contentType: String = "application/json") -> (Int32, XCTestExpectation) {
