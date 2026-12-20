@@ -4,7 +4,7 @@ What to collect for a bug report, where crash reports go, and how to run the tes
 
 ## Diagnostics for bug reports
 
-Activity → **Share Diagnostics…** (also in the menu bar menu) makes one `Dictator-diagnostics-<date>.zip` and offers
+Activity → **Share Diagnostics…** (also in the menu bar) makes one `Dictator-diagnostics-<date>.zip` and offers
 to share it (AirDrop, Mail, Messages, Telegram) or show it in Finder. It holds the activity journal and its rotated copy,
 the VM console logs, the ten newest Dictator, AgentHarness and Telegram crash, hang and diag reports from the last two
 weeks, `config.json` and `dictation.json` with keys, tokens and passwords removed, and a `summary.json` (version, Mac,

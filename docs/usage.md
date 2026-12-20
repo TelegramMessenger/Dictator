@@ -208,7 +208,7 @@ Custom agents are named specialists with their own memory. Any agent can ask ano
 parallel (`ask_agents`), or hand one a whole job in the background (`delegate_to_agent`); the delegating agent gets a
 turn with the result. An asked agent treats a teammate's request as work within its role, so a "director" agent can
 split a request you gave it between specialists. A teammate is never you, though: no agent can approve a send, a
-payment, a booking or a risky command on your behalf, those still ask you. Questions that start in a hook or an
+payment, a booking or a risky command on your behalf. These actions still require your approval. Questions that start in a hook or an
 automation are marked as such all the way down the chain, and agents asked that way only answer and research.
 
 When editing or removing an agent or group by name, or choosing group members, a full name takes precedence.
@@ -327,7 +327,7 @@ Telegram and chooses a model. Removing the VM turns that off until the user sets
 
    When the VM has internet (the default), the default plugins (Toolbox, Deep Memory) are not part of this step: the
    agent starts first, and `HarnessPlugins.backgroundLauncher` installs them in a `systemd-run` unit on the agent's
-   own disk once the agent answers. Home shows them as still installing. They are recorded with `diskOnly`, every boot
+   own disk once the agent answers. Home shows them as still installing. They are recorded with `diskOnly`. On every boot, Dictator
    compares the disk's `/var/lib/harness/defaults/<id>` with the plugin's signature and installs what is missing,
    and a reset to the clean snapshot installs them in the background again. Without internet they install during
    setup and before the first start, as before (`HarnessPlugins.setupScript`, served as `/harness/maintenance.sh`;
