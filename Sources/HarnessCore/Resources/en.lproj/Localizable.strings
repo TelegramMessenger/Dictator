@@ -511,6 +511,8 @@
 "miniApp.publish.noCode" = "no code, only the page loader";
 "miniApp.migrate.title" = "Change your bot's data tables?";
 "miniApp.migrate.text" = "Publishing this update of %1$@'s Mini App at %2$@ changes its data tables: %3$@. What those tables and columns hold is deleted for good.";
+"usageLog.enableFailed" = "Couldn’t save the setting to turn on usage learning. Try again.";
+"usageLog.disableFailed" = "Usage learning stopped for now. The log and setting could return after a restart. Try turning it off again.";
 "vm.memory.name" = "Deep Memory";
 "vm.speech.name" = "Voice Replies";
 "vm.office.name" = "Office";

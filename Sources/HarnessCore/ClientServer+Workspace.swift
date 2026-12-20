@@ -223,8 +223,9 @@ extension ClientServer {
                 writer.respondJSON(status: 400, ["error": "expected {\"learnUsage\": true|false, \"deep\": true|false}"])
                 return true
             }
-            if let learn = object["learnUsage"] as? Bool, let appUsage {
-                appUsage.setEnabled(learn)
+            if let learn = object["learnUsage"] as? Bool, let appUsage, case let .failure(error) = appUsage.setEnabled(learn) {
+                writer.respondJSON(status: 500, ["error": error.message, "learnUsage": appUsage.isEnabled])
+                return true
             }
             if let deep = object["deep"] as? Bool, let deepMemory {
                 deepMemory.setPaused(!deep)

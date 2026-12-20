@@ -91,6 +91,57 @@ final class UsageLogCalendarTests: XCTestCase {
         }
     }
 
+    func testDelayedUsageStaysClearedAfterReopening() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("usage.json")
+        let journal = Journal(url: nil)
+        var now = Date(timeIntervalSince1970: 86400.5)
+        let log = UsageLog(url: url, journal: journal, now: { now })
+        log.setEnabled(true)
+        log.clearEvents()
+        now.addTimeInterval(300)
+        let reopened = UsageLog(url: url, journal: journal, now: { now })
+        let server = ClientServer(socketURL: root.appendingPathComponent("test.sock"), hooks: ClientHooks(link: { nil }), journal: journal, appUsage: reopened)
+        let events: [[String: Any]] = [
+            ["kind": "chat", "name": "Queued", "at": 86399],
+            ["kind": "feature", "name": "Same second", "at": 86400],
+            ["kind": "chat", "name": "Kept", "at": 86401]
+        ]
+        let reply = groupsRequest(server, "POST", "/v1/usage", ["events": events])
+        XCTAssertEqual(reply.status, 200)
+        XCTAssertEqual(reply.json["recorded"] as? Int, 1)
+        XCTAssertTrue(reopened.isEnabled)
+        now.addTimeInterval(2 * 86400)
+        let saved = UsageLog(url: url, journal: journal, now: { now })
+        XCTAssertEqual(saved.count, 1)
+        let summary = try XCTUnwrap(saved.recentSummary())
+        XCTAssertTrue(summary.contains("Kept"))
+        XCTAssertFalse(summary.contains("Queued"))
+        XCTAssertFalse(summary.contains("Same second"))
+    }
+
+    func testUsageDoesNotReplayAcrossAnOptOut() {
+        var now = Date(timeIntervalSince1970: 86400)
+        let log = UsageLog(url: nil, journal: Journal(url: nil), now: { now })
+        log.setEnabled(true)
+        let before = UsageEvent(kind: .chat, name: "Before", date: now)
+        XCTAssertEqual(log.record([before]), 1)
+        now.addTimeInterval(30)
+        log.setEnabled(false)
+        now.addTimeInterval(30)
+        let during = UsageEvent(kind: .feature, name: "During", date: now)
+        XCTAssertEqual(log.record([during]), 0)
+        now.addTimeInterval(30)
+        log.setEnabled(true)
+        now.addTimeInterval(1)
+        let after = UsageEvent(kind: .feature, name: "After", date: now)
+        now.addTimeInterval(60)
+        log.setEnabled(true)
+        XCTAssertEqual(log.record([before, during, after]), 1)
+        XCTAssertEqual(log.count, 1)
+    }
+
     func testRepeatFilteringKeepsBatchOrderAndExactWindowBoundaries() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let log = UsageLog(url: nil, journal: Journal(url: nil), now: { now })

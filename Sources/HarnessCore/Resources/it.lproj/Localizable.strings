@@ -502,6 +502,8 @@
 "miniApp.publish.noCode" = "nessun codice, solo il caricatore della pagina";
 "miniApp.migrate.title" = "Modificare le tabelle di dati del tuo bot?";
 "miniApp.migrate.text" = "Pubblicare questo aggiornamento della Mini App di %1$@ su %2$@ modifica le sue tabelle di dati: %3$@. Il contenuto di quelle tabelle e colonne viene eliminato per sempre.";
+"usageLog.enableFailed" = "Impossibile salvare la preferenza per attivare l’apprendimento basato sull’uso. Riprova.";
+"usageLog.disableFailed" = "L’apprendimento basato sull’uso è stato interrotto per ora. Il registro e la preferenza potrebbero essere ripristinati al riavvio. Prova a disattivarlo di nuovo.";
 "vm.memory.name" = "Memoria profonda";
 "vm.speech.name" = "Risposte vocali";
 "vm.office.name" = "Ufficio";
