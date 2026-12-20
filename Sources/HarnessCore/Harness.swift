@@ -483,6 +483,7 @@ public final class Harness {
         }
         timers.start()
         goals = ChatGoals(url: paths.root.appendingPathComponent("goals.json"), journal: journal)
+        agents.goals = goals
         pending.onAnswered = { [weak self] chat, reply in
             let provider = LLMProviders.provider(id: (try? self?.loadConfig())??.provider ?? "")
             self?.goals.turnFinished(chat: chat, reply: LLMProviders.explain(reply, provider: provider), tools: [])

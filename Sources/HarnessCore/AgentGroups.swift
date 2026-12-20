@@ -335,6 +335,7 @@ extension CustomAgents {
         guard let agent = try removeSaved(id: id) else {
             return nil
         }
+        goals?.forget(agent: id)
         let changed: (left: [Int], removed: [Int]) = groups?.remove(member: id) ?? ([], [])
         return AgentRemoval(agent: agent, automations: automations?.removeAll(agent: id) ?? 0, hooks: appHooks?.removeAll(agent: id) ?? 0, left: changed.left, groups: changed.removed)
     }
