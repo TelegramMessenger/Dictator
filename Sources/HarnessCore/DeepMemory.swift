@@ -902,6 +902,10 @@ public final class DeepMemory {
 
     func retryCrashedRetains() -> Int {
         lock.lock()
+        guard !state.paused else {
+            lock.unlock()
+            return 0
+        }
         let recent = checkedFailuresAt.map { Date().timeIntervalSince($0) < 1800 } ?? false
         if !recent {
             checkedFailuresAt = Date()
@@ -922,6 +926,11 @@ public final class DeepMemory {
         var count = 0
         for id in crashed {
             lock.lock()
+            guard !state.paused else {
+                checkedFailuresAt = nil
+                lock.unlock()
+                break
+            }
             state.retried = Array(((state.retried ?? []) + [id]).suffix(200))
             saveLocked()
             lock.unlock()
@@ -937,6 +946,7 @@ public final class DeepMemory {
 
     func sync(memory: UserMemory, usage: UsageLog?, force: Bool) -> SyncResult {
         var result = SyncResult()
+        guard !isPaused else { return result }
         if let error = ensureBank() {
             result.failureMessage = error.message
             return result
@@ -969,6 +979,7 @@ public final class DeepMemory {
                 }
                 let slice = Array(pending[start ..< end])
                 for chunk in stride(from: 0, to: items.count, by: DeepMemory.itemsPerRequest) {
+                    guard !isPaused else { return result }
                     if let error = retain(Array(items[chunk ..< min(chunk + DeepMemory.itemsPerRequest, items.count)])) {
                         result.failureMessage = error.message
                         return result
@@ -987,6 +998,7 @@ public final class DeepMemory {
         let items = memory.all
         let changed = items.filter { item in knownFacts[String(item.id)].map { abs($0 - item.updated.timeIntervalSince1970) >= 1 } ?? true }
         for chunk in stride(from: 0, to: changed.count, by: DeepMemory.itemsPerRequest) {
+            guard !isPaused else { break }
             let slice = Array(changed[chunk ..< min(chunk + DeepMemory.itemsPerRequest, changed.count)])
             if let error = retain(slice.map(DeepMemory.factItem)) {
                 result.failureMessage = error.message
@@ -999,6 +1011,7 @@ public final class DeepMemory {
         }
         let live = Set(items.map { String($0.id) })
         for id in knownFacts.keys where !live.contains(id) {
+            guard !isPaused else { break }
             if case let .failure(error) = request("DELETE", bankPath("/documents/fact-\(id)"), timeout: 20), !error.message.contains("(404)") {
                 result.failureMessage = error.message
                 break
@@ -1012,8 +1025,9 @@ public final class DeepMemory {
             saveLocked()
         }
         lock.unlock()
-        if let usage, usage.isEnabled {
+        if let usage, usage.isEnabled, !isPaused {
             for (day, digest) in usage.digests(after: usageThrough) {
+                guard !isPaused, usage.isEnabled else { break }
                 if let error = retain([DeepMemory.usageItem(day: day, digest: digest)]) {
                     result.failureMessage = error.message
                     return result
