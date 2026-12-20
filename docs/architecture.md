@@ -215,6 +215,8 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   increment phrase usage, or contribute language observations.
 - Phone Calls checks the connection again after approval. Disconnecting invalidates an outstanding request even
   if the service is reconnected before the user answers the prompt.
+- Phone Calls applies provider, caller ID, approval and limit changes only after the settings file is saved.
+  On failure the previous settings remain active. Call records still reflect calls already placed.
 - The Settings evaluation summary reads the newest run and its preceding run from the same suite from the end of the local log.
 - Tool learning: the harness watches every turn's tool calls through the proxy.
   - **Shortcuts.** Calls that worked are kept as shortcuts (`recipes.json`), and a similar request gets them up front, so it skips searching for and describing tools.
