@@ -6,13 +6,14 @@ public enum DictationEngineKind: String, Codable, CaseIterable, Sendable {
     case speechRecognizer
     case whisper
     case tinyasr
+    case gigaam
 
     public var isApple: Bool {
-        self != .whisper && self != .tinyasr
+        self != .whisper && self != .tinyasr && self != .gigaam
     }
 
     public var isLive: Bool {
-        self != .whisper
+        self != .whisper && self != .gigaam
     }
 
     public var title: String {
@@ -27,6 +28,8 @@ public enum DictationEngineKind: String, Codable, CaseIterable, Sendable {
             return "Whisper"
         case .tinyasr:
             return "tinyasr"
+        case .gigaam:
+            return "GigaAM-Dev"
         }
     }
 }
@@ -267,6 +270,7 @@ public struct DictationEnginePlan: Equatable, Sendable {
     public static let appleUnavailable = "This Mac can't transcribe your language."
     public static let tinyUnavailable = "Install tinyasr and start the agent to use tinyasr."
     public static let tinyLanguageUnavailable = "tinyasr has no model for your language."
+    public static let gigaamUnavailable = "GigaAM-Dev isn't installed on this Mac."
     public static let tinyPreferred = ["ru", "uk"]
 
     public static func tinyLocales(_ apple: [DictationEngineOption], languages: [String]) -> [String] {
@@ -305,6 +309,10 @@ public struct DictationEnginePlan: Equatable, Sendable {
                 return DictationEnginePlan(choice: choice, unavailableReason: tinyLanguageUnavailable)
             }
             return DictationEnginePlan(choice: choice, primary: .tinyasr, locale: first, locales: tinyLocales)
+        case .gigaam:
+            return GigaAMRecognizer.isAvailable
+                ? DictationEnginePlan(choice: choice, primary: .gigaam)
+                : DictationEnginePlan(choice: choice, unavailableReason: gigaamUnavailable)
         case .whisper:
             return whisperEligible
                 ? DictationEnginePlan(choice: choice, primary: .whisper)

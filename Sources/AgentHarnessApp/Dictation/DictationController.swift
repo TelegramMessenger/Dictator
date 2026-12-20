@@ -259,6 +259,8 @@ final class DictationLink: @unchecked Sendable {
             return racing(kind) {
                 TinyAsrRecognizer(languages: languages) { try harness.connectTinyAsr() }
             }
+        case .gigaam:
+            return GigaAMRecognizer()
         }
     }
 
@@ -557,7 +559,7 @@ final class DictationController: ObservableObject {
     }
 
     var speechRecognitionNeeded: Bool {
-        Self.osMajor < 26 || speechRecovery
+        settings.engine != .gigaam && (Self.osMajor < 26 || speechRecovery)
     }
 
     var pageEngine: DictationPageEngineStatus {
@@ -1312,7 +1314,7 @@ final class DictationController: ObservableObject {
     private func downloadIfNeeded() {
         guard #available(macOS 26.0, *), store.settings.enabled || tryingOut || DictationOnboardingState.shared.shown, !isRecording, let candidate = DictationEngineSurvey.downloadCandidate(options), let id = candidate.locale else { return }
         let key = DictationEngineSurvey.downloadKey(candidate.kind, locale: id)
-        guard settings.engine != .whisper, !installing.contains(key) else { return }
+        guard settings.engine != .whisper, settings.engine != .gigaam, !installing.contains(key) else { return }
         if let attempt = downloadAttempts[key] {
             let wait = Self.downloadBackoff(attempt.count) - Date().timeIntervalSince(attempt.last)
             if wait > 0 {
@@ -1356,6 +1358,7 @@ final class DictationController: ObservableObject {
     }
 
     private func probeLegacyIfNeeded() {
+        guard settings.engine != .gigaam else { return }
         guard store.settings.enabled || tryingOut, let option = options.first(where: { $0.kind == .speechRecognizer }), let id = option.locale, option.readiness == .ready || probeFailed, probedLocale != id else { return }
         probedLocale = id
         Task { @MainActor in
