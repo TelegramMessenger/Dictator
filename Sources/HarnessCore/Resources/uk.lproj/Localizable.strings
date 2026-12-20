@@ -1765,6 +1765,7 @@
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes: від 0 (скасування) до 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "Контактів у місії — не більш ніж %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "Такої місії немає; викличте mission_list";
+"diagnostic.missions.saveFailed" = "Не вдалося зберегти місію. Наявні нагадування залишилися без змін.";
 "diagnostic.missions.the.mission.s.deadline.has.passed" = "Термін місії минув.";
 "diagnostic.missions.follow.ups.paused.after.failed.tries" = "Повторні звернення призупинено. Невдалих спроб: %1$@. %2$@";
 "diagnostic.harness+Credentials.choose.a.provider" = "Виберіть провайдера: %1$@.";

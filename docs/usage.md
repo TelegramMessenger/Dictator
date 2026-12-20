@@ -221,6 +221,8 @@ to update an offer or cancel a follow-up. Longer names are rejected before savin
 Once a mission reaches 40 contacts, existing contacts can still be updated. An
 addition rejected at the limit leaves the saved mission and its update time alone. See CONTRIBUTING.md for
 how these features fit together and how to extend them.
+If Dictator cannot save a mission or a contact change, the command returns an error. Existing reminders
+keep their previous schedule, so retry a failed cancellation once the file can be written again.
 
 If you reschedule a mission deadline or follow-up while a check runs, a failure of that check only counts
 if at least one of its original reminders is still due. Cancelling or completing the mission stops retries.

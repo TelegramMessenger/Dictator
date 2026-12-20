@@ -1775,6 +1775,7 @@
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes is 0 (cancel) to 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "a mission holds at most %1$@ contacts";
 "diagnostic.missions.no.such.mission.call.mission.list" = "no such mission; call mission_list";
+"diagnostic.missions.saveFailed" = "Couldn't save the mission. Existing reminders are unchanged.";
 "diagnostic.missions.the.mission.s.deadline.has.passed" = "The mission's deadline has passed.";
 "diagnostic.missions.follow.ups.paused.after.failed.tries" = "Follow-ups paused after %1$@ failed tries: %2$@";
 "diagnostic.harness+Credentials.choose.a.provider" = "Choose a provider: %1$@.";

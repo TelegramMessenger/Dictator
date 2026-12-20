@@ -124,6 +124,7 @@ public final class Missions {
     public static let maximumFailedWakes = 3
     public static let wakeRetryDelay: TimeInterval = 30 * 60
     public static let tickInterval: TimeInterval = 30
+    private static let saveFailure = HarnessFailure("Couldn't save the mission. Existing reminders are unchanged.")
     public static let kinds = ["outreach", "booking", "staff", "purchase", "other"]
     public static let answeredStatuses: Set<String> = ["replied", "offer", "negotiating", "accepted", "declined", "booked", "acknowledged", "in_progress", "reported", "done"]
     public static let contactStatuses = ["new", "contacted", "replied", "offer", "negotiating", "accepted", "declined", "booked", "assigned", "acknowledged", "in_progress", "reported", "done", "overdue", "no_answer"]
@@ -195,7 +196,11 @@ public final class Missions {
         let date = now()
         let mission = Mission(id: ids.take(after: items.map(\.id)), title: title, goal: goal, kind: kind, status: .active, autonomy: autonomy, rules: Missions.clean(rules), budget: Missions.clean(budget), deadline: deadline, chat: chat, agent: agent, contacts: [], events: [Mission.Event(at: date, text: "Created: \(goal.prefix(200))")], created: date, updated: date)
         items.append(mission)
-        saveLocked()
+        guard saveLocked() else {
+            items.removeLast()
+            lock.unlock()
+            return .failure(Missions.saveFailure)
+        }
         lock.unlock()
         journal.log("missions", "#\(mission.id) created: \(title)")
         onChange?()
@@ -352,17 +357,16 @@ public final class Missions {
 
     public func remove(_ id: Int) -> Bool {
         lock.lock()
-        let count = items.count
+        let previous = items
         items.removeAll { $0.id == id }
-        let removed = items.count != count
-        if removed {
-            saveLocked()
+        guard items.count != previous.count, saveLocked() else {
+            items = previous
+            lock.unlock()
+            return false
         }
         lock.unlock()
-        if removed {
-            onChange?()
-        }
-        return removed
+        onChange?()
+        return true
     }
 
     private func modify(_ id: Int, _ apply: (inout Mission, Date) -> HarnessFailure?) -> Result<Mission, HarnessFailure> {
@@ -377,8 +381,13 @@ public final class Missions {
             lock.unlock()
             return .failure(failure)
         }
+        let previous = items
         recordUpdateLocked(&mission, at: index, date: date)
-        saveLocked()
+        guard saveLocked() else {
+            items = previous
+            lock.unlock()
+            return .failure(Missions.saveFailure)
+        }
         lock.unlock()
         onChange?()
         return .success(mission)
@@ -512,7 +521,7 @@ public final class Missions {
             mission.events.append(.init(at: date, text: event))
             recordUpdateLocked(&mission, at: index, date: date)
         }
-        saveLocked(attempts: event == nil ? 1 : 2)
+        _ = saveLocked(attempts: event == nil ? 1 : 2)
         lock.unlock()
         if event != nil {
             onChange?()
@@ -561,18 +570,19 @@ public final class Missions {
         }
     }
 
-    private func saveLocked(attempts: Int = 1) {
+    private func saveLocked(attempts: Int = 1) -> Bool {
         guard let url else {
-            return
+            return true
         }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(items) else { return }
+        guard let data = try? encoder.encode(items) else { return false }
         for _ in 0 ..< attempts {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             if (try? data.write(to: url, options: .atomic)) != nil {
-                break
+                return true
             }
         }
+        return false
     }
 }
