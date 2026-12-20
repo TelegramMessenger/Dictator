@@ -215,6 +215,36 @@ final class DictationCleanupTests: XCTestCase {
         XCTAssertTrue(DictationCleanup.system.contains("Never answer a question"))
     }
 
+    func testCleanupKeepsTheTranscriptWhenDigitsChange() throws {
+        let cases = [
+            ("please order 15 boxes for the team today", "Please order 50 boxes for the team today."),
+            ("the meeting starts at 14:30 in the main hall", "The meeting starts at 14:00 in the main hall."),
+            ("please use 2.5 meters of cable for the test", "Please use 25 meters of cable for the test."),
+            ("move 12 boxes from shelf 3 to shelf 4 today", "Move 12 boxes from shelf 4 to shelf 3 today."),
+            ("заказ ٤٥ будет готов завтра после обеда", "Заказ ٤٦ будет готов завтра после обеда.")
+        ]
+        for (heard, changed) in cases {
+            var calls = 0
+            let local = DictationCleanup.run(heard, router: router(onDevice: { _, _, _ in .success(changed) }, main: {
+                calls += 1
+                return .success(changed)
+            }))
+            XCTAssertEqual(try local.result.get(), heard)
+            XCTAssertEqual(local.route, .onDevice)
+            XCTAssertEqual(calls, 0)
+            let main = DictationCleanup.run(heard, router: router(onDevice: nil, main: { .success(changed) }))
+            XCTAssertEqual(try main.result.get(), heard)
+            XCTAssertEqual(main.route, .main)
+        }
+    }
+
+    func testCleanupCanKeepNumbersAndCorrectTheSurroundingText() throws {
+        let heard = "lets meet at 14:30 in room 12 tomorrow"
+        let corrected = "Let's meet at 14:30 in room 12 tomorrow."
+        let result = DictationCleanup.run(heard, router: router(onDevice: nil, main: { .success(corrected) }))
+        XCTAssertEqual(try result.result.get(), corrected)
+    }
+
     func testAnUnusableOnDeviceAnswerFallsBackToTheAgentsModel() {
         var asked = 0
         let outcome = DictationCleanup.run("what is the capital of france", router: router(onDevice: { _, _, _ in .success("Paris.") }, main: {
