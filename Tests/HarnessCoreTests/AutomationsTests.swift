@@ -111,6 +111,61 @@ final class AutomationsTests: XCTestCase {
         XCTAssertEqual(formatter.string(from: Automations.following(october, everyMinutes: 1440, calendar: newYork)), "2026-11-01T12:30:00Z")
     }
 
+    func testDailyScheduleStartsAtTheSameLocalTime() throws {
+        let formatter = ISO8601DateFormatter()
+        for (start, expected) in [
+            ("2026-03-28T09:00:00+01:00", "2026-03-29T09:00:00+02:00"),
+            ("2026-10-24T09:00:00+02:00", "2026-10-25T09:00:00+01:00")
+        ] {
+            clock = try XCTUnwrap(formatter.date(from: start))
+            let jobs = make()
+            jobs.calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+            let daily = try jobs.schedule(title: "Daily", prompt: "Check", at: nil, inMinutes: nil, everyMinutes: 1440, reportTo: "42").get()
+            XCTAssertEqual(daily.nextRun, formatter.date(from: expected))
+            let delay = try jobs.schedule(title: "Later", prompt: "Check", at: nil, inMinutes: 1440, everyMinutes: 1440, reportTo: "42").get()
+            XCTAssertEqual(delay.nextRun, clock.addingTimeInterval(86400))
+        }
+    }
+
+    func testMissingLocalHourOnlyMovesOneOccurrence() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("jobs.json")
+        let formatter = ISO8601DateFormatter()
+        clock = try XCTUnwrap(formatter.date(from: "2026-03-28T02:30:00+01:00"))
+        let jobs = make(url: url)
+        jobs.calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        _ = try jobs.schedule(title: "Daily", prompt: "Check", at: clock, inMinutes: nil, everyMinutes: 1440, reportTo: "42").get()
+        jobs.tick()
+        clock = try XCTUnwrap(formatter.date(from: "2026-03-29T03:30:00+02:00"))
+        XCTAssertEqual(jobs.all.first?.nextRun, clock)
+        let reopened = make(url: url)
+        reopened.calendar = jobs.calendar
+        reopened.tick()
+        XCTAssertEqual(prompts.count, 2)
+        XCTAssertEqual(reopened.all.first?.nextRun, formatter.date(from: "2026-03-30T02:30:00+02:00"))
+    }
+
+    func testDailyScheduleCanCatchUpAndMoveAfterASkippedHour() throws {
+        let formatter = ISO8601DateFormatter()
+        clock = try XCTUnwrap(formatter.date(from: "2026-03-28T02:30:00+01:00"))
+        let jobs = make()
+        jobs.calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        let late = try jobs.schedule(title: "Late", prompt: "Check", at: clock, inMinutes: nil, everyMinutes: 1440, reportTo: "42").get()
+        let moved = try jobs.schedule(title: "Moved", prompt: "Check", at: nil, inMinutes: nil, everyMinutes: 1440, reportTo: "42").get()
+        XCTAssertTrue(jobs.setPaused(id: late.id, true))
+        let newTime = try XCTUnwrap(formatter.date(from: "2026-03-29T08:00:00+02:00"))
+        _ = try jobs.update(id: moved.id, at: newTime).get()
+        clock = newTime
+        XCTAssertTrue(jobs.setPaused(id: late.id, false))
+        jobs.tick()
+        jobs.tick()
+        XCTAssertEqual(prompts.count, 2)
+        XCTAssertEqual(jobs.all.first?.nextRun, formatter.date(from: "2026-03-30T02:30:00+02:00"))
+        XCTAssertEqual(jobs.all.last?.nextRun, formatter.date(from: "2026-03-30T08:00:00+02:00"))
+    }
+
     func testDueAutomationsWaitingForTheAgentAreJournaledOnce() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("automations-journal-\(UUID().uuidString).log")
         defer { try? FileManager.default.removeItem(at: url) }
