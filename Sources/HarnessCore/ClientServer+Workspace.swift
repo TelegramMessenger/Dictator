@@ -92,8 +92,13 @@ extension ClientServer {
                 writer.respondJSON(status: 404, ["error": "unknown automation"])
                 return true
             }
-            let done = request.path.hasSuffix("/remove") ? automations.remove(id: id) : automations.setPaused(id: id, object["paused"] as? Bool ?? true)
-            writer.respondJSON(status: done ? 200 : 404, done ? ["ok": true] : ["error": "no automation #\(id)"])
+            let control: Automations.Control = request.path.hasSuffix("/remove") ? .remove : .setPaused(object["paused"] as? Bool ?? true)
+            switch automations.apply(control, id: id) {
+            case .success:
+                writer.respondJSON(status: 200, ["ok": true])
+            case let .failure(error):
+                writer.respondJSON(status: 422, ["error": error.message])
+            }
         case ("GET", "/v1/plugins"):
             writer.respondJSON(status: integrations == nil ? 404 : 200, ["plugins": (integrations?.all ?? []).map { $0.json(installed: integrations?.installedAt($0.id), storedSecrets: []) }])
         case ("GET", "/v1/model"):

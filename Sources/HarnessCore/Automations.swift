@@ -191,19 +191,46 @@ public final class Automations {
 
     @discardableResult
     public func remove(id: Int) -> Bool {
+        (try? apply(.remove, id: id).get()) != nil
+    }
+
+    @discardableResult
+    public func setPaused(id: Int, _ paused: Bool) -> Bool {
+        (try? apply(.setPaused(paused), id: id).get()) != nil
+    }
+
+    enum Control {
+        case remove
+        case setPaused(Bool)
+    }
+
+    func apply(_ control: Control, id: Int) -> Result<Void, HarnessFailure> {
         lock.lock()
-        let before = items.count
-        items.removeAll { $0.id == id }
-        let removed = items.count != before
-        if removed {
-            saveLocked()
+        guard let index = items.firstIndex(where: { $0.id == id }) else {
+            lock.unlock()
+            return .failure(HarnessFailure("no automation #\(id)"))
+        }
+        let previous = items
+        switch control {
+        case .remove:
+            items.remove(at: index)
+        case let .setPaused(paused):
+            items[index].paused = paused
+            if !paused, items[index].everyMinutes == 0, items[index].nextRun < now() {
+                items[index].nextRun = now()
+            }
+        }
+        guard saveLocked() else {
+            items = previous
+            lock.unlock()
+            return .failure(HarnessFailure("couldn't save the automation"))
         }
         lock.unlock()
-        if removed {
+        if case .remove = control {
             journal.log("automations", "#\(id) removed")
-            onChange?()
         }
-        return removed
+        onChange?()
+        return .success(())
     }
 
     public func update(id: Int, title rawTitle: String? = nil, instructions rawInstructions: String? = nil, everyMinutes: Int? = nil, at: Date? = nil, chat rawChat: String? = nil) -> Result<Automation, HarnessFailure> {
@@ -221,7 +248,8 @@ public final class Automations {
             lock.unlock()
             return .failure(HarnessFailure("no automation #\(id)"))
         }
-        let kind = items[index].kind
+        let previous = items[index]
+        let kind = previous.kind
         if chat != nil, kind != .watch {
             lock.unlock()
             return .failure(HarnessFailure("only a watch has a chat"))
@@ -246,7 +274,11 @@ public final class Automations {
             items[index].nextRun = at
         }
         let automation = items[index]
-        saveLocked()
+        guard saveLocked() else {
+            items[index] = previous
+            lock.unlock()
+            return .failure(HarnessFailure("couldn't save the automation"))
+        }
         lock.unlock()
         journal.log("automations", "#\(id) updated")
         onChange?()
@@ -268,23 +300,6 @@ public final class Automations {
             onChange?()
         }
         return removed
-    }
-
-    @discardableResult
-    public func setPaused(id: Int, _ paused: Bool) -> Bool {
-        lock.lock()
-        guard let index = items.firstIndex(where: { $0.id == id }) else {
-            lock.unlock()
-            return false
-        }
-        items[index].paused = paused
-        if !paused, items[index].everyMinutes == 0, items[index].nextRun < now() {
-            items[index].nextRun = now()
-        }
-        saveLocked()
-        lock.unlock()
-        onChange?()
-        return true
     }
 
     public func start() {

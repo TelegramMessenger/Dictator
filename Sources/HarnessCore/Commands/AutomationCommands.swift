@@ -39,8 +39,12 @@ extension ClientServer {
         guard let automations, let id, automations.all.contains(where: { $0.id == id && TaskToolHandler.sameAccount($0.reportTo, input.chat) }) else {
             return CoreL10n.tr("command.automation.usage.automation.id.see.automations", CoreL10n.argument(name))
         }
-        let done = name == "cancel" ? automations.remove(id: id) : automations.setPaused(id: id, name == "pause")
-        return done ? CoreL10n.tr("command.automation.changed", CoreL10n.argument(id), CoreL10n.argument(CoreL10n.status(name == "cancel" ? "removed" : name == "pause" ? "paused" : "resumed"))) : CoreL10n.tr("command.automation.no.automation", CoreL10n.argument(id))
+        switch automations.apply(name == "cancel" ? .remove : .setPaused(name == "pause"), id: id) {
+        case .success:
+            return CoreL10n.tr("command.automation.changed", CoreL10n.argument(id), CoreL10n.argument(CoreL10n.status(name == "cancel" ? "removed" : name == "pause" ? "paused" : "resumed")))
+        case let .failure(error):
+            return error.localizedMessage
+        }
     }
 
     func agentsCommand(_ input: CommandInput) -> String {
