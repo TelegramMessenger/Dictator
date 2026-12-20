@@ -4,7 +4,7 @@ import re
 import sys
 import tempfile
 
-BRANDS = set("Dictator|Mac|Telegram|ChatGPT|Claude|Claude Code|Gmail|Whisper|MCP|Hermes|Blender|macOS|Airtable|Atlassian|Bluesky|Cloudflare|Discord|Figma|Fly.io|GitHub|Google Calendar|Hugging Face|Intercom|LibreOffice|Linear|Mastodon|Notion|PayPal|Railway|Reddit|Render|Sentry|Speko|Stripe|Supabase|Todoist|Vercel|Webflow|X|Xcode|Y Combinator|YouTube|OpenRouter|Claude (Anthropic)|Grok (xAI)|Ollama Cloud|tinyasr|CPU|CPUs".split("|"))
+BRANDS = set("Dictator|Mac|Telegram|ChatGPT|Claude|Claude Code|Gmail|Whisper|MCP|Hermes|Blender|macOS|Airtable|Atlassian|Bluesky|Cloudflare|Discord|Figma|Fly.io|GitHub|Google Calendar|Hugging Face|Intercom|LibreOffice|Linear|Mastodon|Notion|PayPal|Railway|Reddit|Render|Sentry|Speko|Stripe|Supabase|Todoist|Vercel|Webflow|X|Xcode|Y Combinator|YouTube|OpenRouter|Claude (Anthropic)|Grok (xAI)|Ollama Cloud|AI/ML API|tinyasr|CPU|CPUs".split("|"))
 UI_CALLS = set("Text button Button Label Toggle Picker LabeledContent FormNote SettingRow NSMenuItem MenuBarExtra TextField SecureField TextEditor ProgressView GroupBox Section alert confirmationDialog help accessibilityLabel accessibilityHint accessibilityValue setAccessibilityLabel setAccessibilityHelp setAccessibilityValue addButton titleLabelWithString labelWithString wrappingLabelWithString".split())
 UI_PARAMETERS = set("title label subtitle caption labelWithString wrappingLabelWithString placeholder withTitle accessibilityDescription messageText informativeText toolTip placeholderString".split())
 UI_PROPERTIES = UI_PARAMETERS | {"stringValue", "accessibilityLabel", "accessibilityHint", "body"}
@@ -200,6 +200,21 @@ def lint(source, file, catalogue, inherited=False):
     return violations
 
 
+def installer_messages(text):
+    fallbacks = []
+    position = 0
+
+    def placeholder(match):
+        nonlocal position
+        position += 1
+        if match[1]:
+            fallbacks.append(match[1])
+        return f"%{position}$@"
+
+    message = re.sub(r"\$\([^)]*\)|\$[A-Za-z_0-9]+|\$\{[A-Za-z_0-9]+:-([^$}{]+)\}", placeholder, text)
+    return [message, *fallbacks]
+
+
 def run(package):
     catalogue = set()
     for module in ["AgentHarnessApp", "HarnessCore"]:
@@ -216,9 +231,9 @@ def run(package):
                     text = match[1]
                     if text.startswith("$(") or text.startswith("node $(node --version") or "PluginInstallProgress.marker" in text:
                         continue
-                    text = re.sub(r"\$\([^)]*\)|\$[A-Za-z_0-9]+", "%1$@", text)
-                    if re.search(r"[A-Za-z]", re.sub(r"%\d+\$@", "", text)) and text not in catalogue:
-                        violations.append(f"{file.name}: installer progress has no translation: {text}")
+                    for message in installer_messages(text):
+                        if re.search(r"[A-Za-z]", re.sub(r"%\d+\$@", "", message)) and message not in catalogue:
+                            violations.append(f"{file.name}: installer progress has no translation: {message}")
     return violations
 
 
@@ -232,6 +247,9 @@ if __name__ == "__main__":
         assert not lint('return .failure(HarnessFailure("unknown suite"))', r"Sources\HarnessCore\Evals.swift", set())
         assert not lint('return .failure(HarnessFailure("bad route"))', r"Sources\HarnessCore\Dictation\DictationRoutes.swift", set())
         assert lint('return .failure(HarnessFailure("missing error"))', "Sources/HarnessCore/Other.swift", set())
+        assert installer_messages("could not install $package: ${reason:-install failed}") == [
+            "could not install %1$@: %2$@", "install failed"
+        ]
         with tempfile.TemporaryDirectory() as tmp:
             pkg = pathlib.Path(tmp)
             for mod in ["AgentHarnessApp", "HarnessCore"]:

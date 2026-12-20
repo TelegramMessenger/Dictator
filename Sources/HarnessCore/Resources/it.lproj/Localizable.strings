@@ -1774,6 +1774,7 @@
 "diagnostic.harness+Credentials.provider.changed.reopen.the.model.menu.and.try.again" = "Il provider è cambiato. Riapri il menu dei modelli e riprova.";
 "diagnostic.harness+Credentials.unknown.provider" = "Provider sconosciuto: %1$@";
 "diagnostic.harness+Credentials.is.in.use.switch.to.another.account.first" = "%1$@ è in uso. Passa prima a un altro account.";
+"diagnostic.harness+Credentials.could.not.delete.key" = "macOS non ha consentito a Dictator di eliminare la chiave di %1$@ (%2$@). In Accesso Portachiavi, elimina l’elemento «%3$@» di «org.telegram.agent-harness» e riprova.";
 "diagnostic.imageStore.checksum.mismatch.for" = "La somma di controllo di %1$@ non corrisponde";
 "diagnostic.imageStore.disk.raw.is.missing.from.the.image.archive" = "L’archivio dell’immagine non contiene disk.raw";
 "diagnostic.imageStore.sha512sums.is.not.text" = "SHA512SUMS non è un file di testo";
@@ -1975,6 +1976,11 @@
 "diagnostic.PhoneCalls.unknown.phone.call.provider" = "Fornitore di chiamate sconosciuto %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "Richiesta Speko non valida";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko non ha restituito un identificativo di sessione: %1$@";
+"diagnostic.Plugins.packages.unknown.argument" = "install_packages accetta solo gli argomenti apt e pip. L’argomento %1$@ non è supportato";
+"diagnostic.Plugins.packages.list" = "%1$@ deve essere un elenco di nomi di pacchetti";
+"diagnostic.Plugins.packages.limit" = "indica da 1 a %1$@ nomi di pacchetti in apt, in pip o in entrambi";
+"diagnostic.Plugins.packages.invalid.name" = "«%1$@» non è un nome di pacchetto valido";
+"diagnostic.Plugins.packages.too.long" = "l’elenco dei pacchetti è troppo lungo per essere mostrato per intero. Installa meno pacchetti alla volta";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "Il messaggio vocale è vuoto o troppo lungo.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper non è ancora in esecuzione nella VM.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "Impossibile inviare l’audio a Whisper.";
@@ -2064,6 +2070,12 @@
 "diagnostic.install.voices" = "download delle voci inglesi e russe";
 "diagnostic.install.libreOffice" = "installazione di LibreOffice";
 "diagnostic.install.missing" = "impossibile installare%1$@";
+"diagnostic.install.package.error" = "impossibile installare %1$@: %2$@";
+"diagnostic.install.apt.failed" = "installazione con apt non riuscita";
+"diagnostic.install.pip.failed" = "installazione con pip non riuscita";
+"diagnostic.install.npm.prefix" = "impossibile impostare il prefisso di npm";
+"diagnostic.install.embedding.model" = "verifica del modello vettoriale";
+"diagnostic.install.speech.model" = "verifica del modello di riconoscimento vocale";
 "diagnostic.install.conversion" = "verifica della conversione";
 "diagnostic.install.devtools" = "installazione degli strumenti di sviluppo";
 "diagnostic.install.chromium" = "installazione di Chromium e Playwright";

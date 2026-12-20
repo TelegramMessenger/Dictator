@@ -1774,6 +1774,7 @@
 "diagnostic.harness+Credentials.provider.changed.reopen.the.model.menu.and.try.again" = "Провайдер изменён. Откройте меню моделей заново и повторите попытку.";
 "diagnostic.harness+Credentials.unknown.provider" = "Неизвестный провайдер %1$@";
 "diagnostic.harness+Credentials.is.in.use.switch.to.another.account.first" = "%1$@ используется. Сначала переключитесь на другой аккаунт.";
+"diagnostic.harness+Credentials.could.not.delete.key" = "macOS не разрешила Dictator удалить ключ %1$@ (%2$@). В приложении «Связка ключей» удалите объект «%3$@» службы «org.telegram.agent-harness» и повторите попытку.";
 "diagnostic.imageStore.checksum.mismatch.for" = "Контрольная сумма %1$@ не совпадает";
 "diagnostic.imageStore.disk.raw.is.missing.from.the.image.archive" = "В архиве образа нет disk.raw";
 "diagnostic.imageStore.sha512sums.is.not.text" = "SHA512SUMS не является текстовым файлом";
@@ -1975,6 +1976,11 @@
 "diagnostic.PhoneCalls.unknown.phone.call.provider" = "Неизвестный провайдер звонков %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "Некорректный запрос Speko";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko не вернул идентификатор сеанса: %1$@";
+"diagnostic.Plugins.packages.unknown.argument" = "install_packages принимает только аргументы apt и pip. Аргумент %1$@ не поддерживается";
+"diagnostic.Plugins.packages.list" = "в %1$@ нужно передать список имён пакетов";
+"diagnostic.Plugins.packages.limit" = "укажите от 1 до %1$@ имён пакетов в apt, pip или в обоих списках";
+"diagnostic.Plugins.packages.invalid.name" = "недопустимое имя пакета «%1$@»";
+"diagnostic.Plugins.packages.too.long" = "список пакетов слишком длинный, чтобы показать его целиком. Устанавливайте меньше пакетов за раз";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "Голосовое сообщение пустое или слишком длинное.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper ещё не запущен в ВМ.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "Не удалось отправить аудио в Whisper.";
@@ -2064,6 +2070,12 @@
 "diagnostic.install.voices" = "загрузка английских и русских голосов";
 "diagnostic.install.libreOffice" = "установка LibreOffice";
 "diagnostic.install.missing" = "не удалось установить%1$@";
+"diagnostic.install.package.error" = "не удалось установить %1$@: %2$@";
+"diagnostic.install.apt.failed" = "сбой установки через apt";
+"diagnostic.install.pip.failed" = "сбой установки через pip";
+"diagnostic.install.npm.prefix" = "не удалось задать префикс npm";
+"diagnostic.install.embedding.model" = "проверка модели векторных представлений";
+"diagnostic.install.speech.model" = "проверка модели распознавания речи";
 "diagnostic.install.conversion" = "проверка преобразования";
 "diagnostic.install.devtools" = "установка инструментов разработчика";
 "diagnostic.install.chromium" = "установка Chromium и Playwright";
