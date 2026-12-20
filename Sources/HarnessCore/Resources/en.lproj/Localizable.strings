@@ -1618,6 +1618,7 @@
 "diagnostic.fileTransfer.unreadable" = "the transferred file couldn't be read";
 "diagnostic.ChatTimers.couldn.t.save.the.timer" = "couldn't save the timer";
 "diagnostic.Automations.couldn.t.save.the.automation" = "couldn't save the automation";
+"diagnostic.UserMemory.saveFailed" = "Couldn't save changes to memory. Try again.";
 "diagnostic.UserMemory.memory.was.cleared.during.the.review" = "memory was cleared during the review";
 "diagnostic.fileTransfer.not.passed" = "the transferred file couldn't be passed on";
 "diagnostic.fileTransfer.damaged" = "the transferred file didn't arrive intact";

@@ -40,7 +40,9 @@ final class MemoryToolHandler: ToolHandler {
     }
 
     private func synced(_ reply: ToolReply) -> ToolReply {
-        deep?.scheduleSync(memory: memory, usage: nil)
+        if reply.body["ok"] as? Bool == true {
+            deep?.scheduleSync(memory: memory, usage: nil)
+        }
         return reply
     }
 
@@ -103,7 +105,11 @@ final class MemoryToolHandler: ToolHandler {
             guard let id = arguments.int("id") else {
                 return .fail("id is required")
             }
-            return memory.forget(id: id) ? synced(.ok(["forgotten": id])) : .fail("no memory #\(id)")
+            switch memory.forgetItem(id: id) {
+            case .success(true): return synced(.ok(["forgotten": id]))
+            case .success(false): return .fail("no memory #\(id)")
+            case let .failure(error): return .fail(error.message)
+            }
         case "list_memory":
             let items = memory.all.filter { kind == nil || $0.kind == kind }
             return .ok(["memories": MemoryItem.json(for: items), "count": items.count])

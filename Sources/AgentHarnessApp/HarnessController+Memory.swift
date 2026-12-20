@@ -113,16 +113,25 @@ extension HarnessController {
 
     func forgetMemory(_ id: Int) {
         guard let harness else { return }
-        harness.memory.forget(id: id)
-        harness.deepMemory.scheduleSync(memory: harness.memory, usage: nil)
+        switch harness.memory.forgetItem(id: id) {
+        case .success(true):
+            harness.deepMemory.scheduleSync(memory: harness.memory, usage: nil)
+        case .success(false):
+            break
+        case let .failure(error):
+            message = error.localizedMessage
+        }
         refreshMemory()
     }
 
     func clearMemory() {
         guard let harness, !clearingMemory else { return }
+        if case let .failure(error) = harness.memory.clear() {
+            message = error.localizedMessage
+            return
+        }
         memoryClearGeneration &+= 1
         clearingMemory = harness.deepMemory.isInstalled && harness.isRunning
-        harness.memory.clear()
         harness.appUsage.clearEvents()
         learnedFacts = []
         learnedError = nil

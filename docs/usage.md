@@ -195,6 +195,10 @@ It resets the local vector cache, including on disk. Earlier lookups and backgro
 back after a reset or a change of embedding model.
 If a memory review is still running when you clear memory, its remaining changes are discarded.
 
+If Dictator cannot write `memory.json` when you add, edit or remove a fact or clear memory, it reports the
+error and keeps the previous facts and conversations. Restore write access and retry the same action.
+Forget Everything stops before clearing the usage log or Deep Memory if the local memory write fails.
+
 If you delete a fact or change its text while `/recall` ranks matches, it skips that fact for this search.
 
 Deep Memory is a default plugin that runs [Hindsight](https://github.com/vectorize-io/hindsight) (MIT), an
