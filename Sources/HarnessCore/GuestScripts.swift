@@ -434,10 +434,18 @@ if sys.platform.startswith("linux"):
             "#!/bin/bash",
             "set -euo pipefail",
             "applied=\(configuredStamp)",
-            "confighash() { cat \"$HOME/.hermes/config.yaml\" 2>/dev/null | sha256sum | cut -c1-64; }",
-            "reuse=0; if [ -f \"$applied\" ] && [ \"$(head -n 1 \"$applied\")\" = \"$(confighash)\" ]; then reuse=1; fi",
-            "mkdir -p \"$HOME/.harness\"; : > \"$applied.next\"",
-            "hermes() { local line; line=$(printf '%q ' \"$@\"); echo \"$line\" >> \"$applied.next\"; if [ \"$reuse\" = 1 ] && grep -Fxq -- \"$line\" \"$applied\"; then return 0; fi; \"$HOME/.local/bin/hermes\" \"$@\" >/dev/null; }",
+        ]
+        if runtime {
+            lines.append(GuestConfigReuse.begin)
+        } else {
+            lines.append(contentsOf: [
+                "confighash() { cat \"$HOME/.hermes/config.yaml\" 2>/dev/null | sha256sum | cut -c1-64; }",
+                "reuse=0; if [ -f \"$applied\" ] && [ \"$(head -n 1 \"$applied\")\" = \"$(confighash)\" ]; then reuse=1; fi",
+                "mkdir -p \"$HOME/.harness\"; : > \"$applied.next\"",
+                "hermes() { local line; line=$(printf '%q ' \"$@\"); echo \"$line\" >> \"$applied.next\"; if [ \"$reuse\" = 1 ] && grep -Fxq -- \"$line\" \"$applied\"; then return 0; fi; \"$HOME/.local/bin/hermes\" \"$@\" >/dev/null; }",
+            ])
+        }
+        lines.append(contentsOf: [
             "hermes config set model.provider custom",
             "hermes config set model.base_url \(shellQuote(guestProxyURL + "/llm/v1"))",
             "hermes config set model.api_key \(placeholderSecret)",
@@ -460,7 +468,7 @@ if sys.platform.startswith("linux"):
             "extra=\"\"; [ -f \(HarnessPlugins.computerUseMarker) ] && extra=\"$extra, computer_use\"; [ -f \(HarnessPlugins.browserToolMarker) ] && extra=\"$extra, browser\"; true",
             "hermes config set platform_toolsets.api_server \"[\(toolsets)$extra]\" || hermes config set platform_toolsets.api_server \(shellQuote("[" + toolsets + "]"))",
             "hermes config set delegation.max_concurrent_children \(GuestScripts.parallelAgents) || true",
-        ]
+        ])
         let thresholdCap = compressionThresholdTokens(contextLength: context)
         if runtime || thresholdCap != nil, let index = lines.firstIndex(of: "hermes config set compression.threshold 0.25") {
             lines.insert("hermes config set compression.threshold_tokens \(thresholdCap.map(String.init) ?? "null")", at: index + 1)
@@ -523,8 +531,7 @@ if sys.platform.startswith("linux"):
         }
         lines.append(contentsOf: [
             "(umask 077; curl -fsS --max-time 10 \(guestProxyURL)/harness/secrets.env -o \"$HOME/.harness/secrets.env\") || true",
-            "{ confighash; cat \"$applied.next\"; } > \"$applied\"",
-            "rm -f \"$applied.next\"",
+            runtime ? GuestConfigReuse.finish : "{ confighash; cat \"$applied.next\"; } > \"$applied\"\nrm -f \"$applied.next\"",
             "echo \(shellQuote("bootstrap: hermes configured for \(config.model) via the host proxy")) | /usr/local/bin/harness-log"
         ])
         return lines.joined(separator: "\n") + "\n"
