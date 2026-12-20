@@ -564,12 +564,12 @@ final class AppUpdatesTests: XCTestCase {
     func testTheSwapScriptWaitsMovesAndRelaunches() {
         let script = AppUpdates.swapScript(pid: 4242, current: URL(fileURLWithPath: "/Applications/Dictator.app"), staged: URL(fileURLWithPath: "/Users/me/it's/Dictator.app"), exchanger: URL(fileURLWithPath: "/Applications/Dictator.app/Contents/MacOS/Dictator"))
         XCTAssertTrue(script.contains("kill -0 4242"))
-        XCTAssertTrue(script.contains("if '/Applications/Dictator.app/Contents/MacOS/Dictator' exchange-installed-app '/Applications/Dictator.app' '/Users/me/it'\\''s/Dictator.app'; then\n  rm -rf '/Users/me/it'\\''s/Dictator.app'\nelif mv '/Applications/Dictator.app' '/Applications/Dictator.app.previous'"), "the installed app is exchanged in one rename, and moved only when that fails: \(script)")
+        XCTAssertTrue(script.contains("if '/Applications/Dictator.app/Contents/MacOS/Dictator' exchange-installed-app '/Applications/Dictator.app' '/Users/me/it'\\''s/Dictator.app'; then\n  rm -rf '/Users/me/it'\\''s/Dictator.app'\nelse\n"), "the installed app is exchanged in one rename, and copied only when that fails: \(script)")
         XCTAssertTrue(script.contains("mv '/Applications/Dictator.app' '/Applications/Dictator.app.previous'"))
         XCTAssertTrue(script.contains("'/Users/me/it'\\''s/Dictator.app'"))
         XCTAssertTrue(script.contains("open '/Applications/Dictator.app'"))
         XCTAssertTrue(script.contains("xattr -dr com.apple.quarantine '/Users/me/it'\\''s/Dictator.app'"))
-        XCTAssertTrue(script.contains("rm -rf '/Applications/Dictator.app'\n    mv '/Applications/Dictator.app.previous' '/Applications/Dictator.app'"), "a half-finished move is cleared and the old app put back: \(script)")
+        XCTAssertTrue(script.contains("rm -rf '/Applications/Dictator.app'\n      mv '/Applications/Dictator.app.previous' '/Applications/Dictator.app'"), "a half-finished move is cleared and the old app put back: \(script)")
     }
 
     func testTheExchangeNeverLeavesTheInstalledPathMissing() throws {
@@ -584,6 +584,33 @@ final class AppUpdatesTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: staged.appendingPathComponent("build"), encoding: .utf8), "old")
         XCTAssertFalse(AppUpdates.exchange(current: current, staged: folder.appendingPathComponent("missing.app")), "a failed exchange is reported, so the script falls back to moving")
         XCTAssertEqual(try String(contentsOf: current.appendingPathComponent("build"), encoding: .utf8), "new")
+    }
+
+    func testAnUpdateFromAnotherVolumeIsCopiedBesideTheAppBeforeTheExchange() throws {
+        for exchanges in [true, false] {
+            let root = folder.appendingPathComponent(exchanges ? "exchanges" : "moves", isDirectory: true)
+            let current = root.appendingPathComponent("Dictator.app", isDirectory: true)
+            let staged = root.appendingPathComponent("unpacked/Dictator.app", isDirectory: true)
+            for (app, build) in [(current, "old"), (staged, "new")] {
+                try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+                try Data(build.utf8).write(to: app.appendingPathComponent("build"))
+            }
+            let log = root.appendingPathComponent("log")
+            let exchanger = root.appendingPathComponent("exchanger")
+            let swap = exchanges ? "case \"$3\" in *.incoming) mv \"$2\" \"$2.swap\" && mv \"$3\" \"$2\" && mv \"$2.swap\" \"$3\";; *) exit 1;; esac" : "exit 1"
+            try Data("#!/bin/sh\necho \"$3 $(cat \"$3/build\")\" >> '\(log.path)'\n\(swap)\n".utf8).write(to: exchanger)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: exchanger.path)
+            let script = AppUpdates.swapScript(pid: 999_999, current: current, staged: staged, exchanger: exchanger).replacingOccurrences(of: "\nopen ", with: "\n: ")
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", script]
+            try process.run()
+            process.waitUntilExit()
+            XCTAssertEqual(try String(contentsOf: log, encoding: .utf8), "\(staged.path) new\n\(current.path).incoming new\n")
+            XCTAssertEqual(try String(contentsOf: current.appendingPathComponent("build"), encoding: .utf8), "new")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["Dictator.app", "exchanger", "log", "unpacked"])
+            XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
+        }
     }
 
     func testATranslocatedAppIsUpdatedWhereItReallyIs() throws {
