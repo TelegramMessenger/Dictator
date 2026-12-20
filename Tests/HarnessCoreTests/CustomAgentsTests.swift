@@ -29,6 +29,37 @@ final class CustomAgentsTests: XCTestCase {
         XCTAssertEqual(CustomAgents(url: url, journal: Journal(url: nil)).all.map(\.id), [2])
     }
 
+    func testFailedAgentSavesLeaveNoPendingEditsForALaterWrite() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let url = root.appendingPathComponent("agents.json")
+        let journal = Journal(url: nil)
+        let agents = CustomAgents(url: url, journal: journal)
+        let original = try agents.create(name: "Planner", instructions: "Plan trips.").get()
+        let saved = root.appendingPathComponent("saved.json")
+        try files.moveItem(at: url, to: saved)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        var changes = 0
+        agents.onChange = { changes += 1 }
+
+        XCTAssertThrowsError(try agents.create(name: "Editor", instructions: "Edit.").get())
+        XCTAssertThrowsError(try agents.update(id: original.id, name: "Other", instructions: "Translate.").get())
+        agents.noteConversation("42", for: original.id)
+        XCTAssertEqual(agents.all, [original])
+        XCTAssertEqual(changes, 0)
+        let scratch = try agents.create(name: "Trial", instructions: "Test.", scratchFor: "42").get()
+        XCTAssertTrue(agents.remove(id: scratch.id))
+
+        try files.removeItem(at: url)
+        try files.moveItem(at: saved, to: url)
+        _ = try agents.create(name: "Editor", instructions: "Edit.").get()
+        let reloaded = CustomAgents(url: url, journal: journal)
+        XCTAssertEqual(reloaded.all.map(\.name), ["Planner", "Editor"])
+        XCTAssertEqual(reloaded.all.first?.instructions, original.instructions)
+        XCTAssertNil(reloaded.all.first?.conversation)
+    }
+
     func testRenameKeepsTheWorkFolderAcrossRestartsAndNameReuse() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

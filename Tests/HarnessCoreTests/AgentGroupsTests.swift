@@ -216,6 +216,57 @@ final class AgentGroupsStoreTests: XCTestCase {
 }
 
 final class AgentRemovalCascadeTests: XCTestCase {
+    func testFailedRemovalKeepsTheAgentAndItsRoutinesUntilRetry() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let url = root.appendingPathComponent("agents.json")
+        let journal = Journal(url: nil)
+        let agents = CustomAgents(url: url, journal: journal)
+        let agent = try agents.create(name: "Planner", instructions: "Plan trips.").get()
+        let groups = AgentGroups(url: nil, journal: journal, agents: agents)
+        let group = try groups.create(name: "Trips", members: [agent.id]).get()
+        let automations = Automations(url: nil, journal: journal, readMessages: { _, _ in .success(("Chat", [])) }, run: { _, _ in .success("") }, deliver: { _ in true })
+        let hooks = AppHooks(url: nil, journal: journal)
+        _ = try automations.schedule(title: "Plan", prompt: "Plan", at: nil, inMinutes: 5, everyMinutes: nil, reportTo: "42", agent: agent.id).get()
+        _ = try hooks.create(event: "before_send", instructions: "Review", title: nil, agent: agent.id, chats: nil).get()
+        let server = ClientServer(socketURL: root.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: journal, automations: automations, agents: agents, groups: groups)
+        server.appHooks = hooks
+        let handler = TaskToolHandler(tasks: nil, automations: automations, agents: agents, appHooks: hooks, groups: groups, account: { _ in "42" })
+        let saved = root.appendingPathComponent("saved.json")
+        try files.moveItem(at: url, to: saved)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        var changes = 0
+        agents.onChange = { changes += 1 }
+
+        let request = try JSONSerialization.data(withJSONObject: ["agent": agent.id])
+        let edit = groupsRequest(server, "POST", "/v1/agents", ["id": agent.id, "name": "Other"])
+        XCTAssertEqual(edit.status, 500)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/agents", ["name": ""]).status, 422)
+        let tool = handler.call("remove_agent", body: request).body
+        XCTAssertEqual(tool["ok"] as? Bool, false)
+        XCTAssertEqual(try XCTUnwrap(tool["error"] as? String), edit.json["error"] as? String)
+        let failed = groupsRequest(server, "POST", "/v1/agents/remove", ["id": agent.id])
+        XCTAssertEqual(failed.status, 500)
+        XCTAssertEqual(failed.json["error"] as? String, edit.json["error"] as? String)
+        XCTAssertFalse(failed.body.contains(root.lastPathComponent))
+        XCTAssertEqual(changes, 0)
+        XCTAssertEqual(agents.all, [agent])
+        XCTAssertEqual(groups.group(group.id)?.members, [agent.id])
+        XCTAssertEqual(automations.all.map(\.agent), [agent.id])
+        XCTAssertEqual(hooks.all.map(\.agent), [agent.id])
+
+        try files.removeItem(at: url)
+        try files.moveItem(at: saved, to: url)
+        XCTAssertEqual(CustomAgents(url: url, journal: journal).all.map(\.id), [agent.id])
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/agents/remove", ["id": agent.id]).status, 200)
+        XCTAssertEqual(changes, 1)
+        XCTAssertTrue(CustomAgents(url: url, journal: journal).all.isEmpty)
+        XCTAssertTrue(groups.all.isEmpty)
+        XCTAssertTrue(automations.all.isEmpty)
+        XCTAssertTrue(hooks.all.isEmpty)
+    }
+
     func testRemovingAnAgentRemovesItsRoutinesAndTakesItOutOfGroups() throws {
         let agents = CustomAgents(url: nil, journal: Journal(url: nil))
         let kai = try agents.create(name: "Kai", instructions: "Trips.").get()

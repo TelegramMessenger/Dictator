@@ -1877,6 +1877,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "No se puede cambiar el modo de bloqueo aquí";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "Los mensajes de voz necesitan el plugin Whisper.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "El modelo no proporcionó un título";
+"diagnostic.CustomAgents.saveFailed" = "No se pudieron guardar los cambios del agente. Inténtalo de nuevo.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "Indica un nombre para el agente";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "Describe en las instrucciones qué hace el agente";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "Longitud máxima de las instrucciones: %1$@ caracteres";

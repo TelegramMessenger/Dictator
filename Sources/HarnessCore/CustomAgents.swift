@@ -332,8 +332,9 @@ public final class CustomAgents {
             lock.unlock()
             return
         }
-        items[index].conversation = chat
-        saveLocked()
+        var updated = items
+        updated[index].conversation = chat
+        _ = saveLocked(updated, for: updated[index])
         lock.unlock()
     }
 
@@ -395,31 +396,33 @@ public final class CustomAgents {
             return .failure(HarnessFailure("instructions are limited to \(CustomAgents.maximumInstructions) characters"))
         }
         lock.lock()
+        var updated = items
         if chat != nil {
-            items.removeAll { $0.isScratch && $0.name.caseInsensitiveCompare(name) == .orderedSame }
-            let scratch = items.filter(\.isScratch)
+            updated.removeAll { $0.isScratch && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+            let scratch = updated.filter(\.isScratch)
             if scratch.count >= CustomAgents.maximumScratch, let oldest = scratch.first {
-                items.removeAll { $0.id == oldest.id }
+                updated.removeAll { $0.id == oldest.id }
             }
         }
-        guard chat != nil || items.filter({ !$0.isScratch }).count < CustomAgents.maximum else {
+        guard chat != nil || updated.filter({ !$0.isScratch }).count < CustomAgents.maximum else {
             lock.unlock()
             return .failure(HarnessFailure("there are already \(CustomAgents.maximum) agents; remove one first"))
         }
-        guard !items.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+        guard !updated.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
             lock.unlock()
             return .failure(HarnessFailure("an agent named \"\(name)\" already exists"))
         }
         var agent = CustomAgent(id: ids.take(after: items.map(\.id)), name: name, instructions: instructions, created: now(), speed: CustomAgent.speed(speed) ?? nil, conversation: chat, scratch: chat == nil ? nil : true, avatar: avatar)
-        let occupied = Set(items.map(\.folderComponent))
+        let occupied = Set(updated.map(\.folderComponent))
         var suffix = 1
         while occupied.contains(agent.folderComponent) {
             agent.folderName = "agent-\(agent.id)-\(suffix)"
             suffix += 1
         }
-        items.append(agent)
-        if chat == nil {
-            saveLocked()
+        updated.append(agent)
+        guard saveLocked(updated, for: agent) else {
+            lock.unlock()
+            return .failure(Self.saveFailure)
         }
         lock.unlock()
         journal.log("agents", "#\(agent.id) created: \(name)\(chat == nil ? "" : " (evaluation only, not saved)")")
@@ -447,21 +450,25 @@ public final class CustomAgents {
             lock.unlock()
             return .failure(HarnessFailure("an agent named \"\(name)\" already exists"))
         }
+        var updated = items
         if let name {
-            items[index].folderName = items[index].folderComponent
-            items[index].name = name
+            updated[index].folderName = updated[index].folderComponent
+            updated[index].name = name
         }
         if let instructions {
-            items[index].instructions = instructions
+            updated[index].instructions = instructions
         }
         if let speed = CustomAgent.speed(speed) {
-            items[index].speed = speed
+            updated[index].speed = speed
         }
         if let avatar {
-            items[index].avatar = avatar
+            updated[index].avatar = avatar
         }
-        let agent = items[index]
-        saveLocked()
+        let agent = updated[index]
+        guard saveLocked(updated, for: agent) else {
+            lock.unlock()
+            return .failure(Self.saveFailure)
+        }
         lock.unlock()
         journal.log("agents", "#\(id) updated")
         onChange?()
@@ -470,19 +477,25 @@ public final class CustomAgents {
 
     @discardableResult
     public func remove(id: Int) -> Bool {
+        (try? removeSaved(id: id)) != nil
+    }
+
+    func removeSaved(id: Int) throws -> CustomAgent? {
         lock.lock()
-        let before = items.count
-        items.removeAll { $0.id == id }
-        let removed = items.count != before
-        if removed {
-            saveLocked()
+        guard let index = items.firstIndex(where: { $0.id == id }) else {
+            lock.unlock()
+            return nil
+        }
+        var updated = items
+        let agent = updated.remove(at: index)
+        guard saveLocked(updated, for: agent) else {
+            lock.unlock()
+            throw Self.saveFailure
         }
         lock.unlock()
-        if removed {
-            journal.log("agents", "#\(id) removed")
-            onChange?()
-        }
-        return removed
+        journal.log("agents", "#\(id) removed")
+        onChange?()
+        return agent
     }
 
     public func sideSession(_ agent: CustomAgent) -> String {
@@ -605,14 +618,21 @@ public final class CustomAgents {
         return String(line.prefix(60))
     }
 
-    private func saveLocked() {
-        guard let url else {
-            return
+    static let saveFailure = HarnessFailure("Could not save agent changes. Try again.")
+
+    private func saveLocked(_ updated: [CustomAgent], for agent: CustomAgent) -> Bool {
+        if let url, !agent.isScratch {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try encoder.encode(updated.filter { !$0.isScratch }).write(to: url, options: .atomic)
+            } catch {
+                return false
+            }
         }
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? encoder.encode(items.filter { !$0.isScratch }).write(to: url, options: .atomic)
+        items = updated
+        return true
     }
 }

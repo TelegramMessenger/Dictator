@@ -1877,6 +1877,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "У цьому режимі не можна змінити режим блокування";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "Для голосових повідомлень потрібен плагін Whisper.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "Модель не вказала назви";
+"diagnostic.CustomAgents.saveFailed" = "Не вдалося зберегти зміни агента. Спробуйте ще раз.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "Укажіть ім’я агента";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "Опишіть в інструкціях, що робить агент";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "Максимальна довжина інструкцій: %1$@ символів";

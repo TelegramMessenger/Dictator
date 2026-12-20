@@ -1887,6 +1887,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "Lockdown Mode can't be changed in this mode";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "Voice messages need the Whisper plugin.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "the model didn't give a title";
+"diagnostic.CustomAgents.saveFailed" = "Could not save agent changes. Try again.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "give the agent a name";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "describe what the agent does in instructions";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "instructions are limited to %1$@ characters";

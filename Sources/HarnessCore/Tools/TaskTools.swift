@@ -207,8 +207,14 @@ final class TaskToolHandler: ToolHandler {
                 ["agent": agent.json, "message": "Updated."]
             }
         default:
-            let removal = agents.remove(id: agent.id, automations: automations, appHooks: appHooks, groups: groups)
-            return .ok(["removed": agent.name, "automations": removal?.automations ?? 0, "hooks": removal?.hooks ?? 0, "groups": removal?.groups ?? [], "left_groups": removal?.left ?? []])
+            do {
+                guard let removal = try agents.removeWithCleanup(id: agent.id, automations: automations, appHooks: appHooks, groups: groups) else {
+                    return .fail("no such agent; call list_agents")
+                }
+                return .ok(["removed": removal.agent.name, "automations": removal.automations, "hooks": removal.hooks, "groups": removal.groups, "left_groups": removal.left])
+            } catch {
+                return .fail(CustomAgents.saveFailure.message)
+            }
         }
     }
 
