@@ -73,6 +73,18 @@ extension DictationVocabularyTests {
         XCTAssertEqual(DictationVocabulary(entries: [Self.pair(composed, "Cafe"), Self.pair(decomposed, "Coffee")]).rejected, [decomposed])
     }
 
+    func testSharedWordsStillFindConflictsInTheLastRule() {
+        let tickets = (0 ..< 120).map { Self.pair("ticket number \($0)", "Ticket #\($0)") }
+        let vocabulary = DictationVocabulary(entries: tickets + [
+            Self.pair("number 119 today", "Urgent"),
+            Self.pair("last issue", "#119 next"),
+            Self.word("open ticket number 119")
+        ])
+        XCTAssertEqual(vocabulary.rejected, ["number 119 today", "open ticket number 119", "last issue"])
+        XCTAssertEqual(vocabulary.rejectedReasons, [.overlap, .overlap, .conflict])
+        XCTAssertEqual(vocabulary.apply("ticket number 119"), "Ticket #119")
+    }
+
     func testHintsAndEmptiness() {
         let entries = [Self.word("T1"), Self.pair("т два", "T2"), Self.word("T2"), Self.pair("з", "Z")]
         let vocabulary = DictationVocabulary(entries: entries)
@@ -435,6 +447,25 @@ extension DictationVocabularyTests {
         XCTAssertFalse(first.entries.contains { $0.written == "Lost" })
         XCTAssertTrue(first.update { $0 + [Self.word("Mine")] })
         XCTAssertFalse(first.reload())
+    }
+
+    func testStoreDoesNotActivateAnUnsavedRule() throws {
+        let blocker = try temporaryFile()
+        try Data().write(to: blocker)
+        let url = blocker.appendingPathComponent("vocabulary.json")
+        let store = DictationVocabularyStore(url: url)
+        let terms = [Self.pair("blue bird", "Bluebird")]
+        let builds = store.builds
+
+        XCTAssertFalse(store.update { _ in terms })
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertTrue(store.current.isEmpty)
+        XCTAssertEqual(store.builds, builds)
+
+        try FileManager.default.removeItem(at: blocker)
+        XCTAssertTrue(store.update { _ in terms })
+        XCTAssertEqual(store.builds, builds + 1)
+        XCTAssertEqual(DictationVocabularyStore(url: url).entries, terms)
     }
 
     func testStoreReadsTheFileFormatAndWritesItBack() throws {

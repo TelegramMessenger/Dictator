@@ -241,7 +241,7 @@ public final class ToolLearning {
         let request = rawRequest.trimmingCharacters(in: .whitespacesAndNewlines)
         lock.lock()
         let given = injected.removeValue(forKey: chat)
-        guard !request.isEmpty, let index = pending.lastIndex(where: { $0.trajectory.user.contains(request) }) else {
+        guard !request.isEmpty, let index = TurnRecipes.pendingIndex(in: pending, request: request, user: { $0.trajectory.user }) else {
             lock.unlock()
             return
         }

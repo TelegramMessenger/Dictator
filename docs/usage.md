@@ -6,6 +6,11 @@ Chat commands, the command line, agents working together, and Loom widgets.
 
 Type one or more words in the Settings sidebar. Each word can match the setting name, its section or a keyword. Nonbreaking spaces and tabs separate words just like ordinary spaces.
 
+## Model accounts
+
+You can open another account while a connection check is running. When the check succeeds, the
+newly connected account becomes active, but the other form stays open with your edits intact.
+
 ## Connect Calendar
 
 Choose **Plugins → Calendar → Connect → Allow** to give Dictator full calendar access. You can connect before starting the VM. The Calendar row shows the number of visible calendars and their accounts, including iCloud, Exchange, CalDAV and Google accounts that sync with Calendar on this Mac.
@@ -14,15 +19,27 @@ To see Google calendars here, add your Google account in **System Settings → I
 
 Ask “Which calendars can you see?”, “What’s on my work calendar today?” or “When am I free across Work and Home tomorrow?” Dictator asks before it creates, changes or deletes an event. For a repeating event it changes just the selected occurrence unless you ask for this and future events. **Disconnect** in the Calendar row stops the agent from using this connection.
 
+Calendar and Reminders reject impossible dates before asking for confirmation. Use hours from 00 to 23.
+For midnight UTC after April 30, use `2027-05-01T00:00:00Z` instead of `2027-04-30T24:00:00Z`.
+
 Existing automations that call `today_events` use the Mac Calendar connection and keep their Mac script approval rule.
 
 Builds with a configured Google OAuth client also show **Google Calendar**. Choose **Connect** there to sign in directly with Google. When both connections are active, the agent uses the Mac calendars by default. Choose **Use Google Calendar** in the Google Calendar row to switch.
+
+## Numbers in dictation
+
+When both the transcript and its corrected version contain decimal digits, clean-up keeps the original
+text if the digit groups change or move out of order. This can also skip formatting such as changing
+1000 to 1,000. It does not check numbers written out as words.
 
 ## Import a dictation vocabulary
 
 In Dictation settings, choose **Import from Handy**, review the selected words and click **Add Checked**.
 If a vocabulary edit makes the selection conflict or exceed the line limit, the preview stays open and updates the checkboxes.
 Review the remaining selection and click **Add Checked** again. No words from that import are saved until the selection fits.
+
+If Dictator cannot save a vocabulary edit, the last saved words stay active. Leave Dictation settings open and click **Retry** once the file is writable.
+If an import fails to save, the preview keeps your selection. Click **Add Checked** again to retry.
 
 ## Chat commands
 
@@ -45,20 +62,37 @@ Local memory search and deduplication normalize ASCII text directly. Text with n
 letter and number matching. When you use `/remember` to expand a saved fact, the existing phrase must match
 whole words after normalization. For example, “Review project 10” no longer replaces “Review project 1”.
 
+If the 400 saved items leave no eligible entry to replace, Dictator reports that memory is full.
+You can still update an existing item or use `/forget <id>` to make room before retrying.
+
 If you replace a goal while a chat reply is streaming, the old turn cannot spend the new goal’s budget, retry it or cancel it.
+Background check-ins count toward the goal’s `--turns` limit. Once the last turn is used, Dictator can still
+wait for work already running and evaluate the result when it finishes within the time budget.
 Resetting an assistant conversation clears both its current goal and its last finished goal from the local goal store.
+Removing a custom agent from the agent list also clears its active and paused goals in every chat,
+whether you remove it in the app or ask the assistant to remove it. The last finished goal remains available for status checks.
 
 For a repeating prompt, put the interval before or after the text. Both `/loop every 5m <prompt>` and `/loop <prompt> every 5 minutes` keep line breaks, tabs and spacing inside the prompt.
+If Dictator cannot save a new loop, it does not start. If saving a stop fails, the loop stops immediately and Dictator retries the write on the next scheduler check. Restarting before the write succeeds can bring the loop back. `/loop stop` warns you in chat. `POST /v1/loops/stop` returns HTTP 500 with the locally stopped IDs and an error.
+
+For a self-paced `/loop`, the delay starts when `loop_next` accepts it. A rejected request leaves any previous decision in place. If no time was chosen, the fallback or retry delay starts when the run finishes.
+Fixed loops skip intervals that pass during a run. A one-minute loop that finishes its first check after 150 seconds runs next at 180 seconds.
 
 The scheduler checks for work at startup and waits 15 seconds after each check. Restarting it replaces the previous timer so checks stay on a single schedule.
 
 If recurring automations miss runs while paused or while the app is closed, they run once when they resume and keep their original schedule. Whole-day intervals follow the local calendar.
+When no first run is given, that calendar rule also applies to the first run. If the clocks skip the scheduled
+hour, only that occurrence moves forward. An explicit delay in minutes still measures elapsed time.
+
+Chat watches check for changes after reading the chat and when the agent returns. If the watch is paused, removed, postponed or now uses a different chat or instructions, Dictator discards the old result without sending a report or advancing the watch's read position.
 
 An automation that is waiting to start uses its current settings. Pausing, removing, or moving it to a later time takes effect before the next run starts. A run that has already started can still finish.
 
+If Dictator cannot save an edit, pause, resume or removal, it reports an error and keeps the previous settings. A job that failed to pause or cancel can still run. Retry the change after restoring write access.
+
 ## Command line
 
-`dictator` (above) is the setup tool for end users and their AI agents. `agent-harness` is the developer tool;
+[`dictator` helper](setup.md#set-up-dictator-with-an-ai-agent) is the setup tool for end users and their AI agents. `agent-harness` is the developer tool;
 it isn't shipped in the app.
 
 | Command | Effect |
@@ -74,7 +108,7 @@ it isn't shipped in the app.
 | `agent-harness permissions` | Telegram policy: `full-access on\|off`, `set <action> allow\|confirm\|deny`, `block @chat`, `disable` |
 | `agent-harness secret env` | Secrets for the agent: `list`, `set NAME` (value from stdin), `remove NAME` |
 | `agent-harness mac` | Mac scripts: `set <script> allow\|confirm\|deny`, `disable` |
-| `agent-harness eval [--suite default\|quick\|team\|work\|cases] [--case id] [--json]` | live checks against the running agent in throwaway evaluation chats (read-only Telegram, temporary agents); `cases` replays everyday jobs and honesty checks from `EvalSuites` in `Evals.swift` |
+| `agent-harness eval [--suite default\|quick\|team\|work\|cases] [--case id] [--json]` | live checks against the running agent in throwaway evaluation chats (read-only Telegram, temporary agents); `cases` replays everyday jobs and honesty checks from `EvalSuites` in [`Evals.swift`](../Sources/HarnessCore/Evals.swift) |
 
 Settings: `model` (default `anthropic/claude-sonnet-5.5`), `allowedModels`, `dailyRequestLimit` (default 0, no limit), `maxTokens`,
 `toolsets` (Hermes tools for the API server; default `terminal, file, skills, todo, cronjob`, which run inside
@@ -159,20 +193,40 @@ When the agent is stopped, they read the last saved count.
 
 ## Agents working together
 
+If a custom agent cannot be saved, its previous settings stay in effect. A failed write to the agent list
+also stops removal before groups, schedules or hooks are changed. Restore access to the file and retry.
+
 Renaming a custom agent keeps its current work folder in the VM. If a new agent's name would give it the
 same folder as an existing agent, it gets a separate folder. Existing files are never moved by a rename.
+
+In a group, each @mention picks the longest matching member name. If the group has both `Release` and
+`Release manager`, mentioning `@Release manager` twice still calls only that member. Mention `@Release`
+separately to ask both. When the client distinguishes your words from quoted context, only your
+words select recipients. The agents answering your message still see the quote.
 
 Custom agents are named specialists with their own memory. Any agent can ask another (`ask_agent`), ask several in
 parallel (`ask_agents`), or hand one a whole job in the background (`delegate_to_agent`); the delegating agent gets a
 turn with the result. An asked agent treats a teammate's request as work within its role, so a "director" agent can
 split a request you gave it between specialists. A teammate is never you, though: no agent can approve a send, a
-payment, a booking or a risky command on your behalf, those still ask you. Questions that start in a hook or an
+payment, a booking or a risky command on your behalf. These actions still require your approval. Questions that start in a hook or an
 automation are marked as such all the way down the chain, and agents asked that way only answer and research.
+
+When editing or removing an agent or group by name, or choosing group members, a full name takes precedence.
+A partial name must match just one entry. If several names match, use the full name or the ID from
+`list_agents` or `list_groups`.
+
 Missions keep long jobs with other people (hotel quotes, bookings, staff tasks) on record with
 contacts, offers and follow-ups that wake the agent, and every message to a contact waits for the user's approval
-unless they allow otherwise. Once a mission reaches 40 contacts, existing contacts can still be updated. An
-addition rejected at the limit leaves the saved mission and its update time alone. See CONTRIBUTING.md for
+unless they allow otherwise. Use a distinct name of up to 80 characters for each contact. Use the same name
+to update an offer or cancel a follow-up. Longer names are rejected before saving the contact.
+Once a mission reaches 40 contacts, existing contacts can still be updated. An
+addition rejected at the limit leaves the saved mission and its update time alone. See [Agent teams](../CONTRIBUTING.md#agent-teams) and [Missions](../CONTRIBUTING.md#missions) for
 how these features fit together and how to extend them.
+If Dictator cannot save a mission or a contact change, the command returns an error. Existing reminders
+keep their previous schedule, so retry a failed cancellation once the file can be written again.
+
+If you reschedule a mission deadline or follow-up while a check runs, a failure of that check only counts
+if at least one of its original reminders is still due. Cancelling or completing the mission stops retries.
 
 The shared memory is searched by meaning as well as words. Saved facts and past conversations from every chat are
 embedded with the provider's embeddings endpoint and kept on the Mac in `memory-vectors.json`. `embeddingModel`
@@ -184,6 +238,10 @@ Clearing shared memory also discards pending and already cached recall context o
 It resets the local vector cache, including on disk. Earlier lookups and background indexing cannot put those vectors
 back after a reset or a change of embedding model.
 If a memory review is still running when you clear memory, its remaining changes are discarded.
+
+If Dictator cannot write `memory.json` when you add, edit or remove a fact or clear memory, it reports the
+error and keeps the previous facts and conversations. Restore write access and retry the same action.
+Forget Everything stops before clearing the usage log or Deep Memory if the local memory write fails.
 
 If you delete a fact or change its text while `/recall` ranks matches, it skips that fact for this search.
 
@@ -210,17 +268,34 @@ The packages install with uv (`UV_HTTP_TIMEOUT=30`, three tries, a retry after 9
 their size as they arrive. Extraction calls go through the proxy on the fast lane
 (`harness-fast`). Conversations are sent in batches (4 turns, or after 10 minutes), saved facts mirror one document
 each, and with "Learn from how I use Telegram" on, a daily digest of which chats and features were opened (names and
-times, never message text) is added too. Hindsight turns them into dated facts, entities and observations. Every
+times, never message text) is added too.
+Turning off Deep Memory during a sync lets the current request finish and stops further batches.
+When you turn it back on, the next sync picks up pending items. Turning off usage learning also
+stops any remaining daily digests in the current sync.
+
+Hindsight turns these records into dated facts, entities and observations. Every
 message gets up to 6 matching ones within 1.5 seconds, `recall` returns them as `learned`, and `reflect_memory`
 reasons across all of them. The Mac stays the source of truth (`deep-memory.json` tracks what was sent): if the VM disk
 is reset, the bank is rebuilt from `memory.json`. The Memory page turns it off and on, shows what it learned and
 answers questions about it.
+
+After three failed lookups, Deep Memory pauses automatic recall for up to ten minutes. The next eligible
+query checks for recovery in the background. Queries shorter than 12 characters after cleanup skip the
+lookup and leave the check available for the next message.
+
 Forget Everything clears the displayed facts and answers immediately. The page waits for Deep Memory to finish
 clearing before fetching facts or answering another question.
 
-The local app-usage log keeps 30 days of chat and feature openings. On load it orders saved events by time so that
+The local app-usage log counts openings of the same chat or feature less than two minutes apart only once,
+even when Telegram retries a batch. Openings exactly two minutes apart count separately.
+It keeps 30 days of chat and feature openings. On load it orders saved events by time so that
 a recent entry cannot hide an expired one. Opening the log, reading its count or building a digest removes expired
 entries even when Telegram has sent no new activity.
+Telegram can send openings in batches. After Forget Everything or turning learning off and back on, the log
+ignores older openings even if the batch arrives after a restart. Telegram reports whole seconds, so recording
+resumes at the next full second after the clear or restart of learning.
+Turning usage learning off stops collection immediately. If saving fails, the previous log and preference can
+return after a restart. Dictator reports the error so you can retry. Turning learning on requires a successful save.
 
 Files live in `~/Library/Application Support/AgentHarness` (`AGENT_HARNESS_HOME` overrides it for the tools and the
 client):
@@ -252,7 +327,7 @@ Telegram and chooses a model. Removing the VM turns that off until the user sets
 
    When the VM has internet (the default), the default plugins (Toolbox, Deep Memory) are not part of this step: the
    agent starts first, and `HarnessPlugins.backgroundLauncher` installs them in a `systemd-run` unit on the agent's
-   own disk once the agent answers. Home shows them as still installing. They are recorded with `diskOnly`, every boot
+   own disk once the agent answers. Home shows them as still installing. They are recorded with `diskOnly`. On every boot, Dictator
    compares the disk's `/var/lib/harness/defaults/<id>` with the plugin's signature and installs what is missing,
    and a reset to the clean snapshot installs them in the background again. Without internet they install during
    setup and before the first start, as before (`HarnessPlugins.setupScript`, served as `/harness/maintenance.sh`;
@@ -267,6 +342,12 @@ Telegram and chooses a model. Removing the VM turns that off until the user sets
 On every boot `hermes-gateway.service` fetches `/harness/bootstrap.sh` from the proxy. It sets the model, the proxy
 endpoint, the placeholder key, the per-boot API key, the toolsets and the two MCP servers (`telegram` and `mac`, both
 `harness_mcp.py`, which loads its tool list from the proxy). Config changes don't need a new image.
+
+## Attachment names
+
+When two attachments have the same name, the guest keeps both files even if they arrive together.
+Use the returned path to open the saved copy. Its name may be shortened to fit the folder’s byte limit
+and include a suffix such as `-1` before the extension.
 
 ## Blender renders
 
@@ -284,7 +365,7 @@ The agent writes simple widgets as one `.loom` file and games or multi-file tool
 | `widget_docs` | One English query: a symbol, a topic (long topics come in parts, `animation 2`), `search <words>` for the best sections of every widget doc, a section id from a search, `guide`, `examples`, a library or a named example (`example calculator`; `example beacon` for 3D, `example platformer` or `example arcade` for 2D). |
 | `check_widget` | Compiles at `.untrusted` trust in XPC. The profile admits bounded 2D and 3D games, inline art and the widget libraries. Compiler errors carry line and column. |
 | `preview_widget` | Renders the widget with LoomUI (light or dark, any width, optional taps and state) and saves a PNG to `~/previews` in the VM, with the element tree, final state, emitted events and notes about events Telegram would ignore. |
-| `send_widget` | Sends a saved widget by name or a tested bubble project by ID (`assistant.<name>`). Resending a project updates its message. Install opens Telegram's install sheet. For saved widgets, `LoomWidget.verify` validates the state, compiles the source once and renders the light and dark themes independently at the requested size. Compiler warnings and rendering errors block delivery. The model receives each failure and answers in text after five consecutive failures. Telegram receives `{loom, loomVersion, width, height, name, state}` and recompiles the source. The payload excludes `.loomb` files and is specified in `docs/loom/plugins/loom-widgets.md`. |
+| `send_widget` | Sends a saved widget by name or a tested bubble project by ID (`assistant.<name>`). Resending a project updates its message. Install opens Telegram's install sheet. For saved widgets, `LoomWidget.verify` validates the state, compiles the source once and renders the light and dark themes independently at the requested size. Compiler warnings and rendering errors block delivery. The model receives each failure and answers in text after five consecutive failures. Telegram receives `{loom, loomVersion, width, height, name, state}` and recompiles the source. The [payload](../Sources/LoomWidgetKit/LoomWidget.swift) carries source, never compiled `.loomb` files. See the [widget guide](../Sources/LoomWidgetKit/Resources/loom-widgets.md) for examples. |
 | `show_table`, `show_review` | Built-in Loom cards (`TableCard.loom`, `ReviewCard.loom`) filled through `state`; a review's picture is sent as a photo before the card. |
 
 The agent writes `~/widgets/<name>/widget.loom` directly and sends it by name. The guest attaches the source.

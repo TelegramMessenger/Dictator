@@ -56,6 +56,57 @@ final class WorkspaceEndpointTests: XCTestCase {
         XCTAssertEqual(clientRows.map { $0.filter { $0.key != "chat" } } as NSArray, toolRows as NSArray)
     }
 
+    func testUsageSettingsReportFailedWritesAndAllowRetry() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = root.appendingPathComponent("usage.json")
+        let saved = root.appendingPathComponent("saved.json")
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let journal = Journal(url: nil)
+        var clock = Date()
+        let usage = UsageLog(url: url, journal: journal, now: { clock })
+        let server = ClientServer(socketURL: root.appendingPathComponent("unused"), hooks: ClientHooks(link: { nil }), journal: journal, appUsage: usage)
+        let path = "/v1/memory/settings"
+        let event = UsageEvent(kind: .feature, name: "Fixture", date: Date())
+        usage.setEnabled(true)
+        XCTAssertEqual(usage.record([event]), 1)
+
+        try files.moveItem(at: url, to: saved)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        let stopped = groupsRequest(server, "POST", path, ["learnUsage": false])
+        XCTAssertEqual(stopped.status, 500)
+        XCTAssertEqual(stopped.json["error"] as? String, CoreL10n.message("usageLog.disableFailed").english)
+        XCTAssertEqual(stopped.json["learnUsage"] as? Bool, false)
+        XCTAssertFalse(usage.isEnabled)
+        XCTAssertEqual(usage.count, 0)
+        XCTAssertEqual(usage.record([event]), 0)
+
+        try files.removeItem(at: url)
+        try files.moveItem(at: saved, to: url)
+        let previous = UsageLog(url: url, journal: journal)
+        XCTAssertTrue(previous.isEnabled)
+        XCTAssertEqual(previous.count, 1)
+        XCTAssertEqual(groupsRequest(server, "POST", path, ["learnUsage": false]).status, 200)
+        let reopened = UsageLog(url: url, journal: journal)
+        XCTAssertFalse(reopened.isEnabled)
+        XCTAssertEqual(reopened.count, 0)
+
+        try files.moveItem(at: url, to: saved)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        let started = groupsRequest(server, "POST", path, ["learnUsage": true])
+        XCTAssertEqual(started.status, 500)
+        XCTAssertEqual(started.json["error"] as? String, CoreL10n.message("usageLog.enableFailed").english)
+        XCTAssertEqual(started.json["learnUsage"] as? Bool, false)
+        XCTAssertFalse(usage.isEnabled)
+        clock += 5
+        XCTAssertEqual(usage.record([UsageEvent(kind: .feature, name: "Later", date: clock)]), 0)
+        try files.removeItem(at: url)
+        try files.moveItem(at: saved, to: url)
+        XCTAssertEqual(groupsRequest(server, "POST", path, ["learnUsage": true]).status, 200)
+        XCTAssertTrue(UsageLog(url: url, journal: journal).isEnabled)
+    }
+
     func testTelegramCanReadAndForgetMemoriesAndShareUsage() throws {
         let memory = UserMemory(url: nil, journal: Journal(url: nil))
         let usage = UsageLog(url: nil, journal: Journal(url: nil))

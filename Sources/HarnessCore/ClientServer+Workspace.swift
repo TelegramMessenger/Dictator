@@ -92,8 +92,13 @@ extension ClientServer {
                 writer.respondJSON(status: 404, ["error": "unknown automation"])
                 return true
             }
-            let done = request.path.hasSuffix("/remove") ? automations.remove(id: id) : automations.setPaused(id: id, object["paused"] as? Bool ?? true)
-            writer.respondJSON(status: done ? 200 : 404, done ? ["ok": true] : ["error": "no automation #\(id)"])
+            let control: Automations.Control = request.path.hasSuffix("/remove") ? .remove : .setPaused(object["paused"] as? Bool ?? true)
+            switch automations.apply(control, id: id) {
+            case .success:
+                writer.respondJSON(status: 200, ["ok": true])
+            case let .failure(error):
+                writer.respondJSON(status: 422, ["error": error.message])
+            }
         case ("GET", "/v1/plugins"):
             writer.respondJSON(status: integrations == nil ? 404 : 200, ["plugins": (integrations?.all ?? []).map { $0.json(installed: integrations?.installedAt($0.id), storedSecrets: []) }])
         case ("GET", "/v1/model"):
@@ -151,19 +156,23 @@ extension ClientServer {
             case let .success(agent):
                 writer.respondJSON(status: 200, ["ok": true, "agent": agentJSON(agent, account: account)])
             case let .failure(error):
-                writer.respondJSON(status: 422, ["error": error.message])
+                writer.respondJSON(status: error == CustomAgents.saveFailure ? 500 : 422, ["error": error.message])
             }
         case ("POST", "/v1/agents/remove"):
             guard let agents, let object = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any], let id = (object["id"] as? NSNumber)?.intValue else {
                 writer.respondJSON(status: 400, ["error": "expected {\"id\": <agent>}"])
                 return true
             }
-            guard let removal = agents.remove(id: id, automations: automations, appHooks: appHooks, groups: groups) else {
-                writer.respondJSON(status: 404, ["error": "no agent #\(id)"])
-                return true
+            do {
+                guard let removal = try agents.removeWithCleanup(id: id, automations: automations, appHooks: appHooks, groups: groups) else {
+                    writer.respondJSON(status: 404, ["error": "no agent #\(id)"])
+                    return true
+                }
+                goals?.forget(agent: id)
+                writer.respondJSON(status: 200, ["ok": true, "removed": removal.json])
+            } catch {
+                writer.respondJSON(status: 500, ["error": CustomAgents.saveFailure.message])
             }
-            goals?.forget(agent: id)
-            writer.respondJSON(status: 200, ["ok": true, "removed": removal.json])
         case ("GET", "/v1/memory"):
             guard let memory else {
                 writer.respondJSON(status: 404, ["error": "memory is not available"])
@@ -218,8 +227,9 @@ extension ClientServer {
                 writer.respondJSON(status: 400, ["error": "expected {\"learnUsage\": true|false, \"deep\": true|false}"])
                 return true
             }
-            if let learn = object["learnUsage"] as? Bool, let appUsage {
-                appUsage.setEnabled(learn)
+            if let learn = object["learnUsage"] as? Bool, let appUsage, case let .failure(error) = appUsage.setEnabled(learn) {
+                writer.respondJSON(status: 500, ["error": error.message, "learnUsage": appUsage.isEnabled])
+                return true
             }
             if let deep = object["deep"] as? Bool, let deepMemory {
                 deepMemory.setPaused(!deep)
@@ -247,12 +257,15 @@ extension ClientServer {
                 writer.respondJSON(status: 400, ["error": "expected {\"id\": <memory id>}"])
                 return true
             }
-            guard memory.forget(id: id) else {
+            switch memory.forgetItem(id: id) {
+            case .success(true):
+                journal.log("memory", "forgot #\(id) from a client")
+                writer.respondJSON(status: 200, ["ok": true])
+            case .success(false):
                 writer.respondJSON(status: 404, ["error": "no memory #\(id)"])
-                return true
+            case let .failure(error):
+                writer.respondJSON(status: 500, ["error": error.message])
             }
-            journal.log("memory", "forgot #\(id) from a client")
-            writer.respondJSON(status: 200, ["ok": true])
         default:
             return false
         }

@@ -21,6 +21,18 @@ public struct Automation: Codable, Equatable {
     public var runs: Int
     public let created: Date
     public var agent: Int? = nil
+    var shiftedFrom: Date?
+
+    mutating func advance(after date: Date, calendar: Calendar) {
+        let scheduled = shiftedFrom ?? nextRun
+        nextRun = Automations.nextRun(after: date, scheduled: scheduled, everyMinutes: everyMinutes, calendar: calendar)
+        let time: Set<Calendar.Component> = [.hour, .minute, .second]
+        if everyMinutes % 1440 == 0, calendar.dateComponents(time, from: nextRun) != calendar.dateComponents(time, from: scheduled) {
+            shiftedFrom = scheduled
+        } else {
+            shiftedFrom = nil
+        }
+    }
 
     public var json: [String: Any] {
         json(using: ISO8601DateFormatter())
@@ -62,6 +74,7 @@ public final class Automations {
     private let deliver: ([String: Any]) -> Bool
     public var post: ((_ chat: String, _ text: String) -> Void)?
     private var flushing = false
+    var calendar = Calendar.autoupdatingCurrent
     var dispatch: (@escaping () -> Void) -> Void = { work in
         DispatchQueue.global(qos: .utility).async(execute: work)
     }
@@ -128,23 +141,23 @@ public final class Automations {
             return .failure(HarnessFailure("title and prompt are required"))
         }
         let every = max(0, min(31 * 24 * 60, everyMinutes ?? 0))
-        let first: Date
+        let first: Date?
         if let at {
             first = at
         } else if let inMinutes {
             first = now().addingTimeInterval(TimeInterval(max(0, min(366 * 24 * 60, inMinutes)) * 60))
         } else if every > 0 {
-            first = now().addingTimeInterval(TimeInterval(every * 60))
+            first = nil
         } else {
             return .failure(HarnessFailure("give at, in_minutes or every_minutes"))
         }
-        guard first.timeIntervalSince(now()) > -60 else {
+        if let first, first.timeIntervalSince(now()) <= -60 {
             return .failure(HarnessFailure("that time has already passed"))
         }
         return add(kind: .schedule, title: title, chat: nil, instructions: prompt, everyMinutes: every, first: first, reportTo: reportTo, agent: agent)
     }
 
-    private func add(kind: Automation.Kind, title: String, chat: String?, instructions: String, everyMinutes: Int, first: Date, reportTo: String?, agent: Int?) -> Result<Automation, HarnessFailure> {
+    private func add(kind: Automation.Kind, title: String, chat: String?, instructions: String, everyMinutes: Int, first: Date?, reportTo: String?, agent: Int?) -> Result<Automation, HarnessFailure> {
         guard let reportTo else {
             return .failure(HarnessFailure("there is no chat to report back to yet"))
         }
@@ -153,7 +166,11 @@ public final class Automations {
             lock.unlock()
             return .failure(HarnessFailure("there are already \(Automations.maximum) automations; remove one first"))
         }
-        let automation = Automation(id: ids.take(after: items.map(\.id)), kind: kind, title: title, chat: chat, instructions: instructions, reportTo: reportTo, everyMinutes: everyMinutes, nextRun: first, paused: false, lastSeen: nil, lastRun: nil, lastResult: nil, runs: 0, created: now(), agent: agent)
+        let created = now()
+        var automation = Automation(id: ids.take(after: items.map(\.id)), kind: kind, title: title, chat: chat, instructions: instructions, reportTo: reportTo, everyMinutes: everyMinutes, nextRun: first ?? created, paused: false, lastSeen: nil, lastRun: nil, lastResult: nil, runs: 0, created: created, agent: agent)
+        if first == nil {
+            automation.advance(after: created, calendar: calendar)
+        }
         items.append(automation)
         guard saveLocked() else {
             items.removeLast()
@@ -174,7 +191,7 @@ public final class Automations {
         return date.addingTimeInterval(TimeInterval(minutes * 60))
     }
 
-    static func nextRun(after date: Date, scheduled: Date, everyMinutes: Int) -> Date {
+    static func nextRun(after date: Date, scheduled: Date, everyMinutes: Int, calendar: Calendar = .current) -> Date {
         let minutes = max(1, everyMinutes)
         if minutes % (24 * 60) != 0 {
             let interval = TimeInterval(minutes) * 60
@@ -182,28 +199,57 @@ public final class Automations {
             let periods = floor(elapsed / interval) + 1
             return scheduled.addingTimeInterval(periods * interval)
         }
-        var next = following(scheduled, everyMinutes: minutes)
+        var offset = minutes
+        var next = following(scheduled, everyMinutes: offset, calendar: calendar)
         while next <= date {
-            next = following(next, everyMinutes: minutes)
+            offset += minutes
+            next = following(scheduled, everyMinutes: offset, calendar: calendar)
         }
         return next
     }
 
     @discardableResult
     public func remove(id: Int) -> Bool {
+        (try? apply(.remove, id: id).get()) != nil
+    }
+
+    @discardableResult
+    public func setPaused(id: Int, _ paused: Bool) -> Bool {
+        (try? apply(.setPaused(paused), id: id).get()) != nil
+    }
+
+    enum Control {
+        case remove
+        case setPaused(Bool)
+    }
+
+    func apply(_ control: Control, id: Int) -> Result<Void, HarnessFailure> {
         lock.lock()
-        let before = items.count
-        items.removeAll { $0.id == id }
-        let removed = items.count != before
-        if removed {
-            saveLocked()
+        guard let index = items.firstIndex(where: { $0.id == id }) else {
+            lock.unlock()
+            return .failure(HarnessFailure("no automation #\(id)"))
+        }
+        let previous = items
+        switch control {
+        case .remove:
+            items.remove(at: index)
+        case let .setPaused(paused):
+            items[index].paused = paused
+            if !paused, items[index].everyMinutes == 0, items[index].nextRun < now() {
+                items[index].nextRun = now()
+            }
+        }
+        guard saveLocked() else {
+            items = previous
+            lock.unlock()
+            return .failure(HarnessFailure("couldn't save the automation"))
         }
         lock.unlock()
-        if removed {
+        if case .remove = control {
             journal.log("automations", "#\(id) removed")
-            onChange?()
         }
-        return removed
+        onChange?()
+        return .success(())
     }
 
     public func update(id: Int, title rawTitle: String? = nil, instructions rawInstructions: String? = nil, everyMinutes: Int? = nil, at: Date? = nil, chat rawChat: String? = nil) -> Result<Automation, HarnessFailure> {
@@ -221,7 +267,8 @@ public final class Automations {
             lock.unlock()
             return .failure(HarnessFailure("no automation #\(id)"))
         }
-        let kind = items[index].kind
+        let previous = items[index]
+        let kind = previous.kind
         if chat != nil, kind != .watch {
             lock.unlock()
             return .failure(HarnessFailure("only a watch has a chat"))
@@ -240,13 +287,22 @@ public final class Automations {
             items[index].instructions = instructions
         }
         if let everyMinutes {
-            items[index].everyMinutes = kind == .watch ? max(Automations.minimumWatchMinutes, min(24 * 60, everyMinutes)) : max(0, min(31 * 24 * 60, everyMinutes))
+            let interval = kind == .watch ? max(Automations.minimumWatchMinutes, min(24 * 60, everyMinutes)) : max(0, min(31 * 24 * 60, everyMinutes))
+            if interval != items[index].everyMinutes {
+                items[index].shiftedFrom = nil
+                items[index].everyMinutes = interval
+            }
         }
         if let at {
+            items[index].shiftedFrom = nil
             items[index].nextRun = at
         }
         let automation = items[index]
-        saveLocked()
+        guard saveLocked() else {
+            items[index] = previous
+            lock.unlock()
+            return .failure(HarnessFailure("couldn't save the automation"))
+        }
         lock.unlock()
         journal.log("automations", "#\(id) updated")
         onChange?()
@@ -268,23 +324,6 @@ public final class Automations {
             onChange?()
         }
         return removed
-    }
-
-    @discardableResult
-    public func setPaused(id: Int, _ paused: Bool) -> Bool {
-        lock.lock()
-        guard let index = items.firstIndex(where: { $0.id == id }) else {
-            lock.unlock()
-            return false
-        }
-        items[index].paused = paused
-        if !paused, items[index].everyMinutes == 0, items[index].nextRun < now() {
-            items[index].nextRun = now()
-        }
-        saveLocked()
-        lock.unlock()
-        onChange?()
-        return true
     }
 
     public func start() {
@@ -362,6 +401,15 @@ public final class Automations {
     static let oneOffAttempts = 3
     static let oneOffRetryDelay: TimeInterval = 5 * 60
 
+    private func runIndexLocked(_ automation: Automation, at date: Date) -> Int? {
+        return items.firstIndex { current in
+            guard current.id == automation.id else { return false }
+            guard automation.kind == .watch else { return true }
+            return !current.paused && current.nextRun <= date && current.chat == automation.chat
+                && current.instructions == automation.instructions && current.lastSeen == automation.lastSeen
+        }
+    }
+
     private func perform(_ automation: Automation, at date: Date) {
         var lastSeen = automation.lastSeen
         var result: String?
@@ -388,6 +436,7 @@ public final class Automations {
                     result = "No new messages."
                     break
                 }
+                guard lock.withLock({ runIndexLocked(automation, at: date) != nil }) else { return }
                 switch execute(automation, "automation-\(automation.id)", Automations.watchPrompt(automation, title: read.title, messages: fresh)) {
                 case let .success(reply):
                     let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -421,11 +470,14 @@ public final class Automations {
             }
         }
         lock.lock()
-        if let index = items.firstIndex(where: { $0.id == automation.id }) {
+        let index = runIndexLocked(automation, at: date)
+        if automation.kind == .watch, index == nil {
+            lock.unlock()
+            return
+        }
+        if let index {
             let stored = items[index]
-            if stored.chat == automation.chat {
-                items[index].lastSeen = lastSeen
-            }
+            items[index].lastSeen = lastSeen
             items[index].lastRun = date
             items[index].lastResult = result
             items[index].runs += 1
@@ -436,7 +488,7 @@ public final class Automations {
             } else if stored.kind == .schedule && stored.everyMinutes == 0 {
                 items.remove(at: index)
             } else {
-                items[index].nextRun = Automations.nextRun(after: date, scheduled: stored.nextRun, everyMinutes: stored.everyMinutes)
+                items[index].advance(after: date, calendar: calendar)
             }
             saveLocked()
         }

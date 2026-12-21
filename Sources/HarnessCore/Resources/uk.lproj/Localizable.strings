@@ -102,6 +102,8 @@
 "chatGoals.used.the.budget.while.background.work.was.still" = "Ліміт часу %1$@ вичерпано, поки фонова робота ще виконувалася.";
 "chatGoals.value" = "%1$@ · %2$@";
 "chatGoals.write.the.time.like.time.90m.2h.or" = "Укажіть час як --time 90m, 2h або 1d.";
+"chatLoops.startNotSaved" = "Не вдалося зберегти цикл. Його не запущено. Спробуй ще раз.";
+"chatLoops.stopNotSaved" = "Виконання зупинено. Не вдалося зберегти зміну, тому після перезапуску цикл може відновитися. Dictator спробує зберегти зміну ще раз.";
 "chatLoops.loop.ended.its.agent.was.removed" = "🔁 Цикл #%1$@ завершено: агента видалено.";
 "chatLoops.loop.ended.loops.run.for.7.days.at" = "Цикл #%1$@ завершено: строк не більше 7 днів. Якщо ще потрібен, запустіть через /loop.";
 "chatLoops.loop.ended.the.agent.didn.t.choose.when" = "Цикл #%1$@ завершено: агент не вибрав час наступного запуску.";
@@ -502,6 +504,8 @@
 "miniApp.publish.noCode" = "без коду, лише завантажувач сторінки";
 "miniApp.migrate.title" = "Змінити таблиці даних вашого бота?";
 "miniApp.migrate.text" = "Публікація цього оновлення мінізастосунку %1$@ на %2$@ змінює його таблиці даних: %3$@. Вміст цих таблиць і стовпців буде видалено назавжди.";
+"usageLog.enableFailed" = "Не вдалося зберегти налаштування навчання за активністю. Спробуйте ввімкнути його ще раз.";
+"usageLog.disableFailed" = "Навчання за активністю зупинено. Після перезапуску журнал може відновитися, а навчання продовжитися. Спробуйте вимкнути його ще раз.";
 "vm.memory.name" = "Глибока пам’ять";
 "vm.speech.name" = "Голосові відповіді";
 "vm.office.name" = "Офіс";
@@ -1429,6 +1433,7 @@
 "phone.pasteKey" = "Вставте ключ API %1$@.";
 "phone.saveKey" = "Не вдалося зберегти ключ у В’язці ключів: %1$@";
 "phone.connectionChanged" = "Підключення для телефонних дзвінків змінилося до початку виклику. Щоб спробувати ще раз, почніть новий дзвінок.";
+"phone.settingsSaveFailed" = "Не вдалося зберегти налаштування дзвінків. Попередні налаштування залишаються чинними.";
 "phone.notSetup" = "Дзвінки не налаштовано.";
 "phone.setupKey" = "Дзвінки не налаштовано. Попросіть користувача додати ключ API %1$@ у Dictator → Плагіни → Дзвінки.";
 "phone.goal" = "Укажіть мету дзвінка.";
@@ -1607,6 +1612,7 @@
 "diagnostic.fileTransfer.unreadable" = "не вдалося прочитати переданий файл";
 "diagnostic.ChatTimers.couldn.t.save.the.timer" = "не вдалося зберегти таймер";
 "diagnostic.Automations.couldn.t.save.the.automation" = "не вдалося зберегти автоматизацію";
+"diagnostic.UserMemory.saveFailed" = "Не вдалося зберегти зміни в пам’яті. Спробуйте ще раз.";
 "diagnostic.UserMemory.memory.was.cleared.during.the.review" = "пам'ять очистили під час перевірки";
 "diagnostic.fileTransfer.not.passed" = "не вдалося передати файл далі";
 "diagnostic.fileTransfer.damaged" = "переданий файл надійшов пошкодженим";
@@ -1716,6 +1722,7 @@
 "diagnostic.automations.agent.was.removed" = "Агента №%1$@ видалено";
 "diagnostic.backgroundTasks.interrupted.by.restarts.times.start.it.again.if.it.is.still.needed" = "Кількість переривань через перезапуск: %1$@. Запустіть завдання знову, якщо воно ще потрібне.";
 "diagnostic.backgroundTasks.background.task.failed" = "**Фонове завдання не виконано:** %1$@\n\n%2$@";
+"diagnostic.backgroundTasks.couldn.t.save.the.background.task" = "Не вдалося зберегти фонове завдання";
 "diagnostic.backgroundTasks.no.background.task" = "Немає фонового завдання №%1$@";
 "diagnostic.backgroundTasks.background.task.is.still.running" = "Фонове завдання №%1$@ ще виконується";
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "Агент %1$@, якому передали це завдання, більше не існує. Запустіть його з іншим агентом";
@@ -1756,9 +1763,11 @@
 "diagnostic.missions.autonomy.is.draft.or.send" = "Режим автономності: draft або send";
 "diagnostic.missions.goal.changed" = "Мету змінено";
 "diagnostic.missions.name.is.required" = "Укажіть ім’я";
+"diagnostic.missions.contactNameLength" = "Укажіть унікальне ім’я контакту завдовжки до %1$@ символів.";
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes: від 0 (скасування) до 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "Контактів у місії — не більш ніж %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "Такої місії немає; викличте mission_list";
+"diagnostic.missions.saveFailed" = "Не вдалося зберегти місію. Наявні нагадування залишилися без змін.";
 "diagnostic.missions.the.mission.s.deadline.has.passed" = "Термін місії минув.";
 "diagnostic.missions.follow.ups.paused.after.failed.tries" = "Повторні звернення призупинено. Невдалих спроб: %1$@. %2$@";
 "diagnostic.harness+Credentials.choose.a.provider" = "Виберіть провайдера: %1$@.";
@@ -1772,6 +1781,7 @@
 "diagnostic.harness+Credentials.provider.changed.reopen.the.model.menu.and.try.again" = "Провайдера змінено. Відкрийте меню моделей знову й повторіть спробу.";
 "diagnostic.harness+Credentials.unknown.provider" = "Невідомий провайдер %1$@";
 "diagnostic.harness+Credentials.is.in.use.switch.to.another.account.first" = "%1$@ використовується. Спершу перейдіть на інший обліковий запис.";
+"diagnostic.harness+Credentials.could.not.delete.key" = "macOS не дозволила Dictator видалити ключ %1$@ (%2$@). У програмі «В’язка ключів» видаліть об’єкт «%3$@» служби «org.telegram.agent-harness» і повторіть спробу.";
 "diagnostic.imageStore.checksum.mismatch.for" = "Контрольна сума %1$@ не збігається";
 "diagnostic.imageStore.disk.raw.is.missing.from.the.image.archive" = "В архіві образу немає disk.raw";
 "diagnostic.imageStore.sha512sums.is.not.text" = "SHA512SUMS не є текстовим файлом";
@@ -1830,7 +1840,7 @@
 "diagnostic.AgentAvatar.avatar.must.be.emoji.palette.shape" = "Аватар має мати вигляд {\"emoji\", \"palette\", \"shape\"}";
 "diagnostic.AgentAvatar.the.avatar.needs.exactly.one.emoji" = "Аватар має містити рівно один емодзі";
 "diagnostic.AgentGroups.members.must.be.a.list.of.agent.ids" = "members має бути списком ідентифікаторів агентів";
-"diagnostic.AgentGroups.there.is.no.agent.see.list.agents" = "Агента %1$@ немає; див. list_agents";
+"diagnostic.AgentGroups.single.member.match" = "За запитом «%1$@» потрібен рівно один агент. Укажи ID з list_agents.";
 "diagnostic.AgentGroups.a.group.needs.at.least.one.agent" = "У групі має бути хоча б один агент";
 "diagnostic.AgentGroups.a.group.has.at.most.agents" = "Агентів у групі — не більш ніж %1$@";
 "diagnostic.AgentGroups.an.agent.can.be.in.a.group.only.once" = "Агент може бути в групі лише один раз";
@@ -1873,6 +1883,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "У цьому режимі не можна змінити режим блокування";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "Для голосових повідомлень потрібен плагін Whisper.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "Модель не вказала назви";
+"diagnostic.CustomAgents.saveFailed" = "Не вдалося зберегти зміни агента. Спробуйте ще раз.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "Укажіть ім’я агента";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "Опишіть в інструкціях, що робить агент";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "Максимальна довжина інструкцій: %1$@ символів";
@@ -1973,6 +1984,11 @@
 "diagnostic.PhoneCalls.unknown.phone.call.provider" = "Невідомий провайдер дзвінків %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "Некоректний запит Speko";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko не повернув ідентифікатор сеансу: %1$@";
+"diagnostic.Plugins.packages.unknown.argument" = "install_packages приймає лише аргументи apt і pip. Аргумент %1$@ не підтримується";
+"diagnostic.Plugins.packages.list" = "у %1$@ потрібно передати список назв пакетів";
+"diagnostic.Plugins.packages.limit" = "укажіть від 1 до %1$@ назв пакетів в apt, pip або в обох списках";
+"diagnostic.Plugins.packages.invalid.name" = "неприпустима назва пакета «%1$@»";
+"diagnostic.Plugins.packages.too.long" = "список пакетів задовгий, щоб показати його повністю. Встановлюйте менше пакетів за раз";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "Голосове повідомлення порожнє або задовге.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper ще не запущено у ВМ.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "Не вдалося надіслати аудіо в Whisper.";
@@ -2019,6 +2035,7 @@
 "diagnostic.Uploads.files.must.be.a.list.of.at.most.name.mime.type.data.objects" = "files має бути списком об’єктів {name, mime_type, data}, не більш ніж %1$@";
 "diagnostic.Uploads.file.data.must.be.base64" = "Дані файлу мають бути в base64";
 "diagnostic.Uploads.attachments.are.at.most.40.mb.per.message" = "Загальний розмір вкладень — до 40 МБ на повідомлення.";
+"diagnostic.UserMemory.full" = "Пам’ять заповнена. Видаліть один запис і спробуйте ще раз.";
 "diagnostic.UserMemory.no.memory.call.recall.or.list.memory" = "Немає запису пам’яті №%1$@; викличте recall або list_memory";
 "diagnostic.server" = "сервер";
 "diagnostic.server.this" = "цей сервер";
@@ -2062,6 +2079,12 @@
 "diagnostic.install.voices" = "завантаження англійських і російських голосів";
 "diagnostic.install.libreOffice" = "встановлення LibreOffice";
 "diagnostic.install.missing" = "не вдалося встановити%1$@";
+"diagnostic.install.package.error" = "не вдалося встановити %1$@: %2$@";
+"diagnostic.install.apt.failed" = "помилка встановлення через apt";
+"diagnostic.install.pip.failed" = "помилка встановлення через pip";
+"diagnostic.install.npm.prefix" = "не вдалося встановити префікс npm";
+"diagnostic.install.embedding.model" = "перевірка моделі векторних подань";
+"diagnostic.install.speech.model" = "перевірка моделі розпізнавання мовлення";
 "diagnostic.install.conversion" = "перевірка перетворення";
 "diagnostic.install.devtools" = "встановлення інструментів розробника";
 "diagnostic.install.chromium" = "встановлення Chromium і Playwright";

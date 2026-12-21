@@ -29,16 +29,22 @@ public struct DictationLiveEdit: Equatable, Sendable {
         guard target != region else {
             return []
         }
-        let before = region
-        region = target
-        if target.hasPrefix(before) {
-            return [.append(String(target.dropFirst(before.count)))]
+        if target.hasPrefix(region) {
+            let suffix = String(target.dropFirst(region.count))
+            region += suffix
+            return [.append(suffix)]
         }
-        let change = Self.change(from: before, to: target)
-        return [.replace(location: change.location, length: change.length, text: change.text)]
+        let change = Self.replacement(from: region, to: target)
+        region.replaceSubrange(change.range, with: change.text)
+        return [.replace(location: change.units.location, length: change.units.length, text: change.text)]
     }
 
     public static func change(from old: String, to new: String) -> (location: Int, length: Int, text: String) {
+        let change = replacement(from: old, to: new)
+        return (change.units.location, change.units.length, change.text)
+    }
+
+    private static func replacement(from old: String, to new: String) -> (range: Range<String.Index>, units: NSRange, text: String) {
         var oldStart = old.startIndex
         var newStart = new.startIndex
         while oldStart < old.endIndex, newStart < new.endIndex, old[oldStart] == new[newStart] {
@@ -58,9 +64,8 @@ public struct DictationLiveEdit: Equatable, Sendable {
             newEnd = newPrevious
         }
 
-        let location = old[..<oldStart].utf16.count
-        let length = old[oldStart ..< oldEnd].utf16.count
-        return (location, length, String(new[newStart ..< newEnd]))
+        let range = oldStart ..< oldEnd
+        return (range, NSRange(range, in: old), String(new[newStart ..< newEnd]))
     }
 
     public static func applying(_ step: DictationLiveEditStep, to region: String) -> String {

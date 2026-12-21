@@ -57,17 +57,11 @@ public final class AgentGroups {
     }
 
     public func find(_ reference: Any?) -> AgentGroup? {
-        let all = self.all
-        if let number = reference as? NSNumber {
-            return all.first { $0.id == number.intValue }
-        }
-        guard let raw = (reference as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return nil
-        }
-        if let id = Int(raw.hasPrefix("#") ? String(raw.dropFirst()) : raw) {
-            return all.first { $0.id == id }
-        }
-        return all.first { $0.name.caseInsensitiveCompare(raw) == .orderedSame } ?? all.first { $0.name.localizedCaseInsensitiveContains(raw) }
+        return CustomAgents.resolve(reference, in: all, id: \.id, name: \.name, requireUniqueName: false)
+    }
+
+    func findForEdit(_ reference: Any?) -> AgentGroup? {
+        return CustomAgents.resolve(reference, in: all, id: \.id, name: \.name, requireUniqueName: true)
     }
 
     public func groups(containing agent: Int) -> [AgentGroup] {
@@ -83,8 +77,8 @@ public final class AgentGroups {
         }
         var ids: [Int] = []
         for entry in list {
-            guard let agent = agents.find(entry), !agent.isScratch else {
-                return .failure(HarnessFailure("there is no agent \(entry); see list_agents"))
+            guard let agent = agents.find(entry, requireUniqueName: true), !agent.isScratch else {
+                return .failure(HarnessFailure("expected one matching agent for \(entry); use an id from list_agents"))
             }
             ids.append(agent.id)
         }
@@ -212,8 +206,9 @@ public final class AgentGroups {
         return (containing.filter { !emptied.contains($0) }, emptied)
     }
 
-    static func mentionRange(_ name: String, in lowered: String) -> Range<String.Index>? {
-        return lowered.range(of: "(^|[^\\p{L}\\p{N}_])@" + NSRegularExpression.escapedPattern(for: name.lowercased()) + "($|[^\\p{L}\\p{N}_])", options: .regularExpression)
+    private static func mentionPattern(_ names: [String]) -> String {
+        let alternatives = names.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+        return "(?<![\\p{L}\\p{N}_])@(" + alternatives + ")(?![\\p{L}\\p{N}_])"
     }
 
     public static func addressees(_ members: [CustomAgent], text: String, to: [Int]?, replyTo: Int?) -> (ids: [Int], named: Bool) {
@@ -224,31 +219,30 @@ public final class AgentGroups {
                 return (listed, true)
             }
         }
-        if text.utf8.contains(0x40) {
+        if !members.isEmpty, text.utf8.contains(0x40) {
             let lowered = text.lowercased()
-            if AgentGroups.mentions("all", in: lowered) || AgentGroups.mentions("everyone", in: lowered) {
+            if lowered.range(of: mentionPattern(["all", "everyone"]), options: .regularExpression) != nil {
                 return (ids, false)
             }
-            var remaining = lowered
-            var mentioned = Set<Int>()
-            for member in members.sorted(by: { $0.name.count > $1.name.count }) {
-                if let range = AgentGroups.mentionRange(member.name, in: remaining) {
-                    mentioned.insert(member.id)
-                    remaining.replaceSubrange(range, with: String(repeating: " ", count: remaining[range].count))
+            let names = members.map { $0.name.lowercased() }
+            let longestFirst = names.sorted { $0.count > $1.count }
+            if let pattern = try? NSRegularExpression(pattern: mentionPattern(longestFirst)) {
+                let source = lowered as NSString
+                var mentioned = Set<String>()
+                pattern.enumerateMatches(in: lowered, range: NSRange(location: 0, length: source.length)) { match, _, _ in
+                    if let match {
+                        mentioned.insert(source.substring(with: match.range(at: 1)))
+                    }
                 }
-            }
-            if !mentioned.isEmpty {
-                return (ids.filter(mentioned.contains), true)
+                if !mentioned.isEmpty {
+                    return (zip(ids, names).compactMap { mentioned.contains($1) ? $0 : nil }, true)
+                }
             }
         }
         if let replyTo, ids.contains(replyTo) {
             return ([replyTo], true)
         }
         return (ids, false)
-    }
-
-    static func mentions(_ word: String, in lowered: String) -> Bool {
-        return mentionRange(word, in: lowered) != nil
     }
 
     public static func history(_ value: Any?, for agent: Int) -> [ChatTurn] {
@@ -334,9 +328,14 @@ public struct AgentRemoval {
 
 extension CustomAgents {
     public func remove(id: Int, automations: Automations?, appHooks: AppHooks?, groups: AgentGroups?) -> AgentRemoval? {
-        guard let agent = all.first(where: { $0.id == id }), remove(id: id) else {
+        try? removeWithCleanup(id: id, automations: automations, appHooks: appHooks, groups: groups)
+    }
+
+    func removeWithCleanup(id: Int, automations: Automations?, appHooks: AppHooks?, groups: AgentGroups?) throws -> AgentRemoval? {
+        guard let agent = try removeSaved(id: id) else {
             return nil
         }
+        goals?.forget(agent: id)
         let changed: (left: [Int], removed: [Int]) = groups?.remove(member: id) ?? ([], [])
         return AgentRemoval(agent: agent, automations: automations?.removeAll(agent: id) ?? 0, hooks: appHooks?.removeAll(agent: id) ?? 0, left: changed.left, groups: changed.removed)
     }

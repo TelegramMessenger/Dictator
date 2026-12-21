@@ -102,6 +102,8 @@
 "chatGoals.used.the.budget.while.background.work.was.still" = "بودجهٔ زمانی %1$@ هنگام اجرای کار پس‌زمینه تمام شد.";
 "chatGoals.value" = "%1$@ · %2$@";
 "chatGoals.write.the.time.like.time.90m.2h.or" = "زمان را به شکل --time 90m، 2h یا 1d بنویسید.";
+"chatLoops.startNotSaved" = "ذخیرهٔ چرخه ممکن نشد. چرخه شروع نشد. دوباره تلاش کنید.";
+"chatLoops.stopNotSaved" = "اجرای چرخه فعلاً متوقف شد. تغییر ذخیره نشد و ممکن است چرخه پس از شروع مجدد دوباره اجرا شود. Dictator دوباره برای ذخیره تلاش خواهد کرد.";
 "chatLoops.loop.ended.its.agent.was.removed" = "🔁 چرخهٔ #%1$@ پایان یافت: عامل حذف شده.";
 "chatLoops.loop.ended.loops.run.for.7.days.at" = "چرخهٔ #%1$@ پایان یافت: حداکثر ۷ روز اجرا می‌شود. اگر هنوز لازم است با /loop شروع کنید.";
 "chatLoops.loop.ended.the.agent.didn.t.choose.when" = "چرخهٔ #%1$@ پایان یافت: عامل زمان اجرای دوباره را انتخاب نکرد.";
@@ -502,6 +504,8 @@
 "miniApp.publish.noCode" = "بدون کد، فقط بارگذار صفحه";
 "miniApp.migrate.title" = "جدول‌های داده‌ٔ ربات شما تغییر کند؟";
 "miniApp.migrate.text" = "انتشار این به‌روزرسانی مینی‌اپ %1$@ در %2$@ جدول‌های داده‌اش را تغییر می‌دهد: %3$@. هر چه در آن جدول‌ها و ستون‌ها هست برای همیشه پاک می‌شود.";
+"usageLog.enableFailed" = "تنظیم مربوط به شروع یادگیری از الگوی استفاده ذخیره نشد. دوباره تلاش کنید.";
+"usageLog.disableFailed" = "یادگیری از الگوی استفاده فعلاً متوقف شد. ممکن است پس از اجرای مجدد برنامه، گزارش و تنظیم قبلی بازگردند. دوباره برای غیرفعال کردن آن تلاش کنید.";
 "vm.memory.name" = "حافظهٔ عمیق";
 "vm.speech.name" = "پاسخ‌های صوتی";
 "vm.office.name" = "ابزارهای اداری";
@@ -1429,6 +1433,7 @@
 "phone.pasteKey" = "کلید API %1$@ را جای‌گذاری کنید.";
 "phone.saveKey" = "ذخیرهٔ کلید در دسته‌کلید ممکن نشد: %1$@";
 "phone.connectionChanged" = "اتصال تماس‌های تلفنی پیش از شروع تماس تغییر کرد. برای تلاش دوباره، تماس جدیدی آغاز کنید.";
+"phone.settingsSaveFailed" = "تنظیمات تماس تلفنی ذخیره نشد. تنظیمات قبلی همچنان برقرار است.";
 "phone.notSetup" = "تماس‌ها راه‌اندازی نشده‌اند.";
 "phone.setupKey" = "تماس‌ها راه‌اندازی نشده‌اند. از کاربر بخواهید کلید API %1$@ را در Dictator ← افزونه‌ها ← تماس‌ها اضافه کند.";
 "phone.goal" = "هدف تماس را بگویید.";
@@ -1607,6 +1612,7 @@
 "diagnostic.fileTransfer.unreadable" = "فایل منتقل‌شده خوانده نشد";
 "diagnostic.ChatTimers.couldn.t.save.the.timer" = "ذخیرهٔ زمان‌سنج ممکن نشد";
 "diagnostic.Automations.couldn.t.save.the.automation" = "ذخیرهٔ خودکارسازی ممکن نشد";
+"diagnostic.UserMemory.saveFailed" = "ذخیره تغییرات حافظه ممکن نشد. دوباره تلاش کنید.";
 "diagnostic.UserMemory.memory.was.cleared.during.the.review" = "حافظه هنگام بازبینی پاک شد";
 "diagnostic.fileTransfer.not.passed" = "فایل منتقل‌شده ارسال نشد";
 "diagnostic.fileTransfer.damaged" = "فایل منتقل‌شده سالم نرسید";
@@ -1716,6 +1722,7 @@
 "diagnostic.automations.agent.was.removed" = "عامل شمارهٔ %1$@ حذف شد";
 "diagnostic.backgroundTasks.interrupted.by.restarts.times.start.it.again.if.it.is.still.needed" = "تعداد وقفه‌ها به‌دلیل راه‌اندازی مجدد: %1$@. اگر هنوز لازم است، کار را دوباره آغاز کنید.";
 "diagnostic.backgroundTasks.background.task.failed" = "**کار پس‌زمینه ناموفق بود:** %1$@\n\n%2$@";
+"diagnostic.backgroundTasks.couldn.t.save.the.background.task" = "ذخیرهٔ کار پس‌زمینه ممکن نشد";
 "diagnostic.backgroundTasks.no.background.task" = "کار پس‌زمینهٔ شمارهٔ %1$@ وجود ندارد";
 "diagnostic.backgroundTasks.background.task.is.still.running" = "کار پس‌زمینهٔ شمارهٔ %1$@ هنوز در حال اجراست";
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "عامل %1$@ که این کار به او واگذار شده بود دیگر وجود ندارد؛ کار را با عامل دیگری آغاز کنید";
@@ -1756,9 +1763,11 @@
 "diagnostic.missions.autonomy.is.draft.or.send" = "autonomy باید draft یا send باشد";
 "diagnostic.missions.goal.changed" = "هدف تغییر کرد";
 "diagnostic.missions.name.is.required" = "نام را وارد کنید";
+"diagnostic.missions.contactNameLength" = "برای مخاطب نامی یکتا با حداکثر %1$@ نویسه انتخاب کنید.";
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes باید بین 0 (لغو) و 86400 باشد";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "حداکثر تعداد مخاطب در مأموریت: %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "این مأموریت وجود ندارد؛ mission_list را فراخوانی کنید";
+"diagnostic.missions.saveFailed" = "ذخیرهٔ مأموریت ممکن نشد. یادآورهای قبلی تغییری نکردند.";
 "diagnostic.missions.the.mission.s.deadline.has.passed" = "مهلت مأموریت تمام شده است.";
 "diagnostic.missions.follow.ups.paused.after.failed.tries" = "پیگیری‌ها متوقف شدند. تعداد تلاش‌های ناموفق: %1$@. %2$@";
 "diagnostic.harness+Credentials.choose.a.provider" = "ارائه‌دهنده را انتخاب کنید: %1$@.";
@@ -1772,6 +1781,7 @@
 "diagnostic.harness+Credentials.provider.changed.reopen.the.model.menu.and.try.again" = "ارائه‌دهنده تغییر کرد. منوی مدل را دوباره باز کنید و تلاش کنید.";
 "diagnostic.harness+Credentials.unknown.provider" = "ارائه‌دهندهٔ ناشناخته: %1$@";
 "diagnostic.harness+Credentials.is.in.use.switch.to.another.account.first" = "%1$@ در حال استفاده است. ابتدا به حساب دیگری بروید.";
+"diagnostic.harness+Credentials.could.not.delete.key" = "macOS به Dictator اجازه نداد کلید %1$@ را حذف کند (%2$@). در Keychain Access مورد «%3$@» را از «org.telegram.agent-harness» حذف کنید و دوباره تلاش کنید.";
 "diagnostic.imageStore.checksum.mismatch.for" = "مجموع مقابله‌ای %1$@ مطابقت ندارد";
 "diagnostic.imageStore.disk.raw.is.missing.from.the.image.archive" = "disk.raw در بایگانی تصویر دیسک نیست";
 "diagnostic.imageStore.sha512sums.is.not.text" = "SHA512SUMS فایل متنی نیست";
@@ -1830,7 +1840,7 @@
 "diagnostic.AgentAvatar.avatar.must.be.emoji.palette.shape" = "آواتار باید به‌شکل {\"emoji\", \"palette\", \"shape\"} باشد";
 "diagnostic.AgentAvatar.the.avatar.needs.exactly.one.emoji" = "آواتار باید دقیقاً یک ایموجی داشته باشد";
 "diagnostic.AgentGroups.members.must.be.a.list.of.agent.ids" = "members باید فهرست شناسه‌های عامل‌ها باشد";
-"diagnostic.AgentGroups.there.is.no.agent.see.list.agents" = "عامل %1$@ وجود ندارد؛ list_agents را ببینید";
+"diagnostic.AgentGroups.single.member.match" = "برای «%1$@» باید دقیقاً یک عامل پیدا شود. شناسهٔ عامل را از list_agents بگیرید.";
 "diagnostic.AgentGroups.a.group.needs.at.least.one.agent" = "گروه باید دست‌کم یک عامل داشته باشد";
 "diagnostic.AgentGroups.a.group.has.at.most.agents" = "حداکثر تعداد عامل در گروه: %1$@";
 "diagnostic.AgentGroups.an.agent.can.be.in.a.group.only.once" = "هر عامل فقط یک بار می‌تواند در گروه باشد";
@@ -1873,6 +1883,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "حالت قفل را در این حالت نمی‌توان تغییر داد";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "پیام‌های صوتی به افزونهٔ Whisper نیاز دارند.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "مدل عنوانی نداد";
+"diagnostic.CustomAgents.saveFailed" = "ذخیره تغییرات عامل ممکن نشد. دوباره تلاش کنید.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "نام عامل را وارد کنید";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "در دستورالعمل توضیح دهید عامل چه می‌کند";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "حداکثر طول دستورالعمل: %1$@ نویسه";
@@ -1973,6 +1984,11 @@
 "diagnostic.PhoneCalls.unknown.phone.call.provider" = "ارائه‌دهندهٔ تماس ناشناخته %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "درخواست Speko معتبر نیست";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko شناسهٔ نشست برنگرداند: %1$@";
+"diagnostic.Plugins.packages.unknown.argument" = "install_packages فقط آرگومان‌های apt و pip را می‌پذیرد. آرگومان %1$@ پشتیبانی نمی‌شود";
+"diagnostic.Plugins.packages.list" = "%1$@ باید فهرستی از نام بسته‌ها باشد";
+"diagnostic.Plugins.packages.limit" = "در apt یا pip یا هر دو، نام ۱ تا %1$@ بسته را وارد کنید";
+"diagnostic.Plugins.packages.invalid.name" = "«%1$@» نام معتبری برای بسته نیست";
+"diagnostic.Plugins.packages.too.long" = "فهرست بسته‌ها برای نمایش کامل بیش از حد طولانی است. هر بار بسته‌های کمتری نصب کنید";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "پیام صوتی خالی یا بیش از حد طولانی است.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper هنوز در ماشین مجازی اجرا نشده است.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "ارسال صدا به Whisper ممکن نشد.";
@@ -2019,6 +2035,7 @@
 "diagnostic.Uploads.files.must.be.a.list.of.at.most.name.mime.type.data.objects" = "files باید فهرستی از حداکثر %1$@ شیء {name, mime_type, data} باشد";
 "diagnostic.Uploads.file.data.must.be.base64" = "دادهٔ فایل باید base64 باشد";
 "diagnostic.Uploads.attachments.are.at.most.40.mb.per.message" = "حداکثر حجم پیوست‌ها در هر پیام ۴۰ مگابایت است.";
+"diagnostic.UserMemory.full" = "حافظه پر است. یک مورد را حذف کنید و دوباره تلاش کنید.";
 "diagnostic.UserMemory.no.memory.call.recall.or.list.memory" = "حافظهٔ شمارهٔ %1$@ وجود ندارد؛ recall یا list_memory را فراخوانی کنید";
 "diagnostic.server" = "سرور";
 "diagnostic.server.this" = "این سرور";
@@ -2062,6 +2079,12 @@
 "diagnostic.install.voices" = "در حال بارگیری صداهای انگلیسی و روسی";
 "diagnostic.install.libreOffice" = "در حال نصب LibreOffice";
 "diagnostic.install.missing" = "نصب ممکن نشد%1$@";
+"diagnostic.install.package.error" = "نصب %1$@ ممکن نشد: %2$@";
+"diagnostic.install.apt.failed" = "نصب با apt ناموفق بود";
+"diagnostic.install.pip.failed" = "نصب با pip ناموفق بود";
+"diagnostic.install.npm.prefix" = "تنظیم پیشوند npm ممکن نشد";
+"diagnostic.install.embedding.model" = "در حال بررسی مدل بردارهای تعبیه";
+"diagnostic.install.speech.model" = "در حال بررسی مدل تشخیص گفتار";
 "diagnostic.install.conversion" = "در حال آزمایش تبدیل";
 "diagnostic.install.devtools" = "در حال نصب ابزارهای توسعه";
 "diagnostic.install.chromium" = "در حال نصب Chromium و Playwright";

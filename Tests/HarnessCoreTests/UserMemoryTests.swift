@@ -8,6 +8,87 @@ final class UserMemoryTests: XCTestCase {
         return UserMemory(url: url, journal: Journal(url: nil), now: { [unowned self] in self.clock })
     }
 
+    private func withReadOnlyMemory(_ check: (UserMemory, URL, () throws -> Void) throws -> Void) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = folder.appendingPathComponent("memory.json")
+        let memory = make(url)
+        func restoreWrites() throws {
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        }
+        defer {
+            try? restoreWrites()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        _ = try memory.remember("Use headings in reports", source: "test").get()
+        memory.record(chat: "1", user: "Test question", reply: "Test reply")
+        memory.flush()
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        try check(memory, url, restoreWrites)
+    }
+
+    func testFailedMemoryEditsLeaveTheSavedFactAndNextIDAlone() throws {
+        try withReadOnlyMemory { memory, url, restoreWrites in
+            let saved = memory.all
+            var changes = 0
+            memory.onChange = { changes += 1 }
+            XCTAssertThrowsError(try memory.remember("Use short labels", source: "test").get())
+            XCTAssertThrowsError(try memory.remember("Use headings in reports and notes", source: "test").get())
+            XCTAssertThrowsError(try memory.update(id: 1, text: "Use numbered headings", kind: .preference).get())
+            XCTAssertEqual(memory.all, saved)
+            XCTAssertEqual(make(url).all, saved)
+            XCTAssertEqual(changes, 0)
+            try restoreWrites()
+            let added = try memory.remember("Use short labels", source: "test").get()
+            XCTAssertEqual(added.id, 2)
+            XCTAssertEqual(make(url).all, saved + [added])
+            XCTAssertEqual(changes, 1)
+        }
+    }
+
+    func testFailedFactEditKeepsAPendingConversationSave() throws {
+        try withReadOnlyMemory { memory, url, restoreWrites in
+            let saved = memory.all
+            memory.record(chat: "1", user: "Another question", reply: "Another reply")
+            XCTAssertFalse(memory.forget(id: 1))
+            try restoreWrites()
+            memory.flush()
+            let reopened = make(url)
+            XCTAssertEqual(reopened.turns.map(\.reply), ["Test reply", "Another reply"])
+            XCTAssertEqual(reopened.all, saved)
+        }
+    }
+
+    func testFailedForgetIsDifferentFromAMissingFact() throws {
+        try withReadOnlyMemory { memory, url, restoreWrites in
+            let server = ClientServer(socketURL: url.appendingPathExtension("sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil), memory: memory)
+            let handler = MemoryToolHandler(memory: memory) { .success(0) }
+            let message = "Couldn't save changes to memory. Try again."
+            XCTAssertEqual(server.command("/forget 1"), message)
+            XCTAssertEqual(handler.call("forget", body: Data(#"{"id":1}"#.utf8)).body["error"] as? String, message)
+            XCTAssertEqual(groupsRequest(server, "POST", "/v1/memory/forget", ["id": 1]).status, 500)
+            XCTAssertEqual(groupsRequest(server, "POST", "/v1/memory/forget", ["id": 2]).status, 404)
+            XCTAssertEqual(memory.all, make(url).all)
+            try restoreWrites()
+            XCTAssertEqual(groupsRequest(server, "POST", "/v1/memory/forget", ["id": 1]).status, 200)
+            XCTAssertTrue(make(url).all.isEmpty)
+        }
+    }
+
+    func testFailedMemoryClearKeepsFactsAndTurnsForRetry() throws {
+        try withReadOnlyMemory { memory, url, restoreWrites in
+            let server = ClientServer(socketURL: url.appendingPathExtension("sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil), memory: memory)
+            let generation = memory.reviewGeneration
+            XCTAssertEqual(server.command("/memory clear confirm"), "Couldn't save changes to memory. Try again.")
+            XCTAssertEqual(memory.reviewGeneration, generation)
+            XCTAssertEqual(memory.all, make(url).all)
+            XCTAssertEqual(memory.turns, make(url).turns)
+            try restoreWrites()
+            XCTAssertEqual(server.command("/memory clear confirm"), "The memory is empty.")
+            XCTAssertTrue(make(url).all.isEmpty)
+            XCTAssertTrue(make(url).turns.isEmpty)
+        }
+    }
+
     func testShortFirstMessagesStillLimitRememberedSessions() throws {
         for opener in ["Hi", "/command argument", "[Agent Harness] update"] {
             let memory = make()
@@ -228,6 +309,66 @@ final class UserMemoryTests: XCTestCase {
         XCTAssertEqual(UserMemory.keywords(text).map { Array($0.utf8) }, expected.map { Array($0.utf8) })
         XCTAssertEqual(UserMemory.keywords("Task-42 and TASK"), ["task", "task"])
         XCTAssertEqual(UserMemory.keywords("abc\u{0D4E}\ndef ghi"), ["abc\u{0D4E} def", "ghi"])
+    }
+
+    private func fullMemory(at url: URL, kind: MemoryItem.Kind, uses: Int) throws -> UserMemory {
+        let date = ISO8601DateFormatter().string(from: clock)
+        let items: [[String: Any]] = (1 ... UserMemory.maxItems).map { id in
+            ["id": id, "text": "Stored note \(id)", "kind": kind.rawValue, "uses": uses,
+             "source": "fixture", "updated": date, "created": date]
+        }
+        let state: [String: Any] = ["items": items, "turns": [], "nextId": items.count + 1, "historyMarkersCleaned": true]
+        try JSONSerialization.data(withJSONObject: state).write(to: url)
+        let memory = make(url)
+        XCTAssertEqual(memory.all.count, UserMemory.maxItems)
+        return memory
+    }
+
+    func testFullMemoryCannotConfirmAnImmediatelyDiscardedFact() throws {
+        let directory = FileManager.default.temporaryDirectory
+        let url = directory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let memory = try fullMemory(at: url, kind: .fact, uses: 1)
+        let before = try Data(contentsOf: url)
+        let original = memory.all
+        var changes = 0
+        memory.onChange = { changes += 1 }
+        let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil), memory: memory)
+        let command = "/remember Use compact tables"
+        let reply = try XCTUnwrap(server.command(command))
+        let full = CoreL10n.tr("diagnostic.UserMemory.full")
+        XCTAssertEqual(reply, CoreL10n.tr("command.memory.couldn.t.remember.that", CoreL10n.argument(full)))
+        let handler = MemoryToolHandler(memory: memory) { .success(0) }
+        XCTAssertEqual(handler.call("remember", body: Data(#"{"text":"Use compact tables"}"#.utf8)).body["ok"] as? Bool, false)
+        XCTAssertEqual(changes, 0)
+        XCTAssertEqual(memory.writes, 0)
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        XCTAssertEqual(memory.all, original)
+        XCTAssertEqual(make(url).all, original)
+
+        XCTAssertTrue(memory.forget(id: 1))
+        let saved = CoreL10n.tr("command.memory.remembered", CoreL10n.argument(UserMemory.maxItems + 1), CoreL10n.argument("Use compact tables"))
+        XCTAssertEqual(server.command(command), saved)
+        let reloaded = make(url)
+        XCTAssertEqual(reloaded.all.count, UserMemory.maxItems)
+        XCTAssertEqual(reloaded.all.last?.id, UserMemory.maxItems + 1)
+        XCTAssertEqual(reloaded.all.last?.text, "Use compact tables")
+    }
+
+    func testFullMemoryProtectsProfilesButCanReplaceAnUnusedFact() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let profiles = try fullMemory(at: url, kind: .profile, uses: 0)
+        XCTAssertThrowsError(try profiles.remember("Another profile detail", kind: .profile, source: "fixture").get())
+        XCTAssertThrowsError(try profiles.remember("Another fact", source: "fixture").get())
+        XCTAssertEqual(make(url).all.count, UserMemory.maxItems)
+        XCTAssertEqual(try profiles.remember("Stored note 1", kind: .profile, source: "fixture").get().id, 1)
+
+        let facts = try fullMemory(at: url, kind: .fact, uses: 0)
+        clock.addTimeInterval(1)
+        let added = try facts.remember("Another fact", source: "fixture").get()
+        XCTAssertEqual(make(url).all.count, UserMemory.maxItems)
+        XCTAssertEqual(make(url).all.last, added)
     }
 
     func testRememberKeepsDistinctProjectsAndExtendsWholePhrases() throws {

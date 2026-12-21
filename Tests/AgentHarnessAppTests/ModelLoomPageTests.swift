@@ -14,6 +14,31 @@ final class ModelLoomPageTests: XCTestCase {
         DictatorLoomCatalog.clearCache()
     }
 
+    func testOnlyTheLatestModelLoadUpdatesThePicker() {
+        let controller = HarnessController.preview()
+        let page = ModelLoomPage(controller: controller, invalidate: {})
+        var options: [String] = []
+        page.showModelPicker = { _, models, _, _, _ in
+            options = models.map(\.id)
+        }
+        let earlier = controller.beginModelLoad()
+        let latest = controller.beginModelLoad()
+        latest(.success(["current"]), nil)
+        earlier(.failure(HarnessFailure("Earlier failure")), ("Earlier suggestion", "previous"))
+        page.handle(event: "pickModel", args: [])
+        XCTAssertEqual(options, ["current"])
+        XCTAssertNil(controller.modelsError)
+        XCTAssertNil(controller.modelAddressSuggestion)
+
+        let slow = controller.beginModelLoad()
+        let retry = controller.beginModelLoad()
+        retry(.failure(HarnessFailure("Current failure")), ("Current suggestion", "next"))
+        slow(.success(["outdated"]), nil)
+        XCTAssertTrue(controller.models.isEmpty)
+        XCTAssertNotNil(controller.modelsError)
+        XCTAssertEqual(controller.modelAddressSuggestion?.address, "next")
+    }
+
     func testModelDocumentCompiles() throws {
         let document = try DictatorLoomCatalog.document(id: "model")
         XCTAssertFalse(document.nodes.isEmpty)
@@ -133,6 +158,43 @@ final class ModelLoomPageTests: XCTestCase {
         view.reveal("model.ollama")
         XCTAssertEqual(view.loomView.runtime.value(of: "showsAllAccounts"), .bool(true))
         XCTAssertTrue(accountIDs(in: view).contains("ollama"))
+    }
+
+    func testFinishingAnotherAccountSaveKeepsTheCurrentForm() throws {
+        let custom = LLMProviders.customTemplate
+        let local = try XCTUnwrap(LLMProviders.all.first { $0.isLocal })
+        let providers = LLMProviders.all.filter { !$0.signIn && !$0.isLocal && !$0.isCustom }
+        let first = try XCTUnwrap(providers.first)
+        let second = try XCTUnwrap(providers.dropFirst().first)
+        var preview = HarnessController.PreviewState()
+        preview.accounts = [custom, local, first, second].map {
+            Harness.ModelAccount(provider: $0, connected: false, active: false, model: nil, detail: nil)
+        }
+        let controller = HarnessController.preview(preview)
+        let page = ModelLoomPage(controller: controller, invalidate: {})
+        let view = try DictatorLoomPageView(page: page)
+        var finish: ((String?) -> Void)?
+        var reloads = 0
+        page.refreshAccounts = {}
+        page.loadModels = { reloads += 1 }
+        page.saveCredentials = { _, _, _, done in finish = done }
+        page.saveCustom = { _, _, _, _, _, _, _, _, done in finish = done }
+        for (provider, event) in [(custom, "saveCustomAccount"), (local, "saveLocalAccount"), (first, "saveKeyAccount")] {
+            finish = nil
+            page.handle(event: "toggleAccount", args: [.string(provider.id)])
+            view.syncState()
+            page.handle(event: event, args: [.string(provider.id), .string("test"), .string("example.invalid")])
+            page.handle(event: "toggleAccount", args: [.string(second.id)])
+            view.syncState()
+            view.loomView.runtime.set("formKey", .string("draft"))
+            let complete = try XCTUnwrap(finish)
+            complete(nil)
+            view.syncState()
+            XCTAssertEqual(accountField("expanded", for: second.id, in: view), .bool(true), event)
+            XCTAssertEqual(view.loomView.runtime.value(of: "formKey"), .string("draft"), event)
+            XCTAssertEqual(accountField("working", for: provider.id, in: view), .bool(false), event)
+        }
+        XCTAssertEqual(reloads, 3)
     }
 
     func testAccountFormsSaveValidationAndActions() throws {

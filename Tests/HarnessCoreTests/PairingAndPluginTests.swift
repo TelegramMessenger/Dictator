@@ -818,6 +818,18 @@ final class PluginTests: XCTestCase {
         XCTAssertFalse(HarnessPlugins.internetScript.contains("poweroff"))
     }
 
+    func testVoiceMessageTimeoutFollowsTheInstalledModel() {
+        var store = PluginStore()
+        store.installed["whisper"] = PluginStore.Record(version: 2, installedAt: Date())
+        XCTAssertEqual(store.whisperModel.voiceMessageTimeout, 180)
+        let waits: [WhisperModel: TimeInterval] = [.tiny: 180, .base: 180, .small: 360, .medium: 540, .turbo: 540, .large: 540]
+        for model in WhisperModel.allCases {
+            store.installed["whisper"]?.whisperModelID = model.rawValue
+            XCTAssertEqual(store.whisperModel.voiceMessageTimeout, waits[model], model.rawValue)
+        }
+        XCTAssertEqual(WhisperVMRecognizer.timeout(samples: 400 * 16_000, model: .large), 800)
+    }
+
     func testInstalledPluginsRaiseTheVMMemoryFloor() {
         var store = PluginStore()
         XCTAssertEqual(store.minimumMemoryMB, 0)

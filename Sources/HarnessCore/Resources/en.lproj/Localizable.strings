@@ -102,6 +102,8 @@
 "chatGoals.used.the.budget.while.background.work.was.still" = "Used the %1$@ budget while background work was still running.";
 "chatGoals.value" = "%1$@ · %2$@";
 "chatGoals.write.the.time.like.time.90m.2h.or" = "Write the time like --time 90m, 2h or 1d.";
+"chatLoops.startNotSaved" = "Couldn’t save the loop. It didn’t start. Try again.";
+"chatLoops.stopNotSaved" = "Stopped for now. Couldn’t save the change, so the loop may run again after a restart. Dictator will retry saving.";
 "chatLoops.loop.ended.its.agent.was.removed" = "🔁 Loop #%1$@ ended: its agent was removed.";
 "chatLoops.loop.ended.loops.run.for.7.days.at" = "Loop #%1$@ ended: loops run for 7 days at most. Start it again with /loop if you still need it.";
 "chatLoops.loop.ended.the.agent.didn.t.choose.when" = "Loop #%1$@ ended: the agent didn't choose when to run it again.";
@@ -511,6 +513,8 @@
 "miniApp.publish.noCode" = "no code, only the page loader";
 "miniApp.migrate.title" = "Change your bot's data tables?";
 "miniApp.migrate.text" = "Publishing this update of %1$@'s Mini App at %2$@ changes its data tables: %3$@. What those tables and columns hold is deleted for good.";
+"usageLog.enableFailed" = "Couldn’t save the setting to turn on usage learning. Try again.";
+"usageLog.disableFailed" = "Usage learning stopped for now. The log and setting could return after a restart. Try turning it off again.";
 "vm.memory.name" = "Deep Memory";
 "vm.speech.name" = "Voice Replies";
 "vm.office.name" = "Office";
@@ -1438,6 +1442,7 @@
 "phone.pasteKey" = "Paste the %1$@ API key.";
 "phone.saveKey" = "The key couldn't be saved in the Keychain: %1$@";
 "phone.connectionChanged" = "The Phone Calls connection changed before the call started. Start a new call to try again.";
+"phone.settingsSaveFailed" = "Couldn’t save the Phone Calls settings. The previous settings are still in effect.";
 "phone.notSetup" = "Phone calls aren't set up.";
 "phone.setupKey" = "Phone calls aren't set up. Ask the user to add a %1$@ API key in Dictator → Plugins → Phone Calls.";
 "phone.goal" = "Say what the call is for (goal).";
@@ -1616,6 +1621,7 @@
 "diagnostic.fileTransfer.unreadable" = "the transferred file couldn't be read";
 "diagnostic.ChatTimers.couldn.t.save.the.timer" = "couldn't save the timer";
 "diagnostic.Automations.couldn.t.save.the.automation" = "couldn't save the automation";
+"diagnostic.UserMemory.saveFailed" = "Couldn't save changes to memory. Try again.";
 "diagnostic.UserMemory.memory.was.cleared.during.the.review" = "memory was cleared during the review";
 "diagnostic.fileTransfer.not.passed" = "the transferred file couldn't be passed on";
 "diagnostic.fileTransfer.damaged" = "the transferred file didn't arrive intact";
@@ -1726,6 +1732,7 @@
 "diagnostic.automations.agent.was.removed" = "agent #%1$@ was removed";
 "diagnostic.backgroundTasks.interrupted.by.restarts.times.start.it.again.if.it.is.still.needed" = "Interrupted by restarts %1$@ times; start it again if it is still needed.";
 "diagnostic.backgroundTasks.background.task.failed" = "**Background task failed:** %1$@\n\n%2$@";
+"diagnostic.backgroundTasks.couldn.t.save.the.background.task" = "couldn't save the background task";
 "diagnostic.backgroundTasks.no.background.task" = "no background task #%1$@";
 "diagnostic.backgroundTasks.background.task.is.still.running" = "background task #%1$@ is still running";
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "%1$@ this job was delegated to no longer exists; start it again with another agent";
@@ -1766,9 +1773,11 @@
 "diagnostic.missions.autonomy.is.draft.or.send" = "autonomy is draft or send";
 "diagnostic.missions.goal.changed" = "Goal changed";
 "diagnostic.missions.name.is.required" = "name is required";
+"diagnostic.missions.contactNameLength" = "Use a unique contact name of at most %1$@ characters.";
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes is 0 (cancel) to 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "a mission holds at most %1$@ contacts";
 "diagnostic.missions.no.such.mission.call.mission.list" = "no such mission; call mission_list";
+"diagnostic.missions.saveFailed" = "Couldn't save the mission. Existing reminders are unchanged.";
 "diagnostic.missions.the.mission.s.deadline.has.passed" = "The mission's deadline has passed.";
 "diagnostic.missions.follow.ups.paused.after.failed.tries" = "Follow-ups paused after %1$@ failed tries: %2$@";
 "diagnostic.harness+Credentials.choose.a.provider" = "Choose a provider: %1$@.";
@@ -1782,6 +1791,7 @@
 "diagnostic.harness+Credentials.provider.changed.reopen.the.model.menu.and.try.again" = "Provider changed. Reopen the model menu and try again.";
 "diagnostic.harness+Credentials.unknown.provider" = "unknown provider %1$@";
 "diagnostic.harness+Credentials.is.in.use.switch.to.another.account.first" = "%1$@ is in use. Switch to another account first.";
+"diagnostic.harness+Credentials.could.not.delete.key" = "macOS didn't let Dictator delete the %1$@ key (%2$@). Delete the item \"%3$@\" of \"org.telegram.agent-harness\" in Keychain Access, then try again.";
 "diagnostic.imageStore.checksum.mismatch.for" = "checksum mismatch for %1$@";
 "diagnostic.imageStore.disk.raw.is.missing.from.the.image.archive" = "disk.raw is missing from the image archive";
 "diagnostic.imageStore.sha512sums.is.not.text" = "SHA512SUMS is not text";
@@ -1840,7 +1850,7 @@
 "diagnostic.AgentAvatar.avatar.must.be.emoji.palette.shape" = "avatar must be {\"emoji\", \"palette\", \"shape\"}";
 "diagnostic.AgentAvatar.the.avatar.needs.exactly.one.emoji" = "the avatar needs exactly one emoji";
 "diagnostic.AgentGroups.members.must.be.a.list.of.agent.ids" = "members must be a list of agent ids";
-"diagnostic.AgentGroups.there.is.no.agent.see.list.agents" = "there is no agent %1$@; see list_agents";
+"diagnostic.AgentGroups.single.member.match" = "expected one matching agent for %1$@; use an id from list_agents";
 "diagnostic.AgentGroups.a.group.needs.at.least.one.agent" = "a group needs at least one agent";
 "diagnostic.AgentGroups.a.group.has.at.most.agents" = "a group has at most %1$@ agents";
 "diagnostic.AgentGroups.an.agent.can.be.in.a.group.only.once" = "an agent can be in a group only once";
@@ -1883,6 +1893,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "Lockdown Mode can't be changed in this mode";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "Voice messages need the Whisper plugin.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "the model didn't give a title";
+"diagnostic.CustomAgents.saveFailed" = "Could not save agent changes. Try again.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "give the agent a name";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "describe what the agent does in instructions";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "instructions are limited to %1$@ characters";
@@ -1983,6 +1994,11 @@
 "diagnostic.PhoneCalls.unknown.phone.call.provider" = "unknown phone-call provider %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "bad Speko request";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko didn't return a session id: %1$@";
+"diagnostic.Plugins.packages.unknown.argument" = "install_packages takes only apt and pip; %1$@ is not an argument";
+"diagnostic.Plugins.packages.list" = "%1$@ is a list of package names";
+"diagnostic.Plugins.packages.limit" = "pass 1 to %1$@ package names in apt and/or pip";
+"diagnostic.Plugins.packages.invalid.name" = "%1$@ is not a package name";
+"diagnostic.Plugins.packages.too.long" = "the package list is too long to show the user in full; install fewer packages at a time";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "The voice message is empty or too long.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper isn't running in the VM yet.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "Couldn't send the audio to Whisper.";
@@ -2029,6 +2045,7 @@
 "diagnostic.Uploads.files.must.be.a.list.of.at.most.name.mime.type.data.objects" = "files must be a list of at most %1$@ {name, mime_type, data} objects";
 "diagnostic.Uploads.file.data.must.be.base64" = "file data must be base64";
 "diagnostic.Uploads.attachments.are.at.most.40.mb.per.message" = "Attachments are at most 40 MB per message.";
+"diagnostic.UserMemory.full" = "Memory is full. Forget an item and try again.";
 "diagnostic.UserMemory.no.memory.call.recall.or.list.memory" = "no memory #%1$@; call recall or list_memory";
 "diagnostic.server" = "the server";
 "diagnostic.server.this" = "this server";
@@ -2072,6 +2089,12 @@
 "diagnostic.install.voices" = "downloading English and Russian voices";
 "diagnostic.install.libreOffice" = "installing LibreOffice";
 "diagnostic.install.missing" = "could not install%1$@";
+"diagnostic.install.package.error" = "could not install %1$@: %2$@";
+"diagnostic.install.apt.failed" = "apt install failed";
+"diagnostic.install.pip.failed" = "pip install failed";
+"diagnostic.install.npm.prefix" = "could not set the npm prefix";
+"diagnostic.install.embedding.model" = "checking the embedding model";
+"diagnostic.install.speech.model" = "checking the speech model";
 "diagnostic.install.conversion" = "testing a conversion";
 "diagnostic.install.devtools" = "installing developer tools";
 "diagnostic.install.chromium" = "installing Chromium and Playwright";

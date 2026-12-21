@@ -90,9 +90,14 @@ public final class PhoneCalls {
         lock.lock()
         let changed = providerLocked.id != chosen.id
         if changed {
-            settings.provider = chosen.id
+            var updated = settings
+            updated.provider = chosen.id
+            guard saveLocked(updated) else {
+                lock.unlock()
+                return .failure(Self.settingsSaveFailure)
+            }
+            settings = updated
             connectionRevision &+= 1
-            saveLocked()
         }
         lock.unlock()
         if changed {
@@ -148,23 +153,30 @@ public final class PhoneCalls {
         return max(1, min(PhoneCalls.maximumConcurrent, settings.concurrentLimit ?? PhoneCalls.concurrentLimit))
     }
 
-    public func setOptions(askFirst: Bool? = nil, dailyLimit: Int? = nil, concurrentLimit: Int? = nil) {
+    @discardableResult
+    public func setOptions(askFirst: Bool? = nil, dailyLimit: Int? = nil, concurrentLimit: Int? = nil) -> Result<Void, HarnessFailure> {
         lock.lock()
+        var updated = settings
         if let askFirst {
-            settings.askFirst = askFirst
+            updated.askFirst = askFirst
         }
         if let dailyLimit {
-            settings.dailyLimit = dailyLimit <= 0 ? 0 : min(PhoneCalls.maximumDaily, dailyLimit)
+            updated.dailyLimit = dailyLimit <= 0 ? 0 : min(PhoneCalls.maximumDaily, dailyLimit)
         }
         if let concurrentLimit {
-            settings.concurrentLimit = max(1, min(PhoneCalls.maximumConcurrent, concurrentLimit))
+            updated.concurrentLimit = max(1, min(PhoneCalls.maximumConcurrent, concurrentLimit))
         }
+        guard saveLocked(updated) else {
+            lock.unlock()
+            return .failure(Self.settingsSaveFailure)
+        }
+        settings = updated
         let ask = settings.askFirst ?? true
         let daily = PhoneCalls.daily(settings)
         let concurrent = PhoneCalls.concurrent(settings)
-        saveLocked()
         lock.unlock()
         journal?.log("phone", "settings: \(ask ? "asks before each call" : "calls without asking"), \(daily == 0 ? "no daily limit" : "\(daily) a day"), \(concurrent) at once")
+        return .success(())
     }
 
     public var history: [PhoneCallRecord] {
@@ -222,13 +234,18 @@ public final class PhoneCalls {
         }
         lock.lock()
         let id = providerLocked.id
-        var numbers = settings.fromByProvider ?? [:]
+        var updated = settings
+        var numbers = updated.fromByProvider ?? [:]
         numbers[id] = value
-        settings.fromByProvider = numbers.isEmpty ? nil : numbers
+        updated.fromByProvider = numbers.isEmpty ? nil : numbers
         if id == providers[0].id {
-            settings.from = nil
+            updated.from = nil
         }
-        saveLocked()
+        guard saveLocked(updated) else {
+            lock.unlock()
+            return .failure(Self.settingsSaveFailure)
+        }
+        settings = updated
         lock.unlock()
         return .success(value)
     }
@@ -354,7 +371,7 @@ public final class PhoneCalls {
             if settings.calls.count > PhoneCalls.keptRecords {
                 settings.calls.removeFirst(settings.calls.count - PhoneCalls.keptRecords)
             }
-            saveLocked()
+            _ = saveLocked(settings)
             lock.unlock()
             journal?.log("phone", "calling \(PhoneNumbers.masked(to)) through \(provider.title), up to \(minutes) min (call \(id))")
             return record
@@ -393,7 +410,7 @@ public final class PhoneCalls {
                 journal?.log("phone", "call \(record.id) to \(PhoneNumbers.masked(record.to)) ended: \(state.status)\(state.minutes.map { String(format: ", %.1f min", $0) } ?? "")\(state.price.map { String(format: ", $%.2f", $0) } ?? "")")
             }
         }
-        saveLocked()
+        _ = saveLocked(settings)
     }
 
     public func wait(id: String, timeout: TimeInterval, interval: TimeInterval = 5, sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }) -> Result<PhoneCallState, HarnessFailure> {
@@ -434,14 +451,23 @@ public final class PhoneCalls {
         }
     }
 
-    private func saveLocked() {
+    private static var settingsSaveFailure: HarnessFailure {
+        return HarnessFailure(CoreL10n.message("phone.settingsSaveFailed"))
+    }
+
+    private func saveLocked(_ value: PhoneCallSettings) -> Bool {
         guard let url else {
-            return
+            return true
         }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? encoder.encode(settings).write(to: url, options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try encoder.encode(value).write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 }

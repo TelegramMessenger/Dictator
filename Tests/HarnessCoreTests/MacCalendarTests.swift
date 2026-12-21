@@ -258,6 +258,15 @@ final class MacCalendarTests: XCTestCase {
         XCTAssertEqual(ends[4], ["date": "2026-03-12"])
     }
 
+    func testImpossibleDatesNeverReachEventConfirmation() throws {
+        for start in ["2027-02-29T09:00:00Z", "2027-04-31T12:00:00+03:00", "2027-05-01T24:00:00Z"] {
+            let reply = try call("calendar_create_event", ["title": "Review", "start": start, "end": "2027-05-03T10:00:00Z"])
+            XCTAssertEqual(reply["ok"] as? Bool, false, start)
+        }
+        XCTAssertTrue(prompts.isEmpty)
+        XCTAssertTrue(store.writes.isEmpty)
+    }
+
     func testTimedCreateListAndRescheduleWithNamedTimeZone() throws {
         let times = ["start": "2026-12-03T09:00:00-05:00", "end": "2026-12-03T10:00:00-05:00"]
         let created = try result("calendar_create_event", times.merging(["title": "Design", "location": "Studio", "time_zone": "America/New_York"]) { _, new in new })

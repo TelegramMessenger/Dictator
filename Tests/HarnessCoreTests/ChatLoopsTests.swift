@@ -156,6 +156,24 @@ final class ChatLoopsTests: XCTestCase {
         XCTAssertEqual(everyMinute.nextRun, minute.clock.addingTimeInterval(60), "one-minute loops get no jitter")
     }
 
+    func testFixedLoopSkipsIntervalsMissedDuringARun() throws {
+        let bench = Bench()
+        let start = bench.clock
+        _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "Check progress", interval: 60).get()
+        bench.during = { [unowned bench] _, _ in bench.advance(150) }
+        bench.loops.tick()
+        bench.during = nil
+        let stored = try XCTUnwrap(bench.loops.all.first)
+        XCTAssertEqual(stored.lastRun, start)
+        XCTAssertEqual(stored.scheduled, start.addingTimeInterval(180))
+        XCTAssertEqual(stored.nextRun, stored.scheduled)
+        bench.loops.tick()
+        XCTAssertEqual(bench.prompts.count, 1)
+        bench.advance(30)
+        bench.loops.tick()
+        XCTAssertEqual(bench.prompts.count, 2)
+    }
+
     func testASelfPacedLoopFollowsLoopNextAndEndsAfterTheFallback() throws {
         let bench = Bench()
         _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "watch CI", interval: nil).get()
@@ -191,6 +209,54 @@ final class ChatLoopsTests: XCTestCase {
         stopping.loops.tick()
         XCTAssertTrue(stopping.loops.all.isEmpty)
         XCTAssertEqual(stopping.posts.last?.text, "🔁 Loop #1 is done: it shipped")
+    }
+
+    func testSelfPacedDelayStartsWhenTheNextRunIsRequested() throws {
+        let bench = Bench()
+        _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "Check progress", interval: nil).get()
+        bench.during = { [unowned bench] loops, _ in
+            bench.advance(90)
+            let result = loops.next(session: "42", delay: 60, reason: "In progress", stop: false, quiet: false)
+            XCTAssertNil(result.failureMessage)
+            bench.advance(10)
+        }
+        bench.loops.tick()
+        bench.during = nil
+        let stored = try XCTUnwrap(bench.loops.all.first)
+        XCTAssertEqual(stored.nextRun, bench.clock.addingTimeInterval(50))
+        bench.advance(49)
+        bench.loops.tick()
+        XCTAssertEqual(bench.prompts.count, 1)
+        bench.advance(1)
+        bench.loops.tick()
+        XCTAssertEqual(bench.prompts.count, 2)
+    }
+
+    func testRejectedLoopNextCannotReplaceAnAcceptedDecision() throws {
+        let bench = Bench()
+        _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "Check progress", interval: nil).get()
+        bench.during = { loops, _ in
+            XCTAssertNil(loops.next(session: "42", delay: 300, reason: "Waiting", stop: false, quiet: false).failureMessage)
+            XCTAssertNotNil(loops.next(session: "42", delay: nil, reason: nil, stop: false, quiet: true).failureMessage)
+        }
+        bench.loops.tick()
+        let stored = try XCTUnwrap(bench.loops.all.first)
+        XCTAssertEqual(stored.nextRun, bench.clock.addingTimeInterval(300))
+        XCTAssertEqual(stored.reason, "Waiting")
+        XCTAssertFalse(stored.fallback)
+        XCTAssertEqual(bench.posts.count, 1)
+    }
+
+    func testSlowRunsKeepTheFullRetryAndFallbackDelays() throws {
+        let bench = Bench()
+        _ = try bench.loops.start(chat: "42", agent: nil, session: "42", prompt: "Check progress", interval: nil).get()
+        bench.during = { [unowned bench] _, _ in bench.advance(150) }
+        bench.replies = [.failure(HarnessFailure("restarting", retryable: true)), .success("news")]
+        bench.loops.tick()
+        XCTAssertEqual(bench.loops.all.first?.nextRun, bench.clock.addingTimeInterval(ChatLoops.restartRetryDelay))
+        bench.advance(ChatLoops.restartRetryDelay)
+        bench.loops.tick()
+        XCTAssertEqual(bench.loops.all.first?.nextRun, bench.clock.addingTimeInterval(ChatLoops.fallbackDelay))
     }
 
     func testQuietRunsAreNotPostedButCounted() throws {
@@ -314,6 +380,52 @@ final class ChatLoopsTests: XCTestCase {
         XCTAssertEqual(loops.sleepAfterTick(), ChatLoops.tickInterval)
         loops.tick()
         XCTAssertTrue(loops.isRunning(second.id))
+    }
+
+    func testAnUnsavedLoopNeverStarts() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("loops.json")
+        let bench = Bench(url: url)
+        var changes = 0
+        bench.loops.onChange = { changes += 1 }
+        let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil))
+        server.loops = bench.loops
+        XCTAssertEqual(server.command("/loop 5m check", chat: "42"), CoreL10n.tr("chatLoops.startNotSaved"))
+        bench.loops.tick()
+        XCTAssertTrue(bench.prompts.isEmpty)
+        XCTAssertTrue(bench.loops.all.isEmpty)
+        XCTAssertEqual(changes, 0)
+
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        _ = server.command("/loop 5m check", chat: "42")
+        XCTAssertEqual(Bench(url: url).loops.all.map(\.prompt), ["check"])
+        bench.loops.tick()
+        XCTAssertEqual(bench.prompts.count, 1)
+    }
+
+    func testAStopStaysEffectiveWhileSavingIsRetried() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("loops.json")
+        let saved = directory.appendingPathComponent("saved.json")
+        let bench = Bench(url: url)
+        let server = ClientServer(socketURL: directory.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil))
+        server.loops = bench.loops
+        _ = server.command("/loop watch", chat: "42")
+        _ = server.command("/loop 5m other", chat: "43")
+        bench.busy.insert("43")
+        try FileManager.default.moveItem(at: url, to: saved)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        XCTAssertEqual(server.command("/loop stop", chat: "42"), CoreL10n.tr("chatLoops.stopNotSaved"))
+        bench.loops.tick()
+        XCTAssertTrue(bench.prompts.isEmpty)
+        XCTAssertEqual(bench.loops.all.map(\.chat), ["43"])
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: saved, to: url)
+        bench.loops.tick()
+        XCTAssertEqual(Bench(url: url).loops.all.map(\.chat), ["43"])
     }
 
     func testLoopsSurviveARestartAndRespectLimits() throws {

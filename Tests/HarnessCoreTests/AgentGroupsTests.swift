@@ -118,6 +118,28 @@ final class AgentGroupsStoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
 
+    func testVoiceAndStandaloneTranscriptionRoutes() throws {
+        let agents = try agents(1)
+        let journal = Journal(url: nil)
+        let groups = AgentGroups(url: nil, journal: journal, agents: agents)
+        let group = try groups.create(name: "Team", members: agents.all.map(\.id)).get()
+        var hooks = ClientHooks(link: { nil }, transcribe: { _, _ in .success(HarnessTranscript(text: "clip", language: "en")) })
+        let audio = Data([1, 2, 3])
+        hooks.transcribeVoiceMessage = { bytes, languages in
+            XCTAssertEqual(bytes, audio)
+            XCTAssertEqual(languages, ["en", "it"])
+            return .failure(HarnessFailure("voice message"))
+        }
+        let server = ClientServer(socketURL: FileManager.default.temporaryDirectory.appendingPathComponent("unused.sock"), hooks: hooks, journal: journal, agents: agents, groups: groups)
+        let body: [String: Any] = ["chat": "7", "group": group.id, "audio": audio.base64EncodedString(), "languages": ["en", "it"]]
+        for path in ["/v1/message", "/v1/groups/message"] {
+            let response = groupsRequest(server, "POST", path, body)
+            XCTAssertEqual(response.status, 422)
+            XCTAssertEqual(response.json["error"] as? String, "voice message")
+        }
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/transcribe", body).json["text"] as? String, "clip")
+    }
+
     func testRoutesForGroupsProfilesAndRoutines() throws {
         let agents = try agents(3)
         let groups = AgentGroups(url: nil, journal: Journal(url: nil), agents: agents)
@@ -134,6 +156,8 @@ final class AgentGroupsStoreTests: XCTestCase {
         let id = try XCTUnwrap(group["id"] as? Int)
         XCTAssertEqual(group["summary"] as? Bool, true)
         XCTAssertEqual(groupsRequest(server, "POST", "/v1/groups", ["name": "Bad", "members": [42]]).status, 422)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/groups", ["id": id, "members": ["Agent"]]).status, 422)
+        XCTAssertEqual(groups.group(id)?.members, [2, 1])
         XCTAssertEqual(groupsRequest(server, "POST", "/v1/groups", ["name": "Bad", "members": [1], "avatar": ["emoji": "xy"]]).status, 422)
         XCTAssertEqual(groupsRequest(server, "POST", "/v1/groups", ["id": 99, "name": "Nope"]).status, 422)
         let renamed = groupsRequest(server, "POST", "/v1/groups", ["id": id, "members": [3, 2, 1]])
@@ -194,6 +218,57 @@ final class AgentGroupsStoreTests: XCTestCase {
 }
 
 final class AgentRemovalCascadeTests: XCTestCase {
+    func testFailedRemovalKeepsTheAgentAndItsRoutinesUntilRetry() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let url = root.appendingPathComponent("agents.json")
+        let journal = Journal(url: nil)
+        let agents = CustomAgents(url: url, journal: journal)
+        let agent = try agents.create(name: "Planner", instructions: "Plan trips.").get()
+        let groups = AgentGroups(url: nil, journal: journal, agents: agents)
+        let group = try groups.create(name: "Trips", members: [agent.id]).get()
+        let automations = Automations(url: nil, journal: journal, readMessages: { _, _ in .success(("Chat", [])) }, run: { _, _ in .success("") }, deliver: { _ in true })
+        let hooks = AppHooks(url: nil, journal: journal)
+        _ = try automations.schedule(title: "Plan", prompt: "Plan", at: nil, inMinutes: 5, everyMinutes: nil, reportTo: "42", agent: agent.id).get()
+        _ = try hooks.create(event: "before_send", instructions: "Review", title: nil, agent: agent.id, chats: nil).get()
+        let server = ClientServer(socketURL: root.appendingPathComponent("unused.sock"), hooks: ClientHooks(link: { nil }), journal: journal, automations: automations, agents: agents, groups: groups)
+        server.appHooks = hooks
+        let handler = TaskToolHandler(tasks: nil, automations: automations, agents: agents, appHooks: hooks, groups: groups, account: { _ in "42" })
+        let saved = root.appendingPathComponent("saved.json")
+        try files.moveItem(at: url, to: saved)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        var changes = 0
+        agents.onChange = { changes += 1 }
+
+        let request = try JSONSerialization.data(withJSONObject: ["agent": agent.id])
+        let edit = groupsRequest(server, "POST", "/v1/agents", ["id": agent.id, "name": "Other"])
+        XCTAssertEqual(edit.status, 500)
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/agents", ["name": ""]).status, 422)
+        let tool = handler.call("remove_agent", body: request).body
+        XCTAssertEqual(tool["ok"] as? Bool, false)
+        XCTAssertEqual(try XCTUnwrap(tool["error"] as? String), edit.json["error"] as? String)
+        let failed = groupsRequest(server, "POST", "/v1/agents/remove", ["id": agent.id])
+        XCTAssertEqual(failed.status, 500)
+        XCTAssertEqual(failed.json["error"] as? String, edit.json["error"] as? String)
+        XCTAssertFalse(failed.body.contains(root.lastPathComponent))
+        XCTAssertEqual(changes, 0)
+        XCTAssertEqual(agents.all, [agent])
+        XCTAssertEqual(groups.group(group.id)?.members, [agent.id])
+        XCTAssertEqual(automations.all.map(\.agent), [agent.id])
+        XCTAssertEqual(hooks.all.map(\.agent), [agent.id])
+
+        try files.removeItem(at: url)
+        try files.moveItem(at: saved, to: url)
+        XCTAssertEqual(CustomAgents(url: url, journal: journal).all.map(\.id), [agent.id])
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/agents/remove", ["id": agent.id]).status, 200)
+        XCTAssertEqual(changes, 1)
+        XCTAssertTrue(CustomAgents(url: url, journal: journal).all.isEmpty)
+        XCTAssertTrue(groups.all.isEmpty)
+        XCTAssertTrue(automations.all.isEmpty)
+        XCTAssertTrue(hooks.all.isEmpty)
+    }
+
     func testRemovingAnAgentRemovesItsRoutinesAndTakesItOutOfGroups() throws {
         let agents = CustomAgents(url: nil, journal: Journal(url: nil))
         let kai = try agents.create(name: "Kai", instructions: "Trips.").get()
@@ -369,6 +444,54 @@ final class GroupToolsTests: XCTestCase {
         XCTAssertEqual(call(handler, "update_hook", ["id": hook.id, "chats": [String]()])["ok"] as? Bool, true)
         XCTAssertNil(hooks.all.first?.chats)
         XCTAssertEqual(hooks.all.first?.title, "Grammar")
+    }
+
+    func testAgentAndGroupEditsRejectAmbiguousShortNames() throws {
+        for names in [["East", "West"], ["West", "East"]] {
+            let journal = Journal(url: nil)
+            let agents = CustomAgents(url: nil, journal: journal)
+            let groups = AgentGroups(url: nil, journal: journal, agents: agents)
+            let handler = TaskToolHandler(tasks: nil, automations: nil, agents: agents, groups: groups, account: { _ in nil })
+            for name in names {
+                let agent = try agents.create(name: "\(name) editor", instructions: "Review.").get()
+                _ = try groups.create(name: "\(name) team", members: [agent.id]).get()
+            }
+            let originalAgents = agents.all
+            let originalGroups = groups.all
+            XCTAssertEqual(agents.find("editor"), originalAgents.first)
+            XCTAssertEqual(groups.find("team"), originalGroups.first)
+            XCTAssertEqual(call(handler, "update_agent", ["agent": "EDITOR", "instructions": "Rewrite."])["ok"] as? Bool, false)
+            XCTAssertEqual(call(handler, "update_group", ["group": "team", "discuss": true])["ok"] as? Bool, false)
+            XCTAssertEqual(call(handler, "update_group", ["group": "West team", "members": ["editor"]])["ok"] as? Bool, false)
+            let creation = call(handler, "create_group", ["name": "New", "members": ["editor"]])
+            XCTAssertEqual(creation["ok"] as? Bool, false)
+            XCTAssertTrue((creation["error"] as? String)?.contains("list_agents") == true)
+            XCTAssertEqual(agents.all, originalAgents)
+            XCTAssertEqual(groups.all, originalGroups)
+            XCTAssertEqual(call(handler, "remove_group", ["group": " Team "])["ok"] as? Bool, false)
+            XCTAssertEqual(call(handler, "remove_agent", ["agent": "editor"])["ok"] as? Bool, false)
+            XCTAssertEqual(agents.all, originalAgents)
+            XCTAssertEqual(groups.all, originalGroups)
+        }
+    }
+
+    func testEditsPreferExactNamesAndKeepUniqueShortNamesAndIds() throws {
+        let journal = Journal(url: nil)
+        let agents = CustomAgents(url: nil, journal: journal)
+        let groups = AgentGroups(url: nil, journal: journal, agents: agents)
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: agents, groups: groups, account: { _ in nil })
+        let east = try agents.create(name: "East editor", instructions: "Review.").get()
+        let editor = try agents.create(name: "Editor", instructions: "Review.").get()
+        let team = try groups.create(name: "East team", members: [east.id]).get()
+        let exact = try groups.create(name: "Team", members: [east.id]).get()
+        XCTAssertEqual(call(handler, "update_group", ["group": "TEAM", "members": ["editor"]])["ok"] as? Bool, true)
+        XCTAssertEqual(groups.group(exact.id)?.members, [editor.id])
+        XCTAssertEqual(call(handler, "update_agent", ["agent": " east ", "instructions": "Rewrite."])["ok"] as? Bool, true)
+        XCTAssertEqual(agents.find(east.id)?.instructions, "Rewrite.")
+        XCTAssertEqual(call(handler, "remove_group", ["group": "#\(exact.id)"])["ok"] as? Bool, true)
+        XCTAssertEqual(call(handler, "remove_agent", ["agent": "\(editor.id)"])["ok"] as? Bool, true)
+        XCTAssertEqual(groups.all, [team])
+        XCTAssertEqual(agents.all.map(\.id), [east.id])
     }
 
     func testGroupToolsCreateListUpdateAndRemove() throws {

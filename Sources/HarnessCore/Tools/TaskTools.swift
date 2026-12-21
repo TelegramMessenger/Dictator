@@ -37,7 +37,7 @@ extension ToolCatalog {
         tool("mission_get", "A mission in full: goal, rules, contacts with status, offers and follow-ups, recent log and the safety rules to follow.", ["id": ["type": "integer"]], required: ["id"]),
         tool("mission_update", "Change a mission: status (done when the goal is reached and verified, needs_user when you are waiting on the user, cancelled), goal, rules, budget, autonomy or deadline, or add a note to its log (what you did, what was decided).",
              ["id": ["type": "integer"], "status": ["type": "string", "enum": Mission.Status.allCases.map(\.rawValue)], "note": ["type": "string"], "goal": ["type": "string"], "rules": ["type": "string"], "budget": ["type": "string"], "autonomy": ["type": "string", "enum": ["draft", "send"]], "deadline": ["type": "string", "description": "ISO 8601 with time zone."]], required: ["id"]),
-        tool("mission_contact", "Add or update a contact in a mission (a hotel, a host, a seller, an employee), found by name. Record each message you send with contacted, set when to follow up if they don't answer, and save offers and their status as they come in.",
+        tool("mission_contact", "Add or update a contact in a mission (a hotel, a host, a seller, an employee), found by name. Use a distinct name of up to \(Missions.maximumContactNameLength) characters per contact. Record each message you send with contacted, set when to follow up if they don't answer, and save offers and their status as they come in.",
              ["id": ["type": "integer", "description": "The mission id."], "name": ["type": "string"], "channel": ["type": "string", "description": "telegram, email, phone, website or other."], "address": ["type": "string", "description": "@username, chat id, email, phone or URL."], "status": ["type": "string", "enum": Missions.contactStatuses], "note": ["type": "string"], "offer": ["type": "string", "description": "Their offer in short: price, dates, conditions, deadline to accept."], "contacted": ["type": "boolean", "description": "true when you just sent them a message."], "follow_up_minutes": ["type": "integer", "description": "Wake me to follow up after this many minutes without an answer; 0 cancels. Typical: 1440 for businesses, 120 for staff."], "follow_up": ["type": "string", "description": "What to do at the follow-up."]], required: ["id", "name"]),
         tool("update_agent", "Rename a custom agent or change its instructions or speed.", ["agent": ["type": "string", "description": "The agent's name or id."], "name": ["type": "string"], "instructions": ["type": "string"], "speed": ["type": "string", "enum": ["auto", "fast", "deep"], "description": "fast: a quick, cheap model for simple jobs; deep: the main model thinking harder; auto (default): picked per message."]], required: ["agent"]),
         tool("remove_agent", "Delete a custom agent.", ["agent": ["type": "string", "description": "The agent's name or id."]], required: ["agent"]),
@@ -167,8 +167,11 @@ final class TaskToolHandler: ToolHandler {
             lazy var formatter = ISO8601DateFormatter()
             return .ok(["timers": timers.list(chat: chat).map { $0.json(using: formatter) }])
         default:
-            let cancelled = arguments.int("id").map { timers.cancel(id: $0, chat: chat) } ?? false
-            return cancelled ? .ok(["cancelled": true]) : .fail("no pending timer with that id in this chat")
+            switch timers.cancelPending(id: arguments.int("id"), chat: chat) {
+            case .cancelled: return .ok(["cancelled": true])
+            case .notFound: return .fail("no pending timer with that id in this chat")
+            case .saveFailed: return .fail("couldn't save the timer")
+            }
         }
     }
 
@@ -191,8 +194,9 @@ final class TaskToolHandler: ToolHandler {
         default:
             break
         }
-        guard let agent = agents.find(arguments["agent"]) else {
-            return .fail("no such agent; call list_agents")
+        let editing = tool == "update_agent" || tool == "remove_agent"
+        guard let agent = agents.find(arguments["agent"], requireUniqueName: editing) else {
+            return .fail(editing ? "expected one matching agent; use an id from list_agents" : "no such agent; call list_agents")
         }
         switch tool {
         case "ask_agent":
@@ -204,8 +208,14 @@ final class TaskToolHandler: ToolHandler {
                 ["agent": agent.json, "message": "Updated."]
             }
         default:
-            let removal = agents.remove(id: agent.id, automations: automations, appHooks: appHooks, groups: groups)
-            return .ok(["removed": agent.name, "automations": removal?.automations ?? 0, "hooks": removal?.hooks ?? 0, "groups": removal?.groups ?? [], "left_groups": removal?.left ?? []])
+            do {
+                guard let removal = try agents.removeWithCleanup(id: agent.id, automations: automations, appHooks: appHooks, groups: groups) else {
+                    return .fail("no such agent; call list_agents")
+                }
+                return .ok(["removed": removal.agent.name, "automations": removal.automations, "hooks": removal.hooks, "groups": removal.groups, "left_groups": removal.left])
+            } catch {
+                return .fail(CustomAgents.saveFailure.message)
+            }
         }
     }
 
@@ -554,12 +564,10 @@ final class TaskToolHandler: ToolHandler {
             }
             return respond(automations.update(id: id, title: arguments.optionalString("title"), instructions: arguments.optionalString("prompt") ?? arguments.optionalString("instructions"), everyMinutes: arguments.int("every_minutes"), at: at, chat: arguments.optionalString("chat")), "Updated.")
         case "remove_automation":
-            let removed = arguments.int("id").map { automations.remove(id: $0) } ?? false
-            return removed ? .ok(["removed": true]) : .fail("no automation with that id")
+            return .from(automations.apply(.remove, id: id)) { _ in ["removed": true] }
         default:
             let paused = arguments.bool("paused") ?? true
-            let done = arguments.int("id").map { automations.setPaused(id: $0, paused) } ?? false
-            return done ? .ok(["paused": paused]) : .fail("no automation with that id")
+            return .from(automations.apply(.setPaused(paused), id: id)) { _ in ["paused": paused] }
         }
     }
 }
@@ -707,8 +715,8 @@ extension TaskToolHandler {
         default:
             break
         }
-        guard let group = groups.find(arguments["group"]) else {
-            return .fail("no such group; call list_groups")
+        guard let group = groups.findForEdit(arguments["group"]) else {
+            return .fail("expected one matching group; use an id from list_groups")
         }
         if tool == "remove_group" {
             groups.remove(id: group.id)

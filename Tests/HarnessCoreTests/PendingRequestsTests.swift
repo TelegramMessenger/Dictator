@@ -99,6 +99,31 @@ final class PendingRequestsTests: XCTestCase {
         XCTAssertEqual(reloaded.claim()?.text, "deploy the site", "it waits for the host it started on")
     }
 
+    func testReplayStopsWhenTheBackendChangesDuringDelivery() throws {
+        let pending = PendingRequests(url: nil, journal: Journal(url: nil))
+        pending.backend = "remote"
+        let waiting = pending.add(chat: "second", key: "second", text: "remote request", remember: false)
+        pending.backend = nil
+        _ = pending.add(chat: "first", key: "first", text: "local request", remember: false)
+        let local = FakeHermes()
+        weak var worker: AgentLink?
+        do {
+            let link = AgentLink(apiKey: "", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: local.connect)
+            XCTAssertTrue(link.waitUntilReady(timeout: 5))
+            worker = link
+            pending.replay(link: link) { chat, _ in
+                XCTAssertEqual(chat, "first")
+                pending.backend = "remote"
+            }
+        }
+        XCTAssertTrue(waitFor(5) { worker == nil })
+        XCTAssertEqual(pending.backend, "remote")
+        let remaining = try XCTUnwrap(pending.all.first)
+        XCTAssertEqual(remaining.id, waiting)
+        XCTAssertEqual(remaining.attempts, 0)
+        XCTAssertEqual(pending.claim()?.id, waiting)
+    }
+
     func testAPendingMessageKeepsOnlyTheRecentChat() {
         let long = String(repeating: "a", count: AgentLink.historyLimit / 2 + 1)
         let history = [ChatTurn(role: "summary", text: "earlier"), ChatTurn(role: "user", text: "first " + long), ChatTurn(role: "assistant", text: long), ChatTurn(role: "user", text: "last")]
@@ -539,6 +564,21 @@ final class PendingRequestsTests: XCTestCase {
         XCTAssertFalse(link.wantsProbe)
         tasks.resumeInterrupted()
         XCTAssertTrue(waitFor(5) { tasks.task(id: task.id)?.status == .finished }, "the gateway came back on the same VM: the watchdog's resume picks the task up without a reboot")
+    }
+
+    func testRestartLeavesTrackedCommandsWithTheirOriginalRunner() throws {
+        let hermes = FakeHermes()
+        let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        XCTAssertTrue(link.waitUntilReady(timeout: 5))
+        let tasks = BackgroundTasks(journal: Journal(url: nil), link: { link }, isAppConnected: { true }, deliver: { _ in true })
+        var stops = 0
+        let command = tasks.track(title: "Check", prompt: "Check progress", chat: "42", source: "Team", session: "command", stop: { stops += 1 })
+        tasks.prepareForRestart()
+        XCTAssertFalse(tasks.hasInterrupted)
+        tasks.resumeInterrupted()
+        XCTAssertEqual(tasks.task(id: command.id)?.attempts, 1)
+        XCTAssertEqual(try tasks.stop(id: command.id).get().status, .stopped)
+        XCTAssertEqual(stops, 1)
     }
 
     func testAStopDoesNotWaitForTelegramToTakeTheRestartNotes() throws {

@@ -32,6 +32,19 @@ public enum WhisperModel: String, CaseIterable, Sendable {
     case turbo = "large-v3-turbo"
     case large = "large-v3"
 
+    var timeoutMultiplier: TimeInterval {
+        switch self {
+        case .tiny, .base: return 1
+        case .small: return 2
+        case .medium, .turbo: return 3
+        case .large: return 4
+        }
+    }
+
+    var voiceMessageTimeout: TimeInterval {
+        min(180 * timeoutMultiplier, 540)
+    }
+
     public var modelMB: Int {
         switch self {
         case .tiny: return 78

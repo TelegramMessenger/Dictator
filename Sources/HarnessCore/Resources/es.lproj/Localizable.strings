@@ -102,6 +102,8 @@
 "chatGoals.used.the.budget.while.background.work.was.still" = "Se agotó el tiempo de %1$@ mientras seguía el trabajo de fondo.";
 "chatGoals.value" = "%1$@ · %2$@";
 "chatGoals.write.the.time.like.time.90m.2h.or" = "Indica el tiempo como --time 90m, 2h o 1d.";
+"chatLoops.startNotSaved" = "No se pudo guardar el bucle y no se inició. Vuelve a intentarlo.";
+"chatLoops.stopNotSaved" = "Se detuvo la ejecución por ahora. No se pudo guardar el cambio, así que el bucle podría volver a ejecutarse tras reiniciar. Dictator volverá a intentar guardarlo.";
 "chatLoops.loop.ended.its.agent.was.removed" = "🔁 Bucle #%1$@ terminado: agente eliminado.";
 "chatLoops.loop.ended.loops.run.for.7.days.at" = "Bucle #%1$@ terminado: duran hasta 7 días. Usa /loop si aún lo necesitas.";
 "chatLoops.loop.ended.the.agent.didn.t.choose.when" = "Bucle #%1$@ terminado: el agente no eligió cuándo repetir.";
@@ -502,6 +504,8 @@
 "miniApp.publish.noCode" = "sin código, solo el cargador de la página";
 "miniApp.migrate.title" = "¿Cambiar las tablas de datos de tu bot?";
 "miniApp.migrate.text" = "Publicar esta actualización de la Mini App de %1$@ en %2$@ cambia sus tablas de datos: %3$@. Lo que contienen esas tablas y columnas se borra para siempre.";
+"usageLog.enableFailed" = "No se pudo guardar el ajuste para activar el aprendizaje basado en el uso. Inténtalo de nuevo.";
+"usageLog.disableFailed" = "El aprendizaje basado en el uso se ha detenido por ahora. El registro y el ajuste podrían restaurarse al reiniciar. Intenta desactivarlo de nuevo.";
 "vm.memory.name" = "Memoria profunda";
 "vm.speech.name" = "Respuestas de voz";
 "vm.office.name" = "Ofimática";
@@ -1429,6 +1433,7 @@
 "phone.pasteKey" = "Pega la clave API de %1$@.";
 "phone.saveKey" = "No se pudo guardar la clave en el llavero: %1$@";
 "phone.connectionChanged" = "La conexión de Llamadas telefónicas cambió antes de iniciar la llamada. Inicia una nueva llamada para volver a intentarlo.";
+"phone.settingsSaveFailed" = "No se pudieron guardar los ajustes de llamadas telefónicas. Se mantienen los ajustes anteriores.";
 "phone.notSetup" = "Las llamadas no están configuradas.";
 "phone.setupKey" = "Las llamadas no están configuradas. Pide añadir una clave API de %1$@ en Dictator → Plugins → Llamadas.";
 "phone.goal" = "Indica el objetivo de la llamada.";
@@ -1607,6 +1612,7 @@
 "diagnostic.fileTransfer.unreadable" = "no se pudo leer el archivo transferido";
 "diagnostic.ChatTimers.couldn.t.save.the.timer" = "no se pudo guardar el temporizador";
 "diagnostic.Automations.couldn.t.save.the.automation" = "no se pudo guardar la automatización";
+"diagnostic.UserMemory.saveFailed" = "No se pudieron guardar los cambios en la memoria. Inténtalo de nuevo.";
 "diagnostic.UserMemory.memory.was.cleared.during.the.review" = "la memoria se borró durante la revisión";
 "diagnostic.fileTransfer.not.passed" = "no se pudo pasar el archivo transferido";
 "diagnostic.fileTransfer.damaged" = "el archivo transferido no llegó íntegro";
@@ -1716,6 +1722,7 @@
 "diagnostic.automations.agent.was.removed" = "Se eliminó el agente n.º %1$@";
 "diagnostic.backgroundTasks.interrupted.by.restarts.times.start.it.again.if.it.is.still.needed" = "Interrupciones por reinicios: %1$@. Inicia la tarea de nuevo si aún la necesitas.";
 "diagnostic.backgroundTasks.background.task.failed" = "**La tarea en segundo plano falló:** %1$@\n\n%2$@";
+"diagnostic.backgroundTasks.couldn.t.save.the.background.task" = "No se pudo guardar la tarea en segundo plano";
 "diagnostic.backgroundTasks.no.background.task" = "No existe la tarea en segundo plano n.º %1$@";
 "diagnostic.backgroundTasks.background.task.is.still.running" = "La tarea en segundo plano n.º %1$@ sigue en curso";
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "El agente %1$@ al que se delegó esta tarea ya no existe. Iníciala con otro agente";
@@ -1756,9 +1763,11 @@
 "diagnostic.missions.autonomy.is.draft.or.send" = "La autonomía debe ser draft o send";
 "diagnostic.missions.goal.changed" = "Objetivo cambiado";
 "diagnostic.missions.name.is.required" = "Indica un nombre";
+"diagnostic.missions.contactNameLength" = "Usa un nombre de contacto único de hasta %1$@ caracteres.";
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes: de 0 (cancelar) a 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "Máximo de contactos por misión: %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "No existe esa misión; ejecuta mission_list";
+"diagnostic.missions.saveFailed" = "No se pudo guardar la misión. Los recordatorios anteriores siguen sin cambios.";
 "diagnostic.missions.the.mission.s.deadline.has.passed" = "El plazo de la misión ha vencido.";
 "diagnostic.missions.follow.ups.paused.after.failed.tries" = "Seguimientos en pausa. Intentos fallidos: %1$@. %2$@";
 "diagnostic.harness+Credentials.choose.a.provider" = "Elige un proveedor: %1$@.";
@@ -1772,6 +1781,7 @@
 "diagnostic.harness+Credentials.provider.changed.reopen.the.model.menu.and.try.again" = "El proveedor cambió. Abre de nuevo el menú de modelos e inténtalo otra vez.";
 "diagnostic.harness+Credentials.unknown.provider" = "Proveedor desconocido: %1$@";
 "diagnostic.harness+Credentials.is.in.use.switch.to.another.account.first" = "%1$@ está en uso. Cambia a otra cuenta primero.";
+"diagnostic.harness+Credentials.could.not.delete.key" = "macOS no permitió que Dictator eliminara la clave de %1$@ (%2$@). En Acceso a Llaveros, elimina el elemento «%3$@» de «org.telegram.agent-harness» y vuelve a intentarlo.";
 "diagnostic.imageStore.checksum.mismatch.for" = "La suma de comprobación de %1$@ no coincide";
 "diagnostic.imageStore.disk.raw.is.missing.from.the.image.archive" = "El archivo de imagen no contiene disk.raw";
 "diagnostic.imageStore.sha512sums.is.not.text" = "SHA512SUMS no es un archivo de texto";
@@ -1830,7 +1840,7 @@
 "diagnostic.AgentAvatar.avatar.must.be.emoji.palette.shape" = "El avatar debe ser {\"emoji\", \"palette\", \"shape\"}";
 "diagnostic.AgentAvatar.the.avatar.needs.exactly.one.emoji" = "El avatar necesita un solo emoji";
 "diagnostic.AgentGroups.members.must.be.a.list.of.agent.ids" = "members debe ser una lista de identificadores de agentes";
-"diagnostic.AgentGroups.there.is.no.agent.see.list.agents" = "No existe el agente %1$@; consulta list_agents";
+"diagnostic.AgentGroups.single.member.match" = "Se esperaba un solo agente para «%1$@». Usa un ID de list_agents.";
 "diagnostic.AgentGroups.a.group.needs.at.least.one.agent" = "El grupo necesita al menos un agente";
 "diagnostic.AgentGroups.a.group.has.at.most.agents" = "Máximo de agentes por grupo: %1$@";
 "diagnostic.AgentGroups.an.agent.can.be.in.a.group.only.once" = "Cada agente solo puede aparecer una vez en el grupo";
@@ -1873,6 +1883,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "No se puede cambiar el modo de bloqueo aquí";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "Los mensajes de voz necesitan el plugin Whisper.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "El modelo no proporcionó un título";
+"diagnostic.CustomAgents.saveFailed" = "No se pudieron guardar los cambios del agente. Inténtalo de nuevo.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "Indica un nombre para el agente";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "Describe en las instrucciones qué hace el agente";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "Longitud máxima de las instrucciones: %1$@ caracteres";
@@ -1973,6 +1984,11 @@
 "diagnostic.PhoneCalls.unknown.phone.call.provider" = "Proveedor de llamadas desconocido %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "Solicitud de Speko no válida";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko no devolvió un identificador de sesión: %1$@";
+"diagnostic.Plugins.packages.unknown.argument" = "install_packages solo admite los argumentos apt y pip. No se admite %1$@";
+"diagnostic.Plugins.packages.list" = "%1$@ debe ser una lista de nombres de paquetes";
+"diagnostic.Plugins.packages.limit" = "indica de 1 a %1$@ nombres de paquetes en apt, en pip o en ambos";
+"diagnostic.Plugins.packages.invalid.name" = "«%1$@» no es un nombre de paquete válido";
+"diagnostic.Plugins.packages.too.long" = "la lista de paquetes es demasiado larga para mostrarla completa. Instala menos paquetes a la vez";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "El mensaje de voz está vacío o es demasiado largo.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper aún no está en ejecución en la MV.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "No se pudo enviar el audio a Whisper.";
@@ -2019,6 +2035,7 @@
 "diagnostic.Uploads.files.must.be.a.list.of.at.most.name.mime.type.data.objects" = "files debe ser una lista de hasta %1$@ objetos {name, mime_type, data}";
 "diagnostic.Uploads.file.data.must.be.base64" = "Los datos del archivo deben estar en base64";
 "diagnostic.Uploads.attachments.are.at.most.40.mb.per.message" = "Los adjuntos no pueden superar los 40 MB por mensaje.";
+"diagnostic.UserMemory.full" = "La memoria está llena. Elimina un elemento y vuelve a intentarlo.";
 "diagnostic.UserMemory.no.memory.call.recall.or.list.memory" = "No existe el recuerdo n.º %1$@; ejecuta recall o list_memory";
 "diagnostic.server" = "el servidor";
 "diagnostic.server.this" = "este servidor";
@@ -2062,6 +2079,12 @@
 "diagnostic.install.voices" = "descargando voces en inglés y ruso";
 "diagnostic.install.libreOffice" = "instalando LibreOffice";
 "diagnostic.install.missing" = "no se pudo instalar%1$@";
+"diagnostic.install.package.error" = "no se pudo instalar %1$@: %2$@";
+"diagnostic.install.apt.failed" = "falló la instalación con apt";
+"diagnostic.install.pip.failed" = "falló la instalación con pip";
+"diagnostic.install.npm.prefix" = "no se pudo configurar el prefijo de npm";
+"diagnostic.install.embedding.model" = "comprobando el modelo de vectores";
+"diagnostic.install.speech.model" = "comprobando el modelo de reconocimiento de voz";
 "diagnostic.install.conversion" = "probando una conversión";
 "diagnostic.install.devtools" = "instalando herramientas de desarrollo";
 "diagnostic.install.chromium" = "instalando Chromium y Playwright";

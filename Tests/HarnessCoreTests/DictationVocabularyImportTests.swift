@@ -121,6 +121,17 @@ final class DictationVocabularyImportTests: XCTestCase {
         )
     }
 
+    func testCheckingHintsKeepsEarlierWarningsButRejectsNewOnes() throws {
+        let terms = [own("Ticket #1", heard: ["ticket one"])]
+        let invalid = terms + [own(" ")]
+        for existing in [terms, invalid] {
+            let added = try XCTUnwrap(DictationVocabularyImport.validatedAddition(found(["Fresh"]), to: existing))
+            XCTAssertEqual(added.last?.written, "Fresh")
+            XCTAssertEqual(DictationVocabulary.rejectedLines(in: added), DictationVocabulary.rejectedLines(in: existing))
+            XCTAssertNil(DictationVocabularyImport.validatedAddition(found(["open ticket one"]), to: existing))
+        }
+    }
+
     func testAddingNeverExceedsWhatFits() throws {
         let existing = (0 ..< 299).map { own("existing\($0)") }
         let shown = DictationVocabularyImport.candidates(found(["Alpha", "Beta", "Gamma"]), existing: existing)

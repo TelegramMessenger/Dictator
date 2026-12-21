@@ -56,6 +56,18 @@ final class DictationLiveEditTests: XCTestCase {
         )
     }
 
+    func testRevisionsKeepTheExactUnitsAlreadyTyped() {
+        var edit = DictationLiveEdit()
+        var field = ""
+        for text in ["Cafe\u{301}", "Café now", "Café later", "Ok café later", "Ok cafe\u{301} later", ""] {
+            for step in edit.plan(text) {
+                field = DictationLiveEdit.applying(step, to: field)
+            }
+            XCTAssertEqual(field, text)
+            XCTAssertTrue(edit.region.utf16.elementsEqual(field.utf16))
+        }
+    }
+
     func testEveryPlannedStepTurnsTheOldTextIntoTheNewOne() {
         let texts = ["", "a", "Hello", "Hello world", "Hello word", "Help, world!", "Привет мир", "Привет, мир!", "x 👋 y", "x 👍 y", "Hello", ""]
         var edit = DictationLiveEdit()

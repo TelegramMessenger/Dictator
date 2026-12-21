@@ -54,8 +54,13 @@ extension HarnessController {
     }
 
     func setLearnUsage(_ enabled: Bool) {
-        harness?.appUsage.setEnabled(enabled)
+        guard let harness else { return }
+        let result = harness.appUsage.setEnabled(enabled)
         refreshMemory()
+        if case let .failure(error) = result {
+            message = error.localizedMessage
+            return
+        }
         message = enabled ? L10n.tr("harnessController.Memory.the.agent.will.learn.your.routines.from.which") : L10n.tr("harnessController.Memory.stopped.learning.from.app.usage.and.deleted.the")
     }
 
@@ -108,16 +113,25 @@ extension HarnessController {
 
     func forgetMemory(_ id: Int) {
         guard let harness else { return }
-        harness.memory.forget(id: id)
-        harness.deepMemory.scheduleSync(memory: harness.memory, usage: nil)
+        switch harness.memory.forgetItem(id: id) {
+        case .success(true):
+            harness.deepMemory.scheduleSync(memory: harness.memory, usage: nil)
+        case .success(false):
+            break
+        case let .failure(error):
+            message = error.localizedMessage
+        }
         refreshMemory()
     }
 
     func clearMemory() {
         guard let harness, !clearingMemory else { return }
+        if case let .failure(error) = harness.memory.clear() {
+            message = error.localizedMessage
+            return
+        }
         memoryClearGeneration &+= 1
         clearingMemory = harness.deepMemory.isInstalled && harness.isRunning
-        harness.memory.clear()
         harness.appUsage.clearEvents()
         learnedFacts = []
         learnedError = nil

@@ -117,12 +117,14 @@ public struct Mission: Codable, Equatable {
 public final class Missions {
     public static let maximumOpen = 20
     public static let maximumContacts = 40
+    public static let maximumContactNameLength = 80
     public static let maximumEvents = 200
     public static let shownEvents = 30
     public static let maximumFollowUps = 3
     public static let maximumFailedWakes = 3
     public static let wakeRetryDelay: TimeInterval = 30 * 60
     public static let tickInterval: TimeInterval = 30
+    private static let saveFailure = HarnessFailure("Couldn't save the mission. Existing reminders are unchanged.")
     public static let kinds = ["outreach", "booking", "staff", "purchase", "other"]
     public static let answeredStatuses: Set<String> = ["replied", "offer", "negotiating", "accepted", "declined", "booked", "acknowledged", "in_progress", "reported", "done"]
     public static let contactStatuses = ["new", "contacted", "replied", "offer", "negotiating", "accepted", "declined", "booked", "assigned", "acknowledged", "in_progress", "reported", "done", "overdue", "no_answer"]
@@ -194,7 +196,11 @@ public final class Missions {
         let date = now()
         let mission = Mission(id: ids.take(after: items.map(\.id)), title: title, goal: goal, kind: kind, status: .active, autonomy: autonomy, rules: Missions.clean(rules), budget: Missions.clean(budget), deadline: deadline, chat: chat, agent: agent, contacts: [], events: [Mission.Event(at: date, text: "Created: \(goal.prefix(200))")], created: date, updated: date)
         items.append(mission)
-        saveLocked()
+        guard saveLocked() else {
+            items.removeLast()
+            lock.unlock()
+            return .failure(Missions.saveFailure)
+        }
         lock.unlock()
         journal.log("missions", "#\(mission.id) created: \(title)")
         onChange?()
@@ -282,6 +288,9 @@ public final class Missions {
         guard !name.isEmpty else {
             return .failure(HarnessFailure("name is required"))
         }
+        guard name.count <= Missions.maximumContactNameLength else {
+            return .failure(HarnessFailure("Use a unique contact name of at most \(Missions.maximumContactNameLength) characters."))
+        }
         let status = change.status.map { $0.lowercased().replacingOccurrences(of: " ", with: "_") }
         if let status, !status.isEmpty, !Missions.contactStatuses.contains(status) {
             return .failure(HarnessFailure("status is one of \(Missions.contactStatuses.joined(separator: ", "))"))
@@ -297,7 +306,7 @@ public final class Missions {
                 guard mission.contacts.count < Missions.maximumContacts else {
                     return HarnessFailure("a mission holds at most \(Missions.maximumContacts) contacts")
                 }
-                mission.contacts.append(.init(id: (mission.contacts.map(\.id).max() ?? 0) + 1, name: String(name.prefix(80)), status: "new"))
+                mission.contacts.append(.init(id: (mission.contacts.map(\.id).max() ?? 0) + 1, name: name, status: "new"))
                 index = mission.contacts.count - 1
                 mission.events.append(.init(at: date, text: "Added \(name)"))
             }
@@ -348,17 +357,16 @@ public final class Missions {
 
     public func remove(_ id: Int) -> Bool {
         lock.lock()
-        let count = items.count
+        let previous = items
         items.removeAll { $0.id == id }
-        let removed = items.count != count
-        if removed {
-            saveLocked()
+        guard items.count != previous.count, saveLocked() else {
+            items = previous
+            lock.unlock()
+            return false
         }
         lock.unlock()
-        if removed {
-            onChange?()
-        }
-        return removed
+        onChange?()
+        return true
     }
 
     private func modify(_ id: Int, _ apply: (inout Mission, Date) -> HarnessFailure?) -> Result<Mission, HarnessFailure> {
@@ -373,8 +381,13 @@ public final class Missions {
             lock.unlock()
             return .failure(failure)
         }
+        let previous = items
         recordUpdateLocked(&mission, at: index, date: date)
-        saveLocked()
+        guard saveLocked() else {
+            items = previous
+            lock.unlock()
+            return .failure(Missions.saveFailure)
+        }
         lock.unlock()
         onChange?()
         return .success(mission)
@@ -467,12 +480,12 @@ public final class Missions {
 
     private func settle(_ due: Due, failed: Bool, note: (Int) -> String?) -> Int {
         lock.lock()
-        guard let index = items.firstIndex(where: { $0.id == due.mission.id }) else {
+        guard let index = items.firstIndex(where: { $0.id == due.mission.id }), !failed || items[index].status.isOpen else {
             lock.unlock()
             return 0
         }
         let failures = failed ? (items[index].failedWakes ?? 0) + 1 : 0
-        items[index].failedWakes = failures == 0 ? nil : failures
+        var matched = false
         let retryAt = failed && failures < Missions.maximumFailedWakes ? now().addingTimeInterval(Missions.wakeRetryDelay) : nil
         for contact in due.contacts {
             guard let position = items[index].contacts.firstIndex(where: { $0.id == contact.id }) else {
@@ -484,9 +497,11 @@ public final class Missions {
             guard items[index].contacts[position].followUpAt == contact.followUpAt else {
                 continue
             }
+            matched = true
             items[index].contacts[position].followUpAt = failed ? retryAt : nil
         }
         if due.deadlinePassed, items[index].deadline == due.mission.deadline {
+            matched = true
             if let retryAt {
                 items[index].deadlineRetryAt = retryAt
             } else {
@@ -494,6 +509,11 @@ public final class Missions {
                 items[index].deadlineRetryAt = nil
             }
         }
+        if failed && !matched {
+            lock.unlock()
+            return 0
+        }
+        items[index].failedWakes = failures == 0 ? nil : failures
         let event = Missions.clean(note(failures))
         if let event {
             let date = now()
@@ -501,7 +521,7 @@ public final class Missions {
             mission.events.append(.init(at: date, text: event))
             recordUpdateLocked(&mission, at: index, date: date)
         }
-        saveLocked(attempts: event == nil ? 1 : 2)
+        _ = saveLocked(attempts: event == nil ? 1 : 2)
         lock.unlock()
         if event != nil {
             onChange?()
@@ -533,6 +553,9 @@ public final class Missions {
             let failures = settle(due, failed: true) { count in
                 count >= Missions.maximumFailedWakes ? "Follow-ups paused after \(count) failed tries: \(error.message.prefix(200))" : nil
             }
+            guard failures > 0 else {
+                return
+            }
             journal.log("missions", "#\(mission.id) couldn't wake (\(failures) of \(Missions.maximumFailedWakes)): \(error.message)")
             if failures >= Missions.maximumFailedWakes {
                 text = CoreL10n.tr("notice.follow.ups.keep.failing.so.they.re.paused.ask.me", CoreL10n.argument(mission.title), CoreL10n.argument(error.localizedMessage))
@@ -547,18 +570,19 @@ public final class Missions {
         }
     }
 
-    private func saveLocked(attempts: Int = 1) {
+    private func saveLocked(attempts: Int = 1) -> Bool {
         guard let url else {
-            return
+            return true
         }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(items) else { return }
+        guard let data = try? encoder.encode(items) else { return false }
         for _ in 0 ..< attempts {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             if (try? data.write(to: url, options: .atomic)) != nil {
-                break
+                return true
             }
         }
+        return false
     }
 }

@@ -258,6 +258,7 @@
 "dictationPage.vocabulary.import.not.a.term" = "شبیه یک اصطلاح نیست";
 "dictationPage.vocabulary.import.skipped" = "از قبل در واژگان: %1$d. نامناسب: %2$d.";
 "dictationPage.vocabulary.import.summary" = "%1$d از %2$d انتخاب‌شده";
+"dictationPage.vocabulary.save.failed" = "ذخیرهٔ واژگان ممکن نشد.";
 "dictationPage.vocabulary.format" = "هر مورد در یک خط: «شنیده‌شده → نوشته‌شده» یا فقط یک واژه. خط جدید: Shift+Return.";
 "dictationPage.vocabulary.rejected" = "اعمال نمی‌شود: %@";
 "dictationPage.vocabulary.about" = "واژه‌ها و نام‌هایی که گفتارنویسی باید درست بنویسد.";

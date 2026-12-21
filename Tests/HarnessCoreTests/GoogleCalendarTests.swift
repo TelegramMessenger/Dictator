@@ -176,6 +176,20 @@ final class GoogleCalendarTests: XCTestCase {
         XCTAssertTrue(f.confirmations.isEmpty)
     }
 
+    func testCalendarDatesAreCheckedBeforeApplyingTheOffset() throws {
+        let f = Fixture()
+        try f.connect().get()
+        let input = ["title": "Review", "start": "2100-02-29T09:00:00Z", "end": "2100-03-01T10:00:00Z"]
+        XCTAssertEqual(f.eventTool("calendar_create_event", input)["ok"] as? Bool, false)
+        XCTAssertTrue(f.confirmations.isEmpty)
+        XCTAssertTrue(f.requests.isEmpty)
+
+        let leap = try XCTUnwrap(GoogleCalendarAPI.instant("2000-02-29T23:30:00.125-02:00"))
+        XCTAssertEqual(leap, GoogleCalendarAPI.instant("2000-03-01T01:30:00.125Z"))
+        let early = try XCTUnwrap(GoogleCalendarAPI.instant("2028-02-29T00:30:00+14:00"))
+        XCTAssertEqual(early, GoogleCalendarAPI.instant("2028-02-28T10:30:00Z"))
+    }
+
     func testRangeAndConfirmedEventChangesUseTheCorrectURLsAndBodies() throws {
         let f = Fixture()
         try f.connect().get()

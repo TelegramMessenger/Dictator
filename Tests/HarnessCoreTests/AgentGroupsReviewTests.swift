@@ -126,6 +126,43 @@ final class AgentGroupsReviewTests: XCTestCase {
         XCTAssertNil((next.body.split(separator: "\n").last.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any])?["stopped"])
     }
 
+    func testResetDropsOnlyTheOldNotesFromTheNextRequest() throws {
+        let hermes = FakeHermes()
+        let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        XCTAssertTrue(link.waitUntilReady(timeout: 5))
+        link.addNote("old report", for: "42")
+        link.addNote("other report", for: "43")
+        link.reset(chat: "42")
+        link.addNote("new report", for: "42")
+        _ = try link.message(chat: "42", text: "hello")
+        let request = content(try XCTUnwrap(hermes.requests.last))
+        XCTAssertFalse(request.contains("old report"))
+        XCTAssertTrue(request.contains("new report"))
+        XCTAssertEqual(link.pendingNotes(for: "43"), ["other report"])
+    }
+
+    func testALateFailureCannotRestoreNotesAfterReset() throws {
+        let hermes = FakeHermes()
+        let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        XCTAssertTrue(link.waitUntilReady(timeout: 5))
+        link.addNote("old report", for: "42")
+        hermes.failing = { [weak link] _ in
+            link?.reset(chat: "42")
+            link?.addNote("new report", for: "42")
+            return true
+        }
+        XCTAssertThrowsError(try link.message(chat: "42", text: "hello"))
+        XCTAssertEqual(link.pendingNotes(for: "42"), ["new report"])
+    }
+
+    func testForgettingSessionsDropsNotesEvenWithoutASessionID() {
+        let hermes = FakeHermes()
+        let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
+        link.addNote("old report", for: "42")
+        XCTAssertEqual(link.forgetAllSessions(), 0)
+        XCTAssertTrue(link.pendingNotes(for: "42").isEmpty)
+    }
+
     func testNotesAreCappedAndAReseededMemberDropsGroupNotes() throws {
         let hermes = FakeHermes()
         let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)

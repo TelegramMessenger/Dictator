@@ -372,7 +372,6 @@ extension ClientServer {
                 }
                 for member in members {
                     link.reset(chat: member.memberKey(in: chat))
-                    _ = link.takeNotes(for: member.memberKey(in: chat))
                 }
                 journal.log("groups", "chat \(chat): compacted into \(summary.count) chars")
                 writer.respondJSON(status: 200, ["summary": summary])
@@ -413,7 +412,7 @@ extension ClientServer {
                 writer.respondJSON(status: 400, ["error": "audio must be base64 or a transferred file"])
                 return
             }
-            switch hooks.transcribe(audio, object["languages"] as? [String] ?? []) {
+            switch hooks.transcribeMessage(audio, in: object) {
             case let .success(value):
                 transcript = value.text
             case let .failure(error):
@@ -428,6 +427,7 @@ extension ClientServer {
             text = text.isEmpty ? spoken : "\(spoken)\n\n\(text)"
         }
         let words = ClientServer.guardWords(object["own"], typed: text, transcript: transcript)
+        let mentionText = object["own"] is String ? words : text
         switch UploadStore.parse(object["files"], transfer: transfer, language: object["ui_language"] as? String) {
         case let .success(files) where !files.isEmpty:
             guard let uploads else {
@@ -456,7 +456,7 @@ extension ClientServer {
             return
         }
         let to = (object["to"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue }
-        let addressees = AgentGroups.addressees(members, text: text, to: to, replyTo: (object["reply_to"] as? NSNumber)?.intValue)
+        let addressees = AgentGroups.addressees(members, text: mentionText, to: to, replyTo: (object["reply_to"] as? NSNumber)?.intValue)
         let targets = members.filter { addressees.ids.contains($0.id) }
         journal.log("groups", "chat \(chat): group #\(group.id) message (\(text.count) chars) to \(targets.count) of \(members.count) agent(s)")
         writer.writeHead(status: 200, headers: [("Content-Type", "application/x-ndjson")], contentLength: nil)

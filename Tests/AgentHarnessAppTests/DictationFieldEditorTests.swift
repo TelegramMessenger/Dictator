@@ -81,6 +81,23 @@ final class DictationFieldEditorTests: XCTestCase {
         XCTAssertEqual(field.range.length, 0)
     }
 
+    func testLiveCorrectionsKeepTheOriginalAccentOffsets() {
+        let cases = [
+            (["Cafe\u{301}", "Café word", "Café world!"], "Cafe\u{301} world!"),
+            (["Café at Cafe\u{301}", "Cafe\u{301} is Café", "Cafe\u{301} ok Café"], "Café ok Cafe\u{301}")
+        ]
+        for (hypotheses, expected) in cases {
+            let field = FakeTextField("[]", caret: 1)
+            let editor = DictationFieldEditor(field: field)
+            let plan = play(hypotheses, on: field, editor: editor)
+            XCTAssertFalse(editor.halted)
+            XCTAssertEqual(field.string, "[\(expected)]")
+            XCTAssertEqual(field.range.location, 1 + expected.utf16.count)
+            XCTAssertTrue(plan.region.utf16.elementsEqual(expected.utf16))
+            XCTAssertTrue(editor.confirmed.utf16.elementsEqual(expected.utf16))
+        }
+    }
+
     func testTheWordsGoWhereTheCursorWasAndTextAfterItStays() {
         let field = FakeTextField("Dear Ann,  Bye", caret: 10)
         let editor = DictationFieldEditor(field: field)

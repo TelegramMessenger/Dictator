@@ -400,6 +400,48 @@ final class ChatGoalsTests: XCTestCase {
         XCTAssertEqual(ChatGoals.checkInDelay(after: 3), ChatGoals.maxCheckInGap)
     }
 
+    func testBackgroundCheckInsRespectTheTurnBudget() throws {
+        for limit in [1, 2] {
+            let fake = Fake()
+            let goals = fake.goals()
+            fake.busy = true
+            let finished = expectation(description: "goal completed with a limit of \(limit)")
+            goals.report = { event in
+                if event["status"] as? String == ChatGoal.Status.achieved.rawValue {
+                    finished.fulfill()
+                }
+            }
+            goals.set(chat: "1", key: "1", agent: nil, condition: "build passes", turns: limit, seconds: 24 * 3600)
+            goals.turnFinished(chat: "1", reply: "started a build", tools: ["start_task"])
+
+            func poll(after delay: TimeInterval, busy: Bool) throws {
+                XCTAssertTrue(waitFor { fake.read { !fake.scheduled.isEmpty } })
+                let work = try XCTUnwrap(fake.read { fake.scheduled.first?.1 })
+                fake.read {
+                    fake.scheduled.removeAll()
+                    fake.clock.addTimeInterval(delay)
+                    fake.busy = busy
+                }
+                work()
+            }
+
+            for index in 0 ..< ChatGoals.maxCheckIns {
+                try poll(after: ChatGoals.checkInDelay(after: index), busy: true)
+            }
+            XCTAssertTrue(waitFor { fake.read { !fake.scheduled.isEmpty } })
+            XCTAssertEqual(goals.goal(chat: "1")?.turns, limit)
+            XCTAssertEqual(goals.goal(chat: "1")?.checkIns, limit - 1)
+            XCTAssertEqual(fake.read { fake.prompts.count }, limit - 1)
+            XCTAssertTrue(fake.read { fake.evaluations.isEmpty })
+
+            fake.read { fake.verdicts = [#"{"verdict":"met","reason":"build passed"}"#] }
+            try poll(after: ChatGoals.busyPoll, busy: false)
+            wait(for: [finished], timeout: 5)
+            XCTAssertEqual(goals.lastFinished(chat: "1")?.turns, limit)
+            XCTAssertEqual(fake.read { fake.evaluations.count }, 1)
+        }
+    }
+
     func testWaitingOnBackgroundWorkStillEndsWithTheTimeBudget() {
         let fake = Fake()
         let goals = fake.goals()
@@ -447,6 +489,34 @@ final class ChatGoalsTests: XCTestCase {
         XCTAssertEqual(goal.log.last?.tools, ["fly deploy"])
         reloaded.forget(agent: 3)
         XCTAssertNil(reloaded.goal(chat: "7"), "removing the agent clears its goal")
+    }
+
+    func testRemoveAgentToolStopsGoalsAcrossRestarts() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let harness = try Harness(paths: HarnessPaths(root: root), secrets: SecretStore(service: UUID().uuidString))
+        let agents = try XCTUnwrap(harness.agents)
+        let goals = try XCTUnwrap(harness.goals)
+        let agent = try agents.create(name: "Sample", instructions: "Review drafts").get()
+        let other = try agents.create(name: "Control", instructions: "Review notes").get()
+        for chat in ["1", "2"] {
+            let goal = goals.set(chat: chat, key: agent.session(in: chat), agent: agent.id, condition: "Review draft", turns: 2, seconds: 60)
+            if chat == "2" {
+                goals.interrupted(chat: chat, reason: "waiting", goal: goal.id)
+            }
+        }
+        XCTAssertEqual(goals.goal(chat: "2")?.status, .paused)
+        let keep = goals.set(chat: "3", key: other.session(in: "3"), agent: other.id, condition: "Review notes", turns: 2, seconds: 60)
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: agents, account: { _ in "1" })
+        let reply = handler.call("remove_agent", body: try JSONSerialization.data(withJSONObject: ["agent": agent.id]))
+        XCTAssertEqual(reply.body["ok"] as? Bool, true)
+        XCTAssertNil(agents.find(agent.id))
+        let reloaded = ChatGoals(url: root.appendingPathComponent("goals.json"), journal: Journal(url: nil))
+        for store in [goals, reloaded] {
+            XCTAssertNil(store.goal(chat: "1"))
+            XCTAssertNil(store.goal(chat: "2"))
+            XCTAssertEqual(store.active.map(\.id), [keep.id])
+        }
     }
 
     func testResetForgetsTheCurrentAndPreviousGoalsAcrossRestart() throws {

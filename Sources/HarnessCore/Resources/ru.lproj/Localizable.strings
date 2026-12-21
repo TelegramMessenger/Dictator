@@ -102,6 +102,8 @@
 "chatGoals.used.the.budget.while.background.work.was.still" = "Лимит времени %1$@ исчерпан, пока фоновая работа ещё выполнялась.";
 "chatGoals.value" = "%1$@ · %2$@";
 "chatGoals.write.the.time.like.time.90m.2h.or" = "Укажите время как --time 90m, 2h или 1d.";
+"chatLoops.startNotSaved" = "Не удалось сохранить цикл. Он не запущен. Попробуй ещё раз.";
+"chatLoops.stopNotSaved" = "Выполнение остановлено. Не удалось сохранить изменение, поэтому после перезапуска цикл может возобновиться. Dictator повторит попытку сохранения.";
 "chatLoops.loop.ended.its.agent.was.removed" = "🔁 Цикл #%1$@ завершён: агент удалён.";
 "chatLoops.loop.ended.loops.run.for.7.days.at" = "Цикл #%1$@ завершён: срок не более 7 дней. Если ещё нужен, запустите через /loop.";
 "chatLoops.loop.ended.the.agent.didn.t.choose.when" = "Цикл #%1$@ завершён: агент не выбрал время следующего запуска.";
@@ -502,6 +504,8 @@
 "miniApp.publish.noCode" = "без кода, только загрузчик страницы";
 "miniApp.migrate.title" = "Изменить таблицы данных вашего бота?";
 "miniApp.migrate.text" = "Публикация этого обновления мини-приложения %1$@ на %2$@ меняет его таблицы данных: %3$@. Содержимое этих таблиц и столбцов будет удалено навсегда.";
+"usageLog.enableFailed" = "Не удалось сохранить настройку обучения по активности. Попробуйте включить его ещё раз.";
+"usageLog.disableFailed" = "Обучение по активности остановлено. После перезапуска журнал может восстановиться, а обучение возобновиться. Попробуйте отключить его ещё раз.";
 "vm.memory.name" = "Глубокая память";
 "vm.speech.name" = "Голосовые ответы";
 "vm.office.name" = "Офис";
@@ -1429,6 +1433,7 @@
 "phone.pasteKey" = "Вставьте ключ API %1$@.";
 "phone.saveKey" = "Не удалось сохранить ключ в Связке ключей: %1$@";
 "phone.connectionChanged" = "Подключение для телефонных звонков изменилось до начала вызова. Чтобы повторить попытку, начните новый звонок.";
+"phone.settingsSaveFailed" = "Не удалось сохранить настройки звонков. Прежние настройки остаются в силе.";
 "phone.notSetup" = "Звонки не настроены.";
 "phone.setupKey" = "Звонки не настроены. Попросите пользователя добавить ключ API %1$@ в Dictator → Плагины → Звонки.";
 "phone.goal" = "Укажите цель звонка.";
@@ -1607,6 +1612,7 @@
 "diagnostic.fileTransfer.unreadable" = "не удалось прочитать переданный файл";
 "diagnostic.ChatTimers.couldn.t.save.the.timer" = "не удалось сохранить таймер";
 "diagnostic.Automations.couldn.t.save.the.automation" = "не удалось сохранить автоматизацию";
+"diagnostic.UserMemory.saveFailed" = "Не удалось сохранить изменения в памяти. Повторите попытку.";
 "diagnostic.UserMemory.memory.was.cleared.during.the.review" = "память очистили во время проверки";
 "diagnostic.fileTransfer.not.passed" = "не удалось передать файл дальше";
 "diagnostic.fileTransfer.damaged" = "переданный файл пришёл повреждённым";
@@ -1716,6 +1722,7 @@
 "diagnostic.automations.agent.was.removed" = "Агент №%1$@ удалён";
 "diagnostic.backgroundTasks.interrupted.by.restarts.times.start.it.again.if.it.is.still.needed" = "Число прерываний из-за перезапуска: %1$@. Запустите задачу снова, если она ещё нужна.";
 "diagnostic.backgroundTasks.background.task.failed" = "**Фоновая задача не выполнена:** %1$@\n\n%2$@";
+"diagnostic.backgroundTasks.couldn.t.save.the.background.task" = "Не удалось сохранить фоновую задачу";
 "diagnostic.backgroundTasks.no.background.task" = "Нет фоновой задачи №%1$@";
 "diagnostic.backgroundTasks.background.task.is.still.running" = "Фоновая задача №%1$@ ещё выполняется";
 "diagnostic.backgroundTasks.this.job.was.delegated.to.no.longer.exists.start.it.again.with.another.agent" = "Агент %1$@, которому передали эту задачу, больше не существует. Запустите её с другим агентом";
@@ -1756,9 +1763,11 @@
 "diagnostic.missions.autonomy.is.draft.or.send" = "Режим автономности: draft или send";
 "diagnostic.missions.goal.changed" = "Цель изменена";
 "diagnostic.missions.name.is.required" = "Укажите имя";
+"diagnostic.missions.contactNameLength" = "Укажите уникальное имя контакта длиной до %1$@ символов.";
 "diagnostic.missions.follow.up.minutes.is.0.cancel.to.86400" = "follow_up_minutes: от 0 (отмена) до 86400";
 "diagnostic.missions.a.mission.holds.at.most.contacts" = "Контактов в миссии — не более %1$@";
 "diagnostic.missions.no.such.mission.call.mission.list" = "Такой миссии нет; вызовите mission_list";
+"diagnostic.missions.saveFailed" = "Не удалось сохранить миссию. Прежние напоминания остались без изменений.";
 "diagnostic.missions.the.mission.s.deadline.has.passed" = "Срок миссии истёк.";
 "diagnostic.missions.follow.ups.paused.after.failed.tries" = "Повторные обращения приостановлены. Неудачных попыток: %1$@. %2$@";
 "diagnostic.harness+Credentials.choose.a.provider" = "Выберите провайдера: %1$@.";
@@ -1772,6 +1781,7 @@
 "diagnostic.harness+Credentials.provider.changed.reopen.the.model.menu.and.try.again" = "Провайдер изменён. Откройте меню моделей заново и повторите попытку.";
 "diagnostic.harness+Credentials.unknown.provider" = "Неизвестный провайдер %1$@";
 "diagnostic.harness+Credentials.is.in.use.switch.to.another.account.first" = "%1$@ используется. Сначала переключитесь на другой аккаунт.";
+"diagnostic.harness+Credentials.could.not.delete.key" = "macOS не разрешила Dictator удалить ключ %1$@ (%2$@). В приложении «Связка ключей» удалите объект «%3$@» службы «org.telegram.agent-harness» и повторите попытку.";
 "diagnostic.imageStore.checksum.mismatch.for" = "Контрольная сумма %1$@ не совпадает";
 "diagnostic.imageStore.disk.raw.is.missing.from.the.image.archive" = "В архиве образа нет disk.raw";
 "diagnostic.imageStore.sha512sums.is.not.text" = "SHA512SUMS не является текстовым файлом";
@@ -1830,7 +1840,7 @@
 "diagnostic.AgentAvatar.avatar.must.be.emoji.palette.shape" = "Аватар должен иметь вид {\"emoji\", \"palette\", \"shape\"}";
 "diagnostic.AgentAvatar.the.avatar.needs.exactly.one.emoji" = "В аватаре должен быть ровно один эмодзи";
 "diagnostic.AgentGroups.members.must.be.a.list.of.agent.ids" = "members должен быть списком идентификаторов агентов";
-"diagnostic.AgentGroups.there.is.no.agent.see.list.agents" = "Агента %1$@ нет; см. list_agents";
+"diagnostic.AgentGroups.single.member.match" = "По запросу «%1$@» нужен ровно один агент. Укажи ID из list_agents.";
 "diagnostic.AgentGroups.a.group.needs.at.least.one.agent" = "В группе должен быть хотя бы один агент";
 "diagnostic.AgentGroups.a.group.has.at.most.agents" = "Агентов в группе — не более %1$@";
 "diagnostic.AgentGroups.an.agent.can.be.in.a.group.only.once" = "Агент может быть в группе только один раз";
@@ -1873,6 +1883,7 @@
 "diagnostic.ClientServer.lockdown.mode.can.t.be.changed.in.this.mode" = "В этом режиме нельзя изменить режим блокировки";
 "diagnostic.ClientServer.voice.messages.need.the.whisper.plugin" = "Для голосовых сообщений нужен плагин Whisper.";
 "diagnostic.ClientServer.the.model.didn.t.give.a.title" = "Модель не указала название";
+"diagnostic.CustomAgents.saveFailed" = "Не удалось сохранить изменения агента. Повторите попытку.";
 "diagnostic.CustomAgents.give.the.agent.a.name" = "Укажите имя агента";
 "diagnostic.CustomAgents.describe.what.the.agent.does.in.instructions" = "Опишите в инструкциях, что делает агент";
 "diagnostic.CustomAgents.instructions.are.limited.to.characters" = "Максимальная длина инструкций: %1$@ символов";
@@ -1973,6 +1984,11 @@
 "diagnostic.PhoneCalls.unknown.phone.call.provider" = "Неизвестный провайдер звонков %1$@";
 "diagnostic.PhoneCallProvider.bad.speko.request" = "Некорректный запрос Speko";
 "diagnostic.PhoneCallProvider.speko.didn.t.return.a.session.id" = "Speko не вернул идентификатор сеанса: %1$@";
+"diagnostic.Plugins.packages.unknown.argument" = "install_packages принимает только аргументы apt и pip. Аргумент %1$@ не поддерживается";
+"diagnostic.Plugins.packages.list" = "в %1$@ нужно передать список имён пакетов";
+"diagnostic.Plugins.packages.limit" = "укажите от 1 до %1$@ имён пакетов в apt, pip или в обоих списках";
+"diagnostic.Plugins.packages.invalid.name" = "недопустимое имя пакета «%1$@»";
+"diagnostic.Plugins.packages.too.long" = "список пакетов слишком длинный, чтобы показать его целиком. Устанавливайте меньше пакетов за раз";
 "diagnostic.Plugins.the.voice.message.is.empty.or.too.long" = "Голосовое сообщение пустое или слишком длинное.";
 "diagnostic.Plugins.whisper.isn.t.running.in.the.vm.yet" = "Whisper ещё не запущен в ВМ.";
 "diagnostic.Plugins.couldn.t.send.the.audio.to.whisper" = "Не удалось отправить аудио в Whisper.";
@@ -2019,6 +2035,7 @@
 "diagnostic.Uploads.files.must.be.a.list.of.at.most.name.mime.type.data.objects" = "files должен быть списком объектов {name, mime_type, data}, не более %1$@";
 "diagnostic.Uploads.file.data.must.be.base64" = "Данные файла должны быть в base64";
 "diagnostic.Uploads.attachments.are.at.most.40.mb.per.message" = "Общий размер вложений — до 40 МБ на сообщение.";
+"diagnostic.UserMemory.full" = "Память заполнена. Удалите одну запись и повторите попытку.";
 "diagnostic.UserMemory.no.memory.call.recall.or.list.memory" = "Нет записи памяти №%1$@; вызовите recall или list_memory";
 "diagnostic.server" = "сервер";
 "diagnostic.server.this" = "этот сервер";
@@ -2062,6 +2079,12 @@
 "diagnostic.install.voices" = "загрузка английских и русских голосов";
 "diagnostic.install.libreOffice" = "установка LibreOffice";
 "diagnostic.install.missing" = "не удалось установить%1$@";
+"diagnostic.install.package.error" = "не удалось установить %1$@: %2$@";
+"diagnostic.install.apt.failed" = "сбой установки через apt";
+"diagnostic.install.pip.failed" = "сбой установки через pip";
+"diagnostic.install.npm.prefix" = "не удалось задать префикс npm";
+"diagnostic.install.embedding.model" = "проверка модели векторных представлений";
+"diagnostic.install.speech.model" = "проверка модели распознавания речи";
 "diagnostic.install.conversion" = "проверка преобразования";
 "diagnostic.install.devtools" = "установка инструментов разработчика";
 "diagnostic.install.chromium" = "установка Chromium и Playwright";

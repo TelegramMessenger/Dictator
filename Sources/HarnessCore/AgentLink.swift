@@ -53,6 +53,88 @@ public struct AgentReply: Equatable {
     public let sessionId: String?
 }
 
+private struct MediaLineFilter {
+    private enum State {
+        case indent, quoted, marker, value, path, text
+    }
+
+    private var state = State.indent
+    private var marker = "MEDIA:"[...]
+    private var pending = ""
+    private var separator = ""
+    private(set) var paths: [String] = []
+    private let collectPaths: Bool
+
+    init(collectPaths: Bool) {
+        self.collectPaths = collectPaths
+    }
+
+    mutating func feed(_ chunk: String) -> String {
+        if state == .text, !chunk.utf8.contains(10) { return chunk }
+        var output = ""
+        for character in chunk {
+            if character == "\n" || character == "\r\n" {
+                output += endLine(separator: String(character))
+                continue
+            }
+            switch state {
+            case .text:
+                output.append(character)
+                continue
+            case .path:
+                if collectPaths { pending.append(character) }
+                continue
+            case .indent where character.isWhitespace && !character.isNewline,
+                 .value where character.isWhitespace && !character.isNewline:
+                pending.append(character)
+                continue
+            case .indent, .quoted:
+                if character == "`" {
+                    state = .quoted
+                    pending.append(character)
+                    continue
+                }
+                fallthrough
+            case .marker:
+                if character == marker.first {
+                    pending.append(character)
+                    marker.removeFirst()
+                    state = marker.isEmpty ? .value : .marker
+                    continue
+                }
+            case .value:
+                if character == "/" || character == "~" {
+                    state = .path
+                    pending = String(character)
+                    continue
+                }
+            }
+            output += separator + pending
+            output.append(character)
+            separator = ""
+            pending = ""
+            state = .text
+        }
+        return output
+    }
+
+    mutating func endLine(separator next: String = "") -> String {
+        defer {
+            pending = ""
+            marker = "MEDIA:"[...]
+            state = .indent
+        }
+        if state == .path {
+            guard collectPaths else { return "" }
+            let unquoted = pending.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "`"))
+            paths.append(unquoted.trimmingCharacters(in: .whitespaces))
+            return ""
+        }
+        defer { separator = next }
+        return separator + pending
+    }
+}
+
 final class SilentReplyFilter {
     static let token = "NO_REPLY"
 
@@ -121,6 +203,7 @@ public final class AgentLink {
     private var probeWanted = false
     private let chatLocks = ChatLocks()
     private var notes: [String: [String]] = [:]
+    private var notesInFlight = Set<String>()
     private var lastChatValue: String?
     private var lanesRejectedAt: Date?
     static let laneCooldown: TimeInterval = 10 * 60
@@ -727,14 +810,16 @@ public final class AgentLink {
     public static let maximumNoteCharacters = 24_000
 
     public func addNote(_ note: String, for chat: String) {
-        lock.lock()
+        lock.withLock { addNoteLocked(note, for: chat) }
+    }
+
+    private func addNoteLocked(_ note: String, for chat: String) {
         var list = notes[chat] ?? []
         list.append(note.count > AgentLink.maximumNoteCharacters ? String(note.prefix(AgentLink.maximumNoteCharacters)) + "…" : note)
         while list.count > AgentLink.maximumNotes || (list.count > 1 && list.reduce(0, { $0 + $1.count }) > AgentLink.maximumNoteCharacters) {
             list.removeFirst()
         }
         notes[chat] = list
-        lock.unlock()
     }
 
     func pendingNotes(for chat: String) -> [String] {
@@ -758,10 +843,21 @@ public final class AgentLink {
         lock.unlock()
     }
 
-    func takeNotes(for chat: String) -> [String] {
+    private func takeNotes(for chat: String) -> [String] {
         lock.lock()
         defer { lock.unlock() }
-        return notes.removeValue(forKey: chat) ?? []
+        guard let pending = notes.removeValue(forKey: chat) else { return [] }
+        notesInFlight.insert(chat)
+        return pending
+    }
+
+    private func restoreNotes(_ pending: [String], for chat: String) {
+        lock.withLock {
+            guard notesInFlight.remove(chat) != nil else { return }
+            for note in pending {
+                addNoteLocked(note, for: chat)
+            }
+        }
     }
 
     public static let historyLimit = 24_000
@@ -927,6 +1023,7 @@ public final class AgentLink {
             defer {
                 lock.lock()
                 activeTurns.remove(chat)
+                notesInFlight.remove(chat)
                 stopped.remove(chat)
                 lock.unlock()
                 onTurnEnded?(chat)
@@ -1004,15 +1101,24 @@ public final class AgentLink {
             }
             do {
                 let filter = SilentReplyFilter(forward: onDelta ?? { _ in })
+                var mediaLines = MediaLineFilter(collectPaths: false)
                 if wasStopped(chat) {
                     throw AgentLinkError.cancelled
                 }
-                (response, raw, streamError) = try chatReply(headers: headers, text: content, onDelta: { filter.feed($0) }, onProgress: { progress in
+                (response, raw, streamError) = try chatReply(headers: headers, text: content, onDelta: { delta in
+                    guard onDelta != nil else { return }
+                    let visible = mediaLines.feed(delta)
+                    if !visible.isEmpty { filter.feed(visible) }
+                }, onProgress: { progress in
                     if progress["type"] as? String == "tool" { checkpoint.note(progress) }
                     onProgress?(progress)
                 }, cancelKey: chat, lane: lane, patient: true, onSession: { activeSession = $0 }, onHistoryRetry: onHistoryRetry)
+                if streamError == nil, response.status == 200 {
+                    let tail = mediaLines.endLine()
+                    if !tail.isEmpty { filter.feed(tail) }
+                }
             } catch {
-                pendingNotes.forEach { addNote($0, for: chat) }
+                restoreNotes(pendingNotes, for: chat)
                 memoryLost?(chat)
                 if wasStopped(chat) {
                     throw AgentLinkError.cancelled
@@ -1023,7 +1129,7 @@ public final class AgentLink {
                 throw AgentLinkError.cancelled
             }
             guard response.status == 200 else {
-                pendingNotes.forEach { addNote($0, for: chat) }
+                restoreNotes(pendingNotes, for: chat)
                 memoryLost?(chat)
                 if existing != nil && (response.status == 404 || response.status == 409) {
                     sessions.set(nil, for: chat)
@@ -1087,23 +1193,11 @@ public final class AgentLink {
         guard containsMediaMarker(text) else {
             return (text, [])
         }
-        var paths: [String] = []
-        var kept: [Substring] = []
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "`"))
-            if trimmed.hasPrefix("MEDIA:") {
-                let path = trimmed.dropFirst("MEDIA:".count).trimmingCharacters(in: .whitespaces)
-                if path.hasPrefix("/") || path.hasPrefix("~") {
-                    paths.append(path)
-                    continue
-                }
-            }
-            kept.append(line)
-        }
-        guard !paths.isEmpty else {
-            return (text, [])
-        }
-        return (kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), paths)
+        var filter = MediaLineFilter(collectPaths: true)
+        var kept = filter.feed(text)
+        kept += filter.endLine()
+        guard !filter.paths.isEmpty else { return (text, []) }
+        return (kept.trimmingCharacters(in: .whitespacesAndNewlines), filter.paths)
     }
 
     static func mediaFollowUp(_ paths: [String]) -> String {
@@ -1299,6 +1393,10 @@ public final class AgentLink {
     var sessionsURL: URL? { sessions.url }
 
     func forgetAllSessions() -> Int {
+        lock.withLock {
+            notes.removeAll()
+            notesInFlight.removeAll()
+        }
         let queued = sessions.forgetAll()
         if queued > 0 {
             scheduleDeletes(after: 0, attempt: 0)
@@ -1335,6 +1433,8 @@ public final class AgentLink {
         sessions.set(nil, for: chat)
         lock.lock()
         asking.remove(chat)
+        notes.removeValue(forKey: chat)
+        notesInFlight.remove(chat)
         lock.unlock()
         journal.log("agent", "chat \(chat): conversation reset")
     }
@@ -1346,6 +1446,7 @@ public final class AgentLink {
         for key in notes.keys where CustomAgents.groupChat(forSession: key) == chat {
             notes.removeValue(forKey: key)
         }
+        notesInFlight = notesInFlight.filter { CustomAgents.groupChat(forSession: $0) != chat }
         lock.unlock()
         for key in keys {
             journal.log("agent", "chat \(key): conversation reset")

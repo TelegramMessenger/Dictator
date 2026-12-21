@@ -68,6 +68,41 @@ final class MissionsTests: XCTestCase {
         XCTAssertEqual((done.summary["by_status"] as? [String: Int])?["replied"], 1)
     }
 
+    func testLongContactNamesCannotLeaveDuplicateFollowUps() throws {
+        let clock = Clock()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = folder.appendingPathComponent("missions.json")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let journal = Journal(url: nil)
+        let missions = Missions(url: url, journal: journal, now: { clock.date })
+        let mission = try missions.create(title: "Quotes", goal: "Compare offers", kind: "purchase", chat: "42").get()
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: nil, missions: missions, account: { _ in "42" })
+        let prefix = String(repeating: "A", count: 79) + "📦"
+        let before = try Data(contentsOf: url)
+        var changes = 0
+        missions.onChange = { changes += 1 }
+
+        for (name, minutes) in [(prefix + "1", 10), (prefix + "1", 0), (prefix + "2", 10)] {
+            let reply = call(handler, "mission_contact", ["id": mission.id, "name": name, "follow_up_minutes": minutes])
+            XCTAssertEqual(reply["ok"] as? Bool, false)
+            XCTAssertTrue((reply["error"] as? String)?.contains("80") == true)
+        }
+        XCTAssertEqual(missions.mission(mission.id)?.contacts.count, 0)
+        XCTAssertEqual(changes, 0)
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        clock.date.addTimeInterval(601)
+        let reloaded = Missions(url: url, journal: journal, now: { clock.date })
+        XCTAssertEqual(reloaded.takeDue().flatMap(\.contacts).count, 0)
+
+        let added = try reloaded.contact(mission.id, .init(name: " \(prefix) ", followUpMinutes: 10)).get()
+        XCTAssertEqual(added.contacts.map(\.name), [prefix])
+        let updated = try reloaded.contact(mission.id, .init(name: prefix.lowercased(), followUpMinutes: 0)).get()
+        XCTAssertEqual(updated.contacts.count, 1)
+        XCTAssertNil(updated.contacts.first?.followUpAt)
+        clock.date.addTimeInterval(601)
+        XCTAssertTrue(Missions(url: url, journal: journal, now: { clock.date }).takeDue().isEmpty)
+    }
+
     func testARejectedContactLeavesTheMissionAndItsSavedFileAlone() throws {
         let clock = Clock()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -263,6 +298,57 @@ final class MissionsTests: XCTestCase {
         XCTAssertTrue(runs.all.last?.contains("deadline has passed") == true)
     }
 
+    func testAMovedDeadlineDoesNotInheritThePreviousFailure() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("missions.json")
+        let now = Clock().date
+        let missions = Missions(url: url, journal: Journal(url: nil), now: { now })
+        let earlier = now.addingTimeInterval(-3600)
+        let mission = try missions.create(title: "Check", goal: "Review progress", kind: nil, chat: "42", deadline: earlier).get()
+        let posts = Box<String>()
+        missions.deliver = { _, text in
+            posts.add(text)
+            return true
+        }
+        missions.run = { [weak missions] _, _ in
+            _ = missions?.update(mission.id, deadline: now)
+            return .failure(HarnessFailure("interrupted"))
+        }
+        missions.tick()
+        XCTAssertTrue(waitFor { missions.takeDue().first?.deadlinePassed == true })
+        XCTAssertTrue(posts.all.isEmpty)
+        let reopened = Missions(url: url, journal: Journal(url: nil))
+        let saved = try XCTUnwrap(reopened.mission(mission.id))
+        XCTAssertEqual(saved.deadline, now)
+        XCTAssertNil(saved.failedWakes)
+        XCTAssertNil(saved.deadlineRetryAt)
+    }
+
+    func testAnUnchangedContactStillRetriesWhenTheDeadlineMoves() throws {
+        let clock = Clock()
+        let missions = Missions(url: nil, journal: Journal(url: nil), now: { clock.date })
+        let mission = try missions.create(title: "Check", goal: "Review progress", kind: nil, chat: "42", deadline: clock.date).get()
+        _ = try missions.contact(mission.id, .init(name: "Host", followUpMinutes: 10)).get()
+        clock.date = clock.date.addingTimeInterval(601)
+        let later = clock.date.addingTimeInterval(3600)
+        let posted = expectation(description: "retry notice")
+        missions.deliver = { _, _ in
+            posted.fulfill()
+            return true
+        }
+        missions.run = { [weak missions] _, _ in
+            _ = missions?.update(mission.id, deadline: later)
+            return .failure(HarnessFailure("interrupted"))
+        }
+        missions.tick()
+        wait(for: [posted], timeout: 5)
+        let saved = try XCTUnwrap(missions.mission(mission.id))
+        XCTAssertEqual(saved.failedWakes, 1)
+        XCTAssertEqual(saved.contacts.first?.followUpAt, clock.date.addingTimeInterval(Missions.wakeRetryDelay))
+        XCTAssertNil(saved.deadlineRetryAt)
+    }
+
     func testFollowUpsThatKeepFailingPauseInsteadOfPostingForever() throws {
         let clock = Clock()
         let missions = Missions(url: nil, journal: Journal(url: nil), now: { clock.date })
@@ -409,6 +495,45 @@ final class MissionsTests: XCTestCase {
         XCTAssertTrue(waitFor { runs.all.count == Missions.maximumFollowUps + 1 })
         XCTAssertTrue(runs.all.last?.contains("stop chasing them") == true)
         XCTAssertFalse(runs.all.contains { $0.contains("\"Closed\"") })
+    }
+
+    func testMissionToolsReportFailedWritesAndAllowRetry() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("missions.json")
+        let clock = Clock()
+        let journal = Journal(url: nil)
+        let missions = Missions(url: url, journal: journal, now: { clock.date })
+        let handler = TaskToolHandler(tasks: nil, automations: nil, agents: nil, missions: missions, account: { _ in "42" })
+        let mission = try missions.create(title: "Check", goal: "Collect quotes", kind: nil, chat: "42").get()
+        let saved = directory.appendingPathComponent("saved.json")
+        try FileManager.default.moveItem(at: url, to: saved)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        var changes = 0
+        missions.onChange = { changes += 1 }
+        let requests: [(String, [String: Any])] = [
+            ("mission_create", ["title": "Review", "goal": "Review offers"]),
+            ("mission_contact", ["id": mission.id, "name": "Vendor", "follow_up_minutes": 5]),
+            ("mission_update", ["id": mission.id, "status": "cancelled"])
+        ]
+        for (tool, arguments) in requests {
+            XCTAssertEqual(call(handler, tool, arguments)["ok"] as? Bool, false)
+            XCTAssertEqual(missions.all, [mission])
+        }
+        XCTAssertFalse(missions.remove(mission.id))
+        XCTAssertEqual(missions.all, [mission])
+        XCTAssertEqual(changes, 0)
+
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: saved, to: url)
+        for (tool, arguments) in requests {
+            XCTAssertEqual(call(handler, tool, arguments)["ok"] as? Bool, true)
+            XCTAssertEqual(Missions(url: url, journal: journal).all, missions.all)
+        }
+        XCTAssertEqual(missions.mission(mission.id)?.status, .cancelled)
+        XCTAssertTrue(missions.remove(mission.id))
+        XCTAssertEqual(changes, 4)
+        XCTAssertEqual(Missions(url: url, journal: journal).all.map(\.title), ["Review"])
     }
 
     func testMissionsSurviveARestart() throws {

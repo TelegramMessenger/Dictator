@@ -13,9 +13,16 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   - `HarnessCore` is the VM, proxy, sockets, action queue, policies and Mac scripts.
     For a reconnecting chat client it keeps up to 400,000 UTF-8 bytes of streamed reply text per turn.
     The replay ends on a complete Unicode scalar. The connected client still receives each full update.
+    For chat replies, a line starting with `MEDIA:` and an absolute or home-relative path is held back
+    from the stream and replay. The completed reply supplies those paths to the file delivery step.
+    The marker may arrive across chunks. Inline examples and lines without a path remain visible.
     Replay keeps up to 2,000 events with their sequence numbers after coalescing progress updates.
+    A turn sends replay and final replies outside its state lock so a slow reader cannot block
+    the turn list in other chats. Live events wait for replay to finish before reaching the new listener.
     Once a finished turn is older than 15 minutes, the next cleanup releases both along with the replay
     text. Delivery status remains available for up to 24 hours after completion.
+    Resetting a conversation discards updates queued for its next prompt. If an earlier request fails
+    after the reset, its updates stay discarded. A failure without a reset keeps them for the retry.
   - On-device media and language tools cancel their worker task when the caller's deadline expires. Audio
     extraction for transcription removes its temporary output if the export fails or is cancelled.
     Concurrent attachment briefs for the same content and MIME type share one local analysis. Each attachment
@@ -48,6 +55,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   - `AIAssistantChatContents` is the pinned chat (`ChatCustomContentsKind.aiAssistant`). History is stored in the
     account folder (`ai-assistant/history.json`). Voice messages are sent as audio and transcribed by the Whisper
     plugin in the VM. Whisper decodes the uploaded bytes in memory without staging a temporary audio file.
+    Direct and group voice messages start with a 180-second read timeout and use the same model
+    multiplier as dictation. The result is capped at 540 seconds, one minute below the message client's
+    read timeout. `/v1/transcribe` keeps its 180-second timeout. Dictation still scales with clip duration.
     `/new` or `/reset` starts a fresh conversation.
     When Dictator hands a reply off for delivery as a separate chat message, the live turn keeps its delivery marker and releases its copy of the final reply body.
   - `AIAssistantSettingsController` is Settings → AI Assistant: status, model, provider and key, clear history and
@@ -86,6 +96,9 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   Other messages still advance the scan cursor so the next pass can start after them.
 - Removing an app hook also removes its queued message batches from the local hook inbox. Removing an
   agent's hooks clears only the batches owned by those hooks.
+- Adding an agent to a chat can share or move a mention hook only while it keeps the default title
+  and instructions. A customized hook keeps its chat list and report destination. Only a default
+  single-chat hook routes reports to that chat's own assistant conversation.
 - A hook batch closes to new messages as soon as it stores 20 valid entries. Later deliveries can skip
   its JSON. Full batches still run in order, including after a restart. Older inboxes can contain full
   batches marked open, so the receiver also checks the stored count before appending. If the inbox write
@@ -93,7 +106,13 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
 - The Computer overview polls VM stats every five seconds while the Settings window is visible. Polling
   pauses while the window is fully covered and resumes on the next timer tick after it becomes visible.
   Only one request runs at a time, and results from a previous VM run are discarded.
+- Only the latest model list request can update the picker, its error or the suggested local address.
+  An earlier request can finish after a reload or an account switch.
 - A plugin install completes only after Dictator saves its registration. If registration fails, Dictator reports that failure and ends the current startup attempt.
+- A Whisper model switch prepares the clean snapshot and any working disk in their install checkpoints before
+  replacing either disk. An interruption during preparation leaves the original disks in use. A retry can
+  reuse a checkpoint for the same disk and model. If replacement or registration fails, Dictator rolls back
+  the disks it already replaced.
 - Home preselects profiles from installed apps only when no selection has been saved. Keep an empty
   selection so reopening Home respects a user who deselected every profile in For You.
 - VM Add-ons shows plugins queued from For You as busy. The queue checks the installed set again before starting work so a successful install elsewhere is not repeated.
@@ -106,23 +125,33 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
 - Switching to Tap checks the dictation shortcut against the saved Cancel shortcut. Other modes let
   users change the main shortcut while Cancel is hidden. A conflict would discard the recording on the second tap.
 - When the macOS user session becomes inactive, Dictator suspends the dictation shortcut and microphone readiness. Dictation uses its usual availability checks when the session becomes active again.
+- Discarding a dictation clip releases its live transcript and preview. Other clips still awaiting recognition
+  keep their own text so a failed final result can fall back to what the user saw.
 - Dictation releases its audio players after five idle minutes. When tones overlap, the countdown starts when the last sound ends.
+- Live dictation tracks the text produced by each edit. Unchanged letters keep their original UTF-16
+  representation because the text field uses those offsets even when the recognizer changes how it encodes an accent.
 - Apple dictation cancels its pending timer when recognition succeeds or fails. If the deadline expires first,
   the timeout handler finishes cleanup even when a result arrives late.
-- Queued app hook batches are checked against the hook’s current explicit chat list before running or retrying delivery.
+- App hook batches are checked before screening, before starting the agent and before saving or sending a report.
+  If the hook was removed or paused, or its explicit list no longer includes the chat, the batch is discarded.
+  Work already sent to the agent or Telegram cannot be recalled.
 - The Desktop view forwards keyboard input to the guest only while Take Over is enabled. The preview thumbnail stays passive.
 - Chat loops wait on a one-shot timer without holding a thread between checks. Starting a loop or finishing
   a run requests an immediate check on the same serial queue, so the current check cannot overwrite it.
   A queued worker checks that its loop still exists before calling the agent. If the user stopped the loop
   while it waited, the worker releases the session without starting a turn.
 - Background tasks: ask the agent to do something in the background and keep chatting. It runs in its own session
-  and the report appears in the AI Assistant chat when it's done. When a task reaches the restart limit,
+  and the report appears in the AI Assistant chat when it's done. If the task file can't be saved, a new
+  job or retry returns an error before work starts. A chat command handing off the work stays listed
+  and can still be stopped. When a task reaches the restart limit,
   Dictator saves its failed state before notifying Telegram, and the task list stays readable while the
   notification waits. Live tool progress still reaches the chat without rewriting an unchanged task file.
   A later update can save pending text from any task or retry a failed write.
   Task details and retries keep the full original request, including any headings in it. New tasks save
   the length of the generated retry introduction so repeated retries remove only that introduction.
   Older records use the original retry header and separator when both are present.
+  A bot command appears in the task list while the bot handles it. An agent restart leaves the command
+  with the bot. If the command hands work off to a background task, that new task can resume.
 - Secrets (Settings → Secrets): the agent asks for keys by name, you paste them in Agent Harness, and they reach the VM
   as environment variables, never through the chat. The proxy strips them from model requests.
 - Terminal commands in the VM run without Hermes approval prompts (Settings → Model → Run commands without asking).
@@ -162,6 +191,7 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
     hooks for that chat as text.
   - Timer callbacks keep only the timer ID. A cancelled timer cannot register a new callback from an earlier
     list of pending timers. Cancelling during delivery prevents a failed attempt from adding it to the outbox.
+    If saving a cancellation fails, `cancel_timer` reports an error and keeps the timer pending for a retry.
   - While a bot turn runs, a confirmation that may be answered remotely also comes to the bot with ✅/✖️ buttons;
     the first answer, on the Mac or in the bot, counts and the other side shows the outcome. Remote kinds: sending a
     Telegram message, file or edit as you (`POST /v1/confirm` from Telegram), a Gmail send and giving the agent a
@@ -184,7 +214,7 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
     remembered answers with Forget. An answer disappears after Dictator saves the change. If saving fails, the
     answer stays listed and Settings shows the error so the user can retry. Allow has no default Return shortcut on
     the Mac confirmation. Escape still declines it.
-- Mac scripts (Settings → Mac Scripts) are fixed AppleScripts in `MacScripts.swift`. The agent only supplies values,
+- Mac scripts (Settings → Mac Scripts) are fixed AppleScripts in [`MacScripts.swift`](../Sources/HarnessCore/MacScripts.swift). The agent only supplies values,
   which are validated (lengths, ranges, https links only) and passed as `osascript` arguments, never as code. Each
   script is Allow, Ask me or Never. Ask me shows an alert from Agent Harness with the exact values.
 - Automatic Xcode workspace discovery gives its AppleScript helper one minute, including time to answer the first
@@ -201,8 +231,13 @@ Dictator loads the bundled Telegram action catalog and derives its MCP schemas o
   increment phrase usage, or contribute language observations.
 - Phone Calls checks the connection again after approval. Disconnecting invalidates an outstanding request even
   if the service is reconnected before the user answers the prompt.
+- Phone Calls applies provider, caller ID, approval and limit changes only after the settings file is saved.
+  On failure the previous settings remain active. Call records still reflect calls already placed.
 - The Settings evaluation summary reads the newest run and its preceding run from the same suite from the end of the local log.
 - Tool learning: the harness watches every turn's tool calls through the proxy.
+  - When several pending turns contain the same request, lessons and shortcuts prefer a complete request match
+    after removing context headers. If none matches in full, the latest containing turn is still used.
+    When recalling shortcuts, an eligible exact request wins over a newer partial match with the same score.
   - **Shortcuts.** Calls that worked are kept as shortcuts (`recipes.json`), and a similar request gets them up front, so it skips searching for and describing tools.
   - **Lessons.** A failed call becomes a lesson (`tool-learning.json`): a fix lesson when a later, similar call to the same tool got past the error, and a pitfall lesson once the same error repeats. Lessons are keyed by tool and error, and a new sighting updates the entry instead of rewriting it. Hermes's `<untrusted_tool_result>` wrapper is removed before a result is judged.
   - **What isn't learned.** Errors about the user or the app (declined, not connected, switching accounts, read-only evaluation chats, permissions) never become lessons. Transient errors (try again, timeouts) only teach that retrying the same call worked.
@@ -278,6 +313,8 @@ With `backend remote` the agent runs on another host reached over SSH, and the V
 - SSH runs in batch mode: an unknown or changed host key is refused, never accepted on the user's behalf, and the
   tunnel never forwards the SSH agent or X11.
 - A dropped tunnel in the middle of a turn makes Dictator replay that turn, so remote side effects can run twice.
+- Each replay keeps the backend revision it started with, including delayed retries. When a new backend is
+  installed, the previous replay can finish its current request but cannot claim another one.
 - If a run doesn't stop cleanly, the next one starts from the clean snapshot instead of reusing a possibly damaged
   disk.
 

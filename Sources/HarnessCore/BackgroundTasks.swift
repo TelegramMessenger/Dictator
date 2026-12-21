@@ -698,12 +698,20 @@ public final class BackgroundTasks {
             task.delegatedBy = delegation.caller
             task.relay = delegation.relay ?? parent?.agentName
         }
+        let previousTasks = tasks
+        let pendingSave = saveScheduled
         nextId += 1
         let handedOff = tasks.filter { $0.isExternal && $0.status == .running && $0.session == session }.map(\.id)
         tasks.removeAll { handedOff.contains($0.id) }
-        handedOff.forEach { stoppers.removeValue(forKey: $0) }
         tasks.append(task)
-        saveLocked()
+        guard saveLocked() else {
+            tasks = previousTasks
+            nextId = task.id
+            saveScheduled = pendingSave
+            condition.unlock()
+            return .failure(HarnessFailure("couldn't save the background task"))
+        }
+        handedOff.forEach { stoppers.removeValue(forKey: $0) }
         condition.unlock()
         journal.log("tasks", "#\(task.id) started: \(title)" + (task.agentName.map { " (delegated to \($0), depth \(depth))" } ?? "") + (handedOff.isEmpty ? "" : "; it takes the place of #\(handedOff.map(String.init).joined(separator: ", #"))"))
         onChange?()
@@ -1492,7 +1500,7 @@ public final class BackgroundTasks {
 
     public func prepareForRestart() {
         condition.lock()
-        let runningTasks = tasks.filter { $0.status == .running }
+        let runningTasks = tasks.filter { $0.status == .running && !$0.isExternal }
         let running = runningTasks.map(\.id)
         interrupted.formUnion(running)
         condition.unlock()

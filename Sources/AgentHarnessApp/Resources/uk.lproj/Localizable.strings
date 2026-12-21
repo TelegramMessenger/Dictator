@@ -258,6 +258,7 @@
 "dictationPage.vocabulary.import.not.a.term" = "Не схоже на термін";
 "dictationPage.vocabulary.import.skipped" = "Уже у словнику: %1$d. Не підходять: %2$d.";
 "dictationPage.vocabulary.import.summary" = "Вибрано %1$d з %2$d";
+"dictationPage.vocabulary.save.failed" = "Не вдалося зберегти словник.";
 "dictationPage.vocabulary.format" = "По одній на рядок: «чується → пишеться» або просто слово. Новий рядок – Shift+Return.";
 "dictationPage.vocabulary.rejected" = "Не застосовуються: %@";
 "dictationPage.vocabulary.about" = "Слова й імена, які диктування має писати правильно.";

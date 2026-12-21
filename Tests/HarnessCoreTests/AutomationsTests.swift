@@ -10,6 +10,7 @@ final class AutomationsTests: XCTestCase {
     private var accepting = true
     private var readAccounts: [String] = []
     private var failing: HarnessFailure?
+    private var duringRead: (() -> Void)?
     private var during: ((Automations) -> Void)?
     private var current: Automations?
 
@@ -22,6 +23,7 @@ final class AutomationsTests: XCTestCase {
     private func makeAsync(url: URL? = nil) -> Automations {
         return Automations(url: url, journal: Journal(url: nil), now: { [unowned self] in self.clock }, readMessages: { [unowned self] chat, account in
             self.readAccounts.append(account)
+            self.duringRead?()
             return .success(("Design Team", self.messages))
         }, run: { [unowned self] _, prompt in
             self.prompts.append(prompt)
@@ -109,6 +111,61 @@ final class AutomationsTests: XCTestCase {
         newYork.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
         let october = try XCTUnwrap(formatter.date(from: "2026-10-31T07:30:00-04:00"))
         XCTAssertEqual(formatter.string(from: Automations.following(october, everyMinutes: 1440, calendar: newYork)), "2026-11-01T12:30:00Z")
+    }
+
+    func testDailyScheduleStartsAtTheSameLocalTime() throws {
+        let formatter = ISO8601DateFormatter()
+        for (start, expected) in [
+            ("2026-03-28T09:00:00+01:00", "2026-03-29T09:00:00+02:00"),
+            ("2026-10-24T09:00:00+02:00", "2026-10-25T09:00:00+01:00")
+        ] {
+            clock = try XCTUnwrap(formatter.date(from: start))
+            let jobs = make()
+            jobs.calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+            let daily = try jobs.schedule(title: "Daily", prompt: "Check", at: nil, inMinutes: nil, everyMinutes: 1440, reportTo: "42").get()
+            XCTAssertEqual(daily.nextRun, formatter.date(from: expected))
+            let delay = try jobs.schedule(title: "Later", prompt: "Check", at: nil, inMinutes: 1440, everyMinutes: 1440, reportTo: "42").get()
+            XCTAssertEqual(delay.nextRun, clock.addingTimeInterval(86400))
+        }
+    }
+
+    func testMissingLocalHourOnlyMovesOneOccurrence() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("jobs.json")
+        let formatter = ISO8601DateFormatter()
+        clock = try XCTUnwrap(formatter.date(from: "2026-03-28T02:30:00+01:00"))
+        let jobs = make(url: url)
+        jobs.calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        _ = try jobs.schedule(title: "Daily", prompt: "Check", at: clock, inMinutes: nil, everyMinutes: 1440, reportTo: "42").get()
+        jobs.tick()
+        clock = try XCTUnwrap(formatter.date(from: "2026-03-29T03:30:00+02:00"))
+        XCTAssertEqual(jobs.all.first?.nextRun, clock)
+        let reopened = make(url: url)
+        reopened.calendar = jobs.calendar
+        reopened.tick()
+        XCTAssertEqual(prompts.count, 2)
+        XCTAssertEqual(reopened.all.first?.nextRun, formatter.date(from: "2026-03-30T02:30:00+02:00"))
+    }
+
+    func testDailyScheduleCanCatchUpAndMoveAfterASkippedHour() throws {
+        let formatter = ISO8601DateFormatter()
+        clock = try XCTUnwrap(formatter.date(from: "2026-03-28T02:30:00+01:00"))
+        let jobs = make()
+        jobs.calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        let late = try jobs.schedule(title: "Late", prompt: "Check", at: clock, inMinutes: nil, everyMinutes: 1440, reportTo: "42").get()
+        let moved = try jobs.schedule(title: "Moved", prompt: "Check", at: nil, inMinutes: nil, everyMinutes: 1440, reportTo: "42").get()
+        XCTAssertTrue(jobs.setPaused(id: late.id, true))
+        let newTime = try XCTUnwrap(formatter.date(from: "2026-03-29T08:00:00+02:00"))
+        _ = try jobs.update(id: moved.id, at: newTime).get()
+        clock = newTime
+        XCTAssertTrue(jobs.setPaused(id: late.id, false))
+        jobs.tick()
+        jobs.tick()
+        XCTAssertEqual(prompts.count, 2)
+        XCTAssertEqual(jobs.all.first?.nextRun, formatter.date(from: "2026-03-30T02:30:00+02:00"))
+        XCTAssertEqual(jobs.all.last?.nextRun, formatter.date(from: "2026-03-30T08:00:00+02:00"))
     }
 
     func testDueAutomationsWaitingForTheAgentAreJournaledOnce() throws {
@@ -266,6 +323,59 @@ final class AutomationsTests: XCTestCase {
         XCTAssertEqual(readAccounts, ["42"])
     }
 
+    func testChangingChatDuringReadSkipsOldMessages() throws {
+        let automations = make()
+        messages = [message(10, "earlier")]
+        let watch = try automations.watch(chat: "First", instructions: "Report updates", everyMinutes: 2, reportTo: "42").get()
+        automations.tick()
+        clock += 121
+        messages.append(message(11, "old chat update"))
+        reply = "Old report"
+        duringRead = {
+            _ = try? automations.update(id: watch.id, chat: "Second").get()
+        }
+        automations.tick()
+        duringRead = nil
+        XCTAssertTrue(prompts.isEmpty)
+        XCTAssertTrue(delivered.isEmpty)
+        XCTAssertEqual(automations.all.first?.chat, "Second")
+        XCTAssertEqual(automations.all.first?.runs, 1)
+        XCTAssertNil(automations.all.first?.lastSeen)
+
+        messages = [message(1, "new chat baseline")]
+        automations.tick()
+        XCTAssertEqual(automations.all.first?.lastSeen, 1)
+        XCTAssertTrue(prompts.isEmpty)
+    }
+
+    func testPausingDuringAnalysisKeepsUnreadMessages() throws {
+        let automations = make()
+        current = automations
+        var reports: [String] = []
+        automations.post = { _, text in reports.append(text) }
+        messages = [message(10, "earlier")]
+        let watch = try automations.watch(chat: "Team", instructions: "Report updates", everyMinutes: 2, reportTo: "42").get()
+        automations.tick()
+        clock += 121
+        messages.append(message(11, "update"))
+        reply = "First report"
+        during = { XCTAssertTrue($0.setPaused(id: watch.id, true)) }
+        automations.tick()
+        XCTAssertEqual(prompts.count, 1)
+        XCTAssertTrue(reports.isEmpty)
+        XCTAssertEqual(automations.all.first?.lastSeen, 10)
+        XCTAssertEqual(automations.all.first?.runs, 1)
+
+        during = nil
+        reply = "New report"
+        XCTAssertTrue(automations.setPaused(id: watch.id, false))
+        automations.tick()
+        XCTAssertEqual(prompts.count, 2)
+        XCTAssertEqual(reports.count, 1)
+        XCTAssertTrue(reports.first?.contains("New report") == true)
+        XCTAssertEqual(automations.all.first?.lastSeen, 11)
+    }
+
     func testALongJobDoesNotHoldUpAWatchThatIsDue() throws {
         let gate = DispatchSemaphore(value: 0)
         let ran = expectation(description: "the watch ran")
@@ -372,6 +482,48 @@ final class AutomationsTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         let saved = try automations.schedule(title: "Ping", prompt: "Say done", at: clock, inMinutes: nil, everyMinutes: nil, reportTo: "42").get()
         XCTAssertEqual(make(url: url).all.map(\.id), [saved.id])
+    }
+
+    func testFailedChangesKeepSavedAutomationsAndCanBeRetried() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let url = root.appendingPathComponent("automations.json")
+        let saved = root.appendingPathComponent("saved.json")
+        let automations = make(url: url)
+        let watch = try automations.watch(chat: "First", instructions: "Updates", everyMinutes: 5, reportTo: "42").get()
+        messages = [message(10, "Seen")]
+        automations.tick()
+        let job = try automations.schedule(title: "Once", prompt: "Check", at: clock, inMinutes: nil, everyMinutes: nil, reportTo: "42").get()
+        XCTAssertTrue(automations.setPaused(id: job.id, true))
+        clock += 120
+        let original = automations.all
+        let server = ClientServer(socketURL: root.appendingPathComponent("unused"), hooks: ClientHooks(link: { nil }), journal: Journal(url: nil), automations: automations)
+        let tools = TaskToolHandler(tasks: nil, automations: automations, agents: nil, account: { _ in "42" })
+        var changes = 0
+        automations.onChange = { changes += 1 }
+
+        try files.moveItem(at: url, to: saved)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try automations.update(id: watch.id, everyMinutes: 7, chat: "Second").get())
+        XCTAssertEqual(server.command("/resume \(job.id)", chat: "42"), "couldn't save the automation")
+        XCTAssertEqual(groupsRequest(server, "POST", "/v1/automations/pause", ["id": watch.id]).status, 422)
+        let body = try JSONSerialization.data(withJSONObject: ["id": watch.id])
+        XCTAssertEqual(tools.call("remove_automation", body: body).body["error"] as? String, "couldn't save the automation")
+        XCTAssertEqual(automations.all, original)
+        XCTAssertEqual(changes, 0)
+
+        try files.removeItem(at: url)
+        try files.moveItem(at: saved, to: url)
+        XCTAssertEqual(make(url: url).all, original)
+        XCTAssertTrue(automations.setPaused(id: job.id, false))
+        XCTAssertTrue(automations.remove(id: watch.id))
+        XCTAssertEqual(changes, 2)
+        let reloaded = make(url: url)
+        XCTAssertEqual(reloaded.all.map(\.id), [job.id])
+        XCTAssertEqual(reloaded.all.first?.nextRun, clock)
+        XCTAssertEqual(reloaded.all.first?.paused, false)
     }
 
     func testUndeliveredReportsWaitForTelegram() throws {
