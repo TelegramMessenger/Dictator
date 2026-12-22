@@ -778,19 +778,27 @@ public final class AppUpdates {
         let currentPath = quoted(current.path)
         let backupPath = quoted(current.path + ".previous")
         let stagedPath = quoted(staged.path)
+        let incomingPath = quoted(current.path + ".incoming")
+        let exchange = "\(quoted(exchanger.path)) \(exchangeArgument) \(currentPath)"
         return """
         while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
         xattr -dr com.apple.quarantine \(stagedPath) 2>/dev/null
-        rm -rf \(backupPath)
-        if \(quoted(exchanger.path)) \(exchangeArgument) \(currentPath) \(stagedPath); then
+        rm -rf \(backupPath) \(incomingPath)
+        if \(exchange) \(stagedPath); then
           rm -rf \(stagedPath)
-        elif mv \(currentPath) \(backupPath); then
-          if mv \(stagedPath) \(currentPath); then
-            rm -rf \(backupPath)
-          else
-            rm -rf \(currentPath)
-            mv \(backupPath) \(currentPath)
+        else
+          ditto \(stagedPath) \(incomingPath) || rm -rf \(incomingPath)
+          if [ -d \(incomingPath) ] && \(exchange) \(incomingPath); then
+            rm -rf \(incomingPath) \(stagedPath)
+          elif mv \(currentPath) \(backupPath); then
+            if { [ -d \(incomingPath) ] && mv \(incomingPath) \(currentPath); } || mv \(stagedPath) \(currentPath); then
+              rm -rf \(backupPath) \(stagedPath)
+            else
+              rm -rf \(currentPath)
+              mv \(backupPath) \(currentPath)
+            fi
           fi
+          rm -rf \(incomingPath)
         fi
         open \(currentPath)
         """
