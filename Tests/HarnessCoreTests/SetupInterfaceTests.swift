@@ -156,6 +156,7 @@ final class SetupReportTests: XCTestCase {
         var snapshot = ready()
         snapshot.permissions = [
             SetupSnapshot.MacPermission("accessibility", "Accessibility", .denied, purpose: "p"),
+            SetupSnapshot.MacPermission("input_monitoring", "Input Monitoring", .denied, purpose: "p"),
             SetupSnapshot.MacPermission("microphone", "Microphone", .notDetermined, purpose: "p"),
             SetupSnapshot.MacPermission("speech", "Speech Recognition", .granted, purpose: "p")
         ]
@@ -169,6 +170,8 @@ final class SetupReportTests: XCTestCase {
         XCTAssertTrue(report.ready)
         XCTAssertEqual(report.step("permission_accessibility")?.state, .needsHuman)
         XCTAssertEqual(report.step("permission_accessibility")?.nextAction, SetupReport.NextAction(.openSettings, "accessibility"))
+        XCTAssertEqual(report.step("permission_input_monitoring")?.state, .needsHuman)
+        XCTAssertEqual(report.step("permission_input_monitoring")?.nextAction, SetupReport.NextAction(.openSettings, "input_monitoring"))
         XCTAssertEqual(report.step("permission_microphone")?.state, .needsHuman)
         XCTAssertEqual(report.step("permission_speech")?.state, .done)
         XCTAssertEqual(report.step("dictation")?.state, .needsHuman)
