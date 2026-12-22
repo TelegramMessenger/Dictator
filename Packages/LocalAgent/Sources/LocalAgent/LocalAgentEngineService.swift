@@ -493,7 +493,7 @@ extension TelegramAgentEnvironment {
             var confirmed = false
             onMainAsync {
                 if let confirm = LocalAgentHooks.shared?.confirmLockdownFileAction {
-                    confirm(file, self.context.window, .extended, L.lockdown.fileActionsDownloadRiskyFileTitle, L.lockdown.fileActionsAssistantReadInfo(target.name), L.lockdown.fileActionsDownload) { allowed in
+                    confirm(file, self.context.hostWindow, .extended, L.lockdown.fileActionsDownloadRiskyFileTitle, L.lockdown.fileActionsAssistantReadInfo(target.name), L.lockdown.fileActionsDownload) { allowed in
                         confirmed = allowed
                         semaphore.signal()
                     }

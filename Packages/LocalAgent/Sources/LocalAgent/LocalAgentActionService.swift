@@ -1,7 +1,7 @@
 import Foundation
 import Localization
 import LockdownMode
-import LoomNative
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -223,7 +223,7 @@ public struct LocalAgentHooks {
     public var updateStatus: (() -> Signal<[String: Any], NoError>)?
     public var newsAccess: ((any AccountContextProtocol) -> LocalAgentNewsAccess)?
     public var lockdownFileRule: ((TelegramMediaFile, LockdownMode.Scope) -> LockdownMode.Rule)?
-    public var confirmLockdownFileAction: ((TelegramMediaFile, Window, LockdownMode.Scope, String, String, String, @escaping (Bool) -> Void) -> Void)?
+    public var confirmLockdownFileAction: ((TelegramMediaFile, PlatformWindow, LockdownMode.Scope, String, String, String, @escaping (Bool) -> Void) -> Void)?
 
     public init(folderPredicate: @escaping (ChatListFilter) -> ChatListFilterPredicate?) {
         self.folderPredicate = folderPredicate
