@@ -207,7 +207,7 @@ public struct LocalModelHealth: Equatable {
 }
 
 public final class LocalModelMonitor {
-    public typealias Fetch = (URLRequest) -> (status: Int, body: Data)?
+    public typealias Fetch = (URLRequest) throws -> (status: Int, body: Data)?
     public typealias Target = (provider: LLMProvider, baseURL: String, model: String, key: String)
 
     public static let maxAge: TimeInterval = 15
@@ -219,13 +219,13 @@ public final class LocalModelMonitor {
     private let target: () -> Target?
     private let now: () -> Date
     private let lock = NSLock()
-    private var cached: (health: LocalModelHealth, at: Date, address: String)?
+    private var cached: (health: LocalModelHealth?, at: Date, address: String, missedAt: Date?)?
     private var verdicts: [String: (health: LocalModelHealth, at: Date)] = [:]
     private var refreshing = false
     public var onRecovered: (() -> Void)?
 
     public init(fetch: Fetch? = nil, now: @escaping () -> Date = Date.init, target: @escaping () -> Target?) {
-        self.fetch = fetch ?? LLMKeyValidator.urlSessionFetch
+        self.fetch = fetch ?? { try LLMKeyValidator.httpResponse($0) }
         self.target = target
         self.now = now
     }
@@ -235,6 +235,10 @@ public final class LocalModelMonitor {
             return false
         }
         return provider.isLocal || LLMProviders.isPrivateAddress(baseURL)
+    }
+
+    static func refused(_ error: Error) -> Bool {
+        return [.cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains((error as? URLError)?.code)
     }
 
     public func current() -> LocalModelHealth? {
@@ -282,16 +286,38 @@ public final class LocalModelMonitor {
         return target.baseURL + "|" + target.model
     }
 
-    private func probe(_ target: Target) -> LocalModelHealth {
-        var health = LocalModelMonitor.probe(target, fetch: fetch)
+    private func probe(_ target: Target) -> LocalModelHealth? {
+        let address = LocalModelMonitor.address(target)
+        let started = now()
+        var health = LocalModelHealth.notRunning(provider: target.provider, baseURL: target.baseURL)
+        do {
+            health = try LocalModelMonitor.probe(target, fetch: fetch)
+        } catch {
+            let miss = recordMiss(address: address, started: started)
+            guard miss.repeated else {
+                return miss.health
+            }
+        }
         if health.kind == .notRunning, let answering = LocalModelMonitor.answering(target, fetch: fetch) {
             health = LocalModelHealth.otherAddress(provider: target.provider, baseURL: target.baseURL, answering: answering)
         }
         if health.kind == .modelMissing, !target.provider.isLocal {
             health = verified(target, listed: health)
         }
-        store(health, address: LocalModelMonitor.address(target))
+        store(health, address: address)
         return health
+    }
+
+    private func recordMiss(address: String, started: Date) -> (repeated: Bool, health: LocalModelHealth?) {
+        lock.lock()
+        defer { lock.unlock() }
+        let previous = cached.flatMap { $0.address == address ? $0 : nil }
+        if let missedAt = previous?.missedAt {
+            return (started >= missedAt, previous?.health)
+        }
+        let missedAt = now()
+        cached = (previous?.health, missedAt, address, missedAt)
+        return (false, previous?.health)
     }
 
     private func verified(_ target: Target, listed: LocalModelHealth) -> LocalModelHealth {
@@ -321,10 +347,10 @@ public final class LocalModelMonitor {
         for (name, value) in target.provider.headers(key: target.key) {
             request.setValue(value, forHTTPHeaderField: name)
         }
-        return fetch(request)
+        return try? fetch(request)
     }
 
-    static func probe(_ target: Target, fetch: Fetch) -> LocalModelHealth {
+    static func probe(_ target: Target, fetch: Fetch) throws -> LocalModelHealth {
         guard let url = URL(string: target.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/models") else {
             return LocalModelHealth.notRunning(provider: target.provider, baseURL: target.baseURL)
         }
@@ -332,13 +358,16 @@ public final class LocalModelMonitor {
         for (name, value) in target.provider.headers(key: target.key) {
             request.setValue(value, forHTTPHeaderField: name)
         }
-        return LocalModelHealth.classify(provider: target.provider, baseURL: target.baseURL, model: target.model, response: fetch(request))
+        do {
+            return LocalModelHealth.classify(provider: target.provider, baseURL: target.baseURL, model: target.model, response: try fetch(request))
+        } catch where refused(error) {
+            return LocalModelHealth.notRunning(provider: target.provider, baseURL: target.baseURL)
+        }
     }
 
     public static func answering(_ target: Target, fetch: Fetch) -> String? {
         for other in LocalModelHealth.alternates(provider: target.provider, baseURL: target.baseURL) {
-            let health = probe((target.provider, other, target.model, target.key), fetch: fetch)
-            if health.kind != .notRunning {
+            if let health = try? probe((target.provider, other, target.model, target.key), fetch: fetch), health.kind != .notRunning {
                 return other
             }
         }
@@ -348,7 +377,7 @@ public final class LocalModelMonitor {
     private func store(_ health: LocalModelHealth, address: String) {
         lock.lock()
         let previous = cached.flatMap { $0.address == address ? $0.health : nil }
-        cached = (health, now(), address)
+        cached = (health, now(), address, nil)
         lock.unlock()
         if health.reachable, let previous, !previous.reachable {
             onRecovered?()

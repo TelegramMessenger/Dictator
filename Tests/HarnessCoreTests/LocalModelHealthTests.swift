@@ -1,5 +1,76 @@
+import Network
 import XCTest
 @testable import HarnessCore
+
+private final class SlowModelServer {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "slow-model-server")
+    private let lock = NSLock()
+    private var silent = false
+    private var received = 0
+    let baseURL: String
+
+    init() throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: parameters)
+        let ready = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.signal() }
+        }
+        self.listener = listener
+        listener.newConnectionHandler = { $0.cancel() }
+        listener.start(queue: queue)
+        guard ready.wait(timeout: .now() + 5) == .success, let port = listener.port else {
+            throw URLError(.cannotConnectToHost)
+        }
+        baseURL = "http://127.0.0.1:\(port.rawValue)/v1"
+        listener.newConnectionHandler = { [weak self] in self?.serve($0) }
+    }
+
+    var isSilent: Bool {
+        get { lock.withLock { silent } }
+        set { lock.withLock { silent = newValue } }
+    }
+
+    var requestCount: Int {
+        lock.withLock { received }
+    }
+
+    func stop() {
+        listener.cancel()
+    }
+
+    private func serve(_ connection: NWConnection) {
+        connection.start(queue: queue)
+        queue.asyncAfter(deadline: .now() + 10) { connection.cancel() }
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [self] _, _, _, _ in
+            let silent = lock.withLock {
+                received += 1
+                return self.silent
+            }
+            guard !silent else { return }
+            let body = #"{"data":[{"id":"qwen3"}]}"#
+            let answer = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+            connection.send(content: Data(answer.utf8), completion: .contentProcessed { _ in connection.cancel() })
+        }
+    }
+}
+
+private final class FailingProtocol: URLProtocol {
+    static var code = URLError.Code.timedOut
+    static var requests = 0
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        FailingProtocol.requests += 1
+        client?.urlProtocol(self, didFailWithError: URLError(FailingProtocol.code))
+    }
+
+    override func stopLoading() {}
+}
 
 final class LocalModelHealthTests: XCTestCase {
     private let lmStudio = LLMProviders.provider(id: "lmstudio")!
@@ -230,5 +301,94 @@ final class LocalModelHealthTests: XCTestCase {
         }) { (self.lmStudio, self.lmStudio.baseURL, "llama-3.3-70b", LLMProvider.localKey) }
         XCTAssertEqual(monitor.check()?.kind, .modelMissing)
         XCTAssertEqual(completions, 0)
+    }
+
+    private func slowMonitor(_ server: SlowModelServer, now: @escaping () -> Date = Date.init) -> LocalModelMonitor {
+        LocalModelMonitor(now: now) { (self.lmStudio, server.baseURL, "qwen3", LLMProvider.localKey) }
+    }
+
+    func testOneSlowAnswerKeepsTheLastStateAndTwoInARowReportIt() throws {
+        let server = try SlowModelServer()
+        defer { server.stop() }
+        let monitor = slowMonitor(server)
+        var recovered = 0
+        monitor.onRecovered = { recovered += 1 }
+        XCTAssertEqual(monitor.check()?.kind, .ok)
+
+        server.isSilent = true
+        XCTAssertEqual(monitor.check()?.kind, .ok, "one timeout isn't a server that is down")
+        server.isSilent = false
+        XCTAssertEqual(monitor.check()?.kind, .ok)
+        XCTAssertEqual(recovered, 0, "nothing went away, so nothing came back")
+
+        server.isSilent = true
+        XCTAssertEqual(monitor.check()?.kind, .ok, "an answer in between starts the count again")
+        XCTAssertEqual(monitor.check()?.kind, .notRunning)
+        XCTAssertEqual(monitor.check()?.kind, .notRunning)
+
+        server.isSilent = false
+        XCTAssertEqual(monitor.check()?.kind, .ok)
+        XCTAssertEqual(monitor.check()?.kind, .ok)
+        XCTAssertEqual(recovered, 1)
+    }
+
+    func testAFirstTimeoutIsUnknownAndWaitsForTheNextScheduledProbe() throws {
+        let server = try SlowModelServer()
+        defer { server.stop() }
+        server.isSilent = true
+        let monitor = slowMonitor(server, now: { Date(timeIntervalSince1970: 1_800_000_000) })
+        XCTAssertNil(monitor.check())
+        XCTAssertNil(monitor.current())
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(server.requestCount, 1, "a status poll doesn't turn one stall into two misses")
+    }
+
+    func testProbesThatOverlapInOneStallCountOnce() throws {
+        let server = try SlowModelServer()
+        defer { server.stop() }
+        let monitor = slowMonitor(server)
+        XCTAssertEqual(monitor.check()?.kind, .ok)
+        server.isSilent = true
+        DispatchQueue.concurrentPerform(iterations: 2) { _ in _ = monitor.check() }
+        XCTAssertEqual(server.requestCount, 3)
+        XCTAssertEqual(monitor.current()?.kind, .ok)
+    }
+
+    func testARefusedConnectionIsReportedAtOnce() throws {
+        let server = try SlowModelServer()
+        let monitor = slowMonitor(server)
+        XCTAssertEqual(monitor.check()?.kind, .ok)
+        server.stop()
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(monitor.check()?.kind, .notRunning)
+    }
+
+    func testOnlyARefusedCompletionMarksTheServerAsNotRunning() {
+        UpstreamFetcher.protocolClasses = [FailingProtocol.self]
+        FailingProtocol.requests = 0
+        defer { UpstreamFetcher.protocolClasses = nil }
+        var config = HarnessConfig.default
+        config.provider = "lmstudio"
+        config.llmBaseURL = lmStudio.baseURL
+        config.model = "qwen3"
+        let proxy = ProxyServer(config: config, llmKey: LLMProvider.localKey, agentAPIKey: "agent-key-0123456789", journal: Journal(url: nil), usageURL: nil)
+        let monitor = LocalModelMonitor(fetch: { _ in (200, self.json(["data": [["id": "qwen3"]]])) }) { (self.lmStudio, self.lmStudio.baseURL, "qwen3", LLMProvider.localKey) }
+        proxy.localModel = monitor
+        XCTAssertEqual(monitor.check()?.kind, .ok)
+        let body = #"{"model":"qwen3","messages":[],"stream":true}"#
+        let request = "POST /llm/v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)"
+
+        for code in [URLError.Code.timedOut, .cancelled] {
+            FailingProtocol.code = code
+            let failed = exchange(request, serve: proxy.serve)
+            XCTAssertTrue(failed.head.hasPrefix("HTTP/1.1 502"), failed.head)
+            XCTAssertEqual(monitor.current()?.kind, .ok)
+        }
+        XCTAssertEqual(FailingProtocol.requests, 2, "the next completion is still tried")
+
+        FailingProtocol.code = .cannotConnectToHost
+        let refused = exchange(request, serve: proxy.serve)
+        XCTAssertTrue(refused.head.hasPrefix("HTTP/1.1 503"), refused.head)
+        XCTAssertEqual(monitor.current()?.kind, .notRunning)
     }
 }

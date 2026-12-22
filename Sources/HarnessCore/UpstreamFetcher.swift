@@ -11,7 +11,7 @@ public final class UpstreamFetcher: NSObject, URLSessionDataDelegate {
 
     private let writer: SocketWriter
     private let mode: Mode
-    private var transportFailure: ((Error) -> (status: Int, body: [String: Any]))?
+    private var transportFailure: ((Error) -> (status: Int, body: [String: Any])?)?
     private let done = DispatchSemaphore(value: 0)
     private var status = 0
     private var buffer = Data()
@@ -45,7 +45,7 @@ public final class UpstreamFetcher: NSObject, URLSessionDataDelegate {
         public var turnState: String? = nil
     }
 
-    public static func fetch(_ request: URLRequest, writer: SocketWriter, mode: Mode, firstByteTimeout: TimeInterval? = nil, idleTimeout: TimeInterval? = nil, transportFailure: ((Error) -> (status: Int, body: [String: Any]))? = nil) -> Result {
+    public static func fetch(_ request: URLRequest, writer: SocketWriter, mode: Mode, firstByteTimeout: TimeInterval? = nil, idleTimeout: TimeInterval? = nil, transportFailure: ((Error) -> (status: Int, body: [String: Any])?)? = nil) -> Result {
         let fetcher = UpstreamFetcher(writer: writer, mode: mode)
         fetcher.transportFailure = transportFailure
         var request = request

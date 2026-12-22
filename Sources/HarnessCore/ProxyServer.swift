@@ -1084,7 +1084,10 @@ public final class ProxyServer {
             let monitor = watched ? localModel : nil
             let result = UpstreamFetcher.fetch(upstream, writer: writer, mode: .stream, idleTimeout: isCompletion ? ProxyServer.apiIdleTimeout : nil, transportFailure: provider.flatMap { provider in
                 monitor.map { monitor in
-                    { _ in
+                    { error in
+                        guard LocalModelMonitor.refused(error) else {
+                            return nil
+                        }
                         let health = LocalModelHealth.notRunning(provider: provider, baseURL: baseURL)
                         monitor.note(health)
                         return (503, ProxyServer.localModelError(health))
