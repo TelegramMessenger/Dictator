@@ -4,7 +4,7 @@ extension HarnessPlugins {
     public static let tinyasrId = "tinyasr"
     public static let tinyasrPort: UInt32 = 8644
     public static let tinyasrCommit = "58079749c5b6b7a42b5fba3a7d14f9e65af2baa1"
-    public static let tinyasrModels = "en-ru-uk"
+    public static let tinyasrModels = "en-ru-uk uz"
     public static let tinyasrRepository = "https://github.com/dkaraush/tinyasr.git"
     public static let tinyasrRust = "1.100.1"
     static let tinyasrRustRelease = "2026-11-27"
