@@ -76,6 +76,7 @@ Never use the words Loom, .loom, plugin, manifest, plugin.json, document or exte
 - Background kinds (timer, newMessage, messageDelete, reaction, call) must implement on invoke(input) and finish within 3 s. They cannot open panels, use network.get, request permissions or call telegram.write.*; addon_check rejects background writes.
 - A message entry (bubble starter) is a source-only package shown live in the assistant chat: keep simple things in one document and split games and complex tools into documents/*.loom modules imported with import name from "./file.loom". Its documents use only the game profile and no permissions. Send it with send_widget name assistant.<name>, never by pasting source.
 - Decorative or seasonal effects over an existing screen (snow, confetti, sparks, glow) are an overlay add-on (kind overlay) drawn with Particles, the built-in shaders and animations. Never rewrite the screen for them and never draw emoji or text glyphs in a loop as particles.
+- A short effect inside an add-on page, panel or tab right after a click, key or command (cards falling with real physics, a burst of confetti on done) uses Physics { … } with .body and p2d.burst, or Particles(…, duration:), as a one-shot run of at most 2 s; see Views an add-on may use.
 - Keep views reasonable: at most 1024 nodes per document, 4096 live elements, List in a ScrollView for long collections, slice() long data. The chart starter uses Rectangle bars. PieChart and Chart are also supported.
 - The id is assistant.<name>; author is set to Dictator; the version is managed by addon_apply.
 - When something isn't available (built-in screen layout changes, wallets/TON/payments, secret chats, phone numbers, background auto-sending), say so plainly and offer the closest real alternative (a compact custom panel, Stars balance widget, foreground quick-reply button with confirmation).
@@ -106,6 +107,7 @@ Never use the words Loom, .loom, plugin, manifest, plugin.json, document or exte
 | call | Runs in the background for incoming calls (needs calls.read). | event | incoming calls |
 | tab | A foreground tab place declared in plugin.json extensions. | peerId when opened from a chat |  |
 | chatListMenu | A foreground chatListMenu place declared in plugin.json extensions. Needs ui.page. | peerId when opened from a chat |  |
+| emptyChat | A foreground emptyChat place declared in plugin.json extensions. Needs ui.page. | peerId when opened from a chat |  |
 
 Declare each place in plugin.json "extensions": {"point", "id", "document", "title"}; command and link need a lowercase ASCII "trigger", timer needs "interval" (seconds), overlay needs "target" ("window", "leftColumn", "rightColumn", "chatList", "chat", "profile" or "screen:<screen id>"). In the document declare `state context = [:]` and read context.peerId, context.messageId and so on; the host also calls `on invoke(input)` with the same record. Peer ids look like peer:2:42 and message ids like message:2:42:0:7; pass them back to telegram.* unchanged.
 Overlays are transparent: only what the document draws shows, clicks, scrolling, keys and VoiceOver go to the view below, and Telegram pauses them while the window is hidden and hides them with Reduce Motion. Interactive parts: an element with .onTap, .onDrag, .onHover, .onLongPress, .onDoubleTap, .onPress or a Button takes the mouse inside its own frame; everything else passes through to Telegram. It takes clicks only while it is visibly painted (a background, image or text at opacity 0.5 or more, parents included), at most 360 × 360 pt, while all interactive parts together cover at most 25% of the target, and while it isn't moving (keep the clickable view still and animate a child inside it). An overlay never takes keyboard focus. A click can open a message with await plugin.openChat(peerId, messageId) (needs messages.read; an overlay may call it only while handling a click or key). Keep a dragged position with .onDrag, plugin.remember(key, value) and state pos = … from plugin.recall(key, fallback) (up to 8 keys of 512 bytes, kept across launches, no prompt); .geometry($size) on the root gives the overlay size to keep it inside. Overlay targets (the entry's "target"):
@@ -196,7 +198,7 @@ Telegram images arrive at most 256 px and all images in a view decode to at most
 - `telegram.chats.communities()` — Live updates. [EnginePeer]. Permission chats.read.
 - `telegram.chats.communitiesState()` — Live updates. CommunitiesState. Permission chats.read.
 - `telegram.chats.discussionGroups()` — One result. [EnginePeer]. Permission chats.read.
-- `telegram.chats.filtered([filter: chatFilter], [folderId: int32?], [count: count], [cursor: chatCursor?])` — Live updates. ChatListPage. Permission chats.read.
+- `telegram.chats.filtered([filter: chatFilter], [folderId: int32?], [count: count], [cursor: chatCursor?])` — Live updates. ChatListPage. Permission chats.read. The chat list filtered to unread, muted, groups, channels, bots, contacts or a folder.
 - `telegram.chats.folderChats(folderId: int32, [count: count], [cursor: chatCursor?])` — Live updates. ChatListPage. Permission chats.read.
 - `telegram.chats.folderStatus()` — Live updates. (filters: [ChatListFilter], synchronized: Bool). Permission chats.read.
 - `telegram.chats.folderUpdates(folderId: int32)` — Live updates. ChatFolderUpdates?. Permission chats.read.
@@ -205,12 +207,12 @@ Telegram images arrive at most 256 px and all images in a view decode to at most
 - `telegram.chats.inactiveChannels()` — One result. [InactiveChannel]. Permission chats.read.
 - `telegram.chats.isInCollapsedCommunity(peerId: peerId)` — Live updates. Bool. Permission chats.read.
 - `telegram.chats.leaveFolderSuggestions(folderId: int32)` — One result. [EnginePeer.Id]. Permission chats.read.
-- `telegram.chats.list([folder: chatFolder], [count: count], [cursor: chatCursor?])` — Live updates. ChatListPage. Permission chats.read.
+- `telegram.chats.list([folder: chatFolder], [count: count], [cursor: chatCursor?])` — Live updates. ChatListPage. Permission chats.read. The main or archived chat list with unread counts, by pages.
 - `telegram.chats.localChannelIds(count: count)` — Live updates. [EnginePeer.Id]. Permission chats.read.
 - `telegram.chats.members(peerId: peerId, [filter: memberFilter], [query: string?], [offset: offset], [count: count], [cursor: cursor?])` — One result. MembersPage. Permission chats.read.
 - `telegram.chats.nextOwner(peerId: peerId)` — One result. EnginePeer?. Permission chats.read.
 - `telegram.chats.onlineCount(peerId: peerId)` — One result. Int32. Permission chats.read.
-- `telegram.chats.peerUnread(peerId: peerId)` — Live updates. PeerUnread. Permission chats.read.
+- `telegram.chats.peerUnread(peerId: peerId)` — Live updates. PeerUnread. Permission chats.read. Unread count of one chat, with its marked-unread and mute state.
 - `telegram.chats.peers([folder: chatFolder], [count: count])` — Live updates. ([EnginePeer], Bool). Permission chats.read.
 - `telegram.chats.pinnedIds([folder: chatFolder])` — Live updates. [PeerId]. Permission chats.read.
 - `telegram.chats.pinnedTopics(id: peerId)` — Live updates. [Int64]. Permission chats.read.
@@ -225,14 +227,14 @@ Telegram images arrive at most 256 px and all images in a view decode to at most
 - `telegram.chats.sendAsPeers(peerId: peerId)` — One result. [SendAsPeer]. Permission chats.read.
 - `telegram.chats.suggestions(peerId: peerId)` — Live updates. [PeerSpecificServerProvidedSuggestion]. Permission chats.read.
 - `telegram.chats.threads(peerId: peerId, [isMonoforum: bool])` — Live updates. ([(id: Int64, peer: EnginePeer?, data: MessageHistoryThreadData?)], Bool). Permission chats.read.
-- `telegram.chats.unreadPeerIds([folder: chatFolder])` — Live updates. [EnginePeer.Id]. Permission chats.read.
-- `telegram.chats.unreadSummary()` — Live updates. UnreadSummary. Permission chats.read.
+- `telegram.chats.unreadPeerIds([folder: chatFolder])` — Live updates. [EnginePeer.Id]. Permission chats.read. Ids of the chats with unread messages in a folder.
+- `telegram.chats.unreadSummary()` — Live updates. UnreadSummary. Permission chats.read. Unread count of messages and chats across the account, with and without muted chats.
 - `telegram.chats.usernameAssignment([peerId: peerId?])` — One result. ChannelAddressNameAssignmentAvailability. Permission chats.read.
 - `telegram.chats.watchFolders()` — Live updates. [ChatListFilter]. Permission chats.read.
 - `telegram.events.onChatListChange([folder: chatFolder?])` — Live updates. ChatListChangeEvent. Permission chats.read.
 - `telegram.events.onReadState([peerId: peerId?])` — Live updates. ReadStateEvent. Permission chats.read.
 - `telegram.events.onTyping([peerId: peerId?])` — Live updates. TypingEvent. Permission chats.read.
-- `telegram.search.chats(query: string, [scope: searchScope])` — One result. [EngineRenderedPeer]. Permission chats.read.
+- `telegram.search.chats(query: string, [scope: searchScope])` — One result. [EngineRenderedPeer]. Permission chats.read. Finds chats by name.
 
 ## contacts.read
 
@@ -267,7 +269,7 @@ Telegram images arrive at most 256 px and all images in a view decode to at most
 ## messages.read
 
 - `telegram.analytics.messageStats(peerId: peerId, [from: int32?], [to: int32?], [maxMessages: analyticsMaxMessages], [topWordsLimit: topWordsLimit])` — One result. MessageAnalytics. Permission messages.read.
-- `telegram.chats.lastMessages(peerId: peerId, [count: count])` — Live updates. [Message]. Permission messages.read.
+- `telegram.chats.lastMessages(peerId: peerId, [count: count])` — Live updates. [Message]. Permission messages.read. The latest messages of one chat, updated as they arrive or change.
 - `telegram.events.onDelete([peerId: peerId?])` — Live updates. DeleteEvent. Permission messages.read.
 - `telegram.events.onEdit([peerId: peerId?])` — Live updates. EditEvent. Permission messages.read.
 - `telegram.events.onNewMessage([filter: eventFilter], [peerId: peerId?], [incomingOnly: bool], [hasMedia: bool?], [query: string?], [minLength: integer?])` — Live updates. NewMessageEvent. Permission messages.read.
@@ -284,7 +286,7 @@ Telegram images arrive at most 256 px and all images in a view decode to at most
 - `telegram.messages.get(id: messageId)` — One result. EngineMessage?. Permission messages.read.
 - `telegram.messages.group(messageId: messageId)` — Live updates. [EngineMessage]. Permission messages.read.
 - `telegram.messages.hasSavedPeers()` — Live updates. Bool. Permission messages.read.
-- `telegram.messages.history(peerId: peerId, [count: count], [cursor: messageCursor?])` — Live updates. MessagePage. Permission messages.read.
+- `telegram.messages.history(peerId: peerId, [count: count], [cursor: messageCursor?])` — Live updates. MessagePage. Permission messages.read. The message history of one chat, from the newest back, by pages.
 - `telegram.messages.inRange(peerId: peerId, from: int32, to: int32, [count: count], [cursor: messageCursor?])` — Live updates. MessageRangePage. Permission messages.read.
 - `telegram.messages.link(peerId: peerId, messageId: messageId, [isThread: bool])` — One result. String?. Permission messages.read.
 - `telegram.messages.linkPreviews(peerId: peerId, [messageId: messageId?], [count: count], [cursor: messageCursor?])` — Live updates. LinkPreviewPage. Permission messages.read.
@@ -294,7 +296,7 @@ Telegram images arrive at most 256 px and all images in a view decode to at most
 - `telegram.messages.media(peerId: peerId, [filter: mediaFilter], [count: count], [cursor: messageCursor?])` — Live updates. MediaMessagePage. Permission messages.read.
 - `telegram.messages.mediaCounts(peerId: peerId)` — Live updates. MediaCounts. Permission messages.read.
 - `telegram.messages.peerLiveLocations(peerId: peerId)` — Live updates. (EnginePeer?, [EngineMessage]). Permission messages.read.
-- `telegram.messages.pinned(peerId: peerId, [count: count], [cursor: messageCursor?])` — Live updates. MessagePage. Permission messages.read.
+- `telegram.messages.pinned(peerId: peerId, [count: count], [cursor: messageCursor?])` — Live updates. MessagePage. Permission messages.read. Pinned messages of one chat, by pages.
 - `telegram.messages.quickReplies([onlyRemote: bool])` — Live updates. ShortcutMessageList. Permission messages.read.
 - `telegram.messages.reactors(messageId: messageId, [reaction: reactionKey?], [count: count], [cursor: cursor?])` — One result. MessageReactorsPage. Permission messages.read.
 - `telegram.messages.readReceipts(messageId: messageId)` — One result. ReadReceipts. Permission messages.read.
@@ -318,10 +320,10 @@ Telegram images arrive at most 256 px and all images in a view decode to at most
 - `telegram.messages.transcriptionLanguages([peerId: peerId?])` — One result. [String]. Permission messages.read.
 - `telegram.messages.translate(messageId: messageId, toLang: string, [tone: translationTone])` — One result. MessageTranslation. Permission messages.read.
 - `telegram.messages.translationAvailability([peerId: peerId?])` — Live updates. TranslationAvailability. Permission messages.read.
-- `telegram.messages.unread([count: count], [cursor: messageCursor?], [folder: chatFolder?], [folderId: int32?], [includeMuted: bool])` — Live updates. MessagePage. Permission messages.read.
-- `telegram.messages.unseenCounters(peerId: peerId)` — Live updates. UnseenCounters. Permission messages.read.
-- `telegram.messages.unseenMentions(peerId: peerId, [count: count], [cursor: messageCursor?])` — Live updates. MessagePage. Permission messages.read.
-- `telegram.messages.unseenReactions(peerId: peerId, [count: count], [cursor: messageCursor?])` — Live updates. MessagePage. Permission messages.read.
+- `telegram.messages.unread([count: count], [cursor: messageCursor?], [folder: chatFolder?], [folderId: int32?], [includeMuted: bool])` — Live updates. MessagePage. Permission messages.read. Unread incoming messages of all chats, newest first, by pages.
+- `telegram.messages.unseenCounters(peerId: peerId)` — Live updates. UnseenCounters. Permission messages.read. Counts of the unseen mentions, reactions and poll votes in one chat.
+- `telegram.messages.unseenMentions(peerId: peerId, [count: count], [cursor: messageCursor?])` — Live updates. MessagePage. Permission messages.read. Unread mentions of you in one chat, newest first, by pages.
+- `telegram.messages.unseenReactions(peerId: peerId, [count: count], [cursor: messageCursor?])` — Live updates. MessagePage. Permission messages.read. Messages of one chat with reactions you have not seen, by pages.
 - `telegram.messages.unseenReplies(peerId: peerId, [count: count], [cursor: messageCursor?])` — Live updates. MessagePage. Permission messages.read.
 - `telegram.messages.watch(id: messageId)` — Live updates. EngineMessage?. Permission messages.read.
 - `telegram.messages.window(peerId: peerId, [anchorId: messageId?], [count: count], [cursor: messageCursor?], [direction: windowDirection])` — Live updates. PaginationWindowPage. Permission messages.read.
@@ -330,7 +332,7 @@ Telegram images arrive at most 256 px and all images in a view decode to at most
 - `telegram.savedMessages.tags()` — Live updates. ([SavedMessageTags.Tag], [Int64: TelegramMediaFile]). Permission messages.read.
 - `telegram.search.count(query: string, [filter: searchFilter], [peerId: peerId?], [fromPeerId: peerId?], [minDate: int32?], [maxDate: int32?], [scope: searchScope], [folderId: int32?])` — One result. Int?. Permission messages.read.
 - `telegram.search.hashtag(hashtag: string, [peerId: peerId?], [count: count], [cursor: cursor?])` — One result. SearchMessagesPage. Permission messages.read.
-- `telegram.search.messages(query: string, [filter: searchFilter], [peerId: peerId?], [count: count], [cursor: cursor?], [fromPeerId: peerId?], [minDate: int32?], [maxDate: int32?], [scope: searchScope], [folderId: int32?])` — One result. SearchMessagesPage. Permission messages.read.
+- `telegram.search.messages(query: string, [filter: searchFilter], [peerId: peerId?], [count: count], [cursor: cursor?], [fromPeerId: peerId?], [minDate: int32?], [maxDate: int32?], [scope: searchScope], [folderId: int32?])` — One result. SearchMessagesPage. Permission messages.read. Searches messages in one chat or everywhere by text, media, sender and date.
 - `telegram.search.ranked(query: string, [peerIds: peerIds?], [filter: searchFilter], [minDate: int32?], [maxDate: int32?], [count: count], [cursor: cursor?])` — One result. RankedSearchPage. Permission messages.read.
 
 ## profile.read
@@ -497,9 +499,17 @@ Game sound (LoomAudio): one-shot effects, loops, music with crossfades, volumes 
 | `audio.playing(key)` | value | public | In an action: whether the loop with that key, or any voice of the sound with that name, is playing. |
 | `audio.voices()` | value | public | In an action: the number of voices this view is playing. |
 
+## bot
+
+Calls to the plugin's own Telegram Serverless bot.
+
+| Function | Kind | Access | What it does |
+|---|---|---|---|
+| `bot.call(name, input?)` | async | user | Call endpoint name of the bot declared in the manifest with an input record; Telegram signs the request for the current user and the result is the endpoint's result. A failure is {type, message, parameters} with type ENDPOINT_ERROR, UNAUTHORIZED, NETWORK, DENIED, LIMIT or INVALID. Foreground entries only, 4 calls at a time and 20 per 10 seconds, input up to 64 KiB, response up to 512 KiB, 15 seconds. |
+
 ## format
 
-Formatting numbers, sizes and durations. Pure and available to every document.
+Formatting numbers, sizes, durations and the names of languages, regions and scripts. Pure and available to every document.
 
 | Function | Kind | Access | What it does |
 |---|---|---|---|
@@ -509,14 +519,43 @@ Formatting numbers, sizes and durations. Pure and available to every document.
 | `format.percent(fraction, digits?)` | value | public | A 0…1 fraction as a percentage: format.percent(0.256) is "26%", format.percent(0.256, 1) is "25.6%". |
 | `format.dateTime(seconds)` | value | public | A timestamp (seconds since 1970) as a relative medium date and a short time in the system locale and time zone, as legacy DateFormatter rows show it: "Today at 3:00 PM", "Mar 5, 2027 at 9:30 AM" in English. nil for a missing timestamp. |
 | `format.time(seconds)` | value | public | A timestamp (seconds since 1970) as a short time in the system locale and time zone: "3:00 PM" in English. nil for a missing timestamp. |
-| `format.currency(amount, currency)` | value | public | An amount in the currency's minor units (cents for USD) written with the currency's symbol, separators and number of digits: format.currency(1999, "USD") is "$19.99", format.currency(123456, "EUR") is "1 234,56 €", format.currency(1500, "JPY") is "¥1,500". Unknown currencies are written as USD. |
+| `format.currency(amount, currency, trimZeros?)` | value | public | An amount in the currency's minor units (cents for USD) written with the currency's symbol, separators and number of digits: format.currency(1999, "USD") is "$19.99", format.currency(123456, "EUR") is "1 234,56 €", format.currency(1500, "JPY") is "¥1,500". trimZeros true drops trailing zero decimals and a separator left without digits, as an approximate figure reads: format.currency(1200, "USD", true) is "$12", format.currency(1230, "USD", true) is "$12.3". Unknown currencies are written as USD. |
+| `format.languageName(code, locale?)` | value | public | The name of a language code in a locale's language, as the system writes it: format.languageName("de", "en") is "German", format.languageName("de", "fr") is "allemand". locale is a language or locale identifier, the system locale when omitted. nil when the system has no name for the code. |
+| `format.regionName(code, locale?)` | value | public | The name of a region code (two letters or three digits, as written in a locale identifier) in a locale's language: format.regionName("US", "en") is "United States". locale is the system locale when omitted. nil when the system has no name for the code. |
+| `format.scriptName(code, locale?)` | value | public | The name of a four-letter script code (title case, as written in a locale identifier) in a locale's language: format.scriptName("Cyrl", "en") is "Cyrillic". locale is the system locale when omitted. nil when the system has no name for the code. |
+| `format.double(value)` | value | public | A number as Swift's String(describing: Double) writes it: the shortest text that reads back to the same double, "3.0" for a whole number, "0.30000000000000004" for 0.1 * 3, an exponent such as "1e+16" from 1e16 and "5e-05" below 1e-4. For matching legacy text built with "\(value)". nil for a non-finite value. |
 
-## motion
+## g3d
 
-The system's motion preferences. A source only, public.
+Read-only Scene3D queries for plugins.
 
 | Function | Kind | Access | What it does |
 |---|---|---|---|
+| `g3d.path(grid, from, to, radius?)` | value | public | In an action: a walking route over the NavGrid with that .id from [x, z] to [x, z] for an agent of radius world units (default 0, at most 4 cells), as smoothed [x, z] waypoints starting at from. It keeps radius away from blocked: shapes; when the target is blocked or cut off it ends at the nearest point it can reach. nil when nothing near from is free or the scene's path budget is spent. |
+| `g3d.reachable(grid, from, to, radius?)` | value | public | In an action: whether an agent of radius can walk on the NavGrid from [x, z] to a free [x, z]; nil when the grid is missing or the scene's path budget is spent. |
+| `g3d.nearestFree(grid, point, radius?)` | value | public | In an action: the point [x, z] itself when an agent of radius fits there on the NavGrid, otherwise the centre of the nearest cell where it fits, or nil. |
+| `g3d.time()` | value | public | In an action: the scene clock in seconds, rounded to 0.1 ms. It advances only while the scene runs, so it stops while the scene is paused, over its frame budget or hidden; it is not wall time. |
+
+## haptic
+
+Force Touch trackpad feedback (NSHapticFeedbackManager), public, no grant. A tap is felt only while a finger rests on a Force Touch trackpad; elsewhere (a mouse, a Mac without one) it does nothing. Nothing plays while the view is hidden, occluded or minimised or the app is in the background. Untrusted and user documents (add-ons) feel it only as the result of a user action: within 2 s of a click, key or command the view handled, at most 4 calls per action and 8 taps a second; app documents have no action rule and 30 taps a second.
+
+| Function | Kind | Access | What it does |
+|---|---|---|---|
+| `haptic.tap(kind?, timing?)` | action | public | Plays one tap: kind "generic" (the default), "alignment" (a snap into place) or "levelChange" (a step to a new level, the strongest). timing "now" (the default) or "drawCompleted", which waits for the window's next display pass so the tap lands with the frame that shows the change. |
+| `haptic.pattern(steps)` | action | public | Plays a short rhythm: each string is a tap of that kind, each number a pause in milliseconds before the next tap (taps are at least 20 ms apart). At most 8 taps within 1 s for untrusted and user documents (16 within 2 s for app documents); later steps are dropped. A new pattern replaces the one still playing, and a tap is skipped when the view is hidden by then. |
+
+## motion
+
+The system's motion preferences (a source) and analytic spring curves for sampling keyframes (pure). Public.
+
+| Function | Kind | Access | What it does |
+|---|---|---|---|
+| `motion.springRemaining(t, omega, damping)` | value | public | The part of the way a spring released at rest still has to go after t seconds: 1 at t = 0, settling to 0. omega is the natural frequency (radians per second, sqrt(stiffness / mass)) and damping the damping ratio (below 1 it overshoots, 1 is critical). A value at time t is to + (from - to) * motion.springRemaining(t, omega, damping). |
+| `motion.springImpulse(t, omega, damping)` | value | public | The displacement of an underdamped spring (damping below 1) struck at rest, scaled so its first peak is 1: 0 at t = 0, rising to 1 and ringing back to 0. A bounce of depth d is 1 - d * motion.springImpulse(t, omega, damping). 0 when damping is 1 or more. |
+| `motion.springSettle(distance, tolerance, omega, damping, rate?, limit?)` | value | public | Seconds until a spring over distance stays within tolerance of its target: scanning back from limit (default 2 s) in steps of 1 / rate (default 120), the first sample whose remaining distance exceeds tolerance, plus one step, at most limit. 0 when it never exceeds tolerance. |
+| `motion.springSamples(from, to, omega, damping, count, duration)` | value | public | count values of a spring from from to to at evenly spaced times 0 … duration, the last exactly to (count 2…512): keyframes for a spring sampled on a fixed clock, .keyframes(x: motion.springSamples(0, 300, 21, 0.84, n, d), duration: d). |
+| `motion.ease(t, curve)` | value | public | The part of the way a timing curve has gone at t (0…1, clamped): a named curve (linear, easeIn, easeOut, easeInOut, default) or cubicBezier(x1, y1, x2, y2), as Core Animation plays it. Samples an eased track on the same clock as a spring: from + (to - from) * motion.ease(t / d, "easeInOut"). |
 | `motion.reduced()` | source | public | True while System Settings > Accessibility > Display > Reduce motion is on, updated when it changes: state reduce = false from motion.reduced(). Branch on it where legacy checks accessibilityDisplayShouldReduceMotion (a fade instead of a push or a spring). |
 
 ## network
@@ -526,6 +565,50 @@ HTTPS requests to approved domains.
 | Function | Kind | Access | What it does |
 |---|---|---|---|
 | `network.get(url)` | async | user | Read a bounded UTF-8 response from an approved domain listed in the plugin manifest. |
+
+## p2d
+
+Physics for views inside a Physics { } container (Loom2D). Actions, public. Element ids are the bodies' .id(...) values; velocities are in points per second. They do nothing when the host doesn't link Loom2D or no body has the id.
+
+| Function | Kind | Access | What it does |
+|---|---|---|---|
+| `p2d.push(id, dx, dy)` | action | public | Adds (dx, dy) points per second to the body's velocity and wakes it: p2d.push("card1", 0, -900). |
+| `p2d.velocity(id, vx, vy)` | action | public | Sets the body's velocity in points per second. |
+| `p2d.glide(id, x, y, seconds)` | action | public | Drive a kinematic body to a point on the visible physics clock, then send on arrive(id). A glide replaces any previous glide on the same body. |
+| `p2d.spin(id, degreesPerSecond)` | action | public | Adds angular velocity to the body. |
+| `p2d.place(id, x, y, angle?)` | action | public | Moves the body's centre to (x, y) in the container (and its angle in degrees), keeping its velocity. |
+| `p2d.toss(id)` | action | public | Throws the body up with a random sideways velocity and spin (deterministic per world). |
+| `p2d.shake(strength?)` | action | public | Kicks every dynamic body with a random impulse (strength in points per second, default 600). |
+| `p2d.gravity(x, y)` | action | public | Sets the world's gravity in points per second squared and wakes every body. |
+| `p2d.wake()` | action | public | Wakes every body. |
+| `p2d.reset()` | action | public | Puts every body back at its laid-out frame with no velocity. |
+| `p2d.burst(x, y, count?, power?, colors?, physics?)` | action | public | Throws confetti up from (x, y) in the container: count pieces (default 80) at up to power points per second (default 900), in up to 8 colors (theme tokens or hex; default a bright confetti palette). Drawn by one instanced Metal layer over the container, gone when they land and fade. With several Physics containers, physics is the .id of the one to burst in (default the first on screen). |
+| `p2d.confetti(count?, physics?)` | action | public | Rains confetti from the top edge of the container (count pieces, default 150). With several Physics containers, physics is the .id of the one to rain in (default the first on screen). |
+| `p2d.steer(id, x, y, speed, acceleration?)` | action | public | Walks a dynamic or kinematic body to (x, y) in the container on the physics clock: it accelerates at up to acceleration points per second squared (default 4 × speed) to at most speed points per second, slows down near the point, stops there and sends on arrive(id); it keeps colliding on the way. y nil steers only x (a side view with gravity). A new steer replaces the old one; speed 0 stops. A Sprite on the body plays its walk clip while it moves and idle when it stops, and faces the way it goes. The document does nothing per frame. |
+| `p2d.motor(id, speed)` | action | public | Sets the motor speed of the body's revolute, wheel (degrees per second) or prismatic (points per second) joints: p2d.motor("lift", -80). |
+| `p2d.position(id, everyMs?)` | source | public | The body's centre [x, y] in container points, read back into state at most every everyMs (default 100, 0 = every frame) and once more when the world settles: state ball = [0, 0] from p2d.position("ball"). Only a value that changed updates the slot. |
+| `p2d.angle(id, everyMs?)` | source | public | The body's angle in degrees, read back like p2d.position: state tilt = 0 from p2d.angle("plank", 50). |
+| `p2d.positions(everyMs?)` | source | public | Every body with an .id as a record id: [x, y, angle], read back like p2d.position (default every 250 ms): state where = [:] from p2d.positions(). |
+| `p2d.regionQuery(x1, y1, x2, y2)` | value | public | Returns up to 64 named bodies overlapping the axis-aligned rectangle in container points. |
+| `p2d.pointQuery(x, y)` | value | public | In an action: the id of the body under (x, y) in container points, or nil: let hit = p2d.pointQuery(x, y). |
+| `p2d.raycast(x1, y1, x2, y2, layers?)` | value | public | In an action: the first body hit by the segment from (x1, y1) to (x2, y2) in container points as ["id": id, "x": x, "y": y, "nx": nx, "ny": ny], or nil. layers (a list of Physics(layers:) names or a category bitmask) limits the hits to bodies in those layers. |
+| `p2d.shapeCast(radius, x1, y1, x2, y2, layers?)` | value | public | In an action: sweeps a circle of radius points from (x1, y1) to (x2, y2) and returns the first rigid body it touches as ["id": id, "x": x, "y": y, "fraction": f] (the circle's centre at contact, f from 0 to 1 along the sweep), or nil. layers (a list of Physics(layers:) names or a category bitmask) limits the hits to bodies in those layers. |
+| `p2d.force(id, fx, fy, x?, y?)` | action | public | Applies a force (kg·points/s²) for the next physics step at the body's centre or at the container point (x, y). Call it from on fixedTick. |
+| `p2d.torque(id, torque)` | action | public | Applies a torque (kg·points²/s²) for the next physics step. |
+| `p2d.boxCast(width, height, x1, y1, x2, y2, layers?, ignore?, oneWay?)` | value | public | In an action: sweeps an axis-aligned box width × height points with its centre from (x1, y1) to (x2, y2) and returns the first solid shape it touches as ["id":, "x":, "y": (the box centre at contact), "fraction": 0…1 along the sweep, "nx":, "ny": (the contact normal out of the obstacle), "vx":, "vy": (the obstacle's velocity, for moving platforms), "oneWay":], or nil. layers limits the obstacles, ignore skips one body (the mover itself), and oneWay: true also stops on one-way platforms when the box moves down onto them. The building block for kinematic character controllers written in Loom. |
+| `p2d.keys()` | value | public | In an action: the names of the keys held down now, sorted ("left", "right", "up", "down", "space", letters), for polling input in on fixedTick. A click in the container focuses it for keys. |
+| `p2d.body(id)` | value | public | In an action: the body's state at the last step as ["x": x, "y": y, "angle": degrees, "vx": vx, "vy": vy] (centre in container points, velocity in points per second), or nil: let hero = p2d.body("hero"). |
+| `p2d.input(id, move, jump?, down?)` | action | public | Holds the input of a .body(.platformer) character until the next call: move -1…1, jump held (a press is buffered, a release cuts the jump short), down held (down with a jump drops through a one-way platform). It adds to the arrow keys when the character has keys: true. |
+| `p2d.controller(id)` | value | public | In an action: a .body(.platformer) character as ["x", "y", "vx", "vy", "grounded", "state", "facing", "wall", "coyote"] (centre and velocity in container points; state is "idle", "run", "jump" or "fall"), or nil. |
+| `p2d.play(id, clip, restart?)` | action | public | Switches a Sprite to a clip of its sprite sheet (restart: true replays it from the first frame). The Sprite's clip: argument takes over again when its value changes. |
+| `p2d.cameraShake(amount?)` | action | public | Adds trauma 0…1 (default 0.5) to the Physics(camera:) shake; the offset grows with trauma squared and decays at the camera's shakeDecay per second. |
+| `p2d.camera()` | value | public | In an action: the visible world rectangle of a Physics(camera:) container as ["x", "y", "w", "h"] in container points, or nil without a camera. |
+| `p2d.time()` | value | public | In an action: the fixed-step game time in seconds (physics steps × step length, scaled by timeScale and stopped while paused). |
+| `p2d.path(x1, y1, x2, y2, diagonal?)` | value | public | In an action: an A* path over the collision grid of the container's Tilemaps from (x1, y1) to (x2, y2) in container points, as a list of [x, y] tile centres (straightened where the line is clear), or nil when no path exists. diagonal (default true) allows corner-safe diagonal steps. |
+| `p2d.tile(x, y, layer?)` | value | public | In an action: the tile id at a container point (the first colliding layer, or the named layer), 0 for empty. |
+| `p2d.setTile(x, y, id, layer?)` | action | public | Changes the tile at a container point (0 clears it). The tile's chunk is redrawn and its colliders are merged again on the next step. |
+| `p2d.objects(type?)` | value | public | In an action: the object layer entries of the container's Tilemaps (Tiled points and rectangles) as ["id", "name", "type", "x", "y", "w", "h", "props"] in container points, optionally only those of a type. |
+| `p2d.jump(id, power?, spin?)` | action | public | Throws the body up with a random sideways velocity and spin; on a Text with .letters every letter jumps on its own spring and settles back into the static text: .onHover { if hovering { p2d.jump("msg") } }. power in points per second (default 520), spin in degrees per second (default 540). |
 
 ## plugin
 
@@ -553,10 +636,24 @@ App broker for the current plugin.
 | `plugin.scheduledNotifications()` | source | user | Live list of host-scheduled local notifications for this plugin. |
 | `plugin.currentChat()` | source | user | Live record of what the user has open in the main area: {peerId, screen} where screen is "chat" or "profile"; nil when nothing is open or the chat is hidden from add-ons. Needs chats.read or messages.read. |
 | `plugin.authorizeMuteSchedule(peerIds, startMinute, endMinute)` | async | user | Save a quiet-hours policy for visible chats. Each mute or unmute needs its own confirmation. |
+| `plugin.snapshot(viewId?, scale?)` | async | user | Render this plugin's own view (the whole view, or the element with .id(viewId)) with its Scene3D into an image that Telegram keeps for 5 minutes, and return an opaque handle for plugin.share. The plugin never gets the pixels. Native controls are left out, the long side is at most 2048 px, scale is 1 to 3 (the screen's by default), one a second, the 2 newest kept per plugin; nil when refused. |
+| `plugin.share(content)` | async | user | Within 5 seconds of a click or key press in this view, open Telegram's share sheet with {image: a plugin.snapshot handle, text, url: an https link} prefilled and, with chats.read or messages.read, {peer: a peerId} selected when it is a visible chat that can take the message (an unusable peer is ignored). The user picks the chats, can edit the caption and sends it. True when the user sent it, false when cancelled or refused; the plugin never learns the chats. One sheet per user action, 10 seconds after a cancel before the next. |
+| `plugin.pay(link)` | async | user | Within 5 seconds of a click or key press in this view, open Telegram's own Stars payment sheet for an invoice link that the manifest's bot created with createInvoiceLink in XTR (https://t.me/$slug, t.me/invoice/slug or tg://invoice?slug=). Telegram checks that the invoice belongs to that bot, is in Stars and isn't a subscription; the user sees the price and the bot and confirms or cancels in the sheet. Returns "paid", "cancelled" or "failed" (also for a refused call); the plugin never sees the balance or account details. The bot's successful_payment update is the only proof of payment: grant goods on the bot's server, not on this result. One sheet per user action and one at a time, 10 seconds after a cancel before the next. |
 | `plugin.setBadge(peerId, label)` | action | user | Propose setting or clearing a short chatListBadge label. |
 | `plugin.remember(key, value)` | action | user | Keep a small value for this plugin without asking the user, such as where the user dragged something: up to 8 keys of at most 512 bytes each, kept across launches; nil forgets the key. |
 | `plugin.recall(key, fallback?)` | source | user | Live value kept with plugin.remember(key, value), or fallback until one is kept. |
 | `plugin.overlay(name, payload?)` | action | user | Send a signal to this plugin's open overlays, which receive it in on overlay(name, payload); works from background handlers such as newMessage. At most 4 a second, payload up to 4 KiB. |
+
+## socket
+
+WebSockets (wss) to hosts the manifest declares as socket:<host>.
+
+| Function | Kind | Access | What it does |
+|---|---|---|---|
+| `socket.connect(name, url, format?)` | source | user | Keep a WebSocket named name open to a wss:// URL on a declared socket:<host> while this view is open, and reconnect after a drop with backoff (1, 2, 4 … 60 s). Live record {state: idle, connecting, open or closed; reason; code; attempt; retryIn; messages: the newest 32 (256 KiB); last; received}. Each message is {seq, at, kind: text, json, binary or invalid, text, value or base64}. format "json" parses text frames in Telegram's sandboxed parser (64 KiB, depth 24). An empty url keeps it disconnected. At most 2 sockets per plugin, 64 KiB and 60 messages a second incoming; foreground views only; no cookies, redirects or other ports than 443. |
+| `socket.send(name, value)` | action | user | Send a string as a text frame, or any other value as JSON text, on the open socket name: up to 16 KiB, 30 messages and 128 KiB a second; anything else is dropped. |
+| `socket.send(name, value)` | async | user | Send a string as a text frame, or any other value as JSON text, on the open socket name; true once the frame is handed to the network, false when it was refused (not open, over 16 KiB, over 30 messages or 128 KiB a second). |
+| `socket.close(name)` | action | user | Close the socket name for good (code 1000); change its connect arguments to open it again. |
 
 ## store
 
@@ -599,7 +696,7 @@ TelegramEngine reads, live event streams, power queries, and app-confirmed write
 | `telegram.chats.communities()` | source | user | Live updates. [EnginePeer]. Permission chats.read. |
 | `telegram.chats.communitiesState()` | source | user | Live updates. CommunitiesState. Permission chats.read. |
 | `telegram.chats.discussionGroups()` | source | user | One result. [EnginePeer]. Permission chats.read. |
-| `telegram.chats.filtered(filter?, folderId?, count?, cursor?)` | source | user | Live updates. ChatListPage. Permission chats.read. |
+| `telegram.chats.filtered(filter?, folderId?, count?, cursor?)` | source | user | Live updates. ChatListPage. Permission chats.read. The chat list filtered to unread, muted, groups, channels, bots, contacts or a folder. |
 | `telegram.chats.folderChats(folderId, count?, cursor?)` | source | user | Live updates. ChatListPage. Permission chats.read. |
 | `telegram.chats.folderStatus()` | source | user | Live updates. (filters: [ChatListFilter], synchronized: Bool). Permission chats.read. |
 | `telegram.chats.folderUpdates(folderId)` | source | user | Live updates. ChatFolderUpdates?. Permission chats.read. |
@@ -607,14 +704,14 @@ TelegramEngine reads, live event streams, power queries, and app-confirmed write
 | `telegram.chats.foldersSynced()` | source | user | Live updates. Bool. Permission chats.read. |
 | `telegram.chats.inactiveChannels()` | source | user | One result. [InactiveChannel]. Permission chats.read. |
 | `telegram.chats.isInCollapsedCommunity(peerId)` | source | user | Live updates. Bool. Permission chats.read. |
-| `telegram.chats.lastMessages(peerId, count?)` | source | user | Live updates. [Message]. Permission messages.read. |
+| `telegram.chats.lastMessages(peerId, count?)` | source | user | Live updates. [Message]. Permission messages.read. The latest messages of one chat, updated as they arrive or change. |
 | `telegram.chats.leaveFolderSuggestions(folderId)` | source | user | One result. [EnginePeer.Id]. Permission chats.read. |
-| `telegram.chats.list(folder?, count?, cursor?)` | source | user | Live updates. ChatListPage. Permission chats.read. |
+| `telegram.chats.list(folder?, count?, cursor?)` | source | user | Live updates. ChatListPage. Permission chats.read. The main or archived chat list with unread counts, by pages. |
 | `telegram.chats.localChannelIds(count)` | source | user | Live updates. [EnginePeer.Id]. Permission chats.read. |
 | `telegram.chats.members(peerId, filter?, query?, offset?, count?, cursor?)` | source | user | One result. MembersPage. Permission chats.read. |
 | `telegram.chats.nextOwner(peerId)` | source | user | One result. EnginePeer?. Permission chats.read. |
 | `telegram.chats.onlineCount(peerId)` | source | user | One result. Int32. Permission chats.read. |
-| `telegram.chats.peerUnread(peerId)` | source | user | Live updates. PeerUnread. Permission chats.read. |
+| `telegram.chats.peerUnread(peerId)` | source | user | Live updates. PeerUnread. Permission chats.read. Unread count of one chat, with its marked-unread and mute state. |
 | `telegram.chats.peers(folder?, count?)` | source | user | Live updates. ([EnginePeer], Bool). Permission chats.read. |
 | `telegram.chats.pinnedIds(folder?)` | source | user | Live updates. [PeerId]. Permission chats.read. |
 | `telegram.chats.pinnedTopics(id)` | source | user | Live updates. [Int64]. Permission chats.read. |
@@ -629,8 +726,8 @@ TelegramEngine reads, live event streams, power queries, and app-confirmed write
 | `telegram.chats.sendAsPeers(peerId)` | source | user | One result. [SendAsPeer]. Permission chats.read. |
 | `telegram.chats.suggestions(peerId)` | source | user | Live updates. [PeerSpecificServerProvidedSuggestion]. Permission chats.read. |
 | `telegram.chats.threads(peerId, isMonoforum?)` | source | user | Live updates. ([(id: Int64, peer: EnginePeer?, data: MessageHistoryThreadData?)], Bool). Permission chats.read. |
-| `telegram.chats.unreadPeerIds(folder?)` | source | user | Live updates. [EnginePeer.Id]. Permission chats.read. |
-| `telegram.chats.unreadSummary()` | source | user | Live updates. UnreadSummary. Permission chats.read. |
+| `telegram.chats.unreadPeerIds(folder?)` | source | user | Live updates. [EnginePeer.Id]. Permission chats.read. Ids of the chats with unread messages in a folder. |
+| `telegram.chats.unreadSummary()` | source | user | Live updates. UnreadSummary. Permission chats.read. Unread count of messages and chats across the account, with and without muted chats. |
 | `telegram.chats.usernameAssignment(peerId?)` | source | user | One result. ChannelAddressNameAssignmentAvailability. Permission chats.read. |
 | `telegram.chats.watchFolders()` | source | user | Live updates. [ChatListFilter]. Permission chats.read. |
 | `telegram.contacts.closeFriends()` | source | user | Live updates. [EnginePeer]. Permission contacts.read. |
@@ -672,7 +769,7 @@ TelegramEngine reads, live event streams, power queries, and app-confirmed write
 | `telegram.messages.get(id)` | source | user | One result. EngineMessage?. Permission messages.read. |
 | `telegram.messages.group(messageId)` | source | user | Live updates. [EngineMessage]. Permission messages.read. |
 | `telegram.messages.hasSavedPeers()` | source | user | Live updates. Bool. Permission messages.read. |
-| `telegram.messages.history(peerId, count?, cursor?)` | source | user | Live updates. MessagePage. Permission messages.read. |
+| `telegram.messages.history(peerId, count?, cursor?)` | source | user | Live updates. MessagePage. Permission messages.read. The message history of one chat, from the newest back, by pages. |
 | `telegram.messages.inRange(peerId, from, to, count?, cursor?)` | source | user | Live updates. MessageRangePage. Permission messages.read. |
 | `telegram.messages.link(peerId, messageId, isThread?)` | source | user | One result. String?. Permission messages.read. |
 | `telegram.messages.linkPreviews(peerId, messageId?, count?, cursor?)` | source | user | Live updates. LinkPreviewPage. Permission messages.read. |
@@ -682,7 +779,7 @@ TelegramEngine reads, live event streams, power queries, and app-confirmed write
 | `telegram.messages.media(peerId, filter?, count?, cursor?)` | source | user | Live updates. MediaMessagePage. Permission messages.read. |
 | `telegram.messages.mediaCounts(peerId)` | source | user | Live updates. MediaCounts. Permission messages.read. |
 | `telegram.messages.peerLiveLocations(peerId)` | source | user | Live updates. (EnginePeer?, [EngineMessage]). Permission messages.read. |
-| `telegram.messages.pinned(peerId, count?, cursor?)` | source | user | Live updates. MessagePage. Permission messages.read. |
+| `telegram.messages.pinned(peerId, count?, cursor?)` | source | user | Live updates. MessagePage. Permission messages.read. Pinned messages of one chat, by pages. |
 | `telegram.messages.quickReplies(onlyRemote?)` | source | user | Live updates. ShortcutMessageList. Permission messages.read. |
 | `telegram.messages.reactors(messageId, reaction?, count?, cursor?)` | source | user | One result. MessageReactorsPage. Permission messages.read. |
 | `telegram.messages.readReceipts(messageId)` | source | user | One result. ReadReceipts. Permission messages.read. |
@@ -706,10 +803,10 @@ TelegramEngine reads, live event streams, power queries, and app-confirmed write
 | `telegram.messages.transcriptionLanguages(peerId?)` | source | user | One result. [String]. Permission messages.read. |
 | `telegram.messages.translate(messageId, toLang, tone?)` | source | user | One result. MessageTranslation. Permission messages.read. |
 | `telegram.messages.translationAvailability(peerId?)` | source | user | Live updates. TranslationAvailability. Permission messages.read. |
-| `telegram.messages.unread(count?, cursor?, folder?, folderId?, includeMuted?)` | source | user | Live updates. MessagePage. Permission messages.read. |
-| `telegram.messages.unseenCounters(peerId)` | source | user | Live updates. UnseenCounters. Permission messages.read. |
-| `telegram.messages.unseenMentions(peerId, count?, cursor?)` | source | user | Live updates. MessagePage. Permission messages.read. |
-| `telegram.messages.unseenReactions(peerId, count?, cursor?)` | source | user | Live updates. MessagePage. Permission messages.read. |
+| `telegram.messages.unread(count?, cursor?, folder?, folderId?, includeMuted?)` | source | user | Live updates. MessagePage. Permission messages.read. Unread incoming messages of all chats, newest first, by pages. |
+| `telegram.messages.unseenCounters(peerId)` | source | user | Live updates. UnseenCounters. Permission messages.read. Counts of the unseen mentions, reactions and poll votes in one chat. |
+| `telegram.messages.unseenMentions(peerId, count?, cursor?)` | source | user | Live updates. MessagePage. Permission messages.read. Unread mentions of you in one chat, newest first, by pages. |
+| `telegram.messages.unseenReactions(peerId, count?, cursor?)` | source | user | Live updates. MessagePage. Permission messages.read. Messages of one chat with reactions you have not seen, by pages. |
 | `telegram.messages.unseenReplies(peerId, count?, cursor?)` | source | user | Live updates. MessagePage. Permission messages.read. |
 | `telegram.messages.watch(id)` | source | user | Live updates. EngineMessage?. Permission messages.read. |
 | `telegram.messages.window(peerId, anchorId?, count?, cursor?, direction?)` | source | user | Live updates. PaginationWindowPage. Permission messages.read. |
@@ -738,11 +835,11 @@ TelegramEngine reads, live event streams, power queries, and app-confirmed write
 | `telegram.savedMessages.messages(tag?, count?, cursor?)` | source | user | Live updates. MessagePage. Permission messages.read. |
 | `telegram.savedMessages.tagCounts()` | source | user | Live updates. [SavedTagCount]. Permission messages.read. |
 | `telegram.savedMessages.tags()` | source | user | Live updates. ([SavedMessageTags.Tag], [Int64: TelegramMediaFile]). Permission messages.read. |
-| `telegram.search.chats(query, scope?)` | source | user | One result. [EngineRenderedPeer]. Permission chats.read. |
+| `telegram.search.chats(query, scope?)` | source | user | One result. [EngineRenderedPeer]. Permission chats.read. Finds chats by name. |
 | `telegram.search.count(query, filter?, peerId?, fromPeerId?, minDate?, maxDate?, scope?, folderId?)` | source | user | One result. Int?. Permission messages.read. |
 | `telegram.search.gifs(query, cursor?)` | source | user | One result. GifSearchPage. Permission stickers.read. |
 | `telegram.search.hashtag(hashtag, peerId?, count?, cursor?)` | source | user | One result. SearchMessagesPage. Permission messages.read. |
-| `telegram.search.messages(query, filter?, peerId?, count?, cursor?, fromPeerId?, minDate?, maxDate?, scope?, folderId?)` | source | user | One result. SearchMessagesPage. Permission messages.read. |
+| `telegram.search.messages(query, filter?, peerId?, count?, cursor?, fromPeerId?, minDate?, maxDate?, scope?, folderId?)` | source | user | One result. SearchMessagesPage. Permission messages.read. Searches messages in one chat or everywhere by text, media, sender and date. |
 | `telegram.search.ranked(query, peerIds?, filter?, minDate?, maxDate?, count?, cursor?)` | source | user | One result. RankedSearchPage. Permission messages.read. |
 | `telegram.stars.balance()` | source | user | Live updates. StarsBalance. Permission stars.read. |
 | `telegram.stars.transactions(direction?, cursor?, count?)` | source | user | One result. StarsTransactionsPage. Permission stars.read. |
@@ -857,11 +954,11 @@ TelegramEngine reads, live event streams, power queries, and app-confirmed write
 | `telegram.profile.usernameAvailability(name)` | async | user | One result. AddressNameAvailability. Permission profile.read. |
 | `telegram.profile.validateUsername(name)` | async | user | Progressive results. AddressNameValidationStatus. Permission profile.read. |
 | `telegram.reactions.sendAsChannels(useLocalCache)` | async | user | One result. [EnginePeer]. Permission reactions.read. |
-| `telegram.search.chats(query, scope?)` | async | user | One result. [EngineRenderedPeer]. Permission chats.read. |
+| `telegram.search.chats(query, scope?)` | async | user | One result. [EngineRenderedPeer]. Permission chats.read. Finds chats by name. |
 | `telegram.search.count(query, filter?, peerId?, fromPeerId?, minDate?, maxDate?, scope?, folderId?)` | async | user | One result. Int?. Permission messages.read. |
 | `telegram.search.gifs(query, cursor?)` | async | user | One result. GifSearchPage. Permission stickers.read. |
 | `telegram.search.hashtag(hashtag, peerId?, count?, cursor?)` | async | user | One result. SearchMessagesPage. Permission messages.read. |
-| `telegram.search.messages(query, filter?, peerId?, count?, cursor?, fromPeerId?, minDate?, maxDate?, scope?, folderId?)` | async | user | One result. SearchMessagesPage. Permission messages.read. |
+| `telegram.search.messages(query, filter?, peerId?, count?, cursor?, fromPeerId?, minDate?, maxDate?, scope?, folderId?)` | async | user | One result. SearchMessagesPage. Permission messages.read. Searches messages in one chat or everywhere by text, media, sender and date. |
 | `telegram.search.ranked(query, peerIds?, filter?, minDate?, maxDate?, count?, cursor?)` | async | user | One result. RankedSearchPage. Permission messages.read. |
 | `telegram.stars.transactions(direction?, cursor?, count?)` | async | user | One result. StarsTransactionsPage. Permission stars.read. |
 | `telegram.stickers.archivedPacks(namespace?)` | async | user | One result. [ArchivedStickerPackItem]. Permission stickers.read. |
@@ -920,13 +1017,28 @@ TelegramEngine reads, live event streams, power queries, and app-confirmed write
 
 ## text
 
-Reading text typed by the user. Pure and available to every document.
+Reading text typed by the user and measuring shaped text. Pure and available to every document.
 
 | Function | Kind | Access | What it does |
 |---|---|---|---|
+| `text.trimCharacters(text)` | value | public | text without surrounding whitespace and newlines, trimmed the way legacy String.trimmed did: line separators U+2028 become newlines, leading whitespace scalars are dropped one at a time, and a trailing character (grapheme) that contains a whitespace or newline scalar is dropped from that scalar on, so "x \u{301}" becomes "x" where trim keeps the combining mark. nil past 65,536 UTF-16 units. |
+| `text.find(text, target)` | value | public | The UTF-16 offset of the first occurrence of target in text as Foundation's range(of:) finds it without options (canonically equivalent characters match and a composed character sequence such as \r\n is never split), or nil. The search text.replacing uses can match where this one does not, so legacy loops that test range(of:) before replacing need both. nil for an empty target or past 65,536 UTF-16 units. |
+| `text.replacing(text, target, replacement)` | value | public | text with every occurrence of target replaced as Foundation's replacingOccurrences(of:with:) does without options: matches compare canonically equivalent characters (a precomposed é matches e followed by U+0301) and never split a composed character sequence, unlike replace, which matches the exact scalars. text is returned unchanged for an empty target; nil past 65,536 UTF-16 units of input or output. |
+| `text.double(text)` | value | public | The finite number text spells as Swift's Double(String) reads it, or nil: no whitespace is trimmed (" 1" is nil), ".5", "5.", "1e3" and hexadecimal "0x1p3" parse, and "inf", "nan" or a value too large for a double are nil. For matching legacy input parsing exactly; parseDouble trims. |
 | `text.digits(text)` | value | public | Only the digits 0-9 of text: text.digits("1,2a3") is "123". |
 | `text.number(text)` | value | public | The integer written by text's digits, or nil when it has none: text.number("1,234") is 1234. |
 | `text.withoutEmoji(text)` | value | public | text without the characters that are only emoji, as legacy rank and title fields filter typed text: text.withoutEmoji("Bot 🤖") is "Bot ". |
+| `text.glyphCount(text)` | value | public | The number of glyphs CoreText draws for text as a plain attributed string (default font with system fallback), as CTLineGetGlyphCount: an emoji sequence the system font joins into one picture is 1, so text.glyphCount(emojiWithSkinTone(e, "🏻")) == 1 tells whether e takes a skin tone. nil past 4096 UTF-16 units. |
+| `text.rightToLeft(text)` | value | public | Whether CoreText lays text out right to left: its first glyph run (default font, natural direction) is right to left, as legacy code read CTRunGetStatus of a shaped line's first run to mirror an inset. False for empty text, text over 4096 UTF-16 units and text starting with a left-to-right or neutral-only run: text.rightToLeft("عرض المزيد") is true, text.rightToLeft("Show more") false. |
+| `text.drawingSize(text, font?)` | value | public | Unconstrained native drawing bounds [width, height] for a plain string including trailing spaces, with the same font record as text.measure. |
+| `text.measure(text, font?, maxWidth?, lineLimit?)` | value | public | The size of text shaped by CoreText as [width, height, lineCount], equal to TextSystem.shapeAttributedText for the same string and font: lines wrap at maxWidth (default unlimited), the last of lineLimit lines is truncated with an ellipsis, width is the widest line rounded up and height is lines × (floor(ascent + descent) + 12 % spacing). font is a size or a record ["size": 13, "weight": "medium", "design": "rounded", "monospaced": false, "digits": false, "features": ["cv09"], "name": "PostScript name", "kern": 0.9] (system font unless name is set, default 13 regular; kern adds that many points after every character, like CoreText kerning). text may also be a list of spans [["text": "12", "weight": "semibold", "size": 15], ["text": ".5", "size": 12]] shaped as one paragraph, each span's size, weight, design, monospaced (mono), digits, features, name, kern or font record overriding font; line height then comes from the first span's font, as TextSystem.shapeAttributedText. Empty text is [0, 0, 0]. Works the same in the app, loom shot and test blocks. Font records also take style, the name of a host font style (as .font("style") draws it: the theme's native font for that style, its style.weight variant when weight is given, the theme size otherwise), measured with the font the renderer uses and measured again when the theme's fonts change; markdown ("medium", "bold" or "links"), which measures the text as .markdown(mode) draws it, links as their text and **bold** in that weight; and truncation ("middle" or "start") for the last of lineLimit lines. In a view, a list of spans measured with a font record that has "rendered": true and no name is laid out by the renderer exactly as Text(spans:) with the matching font modifiers draws it (inline custom emoji, italic, quotes, spoilers; line height from the base font). |
+| `text.size(text, font?, maxWidth?, lineLimit?)` | value | public | text.measure without rounding the width: [width, height, lineCount] where width is the widest line's fractional typographic width, the width the native string size gives for the same string and font (kern included). For layouts that legacy code computed from the unrounded size, such as floor((size.width + 104) * 1.2). |
+| `text.clusters(text, font?, maxWidth?, lineLimit?)` | value | public | Every grapheme cluster of text shaped like text.measure, in visual order per line, as ["text", "index", "length", "line", "x", "caret", "caretEnd", "width", "top", "baseline", "truncation", "font", "size", "glyphs", "glyphIndex", "lineAscent", "lineDescent"]: x and width are the cluster's pen position and advance, caret the line's caret offset before the cluster (CTLineGetOffsetForStringIndex, which leaves out the kerning between the cluster and the one before it, as legacy code that placed each character at its caret offset did), caretEnd the caret offset after it (on a truncated line the offset where the hidden text starts, before the ellipsis kerning; x + width for the ellipsis), top and baseline its line's offsets from the top, font and size the run's font (a fallback or emoji font where CoreText chose one), glyphs how many glyphs it drew and glyphIndex the visual index of its first glyph on the line. A ligature is one cluster with all its characters; the ellipsis of a truncated last line is a cluster with truncation true. For animating each character on its own track. |
+| `text.frames(text, font?, maxWidth?, lineLimit?)` | value | public | Rounded width, baseline y and height of each line, including truncation on the last allowed line. Accepts strings or spans up to 16,384 UTF-16 units. |
+| `text.containerSize(text, font?, maxWidth?)` | value | public | The used width and height in a native text container including line padding. A positive maxWidth constrains the width. Returns nil over 16,384 UTF-16 units. |
+| `text.lines(text, font?, maxWidth?)` | value | public | The lines text wraps into at maxWidth, each as ["text", "index", "length", "width", "baseline", "ink"]: text with its trailing space, index and length in UTF-16, width the typographic width without trailing spaces, baseline how far below the top of a one-line Text of that font the baseline sits, and ink the image bounds of what the line draws as [x, y, width, height] (x from the pen origin, y down from the baseline; emoji included), nil for a blank line. For centring and stacking lines by what they draw. text may be a list of spans, as in text.measure. nil for text over 16,384 UTF-16 units. |
+| `text.font(font?)` | value | public | The metrics of a font as NSFont reports them, in points and unrounded: ["ascender", "descender" (negative), "leading", "capHeight", "xHeight"]. font is the size or record text.measure takes. |
+| `text.ink(text, font?, scale?)` | value | public | The bounds of the glyph outlines of one line of text as [x, y, width, height] in points, x from the pen origin and y down from the baseline (negative above it), as CTLineGetBoundsWithOptions with glyph path bounds. With scale, the device-pixel box a glyph mask of the text has at that backing scale: x from the middle of the advance, two pixels of margin on each side, snapped outwards. nil for text without ink, such as a space. |
 
 ## time
 
@@ -936,19 +1048,21 @@ A clock for live documents (countdowns, typewriters, tickers) and async delays. 
 |---|---|---|---|
 | `time.tick(intervalMs, limit?, restart?, running?)` | source | public | Counts 0, 1, 2, … every intervalMs (at least 33): state t = 0 from time.tick(500). With limit > 0 it stops after reaching limit, so a finished sequence costs nothing: time.tick(28, 300). A new restart value starts again from 0 (time.tick(33, 125, run) with run += 1 in a Replay button); running false pauses it with no timer, true resumes from the current count. |
 | `time.now(intervalMs?, running?)` | source | public | The current time in seconds since 1970, updated every intervalMs (default 1000, at least 33) on multiples of the interval, so a clock flips on the second: state now = 0 from time.now(1000). running false stops it. |
-| `time.frame(maxFps?, restart?, running?)` | source | public | Milliseconds of visible time since it started, once per display frame: state ms = 0 from time.frame(). It runs only while the view is on screen (not hidden, occluded or minimised) and pauses otherwise; maxFps caps the rate (0 = the display's; untrusted documents at most 30). restart and running work as in tick. Prefer keyframes and animation: they cost no main-thread time. |
+| `time.frame(maxFps?, restart?, running?, exact?)` | source | public | Milliseconds of visible time since it started, once per display frame: state ms = 0 from time.frame(). It runs only while the view is on screen (not hidden, occluded or minimised) and pauses otherwise; maxFps caps the rate (0 = the display's; untrusted documents at most 30). restart and running work as in tick. exact: true gives fractional milliseconds instead of whole ones, for motion computed in the document. Prefer keyframes and animation: they cost no main-thread time. |
 | `time.sleep(ms)` | async | public | Suspends an action for ms milliseconds (clamped to 0…3600000) and resolves to true. Cancelled immediately when the screen closes or the await times out. |
 | `time.cancelAwaits()` | action | public | Cancels all suspended actions in the current runtime. |
+| `time.media()` | value | app | Monotonic time in seconds on the same clock as keyframes(since:). |
 | `time.tzOffset(timestamp?)` | value | public | Local time zone offset from UTC in seconds at the given epoch timestamp (default now). |
 | `time.dateParts(timestamp, utc?)` | value | public | Calendar components { year, month, day, hour, minute, second, weekday, tzOffset } in local time or UTC. |
+| `time.dayStart(year, month, day)` | value | public | The Unix time at which a Gregorian calendar day starts in local time (the first valid instant when a time-zone change skips midnight), or nil for a day that does not exist, such as February 30. |
 
 
 
 # Views an add-on may use
 
-VStack, HStack, ZStack, Group, Spacer, Divider, Text, Image, Rectangle, Circle, Button, Toggle, TextField, SearchField, TokenField, TimePicker, ColorPicker, Slider, StepSlider, Segments, Progress, RadialProgress, InfiniteProgress, Spinner, ScrollView, Pager, List, LazyGrid, HList, Grid, Wrap, ViewThatFits, PieChart, Chart, ChartPreview, ChartLegend, Waveform, VoiceBlob, FireTimer, StoryRing, Scene3D, plus `if`, `for item in list key item.id`, components you declare in the same file and Telegram's components (topic design): Screen, SettingsColumn, SettingsScreen, FillScreen, SectionGap, Header, Footer, Card, Row, RowIcon, RowTitle, RowTitleDesc, RowValue, RowNext, RowCheck, RowSwitch, RowSeparator, RowLoading, Switch, Checkbox, Radio, SwitchRow, LinkRow, SelectorRow, ActionRow, InputRow, SegmentText, SegmentRow, StepSliderRow, PeerRow, TextButton, ImageButton, GlassButton, ModalWideButton, ModalWideButtonBody, LoadingRow, LoadingState, EmptyState, TextSeparator, InputError, ErrorLabel. Glass and materials: .glass(radius:, tint:, tintAlpha:, appearance:, interactive:), .glassGroup(spacing:) around several glass views, .backdrop(material:) with window, light, dark, ultraDark, hudWindow, titlebar, menu; at most 16 per document, not inside for loops or lists. Toggle, StepSlider and glass use the app's native controls. Not allowed in add-ons: Media (it plays account photos and videos through the app's media players, which reaches host data); CodeField (it imitates Telegram's sign-in code entry, a phishing risk; use TextField); Svg (compiled vector paths are not bounded by the add-on budget; use SF Symbols or package images); Particles (emitters are only available in message widgets and screen overlays, which cap their count, rate and lifetime); .shader (shaders are only available in screen overlays, which use the built-in shaders under a GPU time budget); .physics (continuous simulation is only available in message widgets, which pause off screen); .rasterize (bitmaps of any size can exhaust memory); .replicate (replicated layers multiply past the view budget); .onDrop (it would receive files and text dragged from Telegram and other apps); markdown and rich text (links and mentions in rich text open app destinations without the link allowlist); .mask(content) (view masks are not reviewed for add-ons yet); no timers in background entries.
+VStack, HStack, ZStack, Group, Spacer, Divider, Text, Image, Rectangle, Circle, Button, Toggle, TextField, SearchField, TokenField, TimePicker, ColorPicker, Slider, StepSlider, Segments, Progress, RadialProgress, InfiniteProgress, Spinner, ScrollView, Pager, List, LazyGrid, HList, Grid, Wrap, ViewThatFits, PieChart, Chart, ChartPreview, ChartLegend, VoiceBlob, FireTimer, Scene3D, Particles, plus `if`, `for item in list key item.id`, components you declare in the same file and Telegram's components (topic design): Screen, SettingsColumn, SettingsScreen, FillScreen, SectionGap, Header, Footer, Card, Row, RowIcon, RowTitle, RowTitleDesc, RowValue, RowNext, RowCheck, RowSwitch, RowSeparator, RowLoading, RowSpinner, RowTrailing, Switch, Checkbox, Radio, SwitchRow, LinkRow, SelectorRow, ActionRow, InputRow, SegmentText, SegmentRow, StepSliderRow, PeerRow, ButtonSpinner, ButtonLoading, TextButton, ImageButton, GlassButton, ModalWideButton, ModalWideButtonBody, LoadingRow, LoadingState, EmptyState, TextSeparator, InputError, ErrorLabel. Glass and materials: .glass(radius:, tint:, tintAlpha:, appearance:, interactive:), .glassGroup(spacing:) around several glass views, .backdrop(material:) with window, light, dark, ultraDark, hudWindow, titlebar, menu; at most 16 per document, not inside for loops or lists. Toggle, StepSlider and glass use the app's native controls. Physics and Particles in pages, panels and tabs are one-shot effects: start them from a click, key or command. A Physics { … } run lasts at most 2 s of visible time (300 bodies, 60 fps, 300 p2d.burst pieces), then the world freezes where it is; the next run needs another user action, and one during a run starts a fresh run. Physics(continuous: true) is a game world: in a page, tab or emptyChat pane that is on screen and focused it runs without the run cap (at most 64 dynamic or kinematic bodies and 256 static ones, 60 fps, 60 steps a second, 40 ms of main-thread time a second); it pauses while the page is hidden, another window or app is in front, after 60 s without a click, key or command, or when it runs over its time budget, and the next click, key or command resumes it; elsewhere it runs one-shot. Walk characters with p2d.steer(id, x, y, speed) and show them with Sprite over pixels art; on tick, on fixedTick, camera:, world:, timeScale: and tickHz: need a continuous container. Use at most 4 Physics containers per document, outside for loops; they share one cap of 320 bodies and 300 pieces, and p2d.burst(x, y, count, power, colors, physics) names the container by its .id. Remove a container with if when the effect ends. Particles(…) fire once for duration: at most 0.5 s with literal options (lifetime + lifetimeRange <= 2 s, birthRate × duration <= 300 summed over cells, up to 4 emitters outside for loops, image: one of the SF Symbols balloon.fill, bolt.fill, circle, circle.fill, cloud.fill, diamond.fill, drop, drop.fill, flame.fill, gift.fill, heart, heart.fill, leaf, leaf.fill, moon.fill, music.note, music.quarternote.3, seal.fill, snowflake, sparkle, sparkles, star, star.fill, suit.heart.fill, sun.max.fill or none for a soft dot); show the emitter with if to fire it again after a user action. Not allowed in add-ons: Media (it plays account photos and videos through the app's media players, which reaches host data); CodeField (it imitates Telegram's sign-in code entry, a phishing risk; use TextField); Svg (compiled vector paths are not bounded by the add-on budget; use SF Symbols or package images); .shader (shaders are only available in screen overlays, which use the built-in shaders under a GPU time budget); .rasterize (bitmaps of any size can exhaust memory); .replicate (replicated layers multiply past the view budget); .onDrop (it would receive files and text dragged from Telegram and other apps); markdown and rich text (links and mentions in rich text open app destinations without the link allowlist); .mask(content) (view masks are not reviewed for add-ons yet); no timers in background entries.
 
-Screen overlays (point overlay) use VStack, HStack, ZStack, Group, Spacer, Text, Image, Rectangle, Circle, Button, Grid, Wrap, Waveform, VoiceBlob, Scene3D, Particles, plus if and components. They are the only add-on views with Particles, the built-in shaders (.shader("name", …, animated: true) or MetalView("name") with aurora, glow, gradient, grayscale, identity, noise, pixellate, ripple, shimmer, tint, wave) and their GPU time budget; animations, keyframes and timers work as usual. Overlay particles: at most 4 emitters, outside for loops and lists, with literal options; birthRate <= 60, lifetime <= 12 s, lifetimeRange <= 4 s, size <= 48, up to 4 cells, and at most 500 particles alive at once (birthRate × (lifetime + lifetimeRange) summed over cells). image: is one of the SF Symbols balloon.fill, bolt.fill, circle, circle.fill, cloud.fill, diamond.fill, drop, drop.fill, flame.fill, gift.fill, heart, heart.fill, leaf, leaf.fill, moon.fill, music.note, music.quarternote.3, seal.fill, snowflake, sparkle, sparkles, star, star.fill, suit.heart.fill, sun.max.fill; no image draws a soft dot. At most 2 views with .shader (the built-in shaders) and 1 Scene3D. Not allowed in overlays: Media (it plays account photos and videos through the app's media players, which reaches host data); CodeField (it imitates Telegram's sign-in code entry, a phishing risk; use TextField); Svg (compiled vector paths are not bounded by the add-on budget; use SF Symbols or package images); .physics (continuous simulation is only available in message widgets, which pause off screen); .rasterize (bitmaps of any size can exhaust memory); .replicate (replicated layers multiply past the view budget); .onDrop (it would receive files and text dragged from Telegram and other apps); markdown and rich text (links and mentions in rich text open app destinations without the link allowlist); .mask(content) (view masks are not reviewed for add-ons yet); sound (message widgets and screen overlays play no sound).
+Screen overlays (point overlay) use VStack, HStack, ZStack, Group, Spacer, Text, Image, Rectangle, Circle, Button, Grid, Wrap, VoiceBlob, Scene3D, Particles, plus if and components. They are the only add-on views with continuous Particles, the built-in shaders (.shader("name", …, animated: true) or MetalView("name") with atlas, aurora, blob, glow, gradient, grayscale, identity, meshGradient, mosaic, noise, pixellate, quad, ripple, scatter, shimmer, tint, wave) and their GPU time budget; animations, keyframes and timers work as usual. Overlay particles: at most 4 emitters, outside for loops and lists, with literal options; birthRate <= 60, lifetime <= 12 s, lifetimeRange <= 4 s, size <= 48, up to 4 cells, and at most 500 particles alive at once (birthRate × (lifetime + lifetimeRange) summed over cells). image: is one of the SF Symbols balloon.fill, bolt.fill, circle, circle.fill, cloud.fill, diamond.fill, drop, drop.fill, flame.fill, gift.fill, heart, heart.fill, leaf, leaf.fill, moon.fill, music.note, music.quarternote.3, seal.fill, snowflake, sparkle, sparkles, star, star.fill, suit.heart.fill, sun.max.fill; no image draws a soft dot. At most 2 views with .shader (the built-in shaders) and 1 Scene3D. Not allowed in overlays: Media (it plays account photos and videos through the app's media players, which reaches host data); CodeField (it imitates Telegram's sign-in code entry, a phishing risk; use TextField); Svg (compiled vector paths are not bounded by the add-on budget; use SF Symbols or package images); Physics (screen overlays stay on screen for long; physics runs as one-shot effects in add-on pages, panels and tabs, and continuously only in message widgets, which pause off screen); Sprite and Tilemap (game art runs a continuous game clock; it is only available in message widgets and in continuous Physics in add-on pages); .rasterize (bitmaps of any size can exhaust memory); .replicate (replicated layers multiply past the view budget); .onDrop (it would receive files and text dragged from Telegram and other apps); markdown and rich text (links and mentions in rich text open app destinations without the link allowlist); .mask(content) (view masks are not reviewed for add-ons yet); sound (message widgets and screen overlays play no sound).
 
 Common modifiers: .padding(n | h:v:), .frame(width:height:), .fillWidth(), .fillHeight(), .grow(n), .font(size:weight:), .color(token | "#RRGGBB"), .background(token | "#hex"), .cornerRadius(n), .lineLimit(n), .opacity(x), .disabled(bool), .id("name"), .onTap { … }. Theme tokens: background, surface, highlight, text, secondary, muted, accent, accentText. Use .id on everything a test taps or reads.
 
@@ -956,25 +1070,25 @@ Common modifiers: .padding(n | h:v:), .frame(width:height:), .fillWidth(), .fill
 
 ## Views
 
-VStack, HStack, ZStack, Text, Image, Spacer, Divider, Button, Toggle, TextField, SearchField, TokenField, Slider, Progress, ScrollView, Pager, List, LazyGrid, Grid, Rect, Circle, Path, MetalView, Group, Wrap, Spinner, StepSlider, Media, Scene3D, Particles, Segments, ViewThatFits, RadialProgress, InfiniteProgress, VoiceBlob, Waveform, PieChart, Chart, ChartPreview, ChartLegend, Svg, Span, Physics, Mesh, Light, Voxels, Terrain, Model, Panel3D, FireTimer, TimePicker, ColorPicker, CodeField, StoryRing
+VStack, HStack, ZStack, Text, Image, Spacer, Divider, Button, Toggle, TextField, SearchField, TokenField, Slider, Progress, ScrollView, Pager, List, LazyGrid, Grid, Rect, Circle, Path, MetalView, Group, Wrap, Spinner, StepSlider, Media, Scene3D, Particles, Segments, ViewThatFits, RadialProgress, InfiniteProgress, VoiceBlob, PieChart, Chart, ChartPreview, ChartLegend, Svg, Span, Physics, Mesh, Light, Voxels, Terrain, Model, GlyphGrass, Particles3D, Emitter3D, Sprites3D, NavGrid, Panel3D, FireTimer, TimePicker, ColorPicker, CodeField, KeyEntry, GlassWave
 
 ## Properties (use as `.name(value)` or `name:`)
 
-aboveNatives, accessibilityAction, accessibilityHelp, accessibilityLabel, accessibilityRole, accessibilitySelected, accessibilityUnclippedFrame, accessibilityValue, align, alignSelf, allow, anchor, animated, animation, aspect, audio, axisX, backdrop, backface, background, badge, bars, beginTime, belowNatives, bendsBottom, blend, blobs, blocksPaging, blur, body, borderColor, borderSides, borderWidth, cancelIcon, ceilShares, cellHeight, chartOptions, chartRange, chartType, chartVisible, checkmark, clip, clockwise, colorAnimation, columns, compact, contentInsets, contentMode, contentTransition, controlled, cornerRadius, corners, counter, counterCount, counterKerned, counterReversed, crossfade, cube, cursor, cutout, dash, disabled, disabledTint, dropKinds, elastic, fillRule, firstLineIndent, font, fontDesign, fontSize, fontWeight, force, foreground, game, glassGroup, gradient, grow, hardEdges, height, hidden, hitThrough, hold, hoverColor, hoverImage, hoverTint, iconOffset, id, image, inset, joint, justify, keyframes, knob, limit, lineCap, lineHeight, lineHeightPoints, lineJoin, lineLimit, lineWidth, linear, loadMore, loading, margin, marginBottom, marginH, marginLeading, marginTop, marginTrailing, marginV, markdown, markers, mask, maskContent, matchedGeometry, maxHeight, maxValue, maxWidth, minCellWidth, minHeight, minValue, minWidth, monospaced, moveDisabled, node3d, offTint, offsetX, offsetY, onAccessibilityAction, onAccessibilityPress, onChange, onDoubleTap, onDrag, onDrop, onDropHover, onFocus, onHover, onLink, onLongPress, onLook, onMagnify, onMenu, onMove, onPage, onPress, onRemove, onReveal, onRotate, onScroll, onScrub, onSwipe, onTap, onZoom, onZoomOut, opacity, origin, overlapping, padding, paddingBottom, paddingH, paddingLeading, paddingTop, paddingTrailing, paddingV, pager, panel3d, particles, pathData, peaks, physics, pixelCenter, placeholder, placeholderLines, playback, position, prefix, pressColor, pressImage, pressOpacity, pressScale, pressTint, preventsCapture, priority, progress, rasterize, replicate, reveal, rich, roll, rotation, rotation3D, rowSpacing, scale, scaleX, scaleY, scene3d, scrollIndicators, scrollerInsets, scrub, secretField, secretText, section, secure, selectable, series, shader, shadow, shadowStyle, smoothFonts, sound, spacing, spans, speed, step, steps, sticky, storyRing, strikeStyle, strikethrough, stripWheel, stroke, suffix, svg, swallowsScroll, takesFocus, tapOnPress, text, textAlign, timeOffset, tint, tooltip, transform, transition, truncation, twist, underline, value, vertical, width, yieldsToControls, zIndex
+aboveNatives, accessibilityAction, accessibilityHelp, accessibilityLabel, accessibilityRole, accessibilitySelected, accessibilityUnclippedFrame, accessibilityValue, align, alignSelf, alignsOverflow, allow, alongPath, alphaMorphology, anchor, animated, animation, aspect, audio, axisX, backdrop, backface, background, badge, beginTime, belowNatives, bendsBottom, blend, blobs, blocksPaging, blur, body, borderColor, borderSides, borderWidth, busy, cancelIcon, caretColor, ceilShares, cellHeight, chartOptions, chartRange, chartType, chartVisible, checkmark, clip, clockwise, colorAnimation, columns, compact, contentInsets, contentMode, contentTransition, contentType, controlled, cornerRadius, corners, counter, counterCount, counterKerned, counterReversed, crossfade, cube, cursor, cutout, dash, disabled, disabledTint, dragThreshold, dropKinds, elastic, embedState, fillRule, firstLineIndent, fit, flightSource, flightTarget, flipsForRightToLeft, focusable, font, fontDesign, fontFeatures, fontSize, fontWeight, force, foreground, game, glassGroup, glassSize, glassWave, glyphRange, gradient, grayscale, greyTint, grow, hardEdges, height, hidden, hitShape, hitThrough, hold, holdsFirst, hoverColor, hoverImage, hoverTint, iconOffset, id, image, inset, joint, justify, kerning, keyframes, knob, layoutDirection, limit, lineCap, lineHeight, lineHeightPoints, lineJoin, lineLimit, lineWidth, linear, loadMore, loading, longPressDelay, margin, marginBottom, marginH, marginLeading, marginTop, marginTrailing, marginV, markdown, markers, mask, maskContent, matchedGeometry, maxHeight, maxValue, maxWidth, minCellWidth, minHeight, minValue, minWidth, monospaced, morphRadius, moveDisabled, node3d, offTint, offsetX, offsetY, onAccessibilityAction, onAccessibilityAdjust, onAccessibilityPress, onAppear, onChange, onDisappear, onDoubleTap, onDrag, onDrop, onDropHover, onFlight, onFocus, onHover, onLink, onLongPress, onLook, onMagnify, onMenu, onMove, onPage, onPress, onRemove, onReveal, onRotate, onScroll, onScrub, onSwipe, onTap, onTextAction, onZoom, onZoomOut, opacity, origin, overlapping, padding, paddingBottom, paddingH, paddingLeading, paddingTop, paddingTrailing, paddingV, pager, panel3d, particles, pathData, physics, pixelCenter, pixelSnap, placeholder, placeholderLines, playback, pointerTransform, position, prefix, pressColor, pressImage, pressOpacity, pressScale, pressTint, preventsCapture, priority, progress, rasterize, renderingMode, replicate, reveal, rich, ripple, roll, rotation, rotation3D, rowHeight, rowPin, rowSpacing, sampling, scale, scaleX, scaleY, scene3d, scrollIndicators, scrollerInsets, scrub, secretField, secretFormat, secretText, section, secure, selectable, series, shader, shadow, shadowStyle, smoothFonts, snapshotSource, sound, spacing, spans, speed, step, steps, sticky, strikeStyle, strikethrough, stripWheel, stroke, suffix, svg, swallowsScroll, symbol, takesFocus, tapOnPress, text, textAlign, timeOffset, tint, tooltip, transform, transition, truncation, twist, underline, value, vertical, width, windowPointerPress, yieldsToControls, zIndex
 
-Aliases: action → onTap, alignment → align, color → foreground, corner → cornerRadius, design → fontDesign, fill → background, frameHeight → height, frameWidth → width, help → tooltip, isOn → binding, label → accessibilityLabel, level → value, lineBreak → truncation, lines → lineLimit, matched → matchedGeometry, max → maxValue, min → minValue, radius → cornerRadius, selected → value, size → fontSize, titles → steps, weight → fontWeight
+Aliases: action → onTap, alignment → align, color → foreground, corner → cornerRadius, design → fontDesign, direction → layoutDirection, features → fontFeatures, fill → background, frameHeight → height, frameWidth → width, help → tooltip, isOn → binding, label → accessibilityLabel, level → value, lineBreak → truncation, lines → lineLimit, matched → matchedGeometry, max → maxValue, min → minValue, radius → cornerRadius, selected → value, size → fontSize, titles → steps, weight → fontWeight
 
 Shorthand modifiers: bold(), fillWidth(), fillHeight(), grow(), border(), shadow(), animation(), padding(h:v:top:bottom:leading:trailing:), margin(h:v:top:bottom:leading:trailing:), lineHeight(n)/lineHeight(points:), cornerRadius(topLeading:topTrailing:bottomLeading:bottomTrailing:), border(color, top:bottom:leading:trailing:), border(color, width, dash:), frame(width:height:min…:max…:), offset(x:y:), font(size:weight:)
 
 ## Functions
 
-count, str, upper, lower, min, max, abs, round, floor, ceil, fixed, contains, join, l10n, plural, range, first, last, sum, sort, reverse, slice, filterEq, keys, trim, isEmpty, hex, compact, utf16, color, hsl, substring, padStart, padEnd, sin, cos, tan, atan2, pow, sqrt, random, unique, zip, chunk, split, replace, startsWith, endsWith, format, clamp, regexMatches, sha256, uuid, base64, base64Decode, formatNumber, formatCurrency, formatDate, relativeDate, formatFileSize, formatDuration, l10nPlural, jsonParse, jsonEncode, jsonDecode, dateParse, dateFormat, dateDayRange, mergeRecord, regexExtract, regexFindAll, parseInt, parseDouble, removeAt, indexOf (aliases: len, string, tr, sorted, reversed, where)
+count, str, upper, lower, min, max, abs, round, floor, ceil, fixed, contains, join, l10n, plural, range, first, last, sum, sort, reverse, slice, filterEq, keys, trim, isEmpty, hex, compact, utf16, color, hsl, substring, padStart, padEnd, sin, cos, tan, atan2, pow, sqrt, random, unique, zip, chunk, split, replace, startsWith, endsWith, format, clamp, regexMatches, sha256, uuid, base64, base64Decode, formatNumber, formatCurrency, formatDate, relativeDate, formatFileSize, formatDuration, l10nPlural, jsonParse, jsonEncode, jsonDecode, dateParse, dateFormat, dateDayRange, mergeRecord, regexExtract, regexFindAll, parseInt, parseDouble, removeAt, indexOf, oklch, oklchToRGB, log, darker, lighter, mix, dateParts, shortTime, uses12HourClock, datePattern, formatPercent, currencyName, formatUnits, mixColors, bitAnd, bitOr, bitXor, shiftLeft, shiftRight, wrapMul, hash32, splitWhitespace, codepoints, fromCodepoints, emojiStripSkinTone, emojiWithSkinTone, emojiNormalize, formatCompactNumber, formatDatePattern, textRuns, capitalize, symbolAvailable, imageSize, percentEncode, placeDisc, luma (aliases: len, string, tr, sorted, reversed, where)
 
 With a lambda (`x => e`, `(x, i) => e`): map, filter, sum, sortBy, any, all, count, first, findIndex, minBy, maxBy, reduce, groupBy, find
 
 ## Keywords
 
-after, animate, async, await, catch, component, content, debounce, else, emit, enum, every, exclusive, false, for, from, func, id, if, import, in, key, let, meta, nil, pixels, return, shader, slot, spritesheet, state, throttle, tilemap, title, true, try, type, var, voxels, withAnimation
+after, animate, async, await, catch, component, content, debounce, else, emit, enum, every, exclusive, false, for, from, func, id, if, import, in, key, let, meta, nil, pixels, requires, return, shader, slot, spritesheet, state, throttle, tilemap, title, true, try, type, var, voxels, withAnimation
 
 
 
@@ -994,18 +1108,22 @@ Build add-on screens from Telegram's components so they look and animate like th
 
 ## Rules
 
-1. **Build from the prelude.** A page is `Screen { }` (scrolls, grouped `.background`). A section is `SectionGap()`, `Header(text:)`, `Card { rows }`, `Footer(text:)`. Don't draw your own card, row, header or button chrome when a component exists.
+1. **Build from the prelude.** A page is `Screen { }` (scrolls, grouped `.background`). A section is `SectionGap()`, `Header(text:)`, `Card { rows }`, `Footer(text:)`. Don't draw your own card, row, header or button chrome when a component exists. A settings page or form of standard rows is a description: `SettingsPage(sections: [ … ])` or `FormPage` builds the same views (`loom docs prelude/page-kits`). So is an info or confirm sheet (`InfoSheet(blocks: [ … ])`, `loom docs prelude/info-sheets`) and a searchable list (`ListPage(items:query:)`, `loom docs prelude/list-pages`).
 2. **Theme tokens only** for chrome: `.text`, `.secondary`, `.accent`, `.card`, `.background`, `.listGray`, `.separator`, `.red`. They follow the user's theme and dark mode. Hex only for content art.
 3. **Type:** `.font(.row)` (14) for row titles, `.font(.body)` (13) for descriptions, `.font(.caption)` (11.5, `.listGray`) for section headers and footers. Explicit sizes stay between 11 and 15; titles are `weight: .medium`, never bold 19+. Heroes may go to 20 or 22.
 4. **Geometry:** the page inset is 20 (`Card` adds it), rows pad 14 inside and are 40 high (peer rows 50 with a 36 avatar), sections are 20 apart, header and footer text starts at 34. Cards have radius 20; tiles 10 to 18 with `curve: "continuous"`; buttons are capsules (`.glass(radius: 999)`); chrome buttons are 36 pt circles.
 5. **Rows:** `Row(id:) { RowIcon(name:); RowTitle(text:); Spacer(); RowValue(text:); RowNext() }`. `Row` highlights on press and emits `open(id)`; `SwitchRow` emits `toggle(id)`; `ActionRow` is an accent link row. Separate rows with `RowSeparator()`, `inset: 34` after a `RowIcon`, `46` between `PeerRow`s. A destructive action is `ActionRow(color: "red")` in its own card at the end.
 6. **Empty, loading and error states** sit centered on the page background without a card: `EmptyState(text:, header:, icon:)` or an icon, a title at 15 medium, text at 13 `.secondary`. Give them a fixed or minimum height so switching states doesn't resize the view. Loading is `LoadingState()` or a `Spinner()`.
 7. **Lists:** a short list in a card is `for x in slice(xs, 0, 50) key x.id { … }`; data that can be long is `ScrollView { List(spacing: 0) { for x in xs key x.id { … } } }.grow()`. Always key the loop.
-8. **Every state change animates.** A view: `.animation(duration: 0.2, curve: "easeOut")`. A view that appears or disappears: `.transition(.fade)`. List rows: `.transition("fade")` and the change inside `withAnimation(0.2)`. Text that changes: `.contentTransition("textMorph")`. Buttons and chrome: `.pressScale(1.03)`; rows already have `pressColor(.highlight)`.
-9. **Glass is for floating chrome only:** close and back buttons and the bottom pill. Content is never glass.
+8. **Every state change animates, quickly.** Feedback takes 0.2 to 0.35 s, ease out. A view: `.animation(duration: 0.2, curve: "easeOut")`. A view that appears or disappears: `.transition(.fade)`. List rows: `.transition("fade")` (a removed row `"|fade/0.1/easeOut"`) and the change inside `withAnimation(0.2)`. Never put `.animation` on a list row or banner: it lags behind the list while scrolling. Text that changes: `.contentTransition("textMorph")`; numbers: `Text(…).counter()`, never a scale bump. Buttons and chrome: `.pressScale(1.03)`; rows already have `pressColor(.highlight)`.
+9. **Glass is for things that float over content:** close and back buttons, the bottom pill, badges and pills (dark baked glass: `appearance: "dark"`, `tintAlpha: 0.96`, `shadow: false`, `look: "baked"`), and controls over full-bleed media such as a map. Rows, cards and lists are never glass.
 10. **Padding is inside** a view's background, glass and frame, whatever the order. Space outside is `.margin(…)`: `.margin(h: 20)` insets a custom card, list or pill from the page edge.
 11. Every user-visible string is `l10n("Key")` (snippets use plain text for brevity). Everything a test or the user taps has an `.id`.
-12. **Check light and dark:** `addon_preview` with theme `"night"` as well as the default day theme.
+12. **Bars over scrolling content are blurred, never filled.** A custom header or a title bar that appears on scroll is a `variableBlur` backdrop, `BarFade` and a 14 pt medium title, with glass chrome buttons on top. The content scrolls under it. Don't use a solid `.card` fill with a divider. End a list that stops above a bottom panel with a short fade into the page instead of a line. See the snippet "Header over scrolling content".
+13. **Back is a glass circle like close:** `ImageButton(image: "icon.navigationBack", width: 36, height: 36, scale: 1.03, hardImage: true).glass(radius: 18)`, 10 pt from the edge.
+14. **Nothing tappable lies over a scroll view.** A transparent full-size tap area above a `ScrollView` takes its wheel and trackpad events, so the list stops scrolling. This includes a `Rect().onTap`, an overlay and a `Slideshow`'s prev/next halves. Keep tap areas outside the scroll's frame: for example, `Slideshow(tapTop:)` starts the halves below a list.
+15. **Chrome buttons use the text colour.** Back, close, compose, options and Edit draw in `.text`, not the accent; the accent is for primary actions, links and selection. Tint a template icon with `ZStack { Image(name).opacity(0) }.background(.text).mask(image: name)`, never by masking a `Rect` that fills the button (it stretches the icon).
+16. **Check light and dark:** `addon_preview` with theme `"night"` as well as the default day theme.
 
 ## Snippets
 
@@ -1063,7 +1181,7 @@ state items = [["id": 1, "title": "Design"], ["id": 2, "title": "Backend"]]
 state next = 3
 on open(id) { withAnimation(0.2) { items = filter(items, x => "\(x.id)" != id) } }
 VStack(spacing: 0) {
-    SearchField("Search", text: $query).padding(h: 20, v: 10)
+    SearchField("Search", text: $query).margin(h: 20, v: 10)
     ScrollView {
         List(spacing: 0) {
             for it, i in filter(items, x => query == "" || contains(lower(x.title), lower(query))) key it.id {
@@ -1162,112 +1280,109 @@ The components add-ons get, by how many app screens use them (parameters with de
 
 | Component | Screens using it |
 |---|---|
-| `SectionGap()` | 268 |
-| `Card(trailing = 1) { … }` | 226 |
-| `RowSeparator(inset = 0)` | 159 |
-| `Header(text, selectable = false, tight = false)` | 153 |
-| `Screen() { … }` | 152 |
-| `Footer(text, selectable = false, bold = true, tight = false)` | 135 |
-| `Row(id, height = 40, enabled = true) { … }` | 125 |
-| `RowTitle(text, color = "text", enabled = true)` | 111 |
+| `Card(trailing = 1) { … }` | 175 |
+| `SectionGap()` | 142 |
+| `RowSeparator(inset = 0)` | 129 |
+| `Row(id, height = listRowHeight, enabled = true) { … }` | 109 |
 | `ImageButton(image, width = 0, height = 0, background = "", hover = "", …)` | 92 |
-| `FillScreen(bottom = 20) { … }` | 64 |
-| `TextButton(title, size = 13, weight = "regular", color = "accent", background = "", …)` | 63 |
-| `SwitchRow(title, on, id, enabled = true, controlled = false)` | 62 |
-| `InputRow(text, id, placeholder = "", limit = 0, secure = false, …)` | 56 |
+| `RowTitle(text, color = "text", enabled = true)` | 92 |
+| `Footer(text, selectable = false, bold = true, tight = false)` | 59 |
+| `TextButton(title, size = 13, weight = "regular", color = "accent", background = "", …)` | 59 |
+| `Header(text, selectable = false, tight = false, table = false)` | 57 |
 | `PeerRow(id, avatar, title, status = "", statusColor = "secondary", …)` | 50 |
-| `RowNext(gap = 6)` | 49 |
-| `SettingsScreen() { … }` | 49 |
-| `ActionRow(title, id, color = "accent")` | 43 |
+| `FillScreen(bottom = 20) { … }` | 47 |
+| `Screen() { … }` | 45 |
+| `RowNext(gap = 6)` | 39 |
+| `RowSpinner(size = 16, color = "grayIcon")` | 32 |
 | `RowIcon(name)` | 29 |
 | `Checkbox(selected, selectedImage = "icon.chatToggleSelected", unselectedImage = "icon.chatToggleUnselected", role = "checkBox")` | 26 |
-| `RowValue(text)` | 26 |
-| `LinkRow(title, id, value = "")` | 21 |
-| `LoadingRow(height = 42)` | 21 |
-| `RowCheck(on)` | 21 |
-| `RowSwitch(on, enabled = true, controlled = false)` | 20 |
+| `ActionRow(title, id, color = "accent", enabled = true, pending = false)` | 24 |
+| `InputRow(text, id, placeholder = "", limit = 0, secure = false, …)` | 22 |
+| `LoadingRow(height = 42)` | 22 |
+| `RowValue(text)` | 22 |
+| `SwitchRow(title, on, id, enabled = true, controlled = false, …)` | 21 |
 
-Also available: `SettingsColumn(bottom = 0)`, `RowTitleDesc(title, desc, enabled = true, descColor = "text")`, `RowLoading()`, `Switch(on, enabled = true)`, `Radio(selected, selectedImage = "icon.chatToggleSelected", unselectedImage = "icon.chatToggleUnselected")`, `SelectorRow(title, value, id, arrow = true, enabled = true)`, `SegmentText(title, subtitle)`, `SegmentRow(title, subtitle, titles, selected, id, enabled = true)`, `StepSliderRow(value, steps, id, markers = [])`, `GlassButton(image, size = 40, width = 0, height = 0, tint = nil, tintAlpha = nil, appearance = nil, interactive = true, enabled = true)`, `ModalWideButton(title, color = "accent", height = 40, enabled = true, background = "", highlight = "", action = "", loading = false, image = "", imageInset = 6, capsule = true, shadow = false, media = "")`, `ModalWideButtonBody(title, color = "accent", height = 40, enabled = true, background = "", highlight = "", action = "", loading = false, image = "", imageInset = 6, capsule = true, media = "")`, `LoadingState()`, `EmptyState(text = "", header = "", icon = "icon.emptySearch", loading = false)`, `TextSeparator(text, height = 40)`, `InputError(text)`, `ErrorLabel(text, shown = true)`, `Composer(style = "plain", font = "default", size = 13, color = "", placeholder = "", accent = "", height = 0, commandPrefix = "")`.
+Also available: `SettingsColumn(bottom = 0)`, `SettingsScreen()`, `RowTitleDesc(title, desc, enabled = true, descColor = "text")`, `RowCheck(on) { RowAccessory(kind: "check", on: on)`, `RowSwitch(on, enabled = true, controlled = false, pending = false) { RowAccessory(kind: "switch", on: on, enabled: enabled, pending: pending) { if pending`, `RowLoading() { RowAccessory(kind: "loading")`, `RowTrailing(pending = false)`, `Switch(on, enabled = true)`, `Radio(selected, selectedImage = "icon.chatToggleSelected", unselectedImage = "icon.chatToggleUnselected")`, `LinkRow(title, id, value = "")`, `SelectorRow(title, value, id, arrow = true, enabled = true, pending = false)`, `SegmentText(title, subtitle)`, `SegmentRow(title, subtitle, titles, selected, id, enabled = true)`, `StepSliderRow(value, steps, id, markers = [])`, `ButtonSpinner(color = "accentText", size = 18)`, `ButtonLoading(loading, color = "accentText", size = 18)`, `GlassButton(image, size = 40, width = 0, height = 0, tint = nil, tintAlpha = nil, appearance = nil, interactive = true, enabled = true)`, `ModalWideButton(title, color = "accent", height = 40, enabled = true, background = "", highlight = "", action = "", loading = false, image = "", imageInset = 6, capsule = true, shadow = false, media = "")`, `ModalWideButtonBody(title, color = "accent", height = 40, enabled = true, background = "", highlight = "", action = "", loading = false, image = "", imageInset = 6, capsule = true, media = "")`, `LoadingState()`, `EmptyState(text = "", header = "", icon = "icon.emptySearch", loading = false, width = 0, variant = "standard")`, `TextSeparator(text, height = 40)`, `InputError(text)`, `ErrorLabel(text, shown = true)`, `Composer(style = "plain", font = "default", size = 13, color = "", placeholder = "", accent = "", height = 0, commandPrefix = "")`.
 
 ## Colors
 
 | Token | Day | Night | Screens | Uses |
 |---|---|---|---|---|
-| `.text` | #000000 | #ffffff | 214 | 464 |
-| `.secondary` | #999999 | #b1c3d5 | 193 | 421 |
-| `.card` | #ffffff | #18222d | 122 | 178 |
-| `.accent` | #2481cc | #2ea6ff | 110 | 184 |
-| `.listGray` | #6d6d71 | #b1c3d5 | 77 | 135 |
-| `.background` | #efeff3 | #101820 | 58 | 70 |
-| `.accentText` | #ffffff | #ffffff | 53 | 70 |
-| `.white` | #ffffff | #ffffff | 48 | 120 |
-| `.surface` | #f4f4f4 | #213040 | 47 | 70 |
-| `.separator` | #eaeaea | #213040 | 40 | 93 |
-| `.red` | #ff3b30 | #ef5b5b | 34 | 50 |
-| `.highlight` | #f8f8f8 | #161f29 | 30 | 50 |
-| `.track` | #e4e4e4 | #213040 | 15 | 15 |
-| `.black` | #000000 | #000000 | 11 | 13 |
+| `.text` | #000000 | #ffffff | 216 | 530 |
+| `.secondary` | #999999 | #b1c3d5 | 196 | 485 |
+| `.accent` | #2481cc | #2ea6ff | 123 | 266 |
+| `.card` | #ffffff | #18222d | 108 | 177 |
+| `.listGray` | #6d6d71 | #b1c3d5 | 61 | 101 |
+| `.accentText` | #ffffff | #ffffff | 57 | 84 |
+| `.white` | #ffffff | #ffffff | 55 | 130 |
+| `.background` | #efeff3 | #101820 | 53 | 82 |
+| `.separator` | #eaeaea | #213040 | 45 | 103 |
+| `.surface` | #f4f4f4 | #213040 | 43 | 66 |
+| `.red` | #ff3b30 | #ef5b5b | 31 | 57 |
+| `.highlight` | #f8f8f8 | #161f29 | 25 | 37 |
+| `.track` | #e4e4e4 | #213040 | 17 | 19 |
+| `.black` | #000000 | #000000 | 11 | 14 |
 | `.grayIcon` | #9e9e9e | #b1c3d5 | 9 | 12 |
-| `.accentIcon` | — | — | 6 | 7 |
-| `.green` | #63da6e | #49ad51 | 5 | 6 |
+| `.accentIcon` | — | — | 7 | 9 |
+| `.green` | #63da6e | #49ad51 | 6 | 8 |
 
-As `.background`: .card ×165, .accent ×85, .surface ×67, .background ×58, .separator ×33, .track ×14.
-As `.color`: .text ×459, .secondary ×410, .listGray ×135, .white ×106, .accent ×78, .accentText ×69.
+As `.background`: .card ×163, .accent ×101, .background ×69, .surface ×62, .separator ×35, .track ×18.
+As `.color`: .text ×510, .secondary ×469, .accent ×131, .white ×114, .listGray ×101, .accentText ×83.
 
 ## Fonts
 
 | Style | Size, weight | Uses |
 |---|---|---|
-| `.body` | 13 regular | 315 |
-| `.caption` | 11.5 regular | 92 |
-| `.row` | 14 regular | 81 |
-| `.headline` | 13 medium | 9 |
-| `.title` | 15 medium | 9 |
-| `.callout` | 12 regular | 8 |
+| `.body` | 13 regular | 292 |
+| `.row` | 14 regular | 84 |
+| `.caption` | 11.5 regular | 56 |
+| `.headline` | 13 medium | 8 |
+| `.callout` | 12 regular | 7 |
 | `.footnote` | 11 regular | 6 |
-| `.title2` | 14 medium | 4 |
+| `.title` | 15 medium | 6 |
+| `.title2` | 14 medium | 2 |
 | `.subheadline` | 12 regular | 1 |
 | `.largeTitle` | 18 semibold | 0 |
 
-Explicit `font(size:weight:)`: 13 regular ×282, 13 medium ×203, 12 regular ×119, 14 medium ×118, 11 regular ×69, 14 regular ×56, 15 medium ×55, 11 medium ×32.
+Explicit `font(size:weight:)`: 13 regular ×284, 13 medium ×243, 12 regular ×155, 14 medium ×127, 11 regular ×120, 14 regular ×59, 15 medium ×55, 11 medium ×37.
 
 ## Spacing, radii and sizes
 
 | Property | Most used values (×uses) |
 |---|---|
-| `.cornerRadius(n)` | 10 ×129, 20 ×91, 15 ×45, 5 ×40, 18 ×32, 12 ×29, 14 ×28, 8 ×26 |
-| corner `curve:` | continuous ×260, drawn ×18, path ×4 |
-| `.glass(radius:)` | 999 ×79, 20 ×62, 18 ×44, 15 ×12, 0 ×7 |
-| `.glass(tint:)` | .accent ×30, .card ×7, .backdropTint ×1, .background ×1 |
-| `.glass(appearance:)` | dark ×48, light ×21, chrome ×3 |
-| `.padding(n)` | 10 ×15, 12 ×7, 20 ×5, 8 ×5, 5 ×3 |
-| `.padding(h:)` | 20 ×236, 10 ×117, 14 ×108, 30 ×33, 5 ×28, 2 ×24, 16 ×20, 4 ×18 |
-| `.padding(v:)` | 12 ×50, 10 ×28, 3 ×28, 2 ×20, 4 ×20, 5 ×19 |
-| `.padding(top:)` | 10 ×106, 12 ×72, 2 ×72, 4 ×60, 20 ×42, 5 ×42 |
-| `.padding(bottom:)` | 2 ×73, 1 ×67, 5 ×44, 10 ×43, 20 ×40, 12 ×33 |
-| `.padding(leading:)` | 10 ×106, 20 ×83, 14 ×76, 34 ×62, 16 ×44, 5 ×19 |
-| `.margin(h:)` | 20 ×28, 10 ×10, 12 ×5, 30 ×3, 1 ×1 |
-| `.margin(top:)` | 10 ×63, 5 ×47, 3 ×32, 4 ×28, 2 ×27 |
-| `.margin(leading:)` | 10 ×76, 5 ×32, 14 ×25, 20 ×23, 16 ×22 |
-| `VStack(spacing:)` | 0 ×725, 2 ×40, 10 ×39, 4 ×34, 3 ×27, 8 ×22, 6 ×20, 1 ×16 |
-| `HStack(spacing:)` | 0 ×638, 10 ×118, 4 ×42, 6 ×39, 8 ×37, 5 ×31, 2 ×24, 12 ×22 |
-| `Row(height:)` | 40 ×209, 48 ×20, 41 ×9, 50 ×8, 0 ×4, 49 ×3 |
-| `RowSeparator(inset:)` | 0 ×320, 34 ×35, 46 ×24, 40 ×15, 50 ×14, 38 ×13 |
-| `PeerRow(height:, photo:)` | 50 ×27, 42 ×8, 44 ×7, 46 ×7; photo 36 ×31, 30 ×12, 32 ×12, 50 ×2 |
-| `.frame(height:)` | 40 ×339, 30 ×285, 10 ×215, 20 ×195, 50 ×181, 16 ×114, 36 ×113, 24 ×97 |
-| square `.frame(width: n, height: n)` | 30 ×134, 40 ×88, 20 ×75, 36 ×66, 24 ×64, 80 ×46, 50 ×42, 60 ×38 |
+| `.cornerRadius(n)` | 10 ×137, 20 ×77, 5 ×62, 15 ×50, 12 ×38, 18 ×36, 14 ×32, 16 ×31 |
+| corner `curve:` | continuous ×310, drawn ×12, path ×4 |
+| `.glass(radius:)` | 999 ×88, 20 ×68, 18 ×45, 15 ×11, 10 ×8 |
+| `.glass(tint:)` | .accent ×35, .card ×8, .background ×2, .backdropTint ×1 |
+| `.glass(appearance:)` | dark ×68, light ×19, chrome ×3 |
+| `.padding(n)` | 10 ×17, 12 ×10, 8 ×9, 6 ×5, 14 ×3 |
+| `.padding(h:)` | 10 ×122, 12 ×32, 8 ×31, 30 ×30, 5 ×29, 16 ×25, 6 ×25, 2 ×23 |
+| `.padding(v:)` | 12 ×54, 10 ×32, 3 ×30, 2 ×28, 4 ×28, 5 ×22 |
+| `.padding(top:)` | 10 ×91, 2 ×71, 12 ×61, 4 ×48, 20 ×40, 1 ×38 |
+| `.padding(bottom:)` | 1 ×68, 2 ×50, 10 ×40, 5 ×38, 12 ×32, 20 ×32 |
+| `.padding(leading:)` | 10 ×102, 14 ×77, 16 ×33, 20 ×33, 5 ×19, 8 ×17 |
+| `.margin(h:)` | 10 ×8, 12 ×5, 1 ×2, 14 ×2, 2 ×1 |
+| `.margin(top:)` | 10 ×60, 5 ×44, 2 ×35, 3 ×32, 8 ×32 |
+| `.margin(leading:)` | 10 ×82, 5 ×36, 16 ×26, 14 ×25, 12 ×24 |
+| `VStack(spacing:)` | 0 ×708, 2 ×53, 10 ×44, 3 ×32, 4 ×31, 1 ×29, 8 ×26, 6 ×24 |
+| `HStack(spacing:)` | 0 ×652, 10 ×131, 6 ×69, 8 ×61, 4 ×59, 5 ×43, 12 ×26, 2 ×26 |
+| `Row(height:)` | 40 ×155, 48 ×20, 41 ×9, 50 ×8, 0 ×3, 49 ×3 |
+| `RowSeparator(inset:)` | 0 ×144, 46 ×25, 40 ×16, 50 ×14, 38 ×11, 34 ×8 |
+| `PeerRow(height:, photo:)` | 50 ×24, 42 ×5, 46 ×4, 48 ×4; photo 36 ×32, 30 ×11, 32 ×10, 50 ×2 |
+| `.frame(height:)` | 40 ×316, 30 ×296, 20 ×192, 50 ×184, 10 ×151, 36 ×134, 16 ×112, 24 ×108 |
+| square `.frame(width: n, height: n)` | 30 ×138, 40 ×92, 20 ×83, 36 ×72, 24 ×69, 18 ×46, 80 ×46, 16 ×45 |
 
 ## Motion
 
 | Motion | Most used (×uses) |
 |---|---|
-| `.animation(…)` | animation(duration: 0.2, curve: "easeOut") ×124, animation(duration: 0.2, curve: "easeInOut") ×40, animation(0.2) ×10, animation(duration: 0.2, curve: "linear") ×10, animation(duration: 0.25, curve: "easeOut") ×8, animation(duration: 0.4, curve: "easeInOut") ×8 |
-| `withAnimation(s)` | 0.2 ×5, 0.06 ×2, 0.3 ×1, 0.4 ×1 |
-| `.transition(…)` | "fade" ×54, "bounce" ×21, "none" ×19, "fade\|fade" ×13, "\|fade" ×6, "grow\|shrink" ×5, "none\|fade" ×4, "springGrow@0.1/0.2\|shrink@0.01/0.2" ×4 |
-| `.contentTransition(…)` | "textMorph" ×28, "fade" ×4, "numeric" ×2 |
-| `.pressScale(n)` | 1.03 ×261, 0.95 ×18, 0.85 ×4, 0.97 ×4 |
-| `.pressOpacity(n)` | 1 ×318, 0.8 ×7, 0.7 ×2, 0.6 ×1 |
-| `.pressColor(…)` | .highlight ×45, .accent ×4, .cardLighter ×3 |
+| `.animation(…)` | animation(duration: 0.2, curve: "easeOut") ×128, animation(duration: 0.2, curve: "easeInOut") ×35, animation(0.2) ×13, animation(duration: 0.25, curve: "easeOut") ×12, animation(duration: 0.2, curve: "linear") ×11, animation(duration: 0.4, curve: "easeInOut") ×8 |
+| `withAnimation(s)` | 0.2 ×28, 0.25 ×5, 0.3 ×4, 0.06 ×2, 0.35 ×2, 0.15 ×1 |
+| `.transition(…)` | "fade" ×66, "bounce" ×20, "none" ×18, "fade\|fade" ×9, "\|fade" ×5, "fade/0.2\|fade/0.2" ×4, "grow\|shrink" ×4, "none\|fade" ×4 |
+| `.contentTransition(…)` | "textMorph" ×30, "fade" ×7 |
+| `.pressScale(n)` | 1.03 ×259, 0.95 ×17, 0.96 ×5, 0.85 ×4 |
+| `.pressOpacity(n)` | 1 ×322, 0.8 ×5, 0.6 ×3, 0.7 ×2 |
+| `.pressColor(…)` | .highlight ×35, .accent ×3, .cardLighter ×3 |
 
 
 # Tests (tests/<document>.test.loom, optional tests/<document>.mock.json)
@@ -1291,9 +1406,9 @@ The mock file scripts library results; telegram reads and confirmed writes have 
 A test can start with scenario("empty"). context is filled in for you when the mock file doesn't set it. addon_test also opens every entry point once with a built-in sample account (chats Design Team and Backend in a Work folder, Anna, Mom, Rust News; messages with @you mentions) and reports budget or latency failures.
 
 # Limits
-- Package: up to 32 documents, 32 extensions, 128 files, 64 KB per source; drafts hold 96 files and 1 MB.
+- Package: up to 32 documents, 32 extensions, 128 files, 128 KB per source; drafts hold 192 files and 16 MB.
 - Document: 1024 view nodes, 4096 expressions, 512 actions, 32 sources, 256 state slots, 1024 KB compiled; 4096 live elements and 8 MB of state in memory at run time.
-- Foreground: 5 updates over 33 ms in a row or one over 500 ms stops the add-on (it is disabled with a notice). Background: 3 s per run, 50 ms per turn, one run at a time.
+- Foreground: 5 updates over 132 ms in a row or one over 2000 ms stops the add-on (it is disabled with a notice). Background: 3 s per run, 50 ms per turn, one run at a time.
 - Reads: 4 at a time per view, 4 MB per result; a larger result is skipped with a notice (the add-on keeps running), so page long lists with count and cursor: every paged read returns items and nextCursor (nil on the last page); keep `state cursor = nil` and `state rows = []`, append page.items to rows in `on change(name)`, and put `.loadMore(id: "rows", hasMore: page.nextCursor != nil, token: count(rows))` on the ScrollView with `on loadMore(id) { cursor = page.nextCursor }`. Unread messages come from telegram.messages.unread, not from filtering recent messages. Images: 256 px per Telegram image, 4 MP per view. Network: HTTPS GET, 128 KB, exact hosts only.
 - Overlays: 4 per add-on, 2 per target, 256 live elements, 4 particle emitters and 500 live particles per document, 2 shaded views, 1 Scene3D.
 - At most 32 add-ons installed and 32 drafts; addon_apply at most 20 times an hour.
