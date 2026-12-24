@@ -170,6 +170,15 @@ cp "$BIN_DIR/AgentHarnessApp" "$STAGED/Contents/MacOS/Dictator"
 mkdir -p "$STAGED/Contents/Helpers"
 cp "$BIN_DIR/dictator" "$STAGED/Contents/Helpers/dictator"
 codesign --force --sign "$IDENTITY" --identifier org.telegram.agent-harness.setup --options runtime "$STAGED/Contents/Helpers/dictator"
+if [[ -n "${GIGAAM_CLI:-}" || -n "${GIGAAM_MODEL:-}" ]]; then
+  if [[ ! -x "${GIGAAM_CLI:-}" || ! -f "${GIGAAM_CLI:-}" || ! -s "${GIGAAM_MODEL:-}" || ! -f "${GIGAAM_MODEL:-}" ]]; then
+    echo "Set GIGAAM_CLI to an executable transcribe-cli and GIGAAM_MODEL to a GigaAM-Dev GGUF file." >&2
+    exit 1
+  fi
+  cp "$GIGAAM_CLI" "$STAGED/Contents/Helpers/transcribe-cli"
+  cp "$GIGAAM_MODEL" "$STAGED/Contents/Resources/GigaAM-Dev-Q8_0.gguf"
+  codesign --force --sign "$IDENTITY" --options runtime "$STAGED/Contents/Helpers/transcribe-cli"
+fi
 for bundle in "$BIN_DIR"/*.bundle; do
   cp -R "$bundle" "$STAGED/Contents/Resources/$(basename "$bundle")"
 done
