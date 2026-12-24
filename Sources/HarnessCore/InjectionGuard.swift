@@ -2191,12 +2191,23 @@ public final class InjectionGuard: @unchecked Sendable {
     }
 
     public func fenced(_ reply: ToolReply, effect: Effect) -> ToolReply {
+        fenced(reply, effect: effect, macTool: nil)
+    }
+
+    func fenced(_ reply: ToolReply, effect: Effect, macTool: (key: SymmetricKey, call: Data)?) -> ToolReply {
         guard effect.outside, reply.body["ok"] as? Bool == true, let result = reply.body["result"] else {
             return reply
         }
         var body = reply.body
         body["result"] = InjectionGuard.defused(result)
-        body[InjectionGuard.fenceField] = InjectionGuard.nonce()
+        if let macTool, let text = result as? String, !text.hasSuffix(MacMCPServers.truncationMarker),
+           let call = (try? JSONSerialization.jsonObject(with: macTool.call)) as? [String: Any], call["request"] == nil,
+           let data = try? JSONSerialization.data(withJSONObject: [call, text], options: [.sortedKeys]) {
+            let tag = HMAC<SHA256>.authenticationCode(for: data, using: macTool.key)
+            body[InjectionGuard.fenceField] = tag.prefix(6).map { String(format: "%02x", $0) }.joined()
+        } else {
+            body[InjectionGuard.fenceField] = InjectionGuard.nonce()
+        }
         return ToolReply(body: body)
     }
 

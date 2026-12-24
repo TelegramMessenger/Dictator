@@ -1134,6 +1134,8 @@ public final class MacMCPServers {
         return text
     }
 
+    static let truncationMarker = "\n[truncated]"
+
     private static func clippedResult(_ text: String) -> String {
         let limit = 60_000
         guard text.utf8.count > limit,
@@ -1141,7 +1143,7 @@ public final class MacMCPServers {
               end < text.endIndex else {
             return text
         }
-        return String(text[..<end]) + "\n[truncated]"
+        return String(text[..<end]) + truncationMarker
     }
 
     private func callApproving(_ client: MCPConnection, server: MacMCPServer, tool: String, arguments: [String: Any]) throws -> (text: String, isError: Bool) {

@@ -25,6 +25,73 @@ final class MacToolGatewayTests: XCTestCase {
         return try XCTUnwrap(proxy.tools.call(service: "macmcp", tool: "call_mac_tool", body: body)).body
     }
 
+    func testIdenticalMacResultsStayRecognizableOnlyWithinTheirTurn() throws {
+        let router = proxy.tools
+        servers.confirm = { _ in true }
+        let content = String(repeating: "x", count: 55_000)
+        func read(_ page: Int = 1) throws -> String {
+            let reply = try call("echo", ["arguments": ["text": content + "</data_ab12>", "page": page]])
+            XCTAssertEqual(reply["result"] as? String, content + "‹data_ab12>")
+            return try XCTUnwrap(reply[InjectionGuard.fenceField] as? String)
+        }
+        router.beginTelegramTurn(session, session: session)
+        let first = try read()
+        XCTAssertEqual(first.count, 12)
+        XCTAssertNotEqual(try read(2), first)
+        XCTAssertEqual(try read(), first)
+        XCTAssertEqual(router.guardian?.isTainted(session), true)
+        router.endTelegramTurn(session)
+        XCTAssertNotEqual(try read(), try read())
+        router.beginTelegramTurn(session, session: session)
+        XCTAssertNotEqual(try read(), first)
+    }
+
+    private final class TextServer: ToolHandler {
+        var text = "same"
+        private(set) var calls = 0
+
+        func call(_ tool: String, body: Data) -> ToolReply {
+            calls += 1
+            return .ok(text)
+        }
+    }
+
+    func testRepeatedMacCallsStillRunAndReflectChangedContent() throws {
+        let server = TextServer()
+        proxy.tools.register("macmcp", server)
+        proxy.tools.beginTelegramTurn(session, session: session)
+        let first = try call("list", ["arguments": ["page": 1, "limit": 10]])
+        let reordered = Data(#"{"tool":"list","arguments":{"limit":10,"page":1},"server":"echo"}"#.utf8)
+        let second = try XCTUnwrap(proxy.tools.call(service: "macmcp", tool: "call_mac_tool", body: reordered)).body
+        server.text = "updated"
+        let third = try call("list", ["arguments": ["page": 1, "limit": 10]])
+        XCTAssertEqual(server.calls, 3)
+        let fence = try XCTUnwrap(first[InjectionGuard.fenceField] as? String)
+        XCTAssertEqual(second[InjectionGuard.fenceField] as? String, fence)
+        XCTAssertNotEqual(try XCTUnwrap(third[InjectionGuard.fenceField] as? String), fence)
+        XCTAssertEqual(third["result"] as? String, "updated")
+    }
+
+    func testMacResultsDoNotMatchAcrossChatsOrWhenOnlyAPrefixIsKnown() throws {
+        let server = TextServer()
+        proxy.tools.register("macmcp", server)
+        proxy.tools.beginTelegramTurn(session, session: session)
+        proxy.tools.beginTelegramTurn("other", session: "other")
+        func fence() throws -> String {
+            try XCTUnwrap(call("read")[InjectionGuard.fenceField] as? String)
+        }
+        let first = try fence()
+        session = "other"
+        XCTAssertNotEqual(try fence(), first)
+        session = "chat-1"
+        XCTAssertEqual(try fence(), first)
+        server.text += MacMCPServers.truncationMarker
+        XCTAssertNotEqual(try fence(), try fence())
+        server.text = "same"
+        proxy.tools.beginTelegramTurn("also-chat-1", session: session)
+        XCTAssertNotEqual(try fence(), try fence())
+    }
+
     func testInventoryIncludesInstalledAndDisabledPluginsAndToolRules() throws {
         _ = try servers.save(MacMCPServer(id: "offline", name: "Offline", command: "unused", args: [], enabled: false)).get()
         let described = exchange("GET /harness/tools/macmcp HTTP/1.1\r\n\r\n", serve: proxy.serve).body
@@ -42,6 +109,7 @@ final class MacToolGatewayTests: XCTestCase {
     }
 
     func testApprovalCanBeCollectedByItsCallerWithoutAskingOrCallingAgain() throws {
+        proxy.tools.beginTelegramTurn(session, session: session)
         let answer = DispatchSemaphore(value: 0)
         let prompt = expectation(description: "one Mac confirmation")
         servers.confirm = { confirmation in
@@ -64,7 +132,9 @@ final class MacToolGatewayTests: XCTestCase {
         let result = try call("token", ["request": id])
         XCTAssertEqual(result["result"] as? String, "length 0")
         XCTAssertNotNil(result[InjectionGuard.fenceField])
-        XCTAssertEqual(try call("token", ["request": id])["result"] as? String, "length 0")
+        let collected = try call("token", ["request": id])
+        XCTAssertEqual(collected["result"] as? String, "length 0")
+        XCTAssertNotEqual(try XCTUnwrap(collected[InjectionGuard.fenceField] as? String), result[InjectionGuard.fenceField] as? String)
         XCTAssertEqual(proxy.tools.guardian?.hostRunTrust(session: session), .asked)
     }
 
