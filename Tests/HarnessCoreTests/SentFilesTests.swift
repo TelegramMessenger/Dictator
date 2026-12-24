@@ -34,6 +34,37 @@ final class SentFilesTests: XCTestCase {
         XCTAssertEqual(app.handled.count, 3, "another chat or another file still goes out")
     }
 
+    func testSameContentWithDifferentNameCanBeSentAgain() throws {
+        let broker = ActionBroker(journal: Journal(url: nil))
+        let app = FakeApp(broker: broker) { request in
+            guard request.action == "send_file" else {
+                return .failure("unexpected")
+            }
+            let params = (request.json["params"] as? [String: Any]) ?? [:]
+            let name = params["name"] as? String ?? ""
+            let target = params["chat"] as? String ?? ""
+            return .success((try? JSONSerialization.data(withJSONObject: ["sent": name, "chat": ["title": target]])) ?? Data())
+        }
+        defer { app.stop() }
+        app.waitUntilConnected()
+        let content = Data("test".utf8)
+        let first = try JSONSerialization.data(withJSONObject: ["chat": "vl", "name": "test-md-1.md", "data": content.base64EncodedString(), "caption": ""])
+        guard case let .success(body1) = broker.call(action: "send_file", paramsJSON: first, fromAgent: true, account: "42") else {
+            XCTFail("first send should succeed")
+            return
+        }
+        XCTAssertEqual(((try? JSONSerialization.jsonObject(with: body1)) as? [String: Any])?["sent"] as? String, "test-md-1.md")
+        let second = try JSONSerialization.data(withJSONObject: ["chat": "vl", "name": "test-txt-1.txt", "data": content.base64EncodedString(), "caption": ""])
+        guard case let .success(body2) = broker.call(action: "send_file", paramsJSON: second, fromAgent: true, account: "42") else {
+            XCTFail("same content with a different name should still be sendable")
+            return
+        }
+        let result = (try? JSONSerialization.jsonObject(with: body2)) as? [String: Any] ?? [:]
+        XCTAssertEqual(result["sent"] as? String, "test-txt-1.txt")
+        XCTAssertNil(result["already_sent"])
+        XCTAssertEqual(app.handled.count, 2, "a different file name means a different attachment")
+    }
+
     func testPendingAndDeclinedFileSendsCanBeRetried() throws {
         let broker = ActionBroker(journal: Journal(url: nil))
         var responses: [ActionOutcome] = [
