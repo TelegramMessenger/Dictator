@@ -567,5 +567,6 @@ public final class AIAssistantService {
         LocalAgentProvider(id: "openai", title: "OpenAI API (key)", defaultModel: "gpt-5", keyPage: "https://platform.openai.com/api-keys"),
         LocalAgentProvider(id: "anthropic", title: "Claude (Anthropic)", defaultModel: "claude-sonnet-5-5", keyPage: "https://console.anthropic.com/settings/keys"),
         LocalAgentProvider(id: "xai", title: "Grok (xAI)", defaultModel: "grok-4", keyPage: "https://console.x.ai"),
+        LocalAgentProvider(id: "gemini", title: "Gemini (Google)", defaultModel: "gemini-3.8-flash", keyPage: "https://aistudio.google.com/apikey"),
     ]
 }
