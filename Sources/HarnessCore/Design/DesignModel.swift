@@ -10,6 +10,7 @@ public enum DesignModel {
         "chatgpt": ["gpt-6.1-mini", "gpt-6-mini", "gpt-5.5-mini", "gpt-5.1-codex-mini", "gpt-5-mini"],
         "openai": ["gpt-5.5-mini", "gpt-5.1-mini", "gpt-5-mini"],
         "xai": ["grok-4-fast-non-reasoning", "grok-4-fast"],
+        "gemini": ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3-flash", "gemini-2.5-flash"],
     ]
 
     static let openRouterFamilies: [(prefix: String, models: [String])] = [

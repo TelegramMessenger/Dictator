@@ -165,4 +165,38 @@ final class ProviderKeyTests: XCTestCase {
         let decoded = try JSONDecoder().decode(HarnessConfig.self, from: Data("{\"llmBaseURL\":\"https://generativelanguage.googleapis.com/v1beta/openai\"}".utf8))
         XCTAssertEqual(decoded.provider, "gemini", "a config that points at Gemini maps back to its provider")
     }
+
+    func testGeminiReasoningEffortMappingsAndForwarding() throws {
+        let pro = try XCTUnwrap(ModelEffortCatalog.table(provider: "gemini", model: "gemini-2.5-pro"))
+        XCTAssertEqual(pro.ids, ["low", "medium", "high"])
+        XCTAssertEqual(pro.defaultLevel, "medium")
+
+        let flash25 = try XCTUnwrap(ModelEffortCatalog.table(provider: "gemini", model: "gemini-2.5-flash"))
+        XCTAssertEqual(flash25.ids, ["none", "low", "medium", "high"])
+        XCTAssertEqual(flash25.defaultLevel, "medium")
+
+        let flash38 = try XCTUnwrap(ModelEffortCatalog.table(provider: "gemini", model: "gemini-3.8-flash"))
+        XCTAssertEqual(flash38.ids, ["minimal", "low", "medium", "high"])
+
+        XCTAssertEqual(ModelEffortCatalog.table(provider: "gemini", model: "gemini-2.0-flash")?.levels, [])
+        XCTAssertEqual(ModelEffortCatalog.table(provider: "gemini", model: "gemma-3-27b-it")?.levels, [])
+
+        let proPolicy = LLMPolicy(defaultModel: "gemini-2.5-pro", allowedModels: [], maxTokens: 4096, provider: "gemini")
+        let disabledBody = try JSONSerialization.data(withJSONObject: ["model": "gemini-2.5-pro", "messages": [], "reasoning": ["enabled": false]])
+        guard case let .forward(_, proForwarded, _) = proPolicy.decide(path: "/llm/v1/chat/completions", method: "POST", body: disabledBody, efforts: { ModelEffortCatalog.table(provider: "gemini", model: $0) }),
+              let proObject = try JSONSerialization.jsonObject(with: proForwarded) as? [String: Any] else {
+            return XCTFail("expected forwarded Gemini pro request")
+        }
+        XCTAssertNil(proObject["reasoning"])
+        XCTAssertEqual(proObject["reasoning_effort"] as? String, "low")
+
+        let legacyPolicy = LLMPolicy(defaultModel: "gemini-2.0-flash", allowedModels: [], maxTokens: 4096, effort: "low", provider: "gemini")
+        let legacyBody = try JSONSerialization.data(withJSONObject: ["model": "gemini-2.0-flash", "messages": [], "reasoning_effort": "low", "reasoning": ["max_tokens": 1024]])
+        guard case let .forward(_, legacyForwarded, _) = legacyPolicy.decide(path: "/llm/v1/chat/completions", method: "POST", body: legacyBody, efforts: { ModelEffortCatalog.table(provider: "gemini", model: $0) }),
+              let legacyObject = try JSONSerialization.jsonObject(with: legacyForwarded) as? [String: Any] else {
+            return XCTFail("expected forwarded Gemini 2.0 request")
+        }
+        XCTAssertNil(legacyObject["reasoning"])
+        XCTAssertNil(legacyObject["reasoning_effort"])
+    }
 }
