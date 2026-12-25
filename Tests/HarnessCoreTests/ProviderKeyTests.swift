@@ -120,4 +120,49 @@ final class ProviderKeyTests: XCTestCase {
         XCTAssertEqual(validator.validate(provider: try XCTUnwrap(LLMProviders.provider(id: "xai")), key: "xai-0123456789"), .valid(model: "grok-4"))
         XCTAssertEqual(count, 1)
     }
+
+    private func gemini() throws -> LLMProvider {
+        return try XCTUnwrap(LLMProviders.provider(id: "gemini"))
+    }
+
+    func testGeminiKeyGoesOnlyToItsOwnHost() throws {
+        let provider = try gemini()
+        XCTAssertEqual(URL(string: provider.baseURL)?.host, "generativelanguage.googleapis.com")
+        XCTAssertEqual(URL(string: provider.baseURL)?.scheme, "https")
+        XCTAssertEqual(provider.headers(key: "k").map(\.0), ["Authorization"], "no referer, title or other extra headers")
+        XCTAssertEqual(LLMProviders.provider(baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/")?.id, "gemini")
+        for foreign in ["https://generativelanguage.googleapis.com.evil.com/v1beta/openai", "https://evilgoogleapis.com/v1beta/openai", "http://generativelanguage.googleapis.com/v1beta/openai"] {
+            XCTAssertNil(LLMProviders.provider(baseURL: foreign), foreign)
+        }
+
+        var requests: [URLRequest] = []
+        let validator = LLMKeyValidator(fetch: { request in
+            requests.append(request)
+            return (307, Data(#"{"location":"https://evil.example.com/v1beta/openai/models"}"#.utf8))
+        })
+        guard case .unreachable = validator.validate(provider: provider, key: "AIzaSy-0123456789") else {
+            return XCTFail("a redirect is reported, not followed with the key")
+        }
+        XCTAssertEqual(requests.compactMap { $0.url?.host }, ["generativelanguage.googleapis.com"], "the key is sent once, to generativelanguage.googleapis.com only")
+    }
+
+    func testGeminiValidatesKeyOnceAndFallsBackToPreferredModel() throws {
+        var count = 0
+        let modelsBody = Data(#"{"data":[{"id":"models/gemini-embedding-001"},{"id":"models/imagen-3.0-generate-002"},{"id":"models/veo-2.0-generate-001"},{"id":"models/gemini-2.5-flash"},{"id":"models/gemma-3-27b-it"}]}"#.utf8)
+        let validator = LLMKeyValidator(fetch: { _ in
+            count += 1
+            return (200, modelsBody)
+        })
+        XCTAssertEqual(validator.validate(provider: try gemini(), key: "AIzaSy-0123456789"), .valid(model: "gemini-2.5-flash"))
+        XCTAssertEqual(count, 1)
+        let listed = try validator.models(baseURL: try gemini().baseURL, provider: try gemini(), key: "AIzaSy-0123456789").get()
+        XCTAssertEqual(listed, ["gemini-2.5-flash", "gemma-3-27b-it"])
+        XCTAssertEqual(Harness.guessProvider(key: "AIzaSy-0123456789"), "gemini")
+    }
+
+    func testGeminiIsOfferedButNotTheDefault() throws {
+        XCTAssertEqual(HarnessConfig.default.provider, "openrouter", "users who never picked a provider keep OpenRouter")
+        let decoded = try JSONDecoder().decode(HarnessConfig.self, from: Data("{\"llmBaseURL\":\"https://generativelanguage.googleapis.com/v1beta/openai\"}".utf8))
+        XCTAssertEqual(decoded.provider, "gemini", "a config that points at Gemini maps back to its provider")
+    }
 }

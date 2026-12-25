@@ -36,6 +36,20 @@ public struct LLMProvider: Equatable {
     }
 
     public func chatModelIds(fromResponse body: Data) -> [String] {
+        if id == "gemini" {
+            let excluded = ["embedding", "imagen", "veo", "aqa", "-tts", "-image", "-audio", "computer-use", "robotics"]
+            var seen = Set<String>()
+            return ResponsesBridge.modelIds(fromResponse: body).compactMap { raw in
+                let name = raw.hasPrefix("models/") ? String(raw.dropFirst("models/".count)) : raw
+                let lowered = name.lowercased()
+                guard lowered.hasPrefix("gemini-") || lowered.hasPrefix("gemma-"),
+                      !excluded.contains(where: lowered.contains),
+                      seen.insert(name).inserted else {
+                    return nil
+                }
+                return name
+            }
+        }
         guard let chatModelType else {
             return ResponsesBridge.modelIds(fromResponse: body)
         }
@@ -159,6 +173,14 @@ public enum LLMProviders {
             defaultModel: "grok-4",
             preferredModels: ["grok-4", "grok-4-fast", "grok-3"],
             keyPage: "https://console.x.ai"
+        ),
+        LLMProvider(
+            id: "gemini",
+            title: "Gemini (Google)",
+            baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
+            defaultModel: "gemini-3.8-flash",
+            preferredModels: ["gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-2.5-pro", "gemini-2.5-flash"],
+            keyPage: "https://aistudio.google.com/apikey"
         ),
         LLMProvider(
             id: "ollama-cloud",
@@ -363,7 +385,7 @@ public struct LLMKeyValidator {
         }
         switch response.status {
         case 200:
-            let ids = provider.chatModelType == nil ? ((try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]).flatMap { $0["data"] as? [[String: Any]] }?.compactMap { $0["id"] as? String } ?? [] : provider.chatModelIds(fromResponse: response.body)
+            let ids = provider.chatModelIds(fromResponse: response.body)
             let model = provider.pickModel(from: ids)
             return provider.publicModelList ? probeKey(provider: provider, key: trimmed, model: model) : .valid(model: model)
         case 401, 403:
