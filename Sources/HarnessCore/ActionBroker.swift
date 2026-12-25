@@ -325,9 +325,10 @@ public final class ActionBroker {
         guard action == "send_file", let chat = params[ActionBroker.accountParameter] as? String, let encoded = params["data"] as? String, let data = Data(base64Encoded: encoded), !data.isEmpty else {
             return nil
         }
+        let name = (params["name"] as? String) ?? ""
         let target = (params["chat"] as? String) ?? (params["chat"] as? NSNumber)?.stringValue ?? ""
         let topic = (params["topic"] as? NSNumber)?.stringValue ?? (params["topic"] as? String) ?? ""
-        return (chat, SentFiles.digest(data), target.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() + (topic.isEmpty ? "" : "#" + topic))
+        return (chat, SentFiles.digest(data, name: name), target.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() + (topic.isEmpty ? "" : "#" + topic))
     }
 
     static let quietActions: Set<String> = ["vm_stats"]
