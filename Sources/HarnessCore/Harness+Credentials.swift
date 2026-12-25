@@ -370,6 +370,7 @@ extension Harness {
         if key.hasPrefix("sk-or-") { return "openrouter" }
         if key.hasPrefix("sk-ant-") { return "anthropic" }
         if key.hasPrefix("xai-") { return "xai" }
+        if key.hasPrefix("AIza") { return "gemini" }
         if key.hasPrefix("sk-") { return "openai" }
         return nil
     }

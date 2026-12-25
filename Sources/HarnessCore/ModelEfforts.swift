@@ -158,6 +158,20 @@ public enum ModelEffortCatalog {
                 return ModelEfforts(levels: ["low", "high"].map { ReasoningLevel(id: $0) }, defaultLevel: "low", source: "table")
             }
             return ModelEfforts.unsupported
+        case "gemini":
+            if id.hasPrefix("gemini-2.5-pro") || id.hasPrefix("gemini-3.1-pro") {
+                return ModelEfforts(levels: ["low", "medium", "high"].map { ReasoningLevel(id: $0) }, defaultLevel: "medium", source: "table")
+            }
+            if id.hasPrefix("gemini-2.5") {
+                return ModelEfforts(levels: ["none", "low", "medium", "high"].map { ReasoningLevel(id: $0) }, defaultLevel: "medium", source: "table")
+            }
+            if id.hasPrefix("gemini-3") {
+                return ModelEfforts(levels: ["minimal", "low", "medium", "high"].map { ReasoningLevel(id: $0) }, defaultLevel: "medium", source: "table")
+            }
+            if id.hasPrefix("gemini-2.0") || id.hasPrefix("gemini-1.") || id.hasPrefix("gemma") {
+                return ModelEfforts.unsupported
+            }
+            return nil
         default:
             return nil
         }
