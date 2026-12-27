@@ -112,7 +112,9 @@ public final class ClientServer {
     private let routingLock = NSLock()
     private var routing: [String: DispatchGroup] = [:]
     private var languageCheckedAt: Date?
-    private var listenFd: Int32 = -1
+    // A replacement server can bind the same path before the previous server stops.
+    private static let listenerLock = NSLock()
+    private var listener: (source: DispatchSourceRead, file: stat)?
     let queue = DispatchQueue(label: "agent-harness.client", attributes: .concurrent)
 
     public init(socketURL: URL, hooks: ClientHooks, journal: Journal, broker: ActionBroker? = nil, uploads: UploadStore? = nil, tasks: BackgroundTasks? = nil, automations: Automations? = nil, agents: CustomAgents? = nil, integrations: Integrations? = nil, memory: UserMemory? = nil, deepMemory: DeepMemory? = nil, appUsage: UsageLog? = nil, groups: AgentGroups? = nil, liveTurns: LiveTurns = LiveTurns()) {
@@ -170,22 +172,55 @@ public final class ClientServer {
         return fd
     }
 
+    private static func setBlocking(_ blocking: Bool, on fd: Int32) -> Bool {
+        let flags = fcntl(fd, F_GETFL, 0)
+        return flags >= 0 && fcntl(fd, F_SETFL, blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK) == 0
+    }
+
     public func start() throws {
+        Self.listenerLock.lock()
+        defer { Self.listenerLock.unlock() }
+        guard listener == nil else { return }
         let path = socketURL.path
         let fd = try ClientServer.listen(path: path)
-        listenFd = fd
-        Thread.detachNewThread { [weak self] in
-            self?.acceptLoop(fd)
+        var file = stat()
+        guard lstat(path, &file) == 0, Self.setBlocking(false, on: fd) else {
+            let code = errno
+            close(fd)
+            unlink(path)
+            throw HarnessError.virtualMachine("cannot prepare listener on \(path): \(String(cString: strerror(code)))")
         }
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+        source.setEventHandler { [weak self] in
+            self?.acceptClients(fd)
+        }
+        // Only close after the last handler exits. An old accept must never see a reused fd.
+        source.setCancelHandler { close(fd) }
+        listener = (source, file)
+        source.activate()
         journal.log("client", "listening on \(path)")
     }
 
+    deinit {
+        stop()
+    }
+
     public func stop() {
-        if listenFd >= 0 {
-            close(listenFd)
-            listenFd = -1
+        stopListener()
+    }
+
+    private func stopListener(matching fd: Int32? = nil) {
+        Self.listenerLock.lock()
+        defer { Self.listenerLock.unlock() }
+        guard let listener else { return }
+        if let fd, listener.source.handle != UInt(fd) { return }
+        listener.source.cancel()
+        self.listener = nil
+        var current = stat()
+        if lstat(socketURL.path, &current) == 0,
+           current.st_dev == listener.file.st_dev, current.st_ino == listener.file.st_ino {
+            unlink(socketURL.path)
         }
-        unlink(socketURL.path)
     }
 
     static let requestWait = 30
@@ -202,19 +237,25 @@ public final class ClientServer {
         return [EINTR, ECONNABORTED, EMFILE, ENFILE, ENOBUFS, ENOMEM, EAGAIN, EPROTO].contains(code)
     }
 
-    private func acceptLoop(_ fd: Int32) {
-        while true {
+    private func acceptClients(_ fd: Int32) {
+        while Self.listenerLock.withLock({ listener?.source.handle == UInt(fd) }) {
             let client = accept(fd, nil, nil)
             if client < 0 {
                 let code = errno
-                if ClientServer.acceptKeepsListening(code) {
-                    if code != EINTR && code != ECONNABORTED {
-                        journal.log("client", "couldn't take a connection (\(String(cString: strerror(code)))); still listening")
-                        usleep(100_000)
-                    }
-                    continue
+                if code == EAGAIN { return }
+                if code == EINTR || code == ECONNABORTED { continue }
+                if Self.acceptKeepsListening(code) {
+                    journal.log("client", "couldn't take a connection (\(String(cString: strerror(code)))); still listening")
+                    usleep(100_000)
+                } else {
+                    stopListener(matching: fd)
                 }
                 return
+            }
+            // Darwin can pass the listener's nonblocking flag on to the accepted socket.
+            guard Self.setBlocking(true, on: client) else {
+                close(client)
+                continue
             }
             ClientServer.limitWaits(client)
             queue.async { [weak self] in
