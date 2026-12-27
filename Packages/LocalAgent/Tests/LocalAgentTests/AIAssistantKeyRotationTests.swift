@@ -404,7 +404,7 @@ final class AIAssistantKeyRotationTests: LocalAgentTestCase {
         rotate()
         AIAssistantEncryptedStorage.waitForMigrations()
         AIAssistantEncryptedStorage.rotationHook = nil
-        XCTAssertGreaterThan(writes, 0)
+        XCTAssertGreaterThanOrEqual(writes, 2, "exercise a write during the follow-up scan too")
         XCTAssertTrue(isComplete, "a current write must not keep a finished pass pending")
         XCTAssertEqual(try readWithCurrentOnly(active), "current-\(writes)")
         XCTAssertEqual(try readWithCurrentOnly(idle), "untouched")
