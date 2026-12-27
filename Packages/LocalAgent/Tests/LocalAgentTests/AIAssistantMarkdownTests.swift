@@ -768,9 +768,9 @@ final class AIAssistantMarkdownLinkTests: LocalAgentTestCase {
             "tg://settings/change-number",
             "tg://settings/privacy/two-step",
             "tg://settings/privacy/email",
-            "https://t.me/socks5?server=1.2.3.4&port=1080",
-            "https://t.me/proxyfoo?server=1.2.3.4&port=443&secret=\(secret)",
-            "https://t.me/confirmphonex?phone=1&hash=2",
+            "https://t.me/socks?server=1.2.3.4&port=1080",
+            "https://t.me/proxy?server=1.2.3.4&port=443&secret=\(secret)",
+            "https://t.me/confirmphone?phone=1&hash=2",
             "https://t.me/setlanguage/evil",
             "https://t.me/webproxy?server=example.com&secret=\(secret)",
             "https://proxy.t.me/?server=1.2.3.4&port=443&secret=\(secret)",
@@ -942,7 +942,26 @@ final class AIAssistantMarkdownLinkTests: LocalAgentTestCase {
     }
 
     func testOrdinaryLinksThatOnlyMentionASecurityWordStayLinks() {
-        for target in ["https://t.me/durov?start=login", "https://t.me/email", "https://t.me/addstickers/login", "https://t.me/share/url?url=https://x.y/login", "https://t.me/proxyme", "https://t.me/passcode_news/5", "tg://resolve?domain=durov&start=login", "tg://settings/privacy", "tg://settings/devices", "tg://settings/language", "https://example.com/login", "https://proxy.example.com/?server=1.2.3.4&port=443", "https://telegram.org/blog/passport", "https://example.com/sendgrams?id=1", "https://ton.org/wallets"] {
+        for target in [
+            "https://t.me/socks5?server=1.2.3.4&port=1080",
+            "https://t.me/proxyfoo?server=1.2.3.4&port=443&secret=00112233445566778899aabbccddeeff",
+            "https://t.me/confirmphonex?phone=1&hash=2",
+            "https://t.me/durov?start=login",
+            "https://t.me/email",
+            "https://t.me/addstickers/login",
+            "https://t.me/share/url?url=https://x.y/login",
+            "https://t.me/proxyme",
+            "https://t.me/passcode_news/5",
+            "tg://resolve?domain=durov&start=login",
+            "tg://settings/privacy",
+            "tg://settings/devices",
+            "tg://settings/language",
+            "https://example.com/login",
+            "https://proxy.example.com/?server=1.2.3.4&port=443",
+            "https://telegram.org/blog/passport",
+            "https://example.com/sendgrams?id=1",
+            "https://ton.org/wallets",
+        ] {
             let parsed = AIAssistantMarkdown.parse("See [this](\(target)).", display: true, arriving: false)
             XCTAssertEqual(parsed.text, "See this.", target)
             XCTAssertEqual(parsed.entities, [MessageTextEntity(range: 4 ..< 8, type: .TextUrl(url: target))], target)
