@@ -174,6 +174,12 @@ final class GmailTests: XCTestCase {
         XCTAssertEqual(error.message, GoogleAccount.notConfigured)
     }
 
+    func testHTMLMailDecodesCharacterReferencesOnce() {
+        let html = "<p>It&#x2019;s &#8364;5 &amp; tax</p><p>Literal &amp;lt; and &unknown;</p>"
+        let payload: [String: Any] = ["mimeType": "text/html", "body": ["data": ChatGPTAccount.base64URL(Data(html.utf8))]]
+        XCTAssertEqual(GmailAPI.content(payload).text, "It’s €5 & tax\nLiteral &lt; and &unknown;")
+    }
+
     func testMessagesAreUTF8MIMEWithReplyHeaders() throws {
         let built = GmailMIME.build(GmailMIME.Message(from: "anna@gmail.com", to: ["bob@example.com", "Кира <kira@example.com>"], subject: "Привет, отчёт", body: "Строка один\nline two", inReplyTo: "<m1@mail.gmail.com>", references: "<m0@mail.gmail.com>"))
         let parts = built.components(separatedBy: "\r\n\r\n")
