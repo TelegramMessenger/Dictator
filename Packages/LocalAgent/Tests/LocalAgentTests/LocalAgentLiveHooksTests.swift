@@ -122,7 +122,8 @@ final class LocalAgentLiveHooksTests: LocalAgentTestCase {
         let result = try XCTUnwrap(outcome).get()
         print("LIVE service before_send: \(result.text)")
         XCTAssertTrue(result.changed)
-        XCTAssertTrue(result.text.lowercased().contains("doesn't know") || result.text.lowercased().contains("does not know"), result.text)
+        let reply = result.text.lowercased().replacingOccurrences(of: "’", with: "'")
+        XCTAssertTrue(reply.contains("doesn't know") || reply.contains("does not know"), result.text)
 
         _ = client.command("/hooks remove \(id)")
         hookId = nil
