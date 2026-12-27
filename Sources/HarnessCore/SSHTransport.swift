@@ -25,7 +25,7 @@ enum SSHProfileDiscovery {
         guard depth < maxIncludeDepth, visited.insert(identity).inserted, let source = try? String(contentsOfFile: path, encoding: .utf8) else {
             return
         }
-        for rawLine in source.split(separator: "\n", omittingEmptySubsequences: false) {
+        for rawLine in source.split(whereSeparator: { $0 == "\n" || $0 == "\r\n" }) {
             let tokens = tokens(of: String(rawLine))
             guard let keyword = tokens.first?.lowercased() else {
                 continue
