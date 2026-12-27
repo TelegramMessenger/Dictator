@@ -45,6 +45,7 @@ final class AXAgentSafetyTests: XCTestCase {
         XCTAssertEqual(verdict("row", "Buyout"), .allow)
         XCTAssertEqual(verdict("row", "Buyout or BUY?"), .deny)
         XCTAssertEqual(verdict("button", "立即购买"), .deny)
+        XCTAssertEqual(verdict("button", "O\u{0308}de"), .deny)
         XCTAssertEqual(verdict("row", "  DeLeTe  "), .confirm)
         XCTAssertEqual(verdict("button", "  SHOW\u{00a0}MORE  "), .allow)
         XCTAssertEqual(verdict("button", "Back", action: .action, name: "LOG\u{00a0}OUT"), .deny)
