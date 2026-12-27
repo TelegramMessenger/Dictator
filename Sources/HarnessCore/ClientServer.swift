@@ -188,7 +188,7 @@ public final class ClientServer {
             let code = errno
             close(fd)
             unlink(path)
-            throw HarnessError.virtualMachine("cannot prepare listener on \(path): \(String(cString: strerror(code)))")
+            throw HarnessError.virtualMachine("cannot listen on \(path): \(String(cString: strerror(code)))")
         }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [weak self] in
