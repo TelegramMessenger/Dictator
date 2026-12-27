@@ -79,7 +79,8 @@ final class PendingRequestsTests: XCTestCase {
         pending.replay(link: link) { _, _ in delivered.fulfill() }
         wait(for: [delivered], timeout: 5)
         XCTAssertEqual(asked, ["organize dinner with Anna"], "not the plan wrapper or the restart note")
-        let plain = pending.add(chat: "43", key: "43", text: "make the footer blue", memoryText: "make the footer blue", remember: true)
+        // The replay loop may still be draining when its delivery callback returns.
+        let plain = pending.add(chat: "43", key: "43", text: "make the footer blue", memoryText: "make the footer blue", remember: true, answering: true)
         XCTAssertNil(pending.all.first { $0.id == plain }?.memoryText, "nothing extra is stored when it's the same text")
     }
 
@@ -97,6 +98,41 @@ final class PendingRequestsTests: XCTestCase {
         XCTAssertNil(reloaded.claim(), "the VM never gets it either")
         reloaded.backend = "me@host-a:22 8643"
         XCTAssertEqual(reloaded.claim()?.text, "deploy the site", "it waits for the host it started on")
+    }
+
+    func testExpiringRequestsStopsAtABackendSwitchAndLeavesOtherBackendsOnDisk() throws {
+        let url = temporaryFile()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let old = Date().addingTimeInterval(-PendingRequests.maxAge - 60)
+        func entry(_ id: String, backend: String?) -> PendingRequests.Entry {
+            PendingRequests.Entry(id: id, chat: id, key: id, text: id, remember: true, received: old, attempts: 0, backend: backend)
+        }
+        let entries = [entry("remote", backend: "host-a"), entry("first", backend: nil), entry("second", backend: nil)]
+        try JSONEncoder().encode(entries).write(to: url)
+        let pending = PendingRequests(url: url, journal: Journal(url: nil))
+        let local = FakeHermes()
+        weak var worker: AgentLink?
+        var dropped: [String] = []
+        pending.onDropped = { dropped.append($0) }
+        do {
+            let link = AgentLink(apiKey: "", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: local.connect)
+            XCTAssertTrue(link.waitUntilReady(timeout: 5))
+            worker = link
+            pending.replay(link: link) { chat, _ in
+                XCTAssertEqual(chat, "first")
+                pending.backend = "host-a"
+            }
+        }
+        XCTAssertTrue(waitFor(5) { worker == nil })
+        XCTAssertEqual(dropped, ["first"])
+        let reloaded = PendingRequests(url: url, journal: Journal(url: nil))
+        XCTAssertEqual(reloaded.all.map(\.id), ["remote", "second"])
+        reloaded.backend = "host-b"
+        XCTAssertNil(reloaded.takeNextStale())
+        reloaded.backend = "host-a"
+        XCTAssertEqual(reloaded.takeNextStale()?.id, "remote")
+        reloaded.backend = nil
+        XCTAssertEqual(reloaded.takeNextStale()?.id, "second")
     }
 
     func testReplayStopsWhenTheBackendChangesDuringDelivery() throws {
@@ -216,7 +252,11 @@ final class PendingRequestsTests: XCTestCase {
         let pending = PendingRequests(url: url, journal: Journal(url: nil))
         XCTAssertEqual(pending.claim(now: now)?.id, "replaying")
 
-        XCTAssertEqual(pending.takeStale(now: now.addingTimeInterval(10)).map(\.id), ["old", "spent", "last"])
+        let later = now.addingTimeInterval(10)
+        for id in ["old", "spent", "last"] {
+            XCTAssertEqual(pending.takeNextStale(now: later)?.id, id)
+        }
+        XCTAssertNil(pending.takeNextStale(now: later))
         XCTAssertEqual(pending.all.map(\.id), ["replaying", "waiting"])
         XCTAssertEqual(PendingRequests(url: url, journal: Journal(url: nil)).all.map(\.id), ["replaying", "waiting"])
     }
@@ -304,7 +344,7 @@ final class PendingRequestsTests: XCTestCase {
         let id = pending.add(chat: "42", key: "42", text: "hi", remember: true, answering: true)
         XCTAssertNil(pending.claim(), "a turn still answering it owns the message")
         XCTAssertFalse(pending.hasWaiting, "the health check has nothing to replay")
-        XCTAssertTrue(pending.takeStale(now: Date().addingTimeInterval(PendingRequests.maxAge + 1)).isEmpty)
+        XCTAssertNil(pending.takeNextStale(now: Date().addingTimeInterval(PendingRequests.maxAge + 1)))
         pending.release(id)
         XCTAssertTrue(pending.hasWaiting)
         XCTAssertEqual(pending.claim()?.id, id)

@@ -150,7 +150,8 @@ public final class PendingRequests {
     private func replay(link: AgentLink, revision: Int, after delay: TimeInterval, deliver: @escaping (_ chat: String, _ text: String) -> Void) {
         let work = { [weak self] in
             guard let self else { return }
-            for stale in self.takeStale(revision: revision) {
+            // Delivery can change the backend. Claim only the notice we're about to send.
+            while let stale = self.takeNextStale(revision: revision) {
                 self.journal.log("client", "chat \(stale.chat): gave up on a cut-off message after \(stale.attempts) attempts")
                 deliver(stale.chat, PendingRequests.staleNote(stale))
                 self.onDropped?(stale.chat)
@@ -193,16 +194,14 @@ public final class PendingRequests {
         return retryAt <= now
     }
 
-    func takeStale(now: Date = Date(), revision: Int? = nil) -> [Entry] {
+    func takeNextStale(now: Date = Date(), revision: Int? = nil) -> Entry? {
         lock.lock()
         defer { lock.unlock() }
-        if let revision, revision != backendRevision { return [] }
-        let stale = entries.filter { isFree($0) && PendingRequests.isSpent($0, now: now) }
-        guard !stale.isEmpty else {
-            return []
+        if let revision, revision != backendRevision { return nil }
+        guard let index = entries.firstIndex(where: { isFree($0) && $0.backend == currentBackend && PendingRequests.isSpent($0, now: now) }) else {
+            return nil
         }
-        let staleIDs = Set(stale.map(\.id))
-        entries.removeAll { staleIDs.contains($0.id) }
+        let stale = entries.remove(at: index)
         saveLocked()
         return stale
     }
