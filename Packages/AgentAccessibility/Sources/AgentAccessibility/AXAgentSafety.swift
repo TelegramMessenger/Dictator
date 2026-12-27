@@ -146,8 +146,10 @@ public enum AXAgentSafety {
     }
 
     public static func contains(_ text: String, word: String) -> Bool {
-        let text = normalized(text)
-        let word = normalized(word)
+        return containsNormalized(normalized(text), word: normalized(word))
+    }
+
+    private static func containsNormalized(_ text: String, word: String) -> Bool {
         guard !word.isEmpty, let range = text.range(of: word) else {
             return false
         }
@@ -177,7 +179,8 @@ public enum AXAgentSafety {
         guard let text, !text.isEmpty else {
             return nil
         }
-        return words.first { contains(text, word: $0) }
+        let value = normalized(text)
+        return words.first { containsNormalized(value, word: normalized($0)) }
     }
 
     public static func isExact(_ text: String?, any words: [String]) -> Bool {
@@ -221,6 +224,24 @@ public enum AXAgentSafety {
         return unreadableContext(info.classes + info.screen) == nil
     }
 
+    // Snapshots classify every visible control. Prepare the fixed vocabulary once,
+    // keeping the original spelling and order for localized denial reasons.
+    private static let deniedTerms = deniedWords.map { (original: $0, value: normalized($0)) }
+    private static let askTerms = askWords.map(normalized)
+    private static let safeTerms = Set(safeLabels.map(normalized))
+
+    private static func deniedWord(in value: String, extraWords: [String]) -> String? {
+        guard !value.isEmpty else { return nil }
+        if let term = deniedTerms.first(where: { containsNormalized(value, word: $0.value) }) {
+            return term.original
+        }
+        return extraWords.first { containsNormalized(value, word: normalized($0)) }
+    }
+
+    private static func isDestructive(_ value: String) -> Bool {
+        return !value.isEmpty && askTerms.contains { containsNormalized(value, word: $0) }
+    }
+
     public static func classify(_ info: AXAgentElementInfo, action: AXAgentAction, actionName: String? = nil, extraWords: [String] = []) -> AXAgentVerdict {
         let context = info.classes + info.screen
         if isAgentSurface(context) {
@@ -236,16 +257,17 @@ public enum AXAgentSafety {
             return .allow
         }
         let label = info.label ?? ""
-        let words = deniedWords + extraWords
         let opensItem = info.listItem && action == .press
         let checksLabel = !opensItem && (!["row", "cell", "text", "heading", "group", "list", "table"].contains(info.role) || wordCount(label) <= 5)
-        if checksLabel, let word = matches(label, any: words) {
+        let labelValue = checksLabel ? normalized(label) : ""
+        if let word = deniedWord(in: labelValue, extraWords: extraWords) {
             return .deny(L.axAgent.safetySensitiveControl(label, word))
         }
-        if let name = actionName, let word = matches(name, any: words) {
+        let nameValue = actionName.map(normalized)
+        if let name = actionName, let value = nameValue, let word = deniedWord(in: value, extraWords: extraWords) {
             return .deny(L.axAgent.safetySensitiveAction(name, word))
         }
-        let destructive = (checksLabel && matches(label, any: askWords) != nil) || (actionName.map { matches($0, any: askWords) != nil } ?? false)
+        let destructive = isDestructive(labelValue) || (nameValue.map(isDestructive) ?? false)
         if context.contains(where: { tokens(ofClass: $0).contains("privacy") }), let word = matches(label + " " + (info.value ?? ""), any: everybodyWords) {
             return .deny(L.axAgent.safetyPrivacyChangeProtected(word))
         }
@@ -265,7 +287,7 @@ public enum AXAgentSafety {
             }
             return .confirm
         case .action:
-            if let name = actionName, isExact(name, any: safeLabels) {
+            if let nameValue, safeTerms.contains(nameValue) {
                 return .allow
             }
             return .confirm
@@ -276,7 +298,7 @@ public enum AXAgentSafety {
             if ["row", "cell"].contains(info.role) || info.listItem {
                 return .allow
             }
-            if isExact(label, any: safeLabels) {
+            if safeTerms.contains(checksLabel ? labelValue : normalized(label)) {
                 return .allow
             }
             return .confirm
