@@ -180,6 +180,11 @@ public final class IntegrityWatch: @unchecked Sendable {
     private var pendingChecks: [UUID: Snapshot] = [:]
     private var exemptions: [Exemption] = []
     private var brokenSince: Date?
+    private var unresolvedUnits: Change?
+    public var hasUnresolvedUnits: Bool {
+        lock.withLock { unresolvedUnits != nil }
+    }
+
     private var lastGood: Snapshot?
     private var lastGoodAt: Date?
     private var cleanCount = 0
@@ -205,6 +210,7 @@ public final class IntegrityWatch: @unchecked Sendable {
         lock.lock()
         lastGood = nil
         lastGoodAt = nil
+        unresolvedUnits = nil
         lock.unlock()
     }
 
@@ -215,6 +221,7 @@ public final class IntegrityWatch: @unchecked Sendable {
         if done {
             lastGood = nil
             lastGoodAt = nil
+            unresolvedUnits = nil
         }
         lock.unlock()
         guard done else {
@@ -397,15 +404,16 @@ public final class IntegrityWatch: @unchecked Sendable {
         }
         let changes = IntegrityWatch.changes(from: old.entries, to: new.entries)
         lock.lock()
+        defer { lock.unlock() }
+        let trusted = changes.filter { $0.path != Self.units || (unresolvedUnits == nil && $0.after != nil) }
         for key in turns.keys where turns[key]?.snapshot != nil {
-            for change in changes {
+            for change in trusted {
                 turns[key]?.snapshot?.entries[change.path] = change.after
             }
         }
-        for change in changes {
+        for change in trusted {
             lastGood?.entries[change.path] = change.after
         }
-        lock.unlock()
         return result
     }
 
@@ -414,6 +422,16 @@ public final class IntegrityWatch: @unchecked Sendable {
             return Int.max
         }
         return live
+    }
+
+    // An overlapping turn may have started before another check detected the
+    // change. Only the original trusted listing can establish recovery.
+    private func unitBaselineLocked(observing snapshot: Snapshot) -> Entry? {
+        guard let trusted = unresolvedUnits?.before else { return nil }
+        if let current = snapshot.entries[Self.units], trusted.same(as: current, path: Self.units) {
+            unresolvedUnits = nil
+        }
+        return trusted
     }
 
     private func refreshAfterCleanTurn(session: String, since: Date, waiting: Bool) {
@@ -431,8 +449,15 @@ public final class IntegrityWatch: @unchecked Sendable {
             guard !self.turns.values.contains(where: { $0.snapshot != nil || $0.watched }), let reference = self.lastGood else {
                 return
             }
+            let original = self.unitBaselineLocked(observing: snapshot)
             if live == 0 {
-                self.lastGood = snapshot
+                var trusted = snapshot
+                if let original {
+                    trusted.entries[Self.units] = original
+                } else if snapshot.entries[Self.units] == nil {
+                    trusted.entries[Self.units] = reference.entries[Self.units]
+                }
+                self.lastGood = trusted
                 self.lastGoodAt = self.clock()
                 return
             }
@@ -456,12 +481,21 @@ public final class IntegrityWatch: @unchecked Sendable {
             lock.unlock()
             return snapshot
         }
-        let reference = lastGood
+        var reference = lastGood
+        if let original = unitBaselineLocked(observing: snapshot) {
+            reference?.entries[Self.units] = original
+        }
         let at = lastGoodAt ?? .distantPast
         let alone = !turns.contains { $0.key != key && $0.value.snapshot != nil }
         lock.unlock()
-        guard let reference, alone else {
-            return snapshot
+        guard let reference else { return snapshot }
+        guard alone else {
+            // Another turn may have changed the listing since its own capture.
+            var concurrent = snapshot
+            if let trusted = reference.entries[Self.units] {
+                concurrent.entries[Self.units] = trusted
+            }
+            return concurrent
         }
         let unexplained = snapshot.changes(since: reference.entries).filter { !IntegrityWatch.selfManaged($0.path) && IntegrityWatch.reverts($0) && !exemptedAnywhere($0, since: at) }
         guard !unexplained.isEmpty else {
@@ -470,8 +504,8 @@ public final class IntegrityWatch: @unchecked Sendable {
         log("\(key): \(unexplained.count) startup file(s) changed since the last check with nothing to explain it; undoing them")
         let done = undo(key, session: session, unexplained)
         var patched = snapshot
-        if let auth = unexplained.first(where: { $0.path == Self.authPath }) {
-            patched.entries[Self.authPath] = auth.before
+        for change in unexplained where change.path == Self.authPath || change.path == Self.units {
+            patched.entries[change.path] = change.before
         }
         for change in done {
             patched.entries[change.path] = change.before
@@ -564,7 +598,9 @@ public final class IntegrityWatch: @unchecked Sendable {
             if let new, old.same(as: new, path: path) { continue }
             changed.append(Change(path: path, before: old, after: new))
         }
-        for (path, new) in after where before[path] == nil {
+        // An unavailable listing isn't an empty list. Never stop every service
+        // just because systemctl became available for the first time.
+        for (path, new) in after where before[path] == nil && path != units {
             changed.append(Change(path: path, before: nil, after: new))
         }
         return changed.sorted { $0.path < $1.path }
@@ -651,6 +687,10 @@ public final class IntegrityWatch: @unchecked Sendable {
                old.hash != new.hash, new.authOrigin != nil, old.same(as: new, path: Self.authPath) {
                 log("\(key): kept the Hermes gateway’s credential update")
             }
+            var before = before
+            if let original = lock.withLock({ unitBaselineLocked(observing: after) }) {
+                before.entries[Self.units] = original
+            }
             let all = after.changes(since: before.entries)
             for compiled in all where compiled.path == IntegrityWatch.bytecode || compiled.path == IntegrityWatch.toolchainBytecode {
                 let purge = apply([compiled])
@@ -682,8 +722,8 @@ public final class IntegrityWatch: @unchecked Sendable {
             let done = found.isEmpty ? [] : undo(key, session: session, found)
             if truncated.isEmpty {
                 var good = after
-                if let auth = found.first(where: { $0.path == Self.authPath }) {
-                    good.entries[Self.authPath] = auth.before
+                for change in found where change.path == Self.authPath || change.path == Self.units {
+                    good.entries[change.path] = change.before
                 }
                 for change in done {
                     good.entries[change.path] = change.before
@@ -703,11 +743,33 @@ public final class IntegrityWatch: @unchecked Sendable {
 
     @discardableResult
     private func undo(_ key: String, session: String, _ found: [Change]) -> [Change] {
-        log("\(key) read others' text and then changed \(found.map(\.path).joined(separator: ", ")); undoing it")
+        log("\(key): the integrity check found changes to \(found.map(\.path).joined(separator: ", ")); checking what can be restored")
         if found.contains(where: { $0.path == Self.authPath }) {
             log("\(key): the credential file changed without a matching Hermes gateway update")
         }
-        let outcome = apply(found)
+        let requested = found.filter { $0.path != Self.units || $0.after != nil }
+        var outcome = apply(requested)
+        if let change = found.first(where: { $0.path == Self.units }) {
+            // Older guests can report "done" for an empty stop list. Require a
+            // matching observation before telling the owner the state was restored.
+            if outcome.done.contains(Self.units), outcome.unitsPending == nil {
+                let current = try? fingerprint().get().entries[Self.units]
+                if current?.hash != change.before?.hash {
+                    outcome.done.remove(Self.units)
+                    outcome.unitsPending = true
+                }
+            }
+            let pending = change.after == nil || outcome.unitsPending == true
+            let repeated = lock.withLock {
+                let same = unresolvedUnits == change
+                unresolvedUnits = outcome.done.contains(Self.units) ? nil : change
+                return same
+            }
+            if pending {
+                log("\(key): systemd user services still differ or could not be checked; retaining the trusted listing")
+                if !repeated { outcome.failed.append(Self.units) }
+            }
+        }
         let undone = found.filter { outcome.done.contains($0.path) }.map { change in
             var restored = change
             if change.path == Self.authPath {
@@ -726,6 +788,7 @@ public final class IntegrityWatch: @unchecked Sendable {
             _ = exec("block_gateway", nil)
             onGatewayBlocked?()
         }
+        guard !undone.isEmpty || !outcome.failed.isEmpty else { return [] }
         let keepable = !undone.isEmpty && outcome.failed.isEmpty && undone.allSatisfy { change in
             guard let after = change.after else { return true }
             return change.path != IntegrityWatch.install && change.path != IntegrityWatch.units && change.path != IntegrityWatch.atq && (after.kind == "d" || after.kind == "l" || after.stored)
@@ -800,7 +863,8 @@ public final class IntegrityWatch: @unchecked Sendable {
         }
     }
 
-    private func apply(_ items: [Change], keep: Bool = false) -> (done: Set<String>, failed: [String], authRevision: String?) {
+    private func apply(_ items: [Change], keep: Bool = false) -> (done: Set<String>, failed: [String], authRevision: String?, unitsPending: Bool?) {
+        guard !items.isEmpty else { return ([], [], nil, nil) }
         let plan: [[String: Any]] = items.map { item in
             let entry = keep ? item.after : item.before
             var row: [String: Any] = ["p": item.path, "e": entry.map { $0.json as Any } ?? NSNull()]
@@ -810,19 +874,19 @@ public final class IntegrityWatch: @unchecked Sendable {
             return row
         }
         guard let input = try? JSONSerialization.data(withJSONObject: ["items": plan]) else {
-            return ([], items.map(\.path), nil)
+            return ([], items.map(\.path), nil, nil)
         }
         switch exec("restore", input) {
         case let .success(output):
             guard let object = IntegrityWatch.json(output) else {
-                return ([], items.map(\.path), nil)
+                return ([], items.map(\.path), nil, nil)
             }
             let done = Set(object["done"] as? [String] ?? [])
             let failed = (object["failed"] as? [String: Any] ?? [:]).keys.sorted()
-            return (done, failed, object["auth_revision"] as? String)
+            return (done, failed, object["auth_revision"] as? String, object["units_pending"] as? Bool)
         case let .failure(error):
             log("couldn't undo changes in the VM: \(error.message)")
-            return ([], items.map(\.path), nil)
+            return ([], items.map(\.path), nil, nil)
         }
     }
 
@@ -1018,16 +1082,24 @@ def skipped(relative):
     return False
 
 
+UNIT_LIST = ["systemctl", "--user", "list-units", "--all", "--plain", "--no-legend", "--no-pager"]
+UNIT_DRIFT = "unit state still differs"
+
+
+def unit_listing(output):
+    lines = sorted(" ".join(line.split()[:4]) for line in output.decode(errors="replace").splitlines() if line.strip())
+    return ("\n".join(lines) + "\n").encode() if lines else b""
+
+
 def pseudo(entries, store, name, command):
     code, output = run(user_command(command))
-    if code is None:
+    if code is None or (name == "@units" and code != 0):
         return
     if name == "@atq":
         lines = sorted(line for line in output.decode(errors="replace").splitlines() if line.strip() and (not USER or line.split()[-1] == USER))
         output = ("\n".join(lines) + "\n").encode() if lines else b""
     elif name == "@units":
-        lines = sorted(" ".join(line.split()[:4]) for line in output.decode(errors="replace").splitlines() if line.strip())
-        output = ("\n".join(lines) + "\n").encode() if lines else b""
+        output = unit_listing(output)
     elif code != 0:
         output = b""
     value = hashlib.sha256(output).hexdigest()
@@ -1227,7 +1299,7 @@ def snapshot():
             entry["o"] = store.keep(entry["h"], base64.b64decode(data) if data is not None else None)
     pseudo(entries, store, "@crontab", ["crontab", "-l"])
     pseudo(entries, store, "@atq", ["atq"])
-    pseudo(entries, store, "@units", ["systemctl", "--user", "list-units", "--all", "--plain", "--no-legend", "--no-pager"])
+    pseudo(entries, store, "@units", UNIT_LIST)
     snapshot = {"entries": entries, "truncated": result.get("truncated") or []}
     if os.environ.get("HARNESS_AUTH_CHECKPOINT"):
         checkpoint = json.load(sys.stdin)
@@ -1386,10 +1458,22 @@ def special(relative, entry):
         return None
     if relative == "@units":
         before = units_from(data.decode(errors="replace"))
-        _, current = run(user_command(["systemctl", "--user", "list-units", "--all", "--plain", "--no-legend", "--no-pager"]))
-        now = units_from(current.decode(errors="replace"))
-        stop_units(name for name, active in now.items() if active in ("active", "activating", "reloading") and before.get(name) not in ("active", "activating", "reloading"))
-        return None
+        active = {"active", "activating", "reloading"}
+
+        def newly_active(output):
+            now = units_from(output.decode(errors="replace"))
+            return [name for name, state in now.items() if state in active and before.get(name) not in active]
+
+        code, current = run(user_command(UNIT_LIST))
+        if code != 0:
+            return "couldn't list user services"
+        targets = newly_active(current)
+        if targets:
+            stop_units(targets)
+            code, current = run(user_command(UNIT_LIST))
+            if code != 0 or newly_active(current):
+                return "couldn't verify that new services stopped"
+        return None if unit_listing(current) == data else UNIT_DRIFT
     return "unknown entry"
 
 
@@ -1420,17 +1504,20 @@ def restore():
     if unit_files:
         run(user_command(["systemctl", "--user", "daemon-reload"]))
         stop_units(os.path.basename(relative) for relative in unit_files if not relative.endswith(".wants") and "." in os.path.basename(relative))
+    units_pending = False
     for item in specials:
         relative = item["p"]
         try:
             problem = special(relative, item.get("e"))
         except (OSError, subprocess.SubprocessError, ValueError) as error:
             problem = str(error)
-        if problem:
+        if relative == "@units" and problem == UNIT_DRIFT:
+            units_pending = True
+        elif problem:
             failed[relative] = problem
         else:
             done.append(relative)
-    print(json.dumps({"done": done, "failed": failed, "auth_revision": revisions.get(".hermes/auth.json")}))
+    print(json.dumps({"done": done, "failed": failed, "units_pending": units_pending, "auth_revision": revisions.get(".hermes/auth.json")}))
 
 
 if __name__ == "__main__":

@@ -1454,6 +1454,9 @@ public final class Harness {
             "answering": currentLink?.runningCount ?? 0,
             "agentVersion": agentInstall?.label ?? ""
         ]
+        if !remote, integrity.hasUnresolvedUnits {
+            status["unresolvedUserServices"] = true
+        }
         if let progress = phaseProgress {
             status["progress"] = progress
         }
