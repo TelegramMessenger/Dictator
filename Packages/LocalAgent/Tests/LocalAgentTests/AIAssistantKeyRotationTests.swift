@@ -387,6 +387,29 @@ final class AIAssistantKeyRotationTests: LocalAgentTestCase {
         XCTAssertEqual(try readWithCurrentOnly(good), "readable")
     }
 
+    func testCurrentWritesBetweenListingAndVerificationDoNotExhaustThePass() throws {
+        let active = try store("original", at: "account-1/ai-assistant/chat-1/history.json")
+        let idle = try store("untouched", at: "account-1/ai-assistant/chat-2/history.json")
+        AIAssistantEncryptedStorage.waitForMigrations()
+        var writes = 0
+        AIAssistantEncryptedStorage.rotationHook = { stage in
+            guard stage == "listed" else { return }
+            writes += 1
+            do {
+                try AIAssistantEncryptedStorage.write(Data("current-\(writes)".utf8), to: active)
+            } catch {
+                XCTFail("Concurrent write failed: \(error)")
+            }
+        }
+        rotate()
+        AIAssistantEncryptedStorage.waitForMigrations()
+        AIAssistantEncryptedStorage.rotationHook = nil
+        XCTAssertGreaterThan(writes, 0)
+        XCTAssertTrue(isComplete, "a current write must not keep a finished pass pending")
+        XCTAssertEqual(try readWithCurrentOnly(active), "current-\(writes)")
+        XCTAssertEqual(try readWithCurrentOnly(idle), "untouched")
+    }
+
     func testWritesDuringThePassAreNeverLostAndEveryFileEndsOnTheCurrentKey() throws {
         var files: [URL] = []
         for index in 0 ..< 60 {
