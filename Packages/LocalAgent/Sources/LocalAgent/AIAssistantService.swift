@@ -105,6 +105,7 @@ public final class AIAssistantService {
     private var timer: SwiftSignalKit.Timer?
     private var pairingPresented = false
     private let decliningPairing = Atomic<Int>(value: 0)
+    private let actions: LocalAgentActionService
     private let makeClient: () -> LocalAgentClient
     private let passcodeGate: LocalAgentPasscodeGate
     private let defaults: UserDefaults
@@ -126,7 +127,12 @@ public final class AIAssistantService {
     private var lockdownUnsupportedSince: Date?
     private var lockdownObserver: NSObjectProtocol?
 
-    public init(defaults: UserDefaults = .standard, passcodeGate: LocalAgentPasscodeGate = .shared, makeClient: @escaping () -> LocalAgentClient = { LocalAgentClient() }) {
+    public convenience init(defaults: UserDefaults = .standard, passcodeGate: LocalAgentPasscodeGate = .shared, makeClient: @escaping () -> LocalAgentClient = { LocalAgentClient() }) {
+        self.init(defaults: defaults, passcodeGate: passcodeGate, actions: .shared, makeClient: makeClient)
+    }
+
+    init(defaults: UserDefaults, passcodeGate: LocalAgentPasscodeGate, actions: LocalAgentActionService, makeClient: @escaping () -> LocalAgentClient) {
+        self.actions = actions
         self.defaults = defaults
         self.passcodeGate = passcodeGate
         self.makeClient = makeClient
@@ -265,7 +271,7 @@ public final class AIAssistantService {
 
     func poll() {
         var client = makeClient()
-        client.account = LocalAgentActionService.shared.foregroundAccount
+        client.account = actions.foregroundAccount
         let connection: AIAssistantConnection
         if !client.isAvailable {
             connection = .notRunning
@@ -365,7 +371,7 @@ public final class AIAssistantService {
         guard LockdownMode.effectiveRule(for: .assistant) == .allow, let status = connectionValue.with({ $0 }).status, status.ready, status.paired, status.hooks > 0 else {
             return []
         }
-        guard let owner = account ?? LocalAgentActionService.shared.unambiguousAccount else { return [] }
+        guard let owner = account ?? actions.unambiguousAccount else { return [] }
         return appHooksValue.with { $0.account == owner ? $0.hooks : [] }.filter { $0.event == event && $0.applies(to: chat, kind: kind) }
     }
 
@@ -377,7 +383,7 @@ public final class AIAssistantService {
     }
 
     public func postAppHookEvent(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]], account: Int64? = nil) {
-        guard let account = account ?? LocalAgentActionService.shared.unambiguousAccount, LockdownMode.effectiveRule(for: .assistant) == .allow else {
+        guard let account = account ?? actions.unambiguousAccount, LockdownMode.effectiveRule(for: .assistant) == .allow else {
             return
         }
         if LocalAgentMessageHooks.shared.post(event, chat: chat, kind: kind, title: title, messages: messages, account: account) {
@@ -387,7 +393,7 @@ public final class AIAssistantService {
     }
 
     public func runAppHooks(_ event: LocalAgentAppHook.Event, chat: Int64, text: String, account: Int64? = nil) -> Signal<LocalAgentAppHookResult, LocalAgentError> {
-        guard let account = account ?? LocalAgentActionService.shared.unambiguousAccount else { return .fail(.unavailable) }
+        guard let account = account ?? actions.unambiguousAccount else { return .fail(.unavailable) }
         return perform(account: account) { $0.runAppHooks(event: event, chat: chat, text: text) }
     }
 
@@ -443,7 +449,7 @@ public final class AIAssistantService {
     }
 
     public func perform<T>(_ body: @escaping (LocalAgentClient) -> Result<T, LocalAgentError>) -> Signal<T, LocalAgentError> {
-        if let account = LocalAgentActionService.shared.foregroundAccount {
+        if let account = actions.foregroundAccount {
             return perform(account: account, body)
         }
         return perform(gates: [passcodeGate], body)
