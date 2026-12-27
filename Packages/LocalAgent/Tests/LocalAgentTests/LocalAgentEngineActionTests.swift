@@ -2718,7 +2718,11 @@ final class LocalAgentEngineActionTests: LocalAgentTestCase {
         _ = try dispatcher.perform(action: "personal_channel", params: ["channel": "@GramNews"]).get()
         XCTAssertEqual(environment.calls.last, "personal -1001")
         let current = try XCTUnwrap(dispatcher.perform(action: "personal_channel", params: [:]).get() as? [String: Any])
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(current))
         XCTAssertEqual((current["current"] as? [String: Any])?["title"] as? String, "Gram News")
+        environment.personalChannel = "-1002"
+        let missing = try XCTUnwrap(dispatcher.perform(action: "personal_channel", params: [:]).get() as? [String: Any])
+        XCTAssertEqual(missing["current"] as? [String: String], ["id": "-1002"])
         _ = try dispatcher.perform(action: "personal_channel", params: ["channel": "none"]).get()
         XCTAssertEqual(environment.calls.last, "personal none")
     }
