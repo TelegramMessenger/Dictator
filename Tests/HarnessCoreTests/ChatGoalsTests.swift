@@ -207,7 +207,7 @@ final class ChatGoalsTests: XCTestCase {
         let last = goals.lastFinished(chat: "42")
         XCTAssertEqual(last?.status, .achieved)
         XCTAssertEqual(last?.turns, 3)
-        XCTAssertTrue(fake.read { fake.posts.last ?? "" }.hasPrefix("✅ Goal achieved"))
+        XCTAssertTrue(waitFor { fake.read { fake.posts.last ?? "" }.hasPrefix("✅ Goal achieved") })
         XCTAssertEqual(fake.read { fake.posts.filter { $0 == "worked" }.count }, 2, "harness turns reach the chat")
         XCTAssertTrue(fake.read { fake.evaluations[0] }.contains("tools used: bash"))
     }
@@ -291,7 +291,7 @@ final class ChatGoalsTests: XCTestCase {
         goals.set(chat: "1", key: "1", agent: nil, condition: "push the fix", turns: 10, seconds: 3600)
         goals.turnFinished(chat: "1", reply: "git push failed: 403", tools: ["bash"])
         XCTAssertTrue(waitFor { goals.lastFinished(chat: "1")?.status == .impossible })
-        XCTAssertTrue(fake.read { fake.posts.last ?? "" }.contains("no token is set"))
+        XCTAssertTrue(waitFor { fake.read { fake.posts.last ?? "" }.contains("no token is set") })
         XCTAssertTrue(fake.read { fake.prompts.isEmpty })
     }
 
@@ -313,7 +313,7 @@ final class ChatGoalsTests: XCTestCase {
         goals.turnFinished(chat: "1", reply: "hmm", tools: [])
         XCTAssertTrue(waitFor { goals.goal(chat: "1")?.status == .paused })
         XCTAssertEqual(fake.read { fake.prompts.count }, 2)
-        XCTAssertTrue(fake.read { fake.posts.last ?? "" }.hasPrefix("⏸ Goal paused"))
+        XCTAssertTrue(waitFor { fake.read { fake.posts.last ?? "" }.hasPrefix("⏸ Goal paused") })
         goals.userMessage(chat: "1", text: "try the other branch")
         XCTAssertEqual(goals.goal(chat: "1")?.status, .active, "a user message resumes it")
     }
@@ -325,7 +325,7 @@ final class ChatGoalsTests: XCTestCase {
         goals.turnFinished(chat: "1", reply: "step", tools: ["bash"])
         XCTAssertTrue(waitFor { goals.lastFinished(chat: "1")?.status == .exhausted })
         XCTAssertEqual(fake.read { fake.prompts.count }, 1)
-        XCTAssertTrue(fake.read { fake.posts.last ?? "" }.contains("Used all 2 turns"))
+        XCTAssertTrue(waitFor { fake.read { fake.posts.last ?? "" }.contains("Used all 2 turns") })
     }
 
     func testTheTimeBudgetStopsTheGoal() {
