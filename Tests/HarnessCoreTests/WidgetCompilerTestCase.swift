@@ -19,6 +19,15 @@ class WidgetCompilerTestCase: XCTestCase {
         return listener
     }()
 
+    func useHeadlessWidgetCompiler() {
+        let previous = LoomWidget.compiler
+        let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in
+            LoomCompileService.answer(request)
+        }
+        LoomWidget.compiler = .init(service: { service })
+        addTeardownBlock { LoomWidget.compiler = previous }
+    }
+
     override class func setUp() {
         super.setUp()
         let endpoint = listener.endpoint
