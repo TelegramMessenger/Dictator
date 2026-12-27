@@ -94,7 +94,20 @@ final class MCPRemoteTests: XCTestCase {
         XCTAssertNil(MCPHTTPClient.reply(to: 8, in: stream))
     }
 
+    func testCarriageReturnDelimitedEventsKeepRepliesSeparate() {
+        let body = "data: {\"id\":8,\"result\":{}}\r\rdata: {\"id\":7,\rdata: \"result\":{\"ok\":true}}\r\r"
+        let stream = MCPHTTPResponse(status: 200, headers: ["Content-Type": "text/event-stream"], body: Data(body.utf8))
+        XCTAssertEqual(MCPHTTPClient.reply(to: 7, in: stream)?["result"] as? [String: Bool], ["ok": true])
+        XCTAssertNil(MCPHTTPClient.reply(to: 9, in: stream))
+    }
+
     func testHTTPReturnsTheMatchingSSEReplyWhileTheStreamIsStillOpen() throws {
+        try checkStreamingReply(newline: "\n")
+        try checkStreamingReply(newline: "\r\n")
+        try checkStreamingReply(newline: "\r")
+    }
+
+    private func checkStreamingReply(newline: String) throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
@@ -110,8 +123,8 @@ final class MCPRemoteTests: XCTestCase {
                 let chunks = [
                     "data: {\"jsonrpc\":\"2.0\",\"id\":8,\"result\":{}}\n\n",
                     "data: {\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\n\n",
-                    "data: {\"jsonrpc\":\"2.0\",\"id\":7,\r\ndata: \"result\":{\"ready\":true}}\r\n",
-                    "\r\n"
+                    "data: {\"jsonrpc\":\"2.0\",\"id\":7,\(newline)data: \"result\":{\"ready\":true}}\(newline)",
+                    newline
                 ].map { "\(String($0.utf8.count, radix: 16))\r\n\($0)\r\n" }.joined()
                 let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nMcp-Session-Id: test-session\r\n\r\n"
                 connection.send(content: Data((head + chunks).utf8), completion: .contentProcessed { _ in })
