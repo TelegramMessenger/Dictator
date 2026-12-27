@@ -30,34 +30,36 @@ final class ChatGoalsTests: XCTestCase {
 
         func goals(url: URL? = nil) -> ChatGoals {
             let goals = ChatGoals(url: url, journal: Journal(url: nil))
-            goals.now = { [unowned self] in
+            // A goal can publish its new status before the last callback runs.
+            // Keep the fake alive until ChatGoals releases its callbacks.
+            goals.now = {
                 self.lock.lock()
                 defer { self.lock.unlock() }
                 return self.clock
             }
-            goals.evaluate = { [unowned self] _, user in
+            goals.evaluate = { _, user in
                 self.lock.lock()
                 defer { self.lock.unlock() }
                 self.evaluations.append(user)
                 return .success(self.verdicts.isEmpty ? "{\"verdict\":\"not_met\",\"reason\":\"more\"}" : self.verdicts.removeFirst())
             }
-            goals.runTurn = { [unowned self] _, text in
+            goals.runTurn = { _, text in
                 self.lock.lock()
                 defer { self.lock.unlock() }
                 self.prompts.append(text)
                 return self.turns.isEmpty ? .success(ChatGoals.TurnResult(reply: "worked", tools: ["bash"])) : self.turns.removeFirst()
             }
-            goals.post = { [unowned self] _, text in
+            goals.post = { _, text in
                 self.lock.lock()
                 self.posts.append(text)
                 self.lock.unlock()
             }
-            goals.schedule = { [unowned self] delay, work in
+            goals.schedule = { delay, work in
                 self.lock.lock()
                 self.scheduled.append((delay, work))
                 self.lock.unlock()
             }
-            goals.isBusy = { [unowned self] _ in
+            goals.isBusy = { _ in
                 self.lock.lock()
                 defer { self.lock.unlock() }
                 return self.busy
