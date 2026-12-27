@@ -87,14 +87,22 @@ public enum WebText {
     }
 
     static func meta(_ html: String, _ name: String) -> String? {
-        for tag in matches(html, "<meta\\b[^>]*>").map({ $0[0] }) {
-            let lower = tag.lowercased()
-            guard lower.contains("\"\(name)\"") || lower.contains("'\(name)'") || lower.contains("=\(name) ") else {
-                continue
+        for tag in matches(html, #"<meta\s(?:[^>"']|"[^"]*"|'[^']*')*>"#) {
+            var matchesName = false
+            var content: String?
+            for attribute in matches(tag[0], #"\s([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#) {
+                let value = attribute.dropFirst(2).first { !$0.isEmpty } ?? ""
+                switch attribute[1].lowercased() {
+                case "name", "property":
+                    if value.lowercased() == name { matchesName = true }
+                case "content":
+                    content = value
+                default:
+                    break
+                }
             }
-            if let content = matches(tag, "content\\s*=\\s*(\"([^\"]*)\"|'([^']*)')").first {
-                let value = content[2].isEmpty ? content[3] : content[2]
-                return decodeEntities(value).trimmingCharacters(in: .whitespacesAndNewlines)
+            if matchesName, let content {
+                return decodeEntities(content).trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
         return nil

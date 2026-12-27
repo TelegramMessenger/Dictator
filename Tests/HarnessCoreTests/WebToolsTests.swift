@@ -26,6 +26,17 @@ final class WebToolsTests: XCTestCase {
         XCTAssertEqual(results.first?["snippet"], "Get Telegram for macOS")
     }
 
+    func testPageMetadataUsesTheAttributeNameAndTheWholeQuotedValue() {
+        let html = """
+        <meta name="keywords" content="description">
+        <meta content="2 > 1 &amp; 1 > 0" name=description>
+        <META PROPERTY='og:image' data-content='thumbnail' CONTENT='cover.png'>
+        """
+        let page = WebText.page(html: html, base: nil, links: false)
+        XCTAssertEqual(page.description, "2 > 1 & 1 > 0")
+        XCTAssertEqual(page.image, "cover.png")
+    }
+
     func testPageExtractsReadableTextAndMeta() {
         let html = """
         <html><head><title>Hello &mdash; World</title><meta property="og:description" content="A &quot;test&quot; page"><style>p{}</style></head>
