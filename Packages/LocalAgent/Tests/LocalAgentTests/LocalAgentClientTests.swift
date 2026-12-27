@@ -110,18 +110,24 @@ final class LocalAgentClientTests: LocalAgentTestCase {
         XCTAssertEqual(Darwin.listen(server, 1), 0)
         let done = expectation(description: "served")
         DispatchQueue.global().async {
+            defer { done.fulfill() }
             let fd = accept(server, nil, nil)
-            var on: Int32 = 1
-            XCTAssertEqual(setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)), 0)
+            guard fd >= 0 else {
+                XCTFail("accept failed with errno \(errno)")
+                return
+            }
+            defer { close(fd) }
+            // A client rejecting the peer can close before accept returns. Only a reply needs SO_NOSIGPIPE.
             guard !readMockHTTPRequest(from: fd).isEmpty else {
-                close(fd)
-                done.fulfill()
+                return
+            }
+            var on: Int32 = 1
+            guard setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+                XCTFail("setsockopt failed with errno \(errno)")
                 return
             }
             let response = "HTTP/1.1 200 OK\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
             _ = response.withCString { write(fd, $0, strlen($0)) }
-            close(fd)
-            done.fulfill()
         }
         return (server, done)
     }
