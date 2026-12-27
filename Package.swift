@@ -18,6 +18,7 @@ let package = Package(
         .package(name: "ColorPalette", path: "\(packagesDir)/ColorPalette"),
         .package(name: "NeuralActivityViews", path: "\(packagesDir)/NeuralActivityViews"),
         .package(name: "PlatformServices", path: "\(packagesDir)/PlatformServices"),
+        .package(name: "PlatformMac", path: "\(packagesDir)/PlatformMac"),
         .package(name: "Loom", path: "\(packagesDir)/Loom"),
         .package(name: "LoomWidgets", path: "\(packagesDir)/LoomWidgets"),
         .package(name: "LoomCompilerXPC", path: "\(packagesDir)/LoomCompilerXPC"),
@@ -36,6 +37,8 @@ let package = Package(
                 .product(name: "LoomWidgets", package: "LoomWidgets"),
                 .product(name: "Loom3D", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "IsolatedXPC", package: "PlatformMac"),
             ],
             resources: [.copy("Resources/Examples"), .copy("Resources/loom-widgets.md")]
         ),
@@ -69,13 +72,14 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "NeuralActivityViews", package: "NeuralActivityViews"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "ColorPalette", package: "ColorPalette")
+                .product(name: "ColorPalette", package: "ColorPalette"),
+                .product(name: "PlatformColorMac", package: "PlatformMac")
             ],
             resources: [.process("Resources"), .copy("LoomScreens")]
         ),
         .testTarget(
             name: "HarnessCoreTests",
-            dependencies: ["HarnessCore", "DictatorSetup", "LoomWidgetKit", .product(name: "LoomCompilerServer", package: "LoomCompilerXPC")]
+            dependencies: ["HarnessCore", "DictatorSetup", "LoomWidgetKit", .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]
         ),
         .testTarget(
             name: "AgentHarnessAppTests",

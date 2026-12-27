@@ -173,7 +173,7 @@ final class SettingsAboutController: DictatorModalController {
     private var hostView: SettingsAboutHostView { view as! SettingsAboutHostView }
 
     override var containerBackground: NSColor {
-        return SettingsTheme.palette.listBackground
+        return SettingsTheme.palette.listBackground.nsColor
     }
 
     override var shouldCloseAllTheSameModals: Bool { true }

@@ -42,7 +42,7 @@ final class DictatorGlass: @preconcurrency LoomHostedGlass {
         if #available(macOS 26.0, *), let glass = view as? NSGlassEffectView {
             glass.cornerRadius = radius
             let background = dark ? darkPalette.background : whitePalette.background
-            glass.tintColor = tint ?? background.withAlphaComponent(spec.tintAlpha)
+            glass.tintColor = tint ?? background.nsColor.withAlphaComponent(spec.tintAlpha)
         } else if let effect = view as? NSVisualEffectView {
             effect.material = dark ? .hudWindow : .titlebar
             effect.layer?.cornerRadius = radius

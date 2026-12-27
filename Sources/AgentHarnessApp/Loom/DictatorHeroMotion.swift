@@ -5,7 +5,7 @@ import LoomUI
 enum DictatorHeroMotion {
     static func ready(in page: DictatorLoomPageView?) {
         guard let (host, center) = anchor(in: page) else { return }
-        let color = SettingsTheme.palette.accent
+        let color = SettingsTheme.palette.accent.nsColor
         for index in 0..<3 {
             ring(in: host, center: center, ink: color, from: 24, to: 86, delay: Double(index) * 0.14, duration: 1.1)
         }
@@ -76,7 +76,7 @@ enum DictatorHeroMotion {
         layer.settingsPop(from: 0.3, stiffness: 420, damping: 13)
         let center = CGPoint(x: layer.frame.midX, y: layer.frame.midY)
         for index in 0..<2 {
-            ring(in: parent, center: center, ink: SettingsTheme.palette.accent, from: 4, to: 18, delay: Double(index) * 0.14, duration: 0.7)
+            ring(in: parent, center: center, ink: SettingsTheme.palette.accent.nsColor, from: 4, to: 18, delay: Double(index) * 0.14, duration: 0.7)
         }
     }
 

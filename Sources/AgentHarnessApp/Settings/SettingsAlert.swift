@@ -74,7 +74,7 @@ final class SettingsAlertController: DictatorModalController {
     private var hostView: SettingsAlertHostView { view as! SettingsAlertHostView }
 
     override var containerBackground: NSColor {
-        SettingsTheme.palette.background
+        SettingsTheme.palette.background.nsColor
     }
 
     override func viewDidLoad() {

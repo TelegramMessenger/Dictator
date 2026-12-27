@@ -60,7 +60,7 @@ final class PickerLoomPanel: DictatorModalController {
 
     var isOpen: Bool { isPresented }
     override var shouldCloseAllTheSameModals: Bool { true }
-    override var containerBackground: NSColor { SettingsTheme.palette.listBackground }
+    override var containerBackground: NSColor { SettingsTheme.palette.listBackground.nsColor }
 
     static func height(options: Int) -> CGFloat {
         let rows = options > 8 ? 8.5 : CGFloat(max(3, options))

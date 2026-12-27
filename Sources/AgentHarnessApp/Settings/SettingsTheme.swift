@@ -95,24 +95,24 @@ enum SettingsTheme {
         return true
     }
 
-    static var onAccent: NSColor { palette.underSelectedColor }
+    static var onAccent: NSColor { palette.underSelectedColor.nsColor }
 
     private static func tileColor(_ color: NSColor) -> NSColor {
-        return monochrome ? palette.text.withAlphaComponent(0.1) : color
+        return monochrome ? palette.text.nsColor.withAlphaComponent(0.1) : color
     }
 
     private static var tileInk: NSColor {
-        return monochrome ? palette.text : .white
+        return monochrome ? palette.text.nsColor : .white
     }
 
     static func tint(_ color: NSColor) -> NSColor {
         guard monochrome else { return color }
         let saturation = color.usingColorSpace(.deviceRGB)?.saturationComponent ?? 1
-        return saturation < 0.1 ? color : palette.text
+        return saturation < 0.1 ? color : palette.text.nsColor
     }
 
     static var disclosure: CGImage? {
-        let color = palette.grayIcon
+        let color = palette.grayIcon.nsColor
         return tile("disclosure|\(color.hexString)", nil, side: disclosureSize) { rect in
             let configuration = NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold).applying(.init(paletteColors: [color]))
             if let image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?.withSymbolConfiguration(configuration) {
@@ -144,8 +144,8 @@ enum SettingsTheme {
     }
 
     static func searchIcon(clear: Bool) -> CGImage? {
-        let ink = palette.grayIcon
-        let colors = clear ? [palette.background, ink] : [ink]
+        let ink = palette.grayIcon.nsColor
+        let colors = clear ? [palette.background.nsColor, ink] : [ink]
         let symbol = clear ? "xmark.circle.fill" : "magnifyingglass"
         let side: CGFloat = clear ? 15 : 16
         let key = "search|\(symbol)|\(colors.map(\.hexString).joined(separator: "|"))"
@@ -186,7 +186,7 @@ enum SettingsTheme {
     }
 
     static func mark(_ symbol: String, _ color: NSColor) -> CGImage? {
-        let ink = monochrome ? palette.text : color
+        let ink = monochrome ? palette.text.nsColor : color
         let filled = symbol.hasSuffix(".fill")
         let configuration = NSImage.SymbolConfiguration(pointSize: filled ? 15 : 12, weight: .semibold)
             .applying(.init(paletteColors: filled ? [monochrome ? onAccent : .white, ink] : [ink]))

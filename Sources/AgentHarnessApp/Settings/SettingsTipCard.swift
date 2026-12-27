@@ -60,10 +60,10 @@ final class SettingsTipCard: NSView {
         super.init(frame: NSMakeRect(0, 0, SettingsTipCard.width, 120))
         wantsLayer = true
         let colors = SettingsTheme.palette
-        let ink = colors.text
+        let ink = colors.text.nsColor
         let dark = colors.isDark
         let white = NSColor.white
-        let gray = colors.grayText
+        let gray = colors.grayText.nsColor
         let scale = SettingsTheme.backingScale
         layer?.masksToBounds = false
         let still: [String: CAAction] = ["bounds": NSNull(), "position": NSNull(), "colors": NSNull(), "path": NSNull(), "opacity": NSNull(), "contents": NSNull(), "sublayerTransform": NSNull()]
@@ -74,7 +74,7 @@ final class SettingsTipCard: NSView {
         layer?.addSublayer(scrim)
         stage.masksToBounds = false
         layer?.addSublayer(stage)
-        plate.fillColor = (colors.background.blended(withFraction: dark ? 0.08 : 0, of: ink) ?? colors.background).cgColor
+        plate.fillColor = (colors.background.nsColor.blended(withFraction: dark ? 0.08 : 0, of: ink) ?? colors.background.nsColor).cgColor
         plate.strokeColor = (dark ? white : ink).withAlphaComponent(0.08).cgColor
         plate.lineWidth = 1
         plate.shadowColor = NSColor.black.cgColor
@@ -186,9 +186,9 @@ final class SettingsTipCard: NSView {
 
     private func fill(_ tip: SettingsTip, number: Int) {
         let colors = SettingsTheme.palette
-        let ink = colors.text
+        let ink = colors.text.nsColor
         spoken = tip.title + ". " + tip.text
-        SettingsTipCard.paint(count, L10n.tr("tips.position", L10n.argument(number), L10n.argument(total)), font: .systemFont(ofSize: 11), color: colors.grayText, width: 120, lines: 1)
+        SettingsTipCard.paint(count, L10n.tr("tips.position", L10n.argument(number), L10n.argument(total)), font: .systemFont(ofSize: 11), color: colors.grayText.nsColor, width: 120, lines: 1)
         let width = SettingsTipCard.width - SettingsTipCard.inset * 2
         SettingsTipCard.paint(title, tip.title, font: .systemFont(ofSize: 17, weight: .medium), color: ink, width: width, lines: 2, fills: true)
         SettingsTipCard.paint(text, tip.text, font: .systemFont(ofSize: 13.5), color: ink.withAlphaComponent(0.74), width: width, spacing: 3, fills: true)
@@ -396,7 +396,7 @@ final class SettingsTipCard: NSView {
         for (index, item) in [mark, label, count, arrow, title, text].enumerated() {
             SettingsTipCard.reveal(item, delay: flight * 0.3 + 0.045 * Double(max(0, index - 3)), from: CGPoint(x: 0, y: 10))
         }
-        let ink = SettingsTheme.palette.text
+        let ink = SettingsTheme.palette.text.nsColor
         var lengths: [CGFloat] = [0]
         for index in 1 ..< points.count {
             lengths.append(lengths[index - 1] + hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y))
@@ -471,7 +471,7 @@ final class SettingsTipCard: NSView {
         let facing = outline.indices.filter { (start.x - outline[$0].point.x) * outline[$0].normal.x + (start.y - outline[$0].point.y) * outline[$0].normal.y > 0 }
         guard outline.count > 16, !facing.isEmpty else { return }
         let dark = SettingsTheme.palette.isDark
-        let ink = SettingsTheme.palette.text
+        let ink = SettingsTheme.palette.text.nsColor
         let steps = 28
         var layers: [CALayer] = []
         for _ in 0 ..< 54 {

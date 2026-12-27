@@ -137,7 +137,7 @@ final class LoomModalsTests: XCTestCase {
 
         let confirmButton = try XCTUnwrap(loomView.findTappable("alert-confirm"))
         XCTAssertNotNil(loomView.findTappable("alert-cancel"))
-        assertGlassTints(in: loomView, confirmTint: SettingsTheme.palette.accent)
+        assertGlassTints(in: loomView, confirmTint: SettingsTheme.palette.accent.nsColor)
 
         loomView.tap(confirmButton)
         loomView.tap(confirmButton)
@@ -176,7 +176,7 @@ final class LoomModalsTests: XCTestCase {
 
         let cancelButton = try XCTUnwrap(loomView.findTappable("alert-cancel"))
         let confirmButton = try XCTUnwrap(loomView.findTappable("alert-confirm"))
-        assertGlassTints(in: loomView, confirmTint: SettingsTheme.palette.redUI)
+        assertGlassTints(in: loomView, confirmTint: SettingsTheme.palette.redUI.nsColor)
 
         loomView.tap(cancelButton)
         loomView.tap(confirmButton)

@@ -298,7 +298,7 @@ final class ChatNeuralActivityView: NSView {
     }
 
     private func configure() {
-        surface.update(size: bounds.size, scale: backingScale, color: color, space: window?.colorSpace?.cgColorSpace)
+        surface.update(size: bounds.size, scale: backingScale, tint: color.cgColor, space: window?.colorSpace?.cgColorSpace ?? CGColorSpaceCreateDeviceRGB())
     }
 
     private func updateTimer() {

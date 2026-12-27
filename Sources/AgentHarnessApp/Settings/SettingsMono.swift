@@ -1,5 +1,7 @@
 import AppKit
 import ColorPalette
+import PlatformColorMac
+import PlatformServices
 
 enum SettingsMono {
     static let darkName = "Dictator Mono Dark"
@@ -11,9 +13,9 @@ enum SettingsMono {
 private extension ColorPalette {
     func monochrome() -> ColorPalette {
         let isDark = self.isDark
-        let ink = isDark ? NSColor(0xffffff) : NSColor(0x000000)
+        let ink = isDark ? PlatformColor(0xffffff) : PlatformColor(0x000000)
         let accentHue = self.accent.hsv.0
-        func mono(_ color: NSColor) -> NSColor {
+        func mono(_ color: PlatformColor) -> PlatformColor {
             let (hue, saturation, brightness) = color.hsv
             let alpha = color.alpha
             if saturation < 0.1 {
@@ -29,7 +31,7 @@ private extension ColorPalette {
             if isDark, level < 0.3 {
                 level *= 0.55
             }
-            return NSColor(white: level, alpha: alpha).usingColorSpace(.deviceRGB) ?? color
+            return PlatformColor(red: level, green: level, blue: level, alpha: alpha)
         }
         return ColorPalette(
             isNative: self.isNative,
@@ -41,9 +43,9 @@ private extension ColorPalette {
             copyright: self.copyright,
             accentList: self.accentList,
             basicAccent: self.basicAccent,
-            background: isDark ? NSColor(0x121212) : NSColor(0xffffff),
+            background: isDark ? PlatformColor(0x121212) : PlatformColor(0xffffff),
             text: ink,
-            grayText: isDark ? NSColor(0x8a8a8a) : NSColor(0x7a7a7a),
+            grayText: isDark ? PlatformColor(0x8a8a8a) : PlatformColor(0x7a7a7a),
             link: ink,
             accent: ink,
             redUI: self.redUI,
@@ -54,10 +56,10 @@ private extension ColorPalette {
             darkGrayText: mono(self.darkGrayText),
             accentSelect: ink,
             selectText: mono(self.selectText),
-            border: isDark ? NSColor(0x262626) : NSColor(0xe3e3e3),
-            grayBackground: isDark ? NSColor(0x1f1f1f) : NSColor(0xefefef),
-            grayForeground: isDark ? NSColor(0x3a3a3a) : NSColor(0xc8c8c8),
-            grayIcon: isDark ? NSColor(0x8a8a8a) : NSColor(0x7a7a7a),
+            border: isDark ? PlatformColor(0x262626) : PlatformColor(0xe3e3e3),
+            grayBackground: isDark ? PlatformColor(0x1f1f1f) : PlatformColor(0xefefef),
+            grayForeground: isDark ? PlatformColor(0x3a3a3a) : PlatformColor(0xc8c8c8),
+            grayIcon: isDark ? PlatformColor(0x8a8a8a) : PlatformColor(0x7a7a7a),
             accentIcon: ink,
             badgeMuted: mono(self.badgeMuted),
             badge: mono(self.badge),
@@ -154,12 +156,27 @@ private extension ColorPalette {
             revealAction_inactive_background: mono(self.revealAction_inactive_background),
             revealAction_inactive_foreground: mono(self.revealAction_inactive_foreground),
             chatBackground: mono(self.chatBackground),
-            listBackground: isDark ? NSColor(0x000000) : NSColor(0xf3f3f3),
+            listBackground: isDark ? PlatformColor(0x000000) : PlatformColor(0xf3f3f3),
             listGrayText: mono(self.listGrayText),
             grayHighlight: mono(self.grayHighlight),
             focusAnimationColor: mono(self.focusAnimationColor),
             premium: mono(self.premium),
             vibrant: mono(self.vibrant)
         )
+    }
+}
+
+extension PlatformColor {
+    var nsColor: NSColor { NSColor(cgColor: cgColor) ?? .clear }
+}
+
+private extension PlatformColor {
+    var hsv: (CGFloat, CGFloat, CGFloat) {
+        guard components.count == 4 else { return (0, 0, components.first ?? 0) }
+        let (red, green, blue) = (components[0], components[1], components[2])
+        let top = max(red, green, blue), spread = top - min(red, green, blue)
+        guard spread > 0 else { return (0, 0, top) }
+        let sixth = top == red ? (green - blue) / spread : top == green ? 2 + (blue - red) / spread : 4 + (red - green) / spread
+        return ((sixth < 0 ? sixth + 6 : sixth) / 6, spread / top, top)
     }
 }

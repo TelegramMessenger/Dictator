@@ -1,9 +1,11 @@
 import AppKit
 import Foundation
+import IsolatedXPC
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
 import LoomWidgets
+import PlatformServices
 @_spi(LoomTools) import Loom3D
 @_spi(LoomTools) import LoomUI
 
@@ -14,7 +16,12 @@ public enum LoomWidget {
     public static let maxAskBytes = 60
     public static let maxRequestBytes = 64
     public static let allowedLibraries = Set(LoomWidgetProfile.libraries.libraries.keys)
-    static var compiler = LoomCompilerClient(makeConnection: { NSXPCConnection(serviceName: "org.telegram.Dictator.LoomCompile") })
+    static var compiler = makeCompiler { NSXPCConnection(serviceName: "org.telegram.Dictator.LoomCompile") }
+
+    static func makeCompiler(_ connect: @escaping () -> NSXPCConnection) -> LoomCompilerClient {
+        let service = IsolatedTransport(helper: .loomCompile, backend: XPCIsolatedBackend { _ in connect() })
+        return LoomCompilerClient(service: { service })
+    }
 
     public struct Diagnostic: Error, Equatable, CustomStringConvertible {
         public let message: String

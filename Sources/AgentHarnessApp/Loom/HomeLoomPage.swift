@@ -1695,7 +1695,7 @@ final class HomeHeroBrainView: NSView {
             return
         }
         let view = mind ?? ChatNeuralActivityView(frame: bounds)
-        view.color = SettingsTheme.palette.accent
+        view.color = SettingsTheme.palette.accent.nsColor
         view.isQuiet = !(working || busy)
         view.isHidden = !isWindowVisible
         let fresh = mind == nil

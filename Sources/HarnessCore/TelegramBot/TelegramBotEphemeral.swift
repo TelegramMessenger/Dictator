@@ -778,7 +778,8 @@ public enum TelegramBotGuest {
             return line
         }
         let head = line.prefix(taskTitleLimit)
-        let cut = head.lastIndex(of: " ").map { head[..<$0] } ?? head
+        let end = head.lastIndex(of: " ") ?? head.endIndex
+        let cut: Substring = head[..<end]
         return String(cut).trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ",.;:"))) + "…"
     }
     public static let questionLine = CoreL10n.tr("telegramBot.guest.inplace.question")

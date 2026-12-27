@@ -63,13 +63,13 @@ private final class SettingsToastCloseButton: NSButton {
 
     func updateAppearance() {
         let palette = SettingsTheme.palette
-        let configuration = NSImage.SymbolConfiguration(pointSize: 10, weight: .bold).applying(.init(paletteColors: [palette.grayText]))
+        let configuration = NSImage.SymbolConfiguration(pointSize: 10, weight: .bold).applying(.init(paletteColors: [palette.grayText.nsColor]))
         image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
         updateBackground()
     }
 
     private func updateBackground() {
-        let color = hovering ? SettingsTheme.palette.text.withAlphaComponent(0.08) : NSColor.clear
+        let color = hovering ? SettingsTheme.palette.text.nsColor.withAlphaComponent(0.08) : NSColor.clear
         layer?.backgroundColor = color.cgColor
     }
 }
@@ -150,9 +150,9 @@ private final class SettingsToastView: NSView {
         let palette = SettingsTheme.palette
         glass.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua)
         layer?.borderColor = palette.border.cgColor
-        let configuration = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold).applying(.init(paletteColors: [SettingsTheme.onAccent, palette.accent]))
+        let configuration = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold).applying(.init(paletteColors: [SettingsTheme.onAccent, palette.accent.nsColor]))
         icon.image = NSImage(systemSymbolName: "info.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
-        label.textColor = palette.text
+        label.textColor = palette.text.nsColor
         label.alignment = SettingsTheme.textAlignment
         closeButton.updateAppearance()
     }
@@ -542,7 +542,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.minSize = NSMakeSize(880, 600)
         window.isReleasedWhenClosed = false
-        window.backgroundColor = SettingsTheme.palette.listBackground
+        window.backgroundColor = SettingsTheme.palette.listBackground.nsColor
         root = SettingsRootView(frame: rect)
         window.contentView = root
         super.init()
@@ -644,7 +644,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         guard SettingsTheme.updateScale(window.screen?.backingScaleFactor ?? window.backingScaleFactor) else { return }
         root.updateColors()
         DictatorModals.updateTheme()
-        window.backgroundColor = SettingsTheme.palette.listBackground
+        window.backgroundColor = SettingsTheme.palette.listBackground.nsColor
         reload(rebuild: true)
     }
 
@@ -655,7 +655,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         SettingsTheme.applyDockIcon()
         root.updateColors()
         DictatorModals.updateTheme()
-        window.backgroundColor = SettingsTheme.palette.listBackground
+        window.backgroundColor = SettingsTheme.palette.listBackground.nsColor
         reload(rebuild: true)
     }
 
@@ -952,7 +952,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             track.linked = Date()
         }
         if next.fullAccess, !previous.fullAccess, section == .telegram {
-            let colors = SettingsTheme.monochrome ? [SettingsTheme.palette.text, SettingsTheme.palette.grayText] : [SettingsColors.amber, SettingsColors.rose, SettingsColors.violet]
+            let colors = SettingsTheme.monochrome ? [SettingsTheme.palette.text.nsColor, SettingsTheme.palette.grayText.nsColor] : [SettingsColors.amber, SettingsColors.rose, SettingsColors.violet]
             DictatorCardMotion.sweep("telegram-access-card", in: loomPageView, colors: colors)
         }
         if next.lockdown, !previous.lockdown, section == .overview || section == .computer {
@@ -988,7 +988,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     private func playReadySweep(in page: DictatorLoomPageView?) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak page] in
-            let colors = SettingsTheme.monochrome ? [SettingsTheme.palette.text, SettingsTheme.palette.grayText] : [SettingsColors.mint, SettingsColors.accent, SettingsColors.violet]
+            let colors = SettingsTheme.monochrome ? [SettingsTheme.palette.text.nsColor, SettingsTheme.palette.grayText.nsColor] : [SettingsColors.mint, SettingsColors.accent, SettingsColors.violet]
             DictatorCardMotion.sweep("home-ready", in: page, colors: colors)
         }
     }
