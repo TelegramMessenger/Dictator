@@ -878,7 +878,7 @@ public final class AppHooks {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
-    public static let tagRule = "Keep every numbered formatting tag exactly once, in the same order and nesting, around the words it belongs to. Edit the words inside the tags too. For example, <f2>good</f2> <f3>evening</f3> can become <f2>Good</f2> <f3>evening</f3>. Keep a single emoji inside a tag unchanged."
+    public static let tagRule = "The message contains numbered formatting tags. Keep all tags with exactly the same numbers, nesting and order. The text between the tags is part of the sentence, including the first word. Only change the text, never the tags or a tagged emoji."
 
     private static func preservesFormatting(_ text: String, original: String) -> Bool {
         let pattern = #/</?f[0-9]+>/#.matchingSemantics(.unicodeScalar)
