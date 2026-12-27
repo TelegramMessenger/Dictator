@@ -250,8 +250,8 @@ public final class PendingRequests {
         }
         do {
             let note = entry.interruptedLink == link.identity ? PendingRequests.reconnectedNote : PendingRequests.resumedNote
-            link.noteUserWords(chat: entry.key, entry.words ?? InjectionGuard.ownWords(entry.memoryText ?? entry.text))
-            let reply = try link.message(chat: entry.key, text: note + "\n\n" + entry.text, memoryText: entry.memoryText ?? entry.text, remember: entry.remember, history: entry.history ?? [], onProgress: { progress in
+            let words = entry.words ?? InjectionGuard.ownWords(entry.memoryText ?? entry.text)
+            let reply = try link.message(chat: entry.key, text: note + "\n\n" + entry.text, memoryText: entry.memoryText ?? entry.text, userWords: words, remember: entry.remember, history: entry.history ?? [], onProgress: { progress in
                 if progress["type"] as? String == "tool" { self.remove(entry.id) }
             })
             remove(entry.id)

@@ -962,7 +962,7 @@ public final class AgentLink {
         onHandOff?(parent, child)
     }
 
-    public func message(chat: String, text: String, memoryText: String? = nil, remember: Bool = true, record: Bool = true, history: [ChatTurn] = [], lane: AgentLane? = nil, temporary: Bool = false, continuing: Bool = false, onDelta: ((String) -> Void)? = nil, onProgress: (([String: Any]) -> Void)? = nil, onQueued: ((Int) -> Void)? = nil, onStarted: (() -> Void)? = nil, begins: (() -> Bool)? = nil) throws -> AgentReply {
+    public func message(chat: String, text: String, memoryText: String? = nil, userWords: String? = nil, remember: Bool = true, record: Bool = true, history: [ChatTurn] = [], lane: AgentLane? = nil, temporary: Bool = false, continuing: Bool = false, onDelta: ((String) -> Void)? = nil, onProgress: (([String: Any]) -> Void)? = nil, onQueued: ((Int) -> Void)? = nil, onStarted: (() -> Void)? = nil, begins: (() -> Bool)? = nil) throws -> AgentReply {
         TurnClock.note(chat)
         lock.lock()
         let lane = AgentLink.lanesAllowed(rejectedAt: lanesRejectedAt) ? lane : nil
@@ -971,7 +971,7 @@ public final class AgentLink {
         let record = record && !temporary
         var retriedHistory = false
         do {
-            return try deliver(chat: chat, text: text, memoryText: memoryText, remember: remember, record: record, history: history, lane: lane, temporary: temporary, continuing: continuing, onQueued: onQueued, onStarted: onStarted, onDelta: onDelta, onProgress: onProgress, begins: begins, onHistoryRetry: { retriedHistory = true })
+            return try deliver(chat: chat, text: text, memoryText: memoryText, userWords: userWords, remember: remember, record: record, history: history, lane: lane, temporary: temporary, continuing: continuing, onQueued: onQueued, onStarted: onStarted, onDelta: onDelta, onProgress: onProgress, begins: begins, onHistoryRetry: { retriedHistory = true })
         } catch let AgentLinkError.agent(status, message) where !retriedHistory && lane != nil && AgentLink.rejectsLanes(status: status, message: message) {
             lock.lock()
             lanesRejectedAt = Date()
@@ -999,7 +999,7 @@ public final class AgentLink {
         return (status == 502 || status == 409) && message.contains("permission_denied")
     }
 
-    private func deliver(chat: String, text original: String, memoryText: String? = nil, remember: Bool, record: Bool, history: [ChatTurn], lane: AgentLane?, temporary: Bool, continuing: Bool, onQueued: ((Int) -> Void)?, onStarted: (() -> Void)?, onDelta: ((String) -> Void)?, onProgress: (([String: Any]) -> Void)?, begins: (() -> Bool)? = nil, onHistoryRetry: (() -> Void)? = nil) throws -> AgentReply {
+    private func deliver(chat: String, text original: String, memoryText: String? = nil, userWords: String? = nil, remember: Bool, record: Bool, history: [ChatTurn], lane: AgentLane?, temporary: Bool, continuing: Bool, onQueued: ((Int) -> Void)?, onStarted: (() -> Void)?, onDelta: ((String) -> Void)?, onProgress: (([String: Any]) -> Void)?, begins: (() -> Bool)? = nil, onHistoryRetry: (() -> Void)? = nil) throws -> AgentReply {
         guard isReady else { throw AgentLinkError.agentNotReady }
         if remember {
             lock.lock()
@@ -1032,6 +1032,11 @@ public final class AgentLink {
             if let begins, !begins() {
                 journal.log("agent", "chat \(chat): answered before the agent began; not sent to it")
                 throw AgentLinkError.cancelled
+            }
+            // A queued request must clear the previous turn's approval silence only
+            // once it gets the chat lock. A lane retry isn't a new owner message.
+            if let userWords {
+                noteUserWords(chat: chat, userWords)
             }
             let existing = sessions.session(for: chat)
             let prior = lock.withLock { checkpoints.removeValue(forKey: chat) }
