@@ -86,15 +86,15 @@ enum DictatorPageMotion {
         let visible = loom.visibleRect
         let tiles = loom.elements(where: { element in
             guard element.kind == .image, element.style.image.hasPrefix("icon:"),
-                  let layer = loom.layer(of: element), layer.superlayer != nil,
+                  let layer = loom.attachmentLayer(for: element), layer.superlayer != nil,
                   layer.bounds.size == CGSize(width: SettingsTheme.iconSize, height: SettingsTheme.iconSize) else { return false }
             return loom.renderedFrame(element).intersects(visible)
         }, limit: .max).map { ($0, $0.style.image) }
         update()
         for (element, previous) in tiles where previous != element.style.image {
-            guard let icon = loom.layer(of: element), icon.superlayer != nil else { continue }
+            guard let icon = loom.attachmentLayer(for: element), icon.superlayer != nil else { continue }
             if element.style.image == completedIcon, loom.renderedFrame(element).intersects(visible) {
-                drawCheck(on: element, icon: icon, in: loom)
+                drawCheck(icon) { loom.attachImagePlaceholder($0, to: element, clip: LoomImageOptions()) }
             } else if previous == completedIcon, let artwork = icon.sublayers?.first(where: { $0 is DictatorCheckArtwork }) {
                 icon.removeAnimation(forKey: blankCheckKey)
                 icon.removeAnimation(forKey: "pop")
@@ -103,7 +103,7 @@ enum DictatorPageMotion {
         }
     }
 
-    private static func drawCheck(on element: Element, icon: CALayer, in loom: LoomView) {
+    private static func drawCheck(_ icon: CALayer, attach: (CALayer) -> Bool) {
         guard let contents = icon.contents, let blank = SettingsTheme.blank(SettingsColors.mint) else { return }
         let artwork = DictatorCheckArtwork()
         artwork.frame = icon.bounds
@@ -138,7 +138,7 @@ enum DictatorPageMotion {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if loom.attachImagePlaceholder(artwork, to: element, clip: LoomImageOptions()) {
+        if attach(artwork) {
             CATransaction.setCompletionBlock { [weak artwork] in
                 artwork?.removeFromSuperlayer()
             }
@@ -221,16 +221,16 @@ enum DictatorPageMotion {
             view.addSubview(ghost, positioned: .above, relativeTo: loom)
             leave(ghost, axis: axis, distance: (turn.rises ? -12 : -22) * turn.travel, duration: turn.rises ? 0.14 : 0.1)
         }
-        guard let anchor = loom.element(id: turn.anchor), let content = loom.element(id: contentID) else { return }
-        let frame = loom.absoluteFrame(anchor)
+        guard let anchor = loom.placement(id: turn.anchor), let content = loom.placement(id: contentID) else { return }
+        let frame = anchor.frame
         let shift = before.minY - frame.minY
         let visible = view.convert(view.visibleRect, to: loom)
         var order = 0
-        for block in content.layoutChildren where !block.style.hidden {
-            let rect = loom.absoluteFrame(block)
+        for block in content.visibleChildren {
+            let rect = block.frame
             guard rect.intersects(visible) else { continue }
             let enters = rect.minY >= frame.maxY - 0.5
-            let layers = layers(of: block, in: loom)
+            let layers = block.motionLayers
             if enters && !layers.isEmpty {
                 let delay = (turn.rises ? 0.1 : 0.065) + Double(min(order, 10)) * (turn.rises ? 0.03 : 0.012)
                 for (layer, sign) in layers {
@@ -260,20 +260,14 @@ enum DictatorPageMotion {
         }
     }
 
-    static func filterSnapshot(in loom: LoomView) -> [ObjectIdentifier: Element] {
-        var previous: [ObjectIdentifier: Element] = [:]
-        loom.element(id: contentID)?.forEachDescendant { previous[ObjectIdentifier($0)] = $0 }
-        return previous
-    }
-
-    static func fadeNewFilterResults(in loom: LoomView, previous: [ObjectIdentifier: Element]) {
-        guard let content = loom.element(id: contentID) else { return }
+    static func fadeNewFilterResults(in loom: LoomView, previous: [ObjectIdentifier: LoomPlacement]) {
+        guard let content = loom.placement(id: contentID) else { return }
         let visible = loom.visibleRect
 
-        func visit(_ element: Element) {
-            guard !element.style.hidden, loom.absoluteFrame(element).intersects(visible) else { return }
-            if previous[ObjectIdentifier(element)] == nil {
-                for (layer, _) in layers(of: element, in: loom) {
+        func visit(_ element: LoomPlacement) {
+            guard element.frame.intersects(visible) else { return }
+            if previous[element.identity] == nil {
+                for (layer, _) in element.motionLayers {
                     let fade = CABasicAnimation(keyPath: "opacity")
                     fade.fromValue = 0
                     fade.toValue = layer.opacity
@@ -282,11 +276,11 @@ enum DictatorPageMotion {
                     layer.add(fade, forKey: "filterAppear")
                 }
             } else {
-                element.layoutChildren.forEach(visit)
+                element.visibleChildren.forEach(visit)
             }
         }
 
-        content.layoutChildren.forEach(visit)
+        content.visibleChildren.forEach(visit)
     }
 
     private static func spring(_ axis: String, from: CGFloat, stiffness: CGFloat, damping: CGFloat) -> CASpringAnimation {
@@ -308,9 +302,9 @@ enum DictatorPageMotion {
         guard active(view), let page = view as? DictatorLoomPageView else { return false }
         let loom = page.loomView
         var order = 0
-        if let content = loom.element(id: contentID) {
-            for child in content.layoutChildren where !child.style.hidden && loom.absoluteFrame(child).intersects(loom.bounds) {
-                let targets = layers(of: child, in: loom)
+        if let content = loom.placement(id: contentID) {
+            for child in content.visibleChildren where child.frame.intersects(loom.bounds) {
+                let targets = child.motionLayers
                 guard !targets.isEmpty else { continue }
                 let delay = 0.05 + Double(min(order, 12)) * 0.012
                 order += 1
@@ -323,34 +317,6 @@ enum DictatorPageMotion {
             rise(layer, delay: 0.05, from: offset)
         }
         return true
-    }
-
-    private static func layers(of element: Element, in loom: LoomView) -> [(CALayer, CGFloat)] {
-        var out: [(CALayer, CGFloat)] = []
-        var covers: [CALayer] = []
-        func covered(_ layer: CALayer) -> Bool {
-            var current = layer.superlayer
-            while let item = current {
-                if covers.contains(where: { $0 === item }) { return true }
-                current = item.superlayer
-            }
-            return false
-        }
-        func visit(_ e: Element) {
-            guard !e.style.hidden else { return }
-            if let layer = loom.layer(of: e), layer.superlayer != nil, !covered(layer) {
-                covers.append(layer)
-                out.append((layer, 1))
-            }
-            if let native = loom.nativeView(for: e), let layer = native.layer {
-                out.append((layer, native.superview?.isFlipped == true ? 1 : -1))
-            }
-            for child in e.layoutChildren {
-                visit(child)
-            }
-        }
-        visit(element)
-        return out
     }
 
     private static func rise(_ layer: CALayer, delay: Double, from offset: CGFloat) {

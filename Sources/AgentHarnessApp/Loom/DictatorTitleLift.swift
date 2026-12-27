@@ -89,7 +89,7 @@ final class DictatorTitleLift: NSView {
     }
 
     private func sample() -> Bool {
-        guard let page, let scroll = page.scrollElement(id: Self.scrollID), let title = page.element(id: Self.titleID) else {
+        guard let page, let scroll = page.scrollElement(id: Self.scrollID), let title = page.placement(id: Self.titleID) else {
             restoreSources()
             lift = SettingsLift()
             isHidden = true
@@ -100,7 +100,7 @@ final class DictatorTitleLift: NSView {
         let animate = DictatorPageMotion.active(self)
         _ = lift.aim(offset: animate ? visibleOffset : modelOffset, covered: false)
         if !animate { lift.snap() }
-        let icon = page.element(id: DictatorPageMotion.headerIconID)
+        let icon = page.placement(id: DictatorPageMotion.headerIconID)
         if lift.value > 0 {
             present(title: title, icon: icon, displacement: modelOffset - visibleOffset, morph: animate)
         } else {
@@ -120,10 +120,10 @@ final class DictatorTitleLift: NSView {
         sourceIcon = nil
     }
 
-    private func present(title: Element, icon: Element?, displacement: CGFloat, morph: Bool) {
+    private func present(title: LoomPlacement, icon: LoomPlacement?, displacement: CGFloat, morph: Bool) {
         guard let page else { return }
-        let newTitle = title.style.text
-        let newIcon = icon?.style.image ?? ""
+        let newTitle = title.text
+        let newIcon = icon?.image ?? ""
         if renderedTitle != newTitle || renderedIcon != newIcon {
             renderedTitle = newTitle
             renderedIcon = newIcon
@@ -132,14 +132,14 @@ final class DictatorTitleLift: NSView {
             bar.updateNow()
         }
         isHidden = false
-        guard let small = bar.element(id: "title-bar-small"), let large = bar.element(id: "title-bar-large") else { return }
-        let compactTitle = bar.absoluteFrame(small)
-        let fullTitle = bar.convert(page.absoluteFrame(title), from: page).offsetBy(dx: 0, dy: displacement)
+        guard let small = bar.placement(id: "title-bar-small"), let large = bar.placement(id: "title-bar-large") else { return }
+        let compactTitle = small.frame
+        let fullTitle = bar.convert(title.frame, from: page).offsetBy(dx: 0, dy: displacement)
         let amount = lift.value
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if morph {
-            let nextTitle = page.attachmentLayer(for: title), nextIcon = icon.flatMap(page.attachmentLayer(for:))
+            let nextTitle = title.attachment, nextIcon = icon?.attachment
             if sourceTitle !== nextTitle { sourceTitle?.isHidden = false }
             if sourceIcon !== nextIcon { sourceIcon?.isHidden = false }
             sourceTitle = nextTitle
@@ -151,10 +151,10 @@ final class DictatorTitleLift: NSView {
         }
         bar.attachmentLayer(id: "title-bar-veil")?.opacity = Float(amount)
         if morph && amount < 1 {
-            let largeFrame = bar.absoluteFrame(large)
-            let largeBaseline = bar.textSystem.firstBaseline(large) ?? largeFrame.height
-            let smallBaseline = bar.textSystem.firstBaseline(small) ?? compactTitle.height
-            let sourceBaseline = page.textSystem.firstBaseline(title) ?? largeBaseline
+            let largeFrame = large.frame
+            let largeBaseline = large.firstBaseline(in: bar.textSystem) ?? largeFrame.height
+            let smallBaseline = small.firstBaseline(in: bar.textSystem) ?? compactTitle.height
+            let sourceBaseline = title.firstBaseline(in: page.textSystem) ?? largeBaseline
             let remaining = 1 - amount
             let x = fullTitle.minX * remaining + compactTitle.minX * amount
             let baseline = (fullTitle.minY + sourceBaseline) * remaining + (compactTitle.minY + smallBaseline) * amount
@@ -165,19 +165,19 @@ final class DictatorTitleLift: NSView {
             place(small, at: CGRect(x: x, y: baseline - smallBaseline * smallScale, width: width, height: compactTitle.height * smallScale), opacity: Float(amount))
         } else {
             place(small, at: compactTitle, opacity: Float(amount))
-            place(large, at: bar.absoluteFrame(large), opacity: 0)
+            place(large, at: large.frame, opacity: 0)
         }
-        if let icon, let mark = bar.element(id: "title-bar-icon") {
-            let rest = bar.absoluteFrame(mark)
-            let from = bar.convert(page.absoluteFrame(icon), from: page).offsetBy(dx: 0, dy: displacement)
+        if let icon, let mark = bar.placement(id: "title-bar-icon") {
+            let rest = mark.frame
+            let from = bar.convert(icon.frame, from: page).offsetBy(dx: 0, dy: displacement)
             place(mark, at: morph ? Self.between(from, rest, at: amount) : rest, opacity: morph ? 1 : Float(amount))
         }
         CATransaction.commit()
     }
 
-    private func place(_ element: Element, at target: CGRect, opacity: Float) {
-        guard let layer = bar.attachmentLayer(for: element) else { return }
-        let base = bar.absoluteFrame(element)
+    private func place(_ element: LoomPlacement, at target: CGRect, opacity: Float) {
+        guard let layer = element.attachment else { return }
+        let base = element.frame
         guard base.width > 0, base.height > 0 else { return }
         let anchor = layer.anchorPoint
         let dx = target.minX - base.minX + anchor.x * (target.width - base.width)

@@ -174,7 +174,7 @@ final class DictatorLoomPageView: NSView {
         let ghost = anchor.flatMap { DictatorPageMotion.captureTurn($0, in: self) }
         let filtersPlugins = page.screenID == "plugins" && lastState["tabIndex"] == next["tabIndex"]
             && (lastState["query"] != next["query"] || lastState["servicesFilterTitle"] != next["servicesFilterTitle"])
-        let previousResults = filtersPlugins && DictatorPageMotion.active(self) ? DictatorPageMotion.filterSnapshot(in: loomView) : nil
+        let previousResults = filtersPlugins && DictatorPageMotion.active(self) ? (loomView.placement(id: DictatorPageMotion.contentID)?.descendants() ?? [:]) : nil
         var changed = false
         for (key, value) in next {
             if lastState[key] != value || loomView.value(of: key) != value {
