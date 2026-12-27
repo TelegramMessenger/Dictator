@@ -1,3 +1,4 @@
+import Darwin
 import XCTest
 @testable import LocalAgent
 
@@ -148,15 +149,18 @@ final class AIAssistantActivityFactsTests: LocalAgentTestCase {
         let cards = (0 ..< 250).map { card(["state": "done", "start": 1_700_000_000, "end": 1_700_000_000 + $0, "ti": "Catching up on Work Team"], steps: 12) }
         let shown = Array(cards.suffix(25))
         let rounds = 20
-        func time(_ body: () -> Void) -> TimeInterval {
-            let began = Date()
+        // Both loops run synchronously. A scheduling pause in just one loop
+        // can skew the ratio even when the cache holds every card.
+        func cpuTime(_ body: () -> Void) -> TimeInterval {
+            let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             for _ in 0 ..< rounds {
                 body()
             }
-            return Date().timeIntervalSince(began) / Double(rounds)
+            let elapsed = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began
+            return Double(elapsed) / 1_000_000_000 / Double(rounds)
         }
         var running = 0
-        let parsing = time {
+        let parsing = cpuTime {
             for data in cards where AIAssistantActivityFacts.parse(data)?.isRunning == true {
                 running += 1
             }
@@ -169,7 +173,7 @@ final class AIAssistantActivityFactsTests: LocalAgentTestCase {
                 }
             }
         }
-        let remembering = time {
+        let remembering = cpuTime {
             for data in cards where AIAssistantActivityFacts.read(data)?.isRunning == true {
                 running += 1
             }
@@ -183,7 +187,8 @@ final class AIAssistantActivityFactsTests: LocalAgentTestCase {
             }
         }
         XCTAssertEqual(running, 0)
-        print(String(format: "activity facts for one publish of 250 cards (%d bytes each): parsing %.2f ms, remembered %.3f ms", cards[0].utf8.count, parsing * 1000, remembering * 1000))
+        XCTAssertEqual(AIAssistantActivityFacts.rememberedCount, cards.count)
+        print(String(format: "activity facts CPU time for one publish of 250 cards (%d bytes each): parsing %.2f ms, remembered %.3f ms", cards[0].utf8.count, parsing * 1000, remembering * 1000))
         XCTAssertLessThan(remembering, parsing / 4, "reading a finished card again must cost far less than parsing it again")
     }
 }
