@@ -18,7 +18,7 @@ final class DictatorControlPress {
               let x = args[1].asDouble, let y = args[2].asDouble, case let .bool(accent) = args[3] else { return }
         let point = view.convert(event.locationInWindow, from: nil)
         guard let element = view.deepestElement(at: point, where: { $0.style.onPress != nil && !$0.style.disabled }),
-              let layer = element.renderObject as? CALayer else { return }
+              let layer = view.attachmentLayer(for: element) else { return }
         let glow = effects.object(forKey: layer) ?? DictatorPressGlow(layer: layer)
         effects.setObject(glow, forKey: layer)
         active?.release()

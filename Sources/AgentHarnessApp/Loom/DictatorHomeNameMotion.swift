@@ -199,7 +199,7 @@ final class DictatorHomeNameMotion: NSObject {
 
     private func build() -> Bool {
         guard let loom, let titleElement = loom.element(id: "home-hero-title"),
-              let title = titleElement.renderObject as? CALayer, let parent = title.superlayer,
+              let title = loom.attachmentLayer(for: titleElement), let parent = title.superlayer,
               let actions = loom.element(id: "home-hero-actions") else { return false }
         let width = title.bounds.width
         let height = title.bounds.height

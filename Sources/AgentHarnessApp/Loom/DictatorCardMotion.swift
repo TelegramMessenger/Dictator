@@ -86,7 +86,7 @@ enum DictatorCardMotion {
 
     private static func overlay(_ id: String, in page: DictatorLoomPageView?) -> (CALayer, CGPath)? {
         guard let page, DictatorPageMotion.active(page),
-              let target = page.loomView.element(id: id), let layer = target.renderObject as? CALayer,
+              let layer = page.loomView.attachmentLayer(id: id),
               layer.superlayer != nil, !layer.bounds.isEmpty else { return nil }
         let host = CALayer()
         host.frame = layer.bounds.insetBy(dx: -margin, dy: -margin)

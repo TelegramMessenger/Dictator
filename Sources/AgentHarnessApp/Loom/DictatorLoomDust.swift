@@ -22,23 +22,7 @@ struct DictatorLoomDust {
         guard visible.width >= 1, visible.height >= 1 else { return nil }
         let rows = rows(in: loomView, visible: visible)
         guard !rows.isEmpty else { return nil }
-        var image: CGImage?
-        if let rep = loomView.bitmapImageRepForCachingDisplay(in: visible) {
-            loomView.cacheDisplay(in: visible, to: rep)
-            image = rep.cgImage
-        }
-        return DictatorLoomDust(rows: rows, captured: visible, image: image)
-    }
-
-    private static func isKeyedItem(_ element: Element) -> Bool {
-        guard !element.kind.isTransparent else { return false }
-        var parent = element.parent
-        while let current = parent {
-            if current.kind == .forEach { return true }
-            guard current.kind.isTransparent else { return false }
-            parent = current.parent
-        }
-        return false
+        return DictatorLoomDust(rows: rows, captured: visible, image: loomView.snapshotPicture(in: visible))
     }
 
     private static func fits(_ rect: NSRect) -> Bool {
@@ -47,46 +31,30 @@ struct DictatorLoomDust {
 
     static func rows(in loomView: LoomView, visible: NSRect) -> [String: Row] {
         var rows: [String: Row] = [:]
-        func visit(_ element: Element, ancestors: [String], item: Element?) {
-            guard !element.style.hidden else { return }
-            var path = ancestors
-            let item = isKeyedItem(element) ? element : item
+        for element in loomView.elements(where: { !$0.style.id.isEmpty }, limit: .max) {
             let id = element.style.id
-            if !id.isEmpty {
-                if rows[id] == nil {
-                    var owner = element
-                    var rect = loomView.rect(of: element)
-                    if !fits(rect), let item, item !== element {
-                        owner = item
-                        rect = loomView.rect(of: item)
-                    }
-                    if fits(rect), rect.intersects(visible) {
-                        rows[id] = Row(rect: rect, radius: owner.style.cornerRadius, ancestors: ancestors)
-                    }
+            guard rows[id] == nil else { continue }
+            var ancestors: [String] = [], owner = element
+            var rect = loomView.rect(of: element)
+            var child = element, parent = child.parent, foundItem = false
+            while let current = parent {
+                if !current.style.id.isEmpty { ancestors.append(current.style.id) }
+                if !foundItem, current.kind == .forEach, !child.kind.isTransparent {
+                    foundItem = true
+                    if !fits(rect) { owner = child; rect = loomView.rect(of: child) }
                 }
-                path.append(id)
+                if !current.kind.isTransparent { child = current }
+                parent = current.parent
             }
-            for child in element.children where element.hostsChosenAlternative(child) {
-                visit(child, ancestors: path, item: item)
+            if fits(rect), rect.intersects(visible) {
+                rows[id] = Row(rect: rect, radius: owner.style.cornerRadius, ancestors: ancestors.reversed())
             }
         }
-        visit(loomView.runtime.root, ancestors: [], item: nil)
         return rows
     }
 
     static func ids(in loomView: LoomView) -> Set<String> {
-        var ids = Set<String>()
-        func visit(_ element: Element) {
-            guard !element.style.hidden else { return }
-            if !element.style.id.isEmpty {
-                ids.insert(element.style.id)
-            }
-            for child in element.children where element.hostsChosenAlternative(child) {
-                visit(child)
-            }
-        }
-        visit(loomView.runtime.root)
-        return ids
+        Set(loomView.elements(where: { !$0.style.id.isEmpty }, limit: .max).map { $0.style.id })
     }
 
     func vanished(remaining: Set<String>) -> [String] {

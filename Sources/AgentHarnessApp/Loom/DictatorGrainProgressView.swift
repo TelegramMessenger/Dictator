@@ -3,7 +3,7 @@ import LoomCore
 import LoomUI
 import QuartzCore
 
-final class DictatorGrainProgressView: NSView, LoomNativeControl {
+final class DictatorGrainProgressView: NSView, LoomSlotControl {
     private static let thickness: CGFloat = 12
     private let track = CALayer()
     private let fill = CALayer()
@@ -25,7 +25,7 @@ final class DictatorGrainProgressView: NSView, LoomNativeControl {
     private var cursor: SIMD2<Float>?
     private var tracking: NSTrackingArea?
 
-    var view: NSView { self }
+    var nativeHost: LoomHost { self }
     var followsAncestorOpacity: Bool { true }
     var followsAncestorMotion: Bool { true }
     override var isFlipped: Bool { true }
@@ -184,10 +184,10 @@ final class DictatorGrainProgressView: NSView, LoomNativeControl {
         renderer.draw(uniforms, grains: packed, into: canvas)
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let next = min(max(element.style.value, 0), 1)
-        let ink = NSColor(cgColor: theme.color(element.style.tint, default: "accent")) ?? SettingsColors.accent
-        setAccessibilityLabel(element.style.accessibilityLabel)
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        let next = min(max(slot.value, 0), 1)
+        let ink = NSColor(cgColor: theme.color(slot.tint, default: "accent")) ?? SettingsColors.accent
+        setAccessibilityLabel(slot.accessibilityLabel)
         setAccessibilityValue(next)
         let trackColor = SettingsTheme.palette.grayBackground.cgColor
         guard next != fraction || ink != color || track.backgroundColor != trackColor else { return }

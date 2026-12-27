@@ -203,14 +203,14 @@ final class PickerLoomPanel: DictatorModalController {
             ])
         }
 
-        if loomView.runtime.value(of: "query") != .string(text) {
-            loomView.runtime.set("query", .string(text))
+        if loomView.value(of: "query") != .string(text) {
+            loomView.set("query", .string(text))
         }
-        loomView.runtime.set("options", .list(optionValues))
-        loomView.runtime.set("highlightedIndex", .int(highlightedIndex))
-        loomView.runtime.set("hoveredIndex", .int(-1))
-        loomView.runtime.set("hasBottomInset", .bool(options.count <= 8))
-        loomView.runtime.handle("resetResultsScroll")
+        loomView.set("options", .list(optionValues))
+        loomView.set("highlightedIndex", .int(highlightedIndex))
+        loomView.set("hoveredIndex", .int(-1))
+        loomView.set("hasBottomInset", .bool(options.count <= 8))
+        loomView.dispatch("resetResultsScroll")
         loomView.updateNow()
     }
 
@@ -222,9 +222,9 @@ final class PickerLoomPanel: DictatorModalController {
         } else {
             highlightedIndex = ((highlightedIndex + delta) % count + count) % count
         }
-        loomView.runtime.set("highlightedIndex", .int(highlightedIndex))
-        loomView.runtime.set("hoveredIndex", .int(-1))
-        loomView.runtime.handle("revealHighlight")
+        loomView.set("highlightedIndex", .int(highlightedIndex))
+        loomView.set("hoveredIndex", .int(-1))
+        loomView.dispatch("revealHighlight")
         loomView.updateNow()
     }
 

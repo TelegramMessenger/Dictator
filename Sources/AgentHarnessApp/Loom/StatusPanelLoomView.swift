@@ -4,16 +4,6 @@ import LoomCore
 import LoomUI
 import NeuralActivityViews
 
-private final class StatusPanelMediaControl: LoomNativeControl {
-    let view: NSView
-
-    init(view: NSView) {
-        self.view = view
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-}
-
 @MainActor
 final class StatusPanelBrainView: NSView {
     private static let mindSide: CGFloat = 58
@@ -184,7 +174,7 @@ final class StatusPanelLoomView: NSView {
             media: { [weak brainView] element, _ in
                 MainActor.assumeIsolated {
                     guard element.style.image == "status-brain", let brainView else { return nil }
-                    return StatusPanelMediaControl(view: brainView)
+                    return LoomHostedControl(brainView)
                 }
             },
             trust: .app
@@ -224,7 +214,7 @@ final class StatusPanelLoomView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        loomView.runtime.set("motionEnabled", .bool(playsMotion))
+        loomView.set("motionEnabled", .bool(playsMotion))
         loomView.updateNow()
     }
 
@@ -253,7 +243,7 @@ final class StatusPanelLoomView: NSView {
         let nextShape = (model.stats.count, model.groups.map(\.count))
         if let lastShape, lastShape.0 != nextShape.0 || lastShape.1 != nextShape.1 {
             selectedIndex = -1
-            loomView.runtime.set("hoveredIndex", .int(-1))
+            loomView.set("hoveredIndex", .int(-1))
         }
         lastShape = nextShape
 
@@ -302,18 +292,18 @@ final class StatusPanelLoomView: NSView {
             L10n.argument(model.detail)
         )
 
-        loomView.runtime.set("status", .string(model.status))
-        loomView.runtime.set("detail", .string(model.detail))
-        loomView.runtime.set("statusColor", .string(Self.hexString(for: model.color)))
-        loomView.runtime.set("busy", .bool(model.busy))
-        loomView.runtime.set("ready", .bool(model.ready))
-        loomView.runtime.set("working", .bool(model.working))
-        loomView.runtime.set("motionEnabled", .bool(playsMotion))
-        loomView.runtime.set("headerLabel", .string(headerLabel))
-        loomView.runtime.set("stats", .list(statValues))
-        loomView.runtime.set("tileWidth", .double(Double(tileWidth)))
-        loomView.runtime.set("groups", .list(groupValues))
-        loomView.runtime.set("selectedIndex", .int(selectedIndex))
+        loomView.set("status", .string(model.status))
+        loomView.set("detail", .string(model.detail))
+        loomView.set("statusColor", .string(Self.hexString(for: model.color)))
+        loomView.set("busy", .bool(model.busy))
+        loomView.set("ready", .bool(model.ready))
+        loomView.set("working", .bool(model.working))
+        loomView.set("motionEnabled", .bool(playsMotion))
+        loomView.set("headerLabel", .string(headerLabel))
+        loomView.set("stats", .list(statValues))
+        loomView.set("tileWidth", .double(Double(tileWidth)))
+        loomView.set("groups", .list(groupValues))
+        loomView.set("selectedIndex", .int(selectedIndex))
 
         brainView.update(ready: model.ready, busy: model.busy, working: model.working, animated: animated)
         applyBorderColor()
@@ -333,8 +323,8 @@ final class StatusPanelLoomView: NSView {
             index = ((index + delta) % total + total) % total
             if isSelectable(flatIndex: index, tileCount: tileCount) {
                 selectedIndex = index
-                loomView.runtime.set("selectedIndex", .int(index))
-                loomView.runtime.set("hoveredIndex", .int(-1))
+                loomView.set("selectedIndex", .int(index))
+                loomView.set("hoveredIndex", .int(-1))
                 loomView.updateNow()
                 return
             }

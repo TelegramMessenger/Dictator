@@ -197,7 +197,7 @@ public enum LoomWidget {
             }
             view.setPlaybackActive(true)
             view.onEmit = { [unowned view] name, values in
-                let redactor = view.runtime.redactor()
+                let redactor = view.redactor()
                 events.append(["event": name, "args": values.map { redactor.value($0).jsonObject }])
             }
             view.updateNow()
@@ -206,7 +206,7 @@ public enum LoomWidget {
         var h = CGFloat(height > 0 ? min(height, 1600) : 1600)
         if height <= 0 {
             let probe = make(h)
-            let size = probe.layoutEngine.size(probe.runtime.root, CGSize(width: w, height: .infinity))
+            let size = probe.measurePage(in: CGSize(width: w, height: .infinity))
             h = size.height.isFinite ? min(1600, max(40, ceil(size.height))) : 480
             events.removeAll()
             errors.removeAll()
@@ -221,7 +221,7 @@ public enum LoomWidget {
                 view.tap(element)
             } else if let values = action["set"] as? [String: Any] {
                 for (key, value) in values {
-                    view.runtime.set(key, LoomWidget.value(value))
+                    view.set(key, LoomWidget.value(value))
                 }
             }
             view.updateNow()
@@ -236,10 +236,10 @@ public enum LoomWidget {
         guard let png = image else {
             return .failure(Diagnostic("the preview couldn't be drawn"))
         }
-        let redactor = view.runtime.redactor()
+        let redactor = view.redactor()
         var final: [String: Any] = [:]
         for slot in document.state {
-            final[slot.name] = view.runtime.value(of: slot.name).map { redactor.slot(slot.name, $0).jsonObject } ?? NSNull()
+            final[slot.name] = view.value(of: slot.name).map { redactor.slot(slot.name, $0).jsonObject } ?? NSNull()
         }
         for event in events {
             if let problem = eventProblem(event) {

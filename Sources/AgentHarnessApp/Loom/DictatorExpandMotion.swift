@@ -33,7 +33,7 @@ final class DictatorExpandMotion {
     }
 
     private static func cardLayer(_ id: String, in loom: LoomView) -> CALayer? {
-        guard let layer = loom.element(id: id)?.renderObject as? CALayer,
+        guard let layer = loom.attachmentLayer(id: id),
               layer.superlayer != nil, !layer.bounds.isEmpty else { return nil }
         return layer
     }

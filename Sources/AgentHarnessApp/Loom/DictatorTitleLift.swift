@@ -127,8 +127,8 @@ final class DictatorTitleLift: NSView {
         if renderedTitle != newTitle || renderedIcon != newIcon {
             renderedTitle = newTitle
             renderedIcon = newIcon
-            bar.runtime.set("title", .string(newTitle))
-            bar.runtime.set("icon", .string(newIcon))
+            bar.set("title", .string(newTitle))
+            bar.set("icon", .string(newIcon))
             bar.updateNow()
         }
         isHidden = false
@@ -139,16 +139,17 @@ final class DictatorTitleLift: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if morph {
-            if let old = sourceTitle, old !== (title.renderObject as? CALayer) { old.isHidden = false }
-            if let old = sourceIcon, old !== (icon?.renderObject as? CALayer) { old.isHidden = false }
-            sourceTitle = title.renderObject as? CALayer
-            sourceIcon = icon?.renderObject as? CALayer
+            let nextTitle = page.attachmentLayer(for: title), nextIcon = icon.flatMap(page.attachmentLayer(for:))
+            if sourceTitle !== nextTitle { sourceTitle?.isHidden = false }
+            if sourceIcon !== nextIcon { sourceIcon?.isHidden = false }
+            sourceTitle = nextTitle
+            sourceIcon = nextIcon
             sourceTitle?.isHidden = true
             sourceIcon?.isHidden = true
         } else {
             restoreSources()
         }
-        (bar.element(id: "title-bar-veil")?.renderObject as? CALayer)?.opacity = Float(amount)
+        bar.attachmentLayer(id: "title-bar-veil")?.opacity = Float(amount)
         if morph && amount < 1 {
             let largeFrame = bar.absoluteFrame(large)
             let largeBaseline = bar.textSystem.firstBaseline(large) ?? largeFrame.height
@@ -175,7 +176,7 @@ final class DictatorTitleLift: NSView {
     }
 
     private func place(_ element: Element, at target: CGRect, opacity: Float) {
-        guard let layer = element.renderObject as? CALayer else { return }
+        guard let layer = bar.attachmentLayer(for: element) else { return }
         let base = bar.absoluteFrame(element)
         guard base.width > 0, base.height > 0 else { return }
         let anchor = layer.anchorPoint

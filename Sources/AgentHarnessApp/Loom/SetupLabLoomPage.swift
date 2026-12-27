@@ -73,8 +73,7 @@ final class SetupLabLoomPage: DictatorLoomPage {
     private func measuredHomeHeight() -> Int {
         guard let view = homePageView else { return 540 }
         let width = max(320, view.bounds.width > 0 ? view.bounds.width : SettingsTheme.contentWidth)
-        view.loomView.layoutEngine.layout(view.loomView.runtime.root, in: CGSize(width: width, height: .infinity))
-        let natural = view.loomView.runtime.root.frame.height
+        let natural = view.loomView.layoutPage(in: CGSize(width: width, height: .infinity)).height
         guard natural.isFinite, natural > 0 else { return 540 }
         let measured = max(240, min(20000, Int(ceil(natural))))
         if abs(view.frame.height - CGFloat(measured)) > 1 {

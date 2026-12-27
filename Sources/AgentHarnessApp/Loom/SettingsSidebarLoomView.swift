@@ -270,14 +270,14 @@ final class SettingsSidebarLoomView: NSView {
 
         var changed = false
         for (key, value) in nextSlots {
-            if lastSlots[key] != value || loomView.runtime.value(of: key) != value {
-                loomView.runtime.set(key, value)
+            if lastSlots[key] != value || loomView.value(of: key) != value {
+                loomView.set(key, value)
                 changed = true
             }
         }
         let statusActivity: Value = .record(["busy": .bool(state.status.busy), "ready": .bool(state.status.ready)])
-        if loomView.runtime.value(of: "statusActivity") != statusActivity {
-            changed = loomView.runtime.handle("updateStatusActivity", [statusActivity]) || changed
+        if loomView.value(of: "statusActivity") != statusActivity {
+            changed = loomView.dispatch("updateStatusActivity", [statusActivity]) || changed
         }
         lastSlots = nextSlots
         if changed {
@@ -295,8 +295,8 @@ final class SettingsSidebarLoomView: NSView {
             y = Double(loomView.absoluteFrame(row).minY - loomView.absoluteFrame(rows).minY)
         }
         let value = Value.double(y)
-        guard loomView.runtime.value(of: "selectionY") != value else { return }
-        loomView.runtime.set("selectionY", value)
+        guard loomView.value(of: "selectionY") != value else { return }
+        loomView.set("selectionY", value)
         loomView.updateNow()
     }
 
@@ -308,9 +308,9 @@ final class SettingsSidebarLoomView: NSView {
         loomView.backgroundToken = "clear"
 
         let monochromeValue: Value = .bool(SettingsTheme.monochrome)
-        if lastSlots["monochrome"] != monochromeValue || loomView.runtime.value(of: "monochrome") != monochromeValue {
+        if lastSlots["monochrome"] != monochromeValue || loomView.value(of: "monochrome") != monochromeValue {
             lastSlots["monochrome"] = monochromeValue
-            loomView.runtime.set("monochrome", monochromeValue)
+            loomView.set("monochrome", monochromeValue)
             loomView.updateNow()
         }
     }
@@ -335,10 +335,8 @@ final class SettingsSidebarLoomView: NSView {
         guard let element = loomView.element(id: "sidebar-search"),
               let search = loomView.searchField(for: element), search.onCommand == nil else { return }
         search.onCommand = { [weak loomView, weak element] selector in
-            guard selector == #selector(NSResponder.insertNewline(_:)), let loomView, let element,
-                  let submit = element.style.onTap else { return false }
-            loomView.runtime.perform(action: submit, on: element, arguments: [.string(element.style.text)])
-            return true
+            guard selector == #selector(NSResponder.insertNewline(_:)), let loomView, let element else { return false }
+            return loomView.dispatchTap(on: element, arguments: [.string(element.style.text)])
         }
     }
 
@@ -436,7 +434,7 @@ final class SettingsSidebarLoomView: NSView {
                 ? ""
                 : L10n.tr("settingsWindow.no.settings.match", L10n.argument(trimmed))
             lastSlots["emptySearchText"] = .string(emptyText)
-            loomView.runtime.set("emptySearchText", .string(emptyText))
+            loomView.set("emptySearchText", .string(emptyText))
             onSearchChange?(text)
 
         case "submitSearch":

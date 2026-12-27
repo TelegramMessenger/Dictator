@@ -86,13 +86,13 @@ enum DictatorPageMotion {
         let visible = loom.visibleRect
         let tiles = loom.elements(where: { element in
             guard element.kind == .image, element.style.image.hasPrefix("icon:"),
-                  let layer = element.renderObject as? CALayer, layer.superlayer != nil,
+                  let layer = loom.layer(of: element), layer.superlayer != nil,
                   layer.bounds.size == CGSize(width: SettingsTheme.iconSize, height: SettingsTheme.iconSize) else { return false }
             return loom.renderedFrame(element).intersects(visible)
         }, limit: .max).map { ($0, $0.style.image) }
         update()
         for (element, previous) in tiles where previous != element.style.image {
-            guard let icon = element.renderObject as? CALayer, icon.superlayer != nil else { continue }
+            guard let icon = loom.layer(of: element), icon.superlayer != nil else { continue }
             if element.style.image == completedIcon, loom.renderedFrame(element).intersects(visible) {
                 drawCheck(on: element, icon: icon, in: loom)
             } else if previous == completedIcon, let artwork = icon.sublayers?.first(where: { $0 is DictatorCheckArtwork }) {
@@ -338,7 +338,7 @@ enum DictatorPageMotion {
         }
         func visit(_ e: Element) {
             guard !e.style.hidden else { return }
-            if let layer = e.renderObject as? CALayer, layer.superlayer != nil, !covered(layer) {
+            if let layer = loom.layer(of: e), layer.superlayer != nil, !covered(layer) {
                 covers.append(layer)
                 out.append((layer, 1))
             }
@@ -374,17 +374,13 @@ enum DictatorPageMotion {
         layer.add(rise, forKey: "cascadeRise")
     }
 
-    static func headerIcon(of view: NSView?) -> (LoomView, Element)? {
-        guard let page = view as? DictatorLoomPageView, let icon = page.loomView.element(id: headerIconID) else { return nil }
-        return (page.loomView, icon)
-    }
-
     /// Flies the section tile from the sidebar (`source`, root coordinates) into the page header icon slot.
     /// The header icon is hidden by an opacity animation rather than its model value, so Loom re-renders
     /// can't undo it and it can't stay hidden: it expires on its own if the landing never comes.
     static func flyIcon(in root: NSView, from source: NSRect?, to page: NSView?) {
         flying?.removeAllAnimations()
-        guard let source, active(root), let (loom, icon) = headerIcon(of: page), let layer = icon.renderObject as? CALayer, layer.superlayer != nil,
+        guard let source, active(root), let loom = (page as? DictatorLoomPageView)?.loomView,
+              let icon = loom.element(id: headerIconID), let layer = loom.attachmentLayer(for: icon), layer.superlayer != nil,
               let image = DictatorLoomTheme.image(named: icon.style.image) else { return }
         let slot = root.convert(loom.absoluteFrame(icon), from: loom)
         let landed = run(in: root, image: image, from: source, to: slot) { [weak layer] in

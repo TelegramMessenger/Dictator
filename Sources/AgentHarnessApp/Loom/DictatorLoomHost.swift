@@ -74,16 +74,6 @@ extension DictatorLoomPage {
     func updateTheme() {}
 }
 
-private final class DictatorHostedMediaControl: LoomNativeControl {
-    let view: NSView
-
-    init(view: NSView) {
-        self.view = view
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-}
-
 @MainActor
 final class DictatorLoomPageView: NSView {
     let page: any DictatorLoomPage
@@ -113,7 +103,7 @@ final class DictatorLoomPageView: NSView {
             media: { [weak page] element, _ in
                 MainActor.assumeIsolated {
                     guard let page, let hosted = page.makeMedia(name: element.style.image) else { return nil }
-                    return DictatorHostedMediaControl(view: hosted)
+                    return LoomHostedControl(hosted)
                 }
             },
             trust: .app
@@ -187,8 +177,8 @@ final class DictatorLoomPageView: NSView {
         let previousResults = filtersPlugins && DictatorPageMotion.active(self) ? DictatorPageMotion.filterSnapshot(in: loomView) : nil
         var changed = false
         for (key, value) in next {
-            if lastState[key] != value || loomView.runtime.value(of: key) != value {
-                loomView.runtime.set(key, value)
+            if lastState[key] != value || loomView.value(of: key) != value {
+                loomView.set(key, value)
                 changed = true
             }
         }

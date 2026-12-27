@@ -255,7 +255,7 @@ final class SettingsAboutController: DictatorModalController {
 
     private func setCopied(_ copied: Bool) {
         guard let loomView else { return }
-        loomView.runtime.set("copied", .bool(copied))
+        loomView.set("copied", .bool(copied))
         loomView.updateNow()
     }
 

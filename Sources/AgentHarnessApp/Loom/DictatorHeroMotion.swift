@@ -71,7 +71,7 @@ enum DictatorHeroMotion {
 
     private static func ignite(in page: DictatorLoomPageView?) {
         guard let page, DictatorPageMotion.active(page),
-              let dot = page.loomView.element(id: "hero-status-dot"), let layer = dot.renderObject as? CALayer,
+              let layer = page.loomView.attachmentLayer(id: "hero-status-dot"),
               let parent = layer.superlayer else { return }
         layer.settingsPop(from: 0.3, stiffness: 420, damping: 13)
         let center = CGPoint(x: layer.frame.midX, y: layer.frame.midY)
@@ -82,7 +82,7 @@ enum DictatorHeroMotion {
 
     private static func anchor(in page: DictatorLoomPageView?) -> (CALayer, CGPoint)? {
         guard let page, DictatorPageMotion.active(page),
-              let hero = page.loomView.element(id: "home-hero"), let host = hero.renderObject as? CALayer,
+              let hero = page.loomView.element(id: "home-hero"), let host = page.loomView.attachmentLayer(for: hero),
               let brain = page.loomView.element(id: "home-hero-brain") else { return nil }
         let card = page.loomView.absoluteFrame(hero)
         let head = page.loomView.absoluteFrame(brain)
