@@ -116,6 +116,9 @@ final class LocalAgentEndToEndTests: LocalAgentTestCase {
             print("E2E [\(chat)] \(String(format: "%.1f", Date().timeIntervalSince(started)))s\n  > \(text)\n  < \(reply.replacingOccurrences(of: "\n", with: "\n    "))\n  tools: \(environment.recorded)")
             return reply
         case let .failure(error):
+            // A client timeout can leave the VM running this turn after XCTest
+            // has moved on. Cancel only this test's fixture conversation.
+            _ = client.cancel(chatKey: String(chat))
             XCTFail(error.text, file: file, line: line)
             return ""
         }
@@ -201,11 +204,11 @@ final class LocalAgentEndToEndTests: LocalAgentTestCase {
 
     func test10OpenCodeWritesAndRunsCode() {
         let before = openCodeRequests()
-        let script = "work/e2e/fizz-\(chat).py"
+        let script = "fizz-\(chat).py"
         let reply = ask("""
-        Use the terminal tool to run this command in your home directory:
-        opencode run 'Create ~/\(script) that prints FizzBuzz for 1..15'
-        Let OpenCode write the file. Then run python3 ~/\(script) and tell me the last line it printed.
+        Use the terminal tool to run this command inside the VM:
+        cd ~/work && opencode run 'Create \(script) that prints FizzBuzz for 1..15' && python3 \(script)
+        Let OpenCode write the file. Report the last line printed by the Python script.
         """)
         XCTAssertTrue(reply.contains("FizzBuzz"), reply)
         XCTAssertGreaterThan(openCodeRequests(), before, "opencode never called the model through the proxy")
