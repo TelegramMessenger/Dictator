@@ -878,7 +878,30 @@ public final class AppHooks {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
-    public static let tagRule = "The message marks its formatting with numbered tags like <f0>…</f0>. Keep every tag exactly once, in the same order and nesting, around the words it belongs to; never add, drop or renumber tags, and keep what is inside a tag that wraps a single emoji unchanged."
+    public static let tagRule = "Keep every numbered formatting tag exactly once, in the same order and nesting, around the words it belongs to. Edit the words inside the tags too. For example, <f2>good</f2> <f3>evening</f3> can become <f2>Good</f2> <f3>evening</f3>. Keep a single emoji inside a tag unchanged."
+
+    private static func preservesFormatting(_ text: String, original: String) -> Bool {
+        let pattern = #/</?f[0-9]+>/#.matchingSemantics(.unicodeScalar)
+        let before = original.matches(of: pattern)
+        let after = text.matches(of: pattern)
+        guard before.map(\.output) == after.map(\.output) else {
+            return false
+        }
+        // Check the contents of leaf spans. An empty span loses the formatting
+        // just as surely as dropping its tags, and a custom emoji must survive.
+        for index in before.indices.dropFirst() where before[index].output.hasPrefix("</") && !before[index - 1].output.hasPrefix("</") {
+            let source = original[before[index - 1].range.upperBound ..< before[index].range.lowerBound]
+            let result = text[after[index - 1].range.upperBound ..< after[index].range.lowerBound]
+            if !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return false
+            }
+            if source.count == 1, let first = source.unicodeScalars.first, first.properties.isEmoji,
+               !first.isASCII || source.unicodeScalars.count > 1, source != result {
+                return false
+            }
+        }
+        return true
+    }
 
     public static func hasTags(_ text: String) -> Bool {
         return text.range(of: "<f[0-9]+>", options: .regularExpression) != nil
@@ -900,6 +923,11 @@ public final class AppHooks {
         let length = originalTrimmed.count
         guard text.count <= length * 3 + 40, text.count * 3 + 6 >= length else {
             return nil
+        }
+        if originalTrimmed.contains("<") || text.contains("<") {
+            guard preservesFormatting(text, original: originalTrimmed) else {
+                return nil
+            }
         }
         return text
     }
