@@ -20,7 +20,7 @@ final class LocalAgentFileTransferTests: LocalAgentTestCase {
 
     private func bytes(_ count: Int, seed: UInt8 = 3) -> Data {
         var data = Data(count: count)
-        data.withUnsafeMutableBytes { raw in
+        data.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in
             for index in 0 ..< count {
                 raw[index] = UInt8(truncatingIfNeeded: index &* 13 &+ Int(seed))
             }

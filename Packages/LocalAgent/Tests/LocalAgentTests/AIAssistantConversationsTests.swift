@@ -1,6 +1,7 @@
 import XCTest
 import ImageDecodeXPC
 import ImageDecodeServer
+import PlatformServices
 @testable import LocalAgent
 
 final class AIAssistantConversationsTests: LocalAgentTestCase {
@@ -24,17 +25,8 @@ final class AIAssistantConversationsTests: LocalAgentTestCase {
     }
 
     private func prepareImage(_ file: AIAssistantRecord.IncomingFile) throws -> AIAssistantRecord.IncomingFile {
-        let service = ImageDecodeService()
-        service.requiresSandbox = false
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        defer {
-            service.invalidateAll()
-            listener.invalidate()
-        }
-        let endpoint = listener.endpoint
-        let client = ImageDecodeClient { NSXPCConnection(listenerEndpoint: endpoint) }
+        let service = ImageDecodeService.headless()
+        let client = ImageDecodeClient { service }
         return try prepareImage(file, client: client)
     }
 
@@ -112,7 +104,8 @@ final class AIAssistantConversationsTests: LocalAgentTestCase {
     func testUnavailableImageServiceDoesNotDecodeInTheCaller() throws {
         let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEklEQVR4nGP4z8DAwMDAAAQYAAkAAf8BBQ0DAAAAAElFTkSuQmCC")!
         let incoming = AIAssistantRecord.IncomingFile(name: "dog.png", mimeType: "image/png", data: png)
-        let prepared = try prepareImage(incoming, client: ImageDecodeClient { nil })
+        let unavailable = IsolatedTransport(helper: .imageDecode, backend: HeadlessIsolatedHelpers())
+        let prepared = try prepareImage(incoming, client: ImageDecodeClient { unavailable })
         XCTAssertFalse(prepared.needsImageMetadata)
         XCTAssertNil(prepared.pixelSize)
         let history = AIAssistantHistory(directory: directory)
