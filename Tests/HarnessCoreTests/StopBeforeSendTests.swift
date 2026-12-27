@@ -28,7 +28,9 @@ final class StopBeforeSendTests: XCTestCase {
             holder = Result { try link.message(chat: "7", text: "goal step", onDelta: { _ in }) }
             holderDone.signal()
         }.start()
-        XCTAssertTrue(waitFor { link.isRunning(chat: "7") })
+        // isRunning becomes true as soon as the socket opens. Wait until the
+        // fake has recorded the first turn before queuing the second one.
+        XCTAssertTrue(waitFor { hermes.requests.contains { $0.path == "/v1/chat/completions" } })
         Thread {
             user = Result { try link.message(chat: "7", text: "what's the weather", onQueued: { _ in queued.signal() }) }
             queuedDone.signal()
