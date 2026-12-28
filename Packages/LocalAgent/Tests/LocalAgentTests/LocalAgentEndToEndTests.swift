@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import LocalAgent
 
@@ -204,13 +205,33 @@ final class LocalAgentEndToEndTests: LocalAgentTestCase {
 
     func test10OpenCodeWritesAndRunsCode() {
         let before = openCodeRequests()
-        let script = "fizz-\(chat).py"
+        let writes = journalCount("write_file")
+        let directory = "~/work/fizz-\(chat)"
         let reply = ask("""
-        Use the terminal tool to run this command inside the VM:
-        cd ~/work && opencode run 'Create \(script) that prints FizzBuzz for 1..15' && python3 \(script)
-        Let OpenCode write the file. Report the last line printed by the Python script.
+        Use only the terminal tool in the VM. Run the following in one shell, exactly as written.
+        Only OpenCode may create the Python file. Do not retry or write the file yourself.
+        mkdir \(directory) && cd \(directory) || exit 1
+        timeout -k 3s 140s opencode run --format json 'Use the write tool to create fizz.py in this directory. Print FizzBuzz for 1..15, one result per line.' > run.json || test -s fizz.py
+        python3 -c '
+        import json, pathlib
+        script = pathlib.Path("fizz.py").resolve()
+        for event in map(json.loads, open("run.json")):
+            part = event.get("part", {})
+            state = part.get("state", {})
+            if part.get("tool") == "write" and state.get("status") == "completed":
+                if pathlib.Path(state["input"]["filePath"]).resolve() == script:
+                    break
+        else:
+            raise SystemExit("OpenCode did not write the script")
+        ' && python3 fizz.py > output.txt && tail -1 output.txt && sha256sum output.txt | cut -c1-12
+        Report both lines verbatim. If they are missing, report failure.
         """)
+        // The proxy can be reached even if OpenCode hangs and Hermes writes the file itself.
+        XCTAssertEqual(journalCount("write_file"), writes, "Hermes used its own file writer")
         XCTAssertTrue(reply.contains("FizzBuzz"), reply)
+        let expected = "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n"
+        let digest = SHA256.hash(data: Data(expected.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        XCTAssertTrue(reply.contains(digest), reply)
         XCTAssertGreaterThan(openCodeRequests(), before, "opencode never called the model through the proxy")
     }
 
