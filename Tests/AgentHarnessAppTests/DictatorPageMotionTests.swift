@@ -28,9 +28,9 @@ final class DictatorPageMotionTests: XCTestCase {
         let loom = view.loomView
         let content = try XCTUnwrap(loom.element(id: DictatorPageMotion.contentID))
         XCTAssertGreaterThan(content.layoutChildren.count, 2)
-        let (_, icon) = try XCTUnwrap(DictatorPageMotion.headerIcon(of: view))
+        let icon = try XCTUnwrap(loom.element(id: DictatorPageMotion.headerIconID))
         XCTAssertEqual(icon.style.image, "icon:key.fill:amber")
-        XCTAssertNotNil(icon.renderObject as? CALayer)
+        XCTAssertNotNil(loom.attachmentLayer(for: icon))
         XCTAssertNotNil(DictatorLoomTheme.image(named: icon.style.image))
         XCTAssertEqual(loom.absoluteFrame(icon).size, NSMakeSize(28, 28))
     }
@@ -72,10 +72,10 @@ final class DictatorPageMotionTests: XCTestCase {
         let bar = try XCTUnwrap(view.subviews.compactMap { $0 as? DictatorTitleLift }.first)
         XCTAssertFalse(bar.isHidden)
         let titleLoom = try XCTUnwrap(bar.subviews.first as? LoomView)
-        XCTAssertEqual(titleLoom.layer?.sublayers?.first?.backgroundColor?.alpha, 0)
+        XCTAssertEqual(titleLoom.layer?.sublayers?.first?.backgroundColor?.alpha ?? 0, 0)
         let button = try XCTUnwrap(titleLoom.element(id: "title-bar-button"))
         XCTAssertEqual(titleLoom.runtime.value(of: "title"), .string(L10n.tr("homePage.plugins")))
-        XCTAssertNotNil(titleLoom.element(id: "title-bar-large")?.renderObject as? CALayer)
+        XCTAssertNotNil(titleLoom.placement(id: "title-bar-large"))
         titleLoom.runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button)
         bar.refresh()
         XCTAssertEqual(view.loomView.scrollElement(id: DictatorTitleLift.scrollID)?.scrollOffset.y, 0)
@@ -91,8 +91,8 @@ final class DictatorPageMotionTests: XCTestCase {
         XCTAssertFalse(DictatorPageMotion.cascade(view, from: 14))
         DictatorPageMotion.flyIcon(in: root, from: NSMakeRect(10, 10, 26, 26), to: view)
         XCTAssertTrue(root.layer?.sublayers?.allSatisfy { $0.delegate is NSView } ?? true)
-        let (_, icon) = try XCTUnwrap(DictatorPageMotion.headerIcon(of: view))
-        XCTAssertNil((icon.renderObject as? CALayer)?.animationKeys())
+        let icon = try XCTUnwrap(view.loomView.element(id: DictatorPageMotion.headerIconID))
+        XCTAssertNil(view.loomView.attachmentLayer(for: icon)?.animationKeys())
     }
 
     func testCheckmarkDrawStaysOnTheExistingIconAndDoesNotReplayForInsertedRows() throws {
@@ -113,21 +113,21 @@ final class DictatorPageMotionTests: XCTestCase {
         defer { window.contentView = nil }
         loom.updateNow()
         let action = try XCTUnwrap(loom.element(id: "action"))
-        let tile = try XCTUnwrap(action.renderObject as? CALayer)
+        let tile = try XCTUnwrap(loom.attachmentLayer(for: action))
 
         DictatorPageMotion.updateCheckmarks(in: loom, animated: true) {
             loom.runtime.set("completed", .bool(true))
             loom.runtime.set("showHistory", .bool(true))
             loom.updateNow()
         }
-        XCTAssertTrue(action.renderObject === tile)
+        XCTAssertTrue(loom.attachmentLayer(for: action) === tile)
         let artwork = try XCTUnwrap(tile.sublayers?.first { $0.mask is CAShapeLayer })
         XCTAssertTrue(artwork.superlayer === tile)
         XCTAssertEqual(artwork.frame, tile.bounds)
         let draw = try XCTUnwrap(artwork.mask?.animation(forKey: "draw") as? CABasicAnimation)
         XCTAssertEqual(draw.keyPath, "strokeEnd")
         XCTAssertEqual(draw.duration, 0.42, accuracy: 0.001)
-        let history = try XCTUnwrap(loom.element(id: "history")?.renderObject as? CALayer)
+        let history = try XCTUnwrap(loom.attachmentLayer(id: "history"))
         XCTAssertNil(history.animation(forKey: "settings-check-blank"))
 
         DictatorPageMotion.updateCheckmarks(in: loom, animated: true) {
@@ -210,8 +210,14 @@ final class DictatorPageMotionTests: XCTestCase {
         }
     }
 
-    func testHostedViewsWithoutLoomHaveNoHeaderIcon() {
-        XCTAssertNil(DictatorPageMotion.headerIcon(of: NSView()))
-        XCTAssertNil(DictatorPageMotion.headerIcon(of: nil))
+    func testAnIconDoesNotFlyToAHostedViewWithoutLoom() {
+        let root = NSView(frame: NSMakeRect(0, 0, 900, 600))
+        root.wantsLayer = true
+        let window = NSWindow(contentRect: root.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = root
+        for page in [NSView(), nil] {
+            DictatorPageMotion.flyIcon(in: root, from: NSMakeRect(10, 10, 26, 26), to: page)
+            XCTAssertTrue(root.layer?.sublayers?.isEmpty ?? true)
+        }
     }
 }

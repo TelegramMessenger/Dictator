@@ -83,18 +83,12 @@ enum DictatorPageMotion {
             update()
             return
         }
-        let visible = loom.visibleRect
-        let tiles = loom.elements(where: { element in
-            guard element.kind == .image, element.style.image.hasPrefix("icon:"),
-                  let layer = loom.attachmentLayer(for: element), layer.superlayer != nil,
-                  layer.bounds.size == CGSize(width: SettingsTheme.iconSize, height: SettingsTheme.iconSize) else { return false }
-            return loom.renderedFrame(element).intersects(visible)
-        }, limit: .max).map { ($0, $0.style.image) }
+        let before = Dictionary(tiles(in: loom).map { (ObjectIdentifier($0), ($0, $1)) }, uniquingKeysWith: { first, _ in first })
         update()
-        for (element, previous) in tiles where previous != element.style.image {
-            guard let icon = loom.attachmentLayer(for: element), icon.superlayer != nil else { continue }
-            if element.style.image == completedIcon, loom.renderedFrame(element).intersects(visible) {
-                drawCheck(icon) { loom.attachImagePlaceholder($0, to: element, clip: LoomImageOptions()) }
+        for (icon, image) in tiles(in: loom) {
+            guard let (_, previous) = before[ObjectIdentifier(icon)], previous != image else { continue }
+            if image == completedIcon {
+                drawCheck(icon)
             } else if previous == completedIcon, let artwork = icon.sublayers?.first(where: { $0 is DictatorCheckArtwork }) {
                 icon.removeAnimation(forKey: blankCheckKey)
                 icon.removeAnimation(forKey: "pop")
@@ -103,7 +97,16 @@ enum DictatorPageMotion {
         }
     }
 
-    private static func drawCheck(_ icon: CALayer, attach: (CALayer) -> Bool) {
+    private static func tiles(in loom: LoomView) -> [(CALayer, String)] {
+        let visible = loom.visibleRect
+        return loom.elements(where: { $0.kind == .image && $0.style.image.hasPrefix("icon:") && loom.renderedFrame($0).intersects(visible) }, limit: .max).compactMap { element in
+            guard let layer = loom.attachmentLayer(for: element), layer.superlayer != nil,
+                  layer.bounds.size == CGSize(width: SettingsTheme.iconSize, height: SettingsTheme.iconSize) else { return nil }
+            return (layer, element.style.image)
+        }
+    }
+
+    private static func drawCheck(_ icon: CALayer) {
         guard let contents = icon.contents, let blank = SettingsTheme.blank(SettingsColors.mint) else { return }
         let artwork = DictatorCheckArtwork()
         artwork.frame = icon.bounds
@@ -138,17 +141,15 @@ enum DictatorPageMotion {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if attach(artwork) {
-            CATransaction.setCompletionBlock { [weak artwork] in
-                artwork?.removeFromSuperlayer()
-            }
-            icon.add(blankTile, forKey: blankCheckKey)
-            mask.add(draw, forKey: "draw")
+        icon.sublayers?.first { $0 is DictatorCheckArtwork }?.removeFromSuperlayer()
+        icon.addSublayer(artwork)
+        CATransaction.setCompletionBlock { [weak artwork] in
+            artwork?.removeFromSuperlayer()
         }
+        icon.add(blankTile, forKey: blankCheckKey)
+        mask.add(draw, forKey: "draw")
         CATransaction.commit()
-        if artwork.superlayer === icon {
-            icon.settingsPop(from: 0.7, stiffness: 360, damping: 15)
-        }
+        icon.settingsPop(from: 0.7, stiffness: 360, damping: 15)
     }
 
     static func capture(_ area: NSRect, in root: NSView) -> CGImage? {
