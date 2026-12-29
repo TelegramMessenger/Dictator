@@ -226,11 +226,11 @@ enum DictatorPageMotion {
         let shift = before.minY - frame.minY
         let visible = view.convert(view.visibleRect, to: loom)
         var order = 0
-        for block in content.visibleChildren {
-            let rect = block.frame
+        for block in content.target.layoutChildren where !block.style.hidden {
+            let rect = loom.absoluteFrame(block)
             guard rect.intersects(visible) else { continue }
             let enters = rect.minY >= frame.maxY - 0.5
-            let layers = block.motionLayers
+            let layers = loom.motionLayers(for: block)
             if enters && !layers.isEmpty {
                 let delay = (turn.rises ? 0.1 : 0.065) + Double(min(order, 10)) * (turn.rises ? 0.03 : 0.012)
                 for (layer, sign) in layers {
@@ -264,10 +264,10 @@ enum DictatorPageMotion {
         guard let content = loom.placement(id: contentID) else { return }
         let visible = loom.visibleRect
 
-        func visit(_ element: LoomPlacement) {
-            guard element.frame.intersects(visible) else { return }
-            if previous[element.identity] == nil {
-                for (layer, _) in element.motionLayers {
+        func visit(_ element: Element) {
+            guard !element.style.hidden, loom.absoluteFrame(element).intersects(visible) else { return }
+            if previous[ObjectIdentifier(element)] == nil {
+                for (layer, _) in loom.motionLayers(for: element) {
                     let fade = CABasicAnimation(keyPath: "opacity")
                     fade.fromValue = 0
                     fade.toValue = layer.opacity
@@ -276,11 +276,11 @@ enum DictatorPageMotion {
                     layer.add(fade, forKey: "filterAppear")
                 }
             } else {
-                element.visibleChildren.forEach(visit)
+                element.layoutChildren.forEach(visit)
             }
         }
 
-        content.visibleChildren.forEach(visit)
+        content.target.layoutChildren.forEach(visit)
     }
 
     private static func spring(_ axis: String, from: CGFloat, stiffness: CGFloat, damping: CGFloat) -> CASpringAnimation {
@@ -302,15 +302,14 @@ enum DictatorPageMotion {
         guard active(view), let page = view as? DictatorLoomPageView else { return false }
         let loom = page.loomView
         var order = 0
-        if let content = loom.placement(id: contentID) {
-            for child in content.visibleChildren where child.frame.intersects(loom.bounds) {
-                let targets = child.motionLayers
-                guard !targets.isEmpty else { continue }
-                let delay = 0.05 + Double(min(order, 12)) * 0.012
-                order += 1
-                for (layer, sign) in targets {
-                    rise(layer, delay: delay, from: offset * sign)
-                }
+        let children = loom.placement(id: contentID)?.target.layoutChildren ?? []
+        for child in children where !child.style.hidden && loom.absoluteFrame(child).intersects(loom.bounds) {
+            let targets = loom.motionLayers(for: child)
+            guard !targets.isEmpty else { continue }
+            let delay = 0.05 + Double(min(order, 12)) * 0.012
+            order += 1
+            for (layer, sign) in targets {
+                rise(layer, delay: delay, from: offset * sign)
             }
         }
         if order == 0, let layer = page.layer {
