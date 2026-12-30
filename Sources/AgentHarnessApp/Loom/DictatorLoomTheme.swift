@@ -164,7 +164,7 @@ enum DictatorLoomTheme {
     }
 }
 
-private final class DictatorNativeSlider: NSSlider, LoomNativeControl {
+private final class DictatorNativeSlider: NSSlider, LoomInputReceiver {
     private let changed: (Value) -> Void
 
     var view: NSView { self }
@@ -183,8 +183,8 @@ private final class DictatorNativeSlider: NSSlider, LoomNativeControl {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let style = element.style
+    func updateInput(_ element: any LoomInputSlot, theme: LoomTheme, animated: Bool) {
+        let style = element.input
         minValue = style.minValue
         maxValue = style.maxValue
         if doubleValue != style.value { doubleValue = style.value }
@@ -361,7 +361,7 @@ final class DictatorLogScrollView: NSView {
     }
 }
 
-final class DictatorNativeTextField: NSObject, LoomSecretInput, NSTextFieldDelegate {
+final class DictatorNativeTextField: NSObject, LoomSecretInput, LoomInputReceiver, NSTextFieldDelegate {
     private let field: NSTextField
     private let changed: (Value) -> Void
     private var limit: Int = 0
@@ -385,8 +385,8 @@ final class DictatorNativeTextField: NSObject, LoomSecretInput, NSTextFieldDeleg
         field.delegate = self
     }
 
-    static func isMultiline(_ element: Element) -> Bool {
-        element.kind == .textField && element.style.lineLimit >= 2 && !element.style.secure
+    static func isMultiline(_ element: any LoomInputSlot) -> Bool {
+        element.isTextField && element.input.lineLimit >= 2 && !element.input.secure
     }
 
     static func insertsNewline(_ selector: Selector, modifiers: NSEvent.ModifierFlags) -> Bool {
@@ -396,8 +396,8 @@ final class DictatorNativeTextField: NSObject, LoomSecretInput, NSTextFieldDeleg
         return selector == #selector(NSResponder.insertNewline(_:)) && !modifiers.intersection([.shift, .option]).isEmpty
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        limit = element.style.limit
+    func updateInput(_ element: any LoomInputSlot, theme: LoomTheme, animated: Bool) {
+        limit = element.input.limit
         let multiline = Self.isMultiline(element)
         if multiline != isMultiline {
             isMultiline = multiline
@@ -412,16 +412,16 @@ final class DictatorNativeTextField: NSObject, LoomSecretInput, NSTextFieldDeleg
         field.textColor = NSColor(cgColor: theme.color(element.effectiveForeground, default: "text"))
         let placeholderColor = NSColor(cgColor: theme.color(nil, default: "secondary")) ?? .secondaryLabelColor
         let placeholder = NSAttributedString(
-            string: element.style.placeholder,
+            string: element.input.placeholder,
             attributes: [.font: font, .foregroundColor: placeholderColor]
         )
         if field.placeholderAttributedString != placeholder {
             field.placeholderAttributedString = placeholder
         }
-        field.isEnabled = !element.style.disabled
-        field.setAccessibilityLabel(element.style.accessibilityLabel.isEmpty ? element.style.placeholder : element.style.accessibilityLabel)
-        guard element.style.secretField.isEmpty else { return }
-        let incoming = element.style.text
+        field.isEnabled = !element.input.disabled
+        field.setAccessibilityLabel(element.input.accessibilityLabel.isEmpty ? element.input.placeholder : element.input.accessibilityLabel)
+        guard element.input.secretField.isEmpty else { return }
+        let incoming = element.input.text
         if incoming == lastEmittedText {
             lastEmittedText = nil
             return

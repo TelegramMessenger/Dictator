@@ -86,7 +86,7 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     private func loadProfilePhotos() -> [TelegramPeerPhoto]? {
-        return wait(context.engine.peers.requestPeerPhotos(peerId: context.peerId) |> take(1), timeout: 20)
+        return wait(context.engine.peers.requestPeerPhotos(peerId: context.peerId) |> map(Optional.init) |> `catch` { _ in .single(nil) } |> take(1), timeout: 20) ?? nil
     }
 
     func profilePhotos() -> [LocalAgentProfilePhoto]? {
