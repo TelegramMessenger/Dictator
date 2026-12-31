@@ -104,6 +104,38 @@ final class LongLivedThreadTests: XCTestCase {
 }
 
 final class SocketResilienceTests: XCTestCase {
+    func testAnIdleListenerDoesNotKeepTheServerAliveAfterARequest() throws {
+        let socket = URL(fileURLWithPath: "/tmp/client-\(UUID().uuidString).sock")
+        var server: ClientServer? = ClientServer(socketURL: socket, hooks: ClientHooks(link: { nil }), journal: Journal(url: nil))
+        addTeardownBlock { [weak server] in server?.stop() }
+        server?.peerRefusal = { _, _, _ in nil }
+        try server?.start()
+        let response = try UnixSocketClient.request(socket: socket.path, method: "GET", path: "/v1/status", json: nil, timeout: 5)
+        XCTAssertEqual(response.status, 200)
+        let released = XCTNSPredicateExpectation(predicate: NSPredicate { [weak server] _, _ in
+            server == nil && !FileManager.default.fileExists(atPath: socket.path)
+        }, object: nil)
+        server = nil
+        wait(for: [released], timeout: 2)
+    }
+
+    func testStoppingAnOldServerLeavesItsReplacementReachable() throws {
+        for stopBeforeRebinding in [true, false] {
+            let socket = URL(fileURLWithPath: "/tmp/client-\(UUID().uuidString).sock")
+            let first = ClientServer(socketURL: socket, hooks: ClientHooks(link: { nil }), journal: Journal(url: nil))
+            try first.start()
+            if stopBeforeRebinding { first.stop() }
+
+            let next = ClientServer(socketURL: socket, hooks: ClientHooks(link: { nil }), journal: Journal(url: nil))
+            next.peerRefusal = { _, _, _ in nil }
+            try next.start()
+            defer { next.stop() }
+            first.stop()
+            let response = try UnixSocketClient.request(socket: socket.path, method: "GET", path: "/v1/status", json: nil, timeout: 5)
+            XCTAssertEqual(response.status, 200)
+        }
+    }
+
     func testTheClientSocketKeepsListeningThroughTransientErrorsAndStopsWhenClosed() {
         for code in [EINTR, ECONNABORTED, EMFILE, ENFILE, ENOBUFS] {
             XCTAssertTrue(ClientServer.acceptKeepsListening(code), "errno \(code)")
