@@ -28,7 +28,8 @@ final class DictatorPageMotionTests: XCTestCase {
         let loom = view.loomView
         let content = try XCTUnwrap(loom.element(id: DictatorPageMotion.contentID))
         XCTAssertGreaterThan(content.layoutChildren.count, 2)
-        let icon = try XCTUnwrap(loom.element(id: DictatorPageMotion.headerIconID))
+        let (host, icon) = try XCTUnwrap(DictatorPageMotion.headerIcon(of: view))
+        XCTAssertTrue(host === loom)
         XCTAssertEqual(icon.style.image, "icon:key.fill:amber")
         XCTAssertNotNil(loom.attachmentLayer(for: icon))
         XCTAssertNotNil(DictatorLoomTheme.image(named: icon.style.image))
@@ -91,8 +92,9 @@ final class DictatorPageMotionTests: XCTestCase {
         XCTAssertFalse(DictatorPageMotion.cascade(view, from: 14))
         DictatorPageMotion.flyIcon(in: root, from: NSMakeRect(10, 10, 26, 26), to: view)
         XCTAssertTrue(root.layer?.sublayers?.allSatisfy { $0.delegate is NSView } ?? true)
-        let icon = try XCTUnwrap(view.loomView.element(id: DictatorPageMotion.headerIconID))
-        XCTAssertNil(view.loomView.attachmentLayer(for: icon)?.animationKeys())
+        let (loom, icon) = try XCTUnwrap(DictatorPageMotion.headerIcon(of: view))
+        let layer = try XCTUnwrap(loom.attachmentLayer(for: icon))
+        XCTAssertNil(layer.animationKeys())
     }
 
     func testCheckmarkDrawStaysOnTheExistingIconAndDoesNotReplayForInsertedRows() throws {

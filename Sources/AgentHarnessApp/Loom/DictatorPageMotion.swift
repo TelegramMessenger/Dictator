@@ -340,13 +340,19 @@ enum DictatorPageMotion {
         layer.add(rise, forKey: "cascadeRise")
     }
 
+    static func headerIcon(of view: NSView?) -> (LoomView, Element)? {
+        guard let loom = (view as? DictatorLoomPageView)?.loomView,
+              let icon = loom.element(id: headerIconID) else { return nil }
+        return (loom, icon)
+    }
+
     /// Flies the section tile from the sidebar (`source`, root coordinates) into the page header icon slot.
     /// The header icon is hidden by an opacity animation rather than its model value, so Loom re-renders
     /// can't undo it and it can't stay hidden: it expires on its own if the landing never comes.
     static func flyIcon(in root: NSView, from source: NSRect?, to page: NSView?) {
         flying?.removeAllAnimations()
-        guard let source, active(root), let loom = (page as? DictatorLoomPageView)?.loomView,
-              let icon = loom.element(id: headerIconID), let layer = loom.attachmentLayer(for: icon), layer.superlayer != nil,
+        guard let source, active(root), let (loom, icon) = headerIcon(of: page),
+              let layer = loom.attachmentLayer(for: icon), layer.superlayer != nil,
               let image = DictatorLoomTheme.image(named: icon.style.image) else { return }
         let slot = root.convert(loom.absoluteFrame(icon), from: loom)
         let landed = run(in: root, image: image, from: source, to: slot) { [weak layer] in
