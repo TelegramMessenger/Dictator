@@ -446,6 +446,12 @@ final class TinyAsrTests: XCTestCase {
         XCTAssertTrue(service.contains("models.set_threads(threads);"))
     }
 
+    func testThePluginInstallsUzbekWithThePinnedCheckSum() {
+        XCTAssertEqual(HarnessPlugins.tinyasrModels.split(separator: " ").map(String.init), ["en-ru-uk", "uz"])
+        XCTAssertTrue(HarnessPlugins.tinyasr().installScript.contains("MODELS=\"en-ru-uk uz\""))
+        XCTAssertTrue(HarnessPlugins.tinyasrChecksums.contains("  models/uz.tzf.gz"))
+    }
+
     func testThePluginUnpacksTheCompressedModelsItVerified() {
         let script = HarnessPlugins.tinyasr().installScript
         XCTAssertTrue(script.contains("patterns=\"/Cargo.toml /LICENSE /src/ /models/$VAD.gz\""))
