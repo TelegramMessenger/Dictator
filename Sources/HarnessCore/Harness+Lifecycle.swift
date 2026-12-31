@@ -799,6 +799,7 @@ extension Harness {
                 self.currentProxy = nil
                 self.stateLock.unlock()
                 stopped?.chatGPTSockets.closeAll()
+                let failure = machine?.stopFailure
                 self.machine = nil
                 if error == nil, machine?.wasForced == false {
                     try? FileManager.default.removeItem(at: self.paths.runningMarker)
@@ -806,9 +807,9 @@ extension Harness {
                 if machine?.neverStarted == true {
                     restoreMarker?()
                 }
-                let after = Harness.phaseAfterStop(error: error, failure: machine?.stopFailure, idle: self.idlePhase)
+                let after = Harness.phaseAfterStop(error: error, failure: failure, idle: self.idlePhase)
                 self.setPhase(after.phase, after.detail)
-                completion(error.map { .failure($0) } ?? .success(()))
+                completion(self.runResultAfterStop(error: error, failure: failure))
             }
             installSignalHandlers()
             journal.log("run", "model \(config.model) via \(config.llmBaseURL); Ctrl-C stops the VM")
@@ -859,7 +860,10 @@ extension Harness {
                     journal.log("agent", "the agent's gateway stays off after the integrity check; the VM keeps its disk and keeps running; Rebuild VM starts it from a clean disk")
                     self.setPhase(.failed, CoreL10n.tr("agentUpdate.gateway.blocked"))
                 } else {
-                    self.bootTimedOut(machine)
+                    DispatchQueue.main.async {
+                        guard self.machine === machine else { return }
+                        self.bootTimedOut(machine)
+                    }
                 }
             }
         } catch {
@@ -1134,21 +1138,27 @@ extension Harness {
     }
 
     func bootTimedOut(_ machine: HarnessVirtualMachine) {
+        guard !machine.stopRequested else { return }
         stateLock.lock()
         bootTimeouts += 1
         let count = bootTimeouts
         stateLock.unlock()
-        guard count <= Harness.bootTimeoutRestarts else {
+        let restart = onUnresponsive
+        guard let restart, count <= Harness.bootTimeoutRestarts else {
             stateLock.lock()
             bootTimeouts = 0
             stateLock.unlock()
-            journal.log("agent", "the agent did not answer /health within 3 minutes for the \(count)th time in a row; giving up and stopping its VM until it is started again")
-            let reason = CoreL10n.tr("storage.the.agent.didn.t.start.after.restarts.see.the", CoreL10n.argument(count - 1))
-            setPhase(.failed, reason)
-            DispatchQueue.main.async {
-                machine.stopFailure = reason
-                machine.stop(graceful: false)
+            let reason: String
+            if restart == nil {
+                reason = "The agent did not answer /health within 3 minutes."
+                journal.log("agent", reason)
+            } else {
+                journal.log("agent", "the agent did not answer /health within 3 minutes for the \(count)th time in a row; giving up and stopping its VM until it is started again")
+                reason = CoreL10n.tr("storage.the.agent.didn.t.start.after.restarts.see.the", CoreL10n.argument(count - 1))
             }
+            machine.stopFailure = reason
+            setPhase(.failed, reason)
+            machine.stop(graceful: false)
             return
         }
         journal.log("agent", "the agent did not answer /health within 3 minutes; restarting the VM (\(count) of \(Harness.bootTimeoutRestarts)); see the guest log above")
@@ -1156,7 +1166,17 @@ extension Harness {
             setPhase(.starting, CoreL10n.tr("setup.slowStart"))
         }
         machine.stop(graceful: false)
-        notify(onUnresponsive)
+        notify(restart)
+    }
+
+    func runResultAfterStop(error: Error?, failure: String?) -> Result<Void, Error> {
+        if let error { return .failure(error) }
+        // The app owns restart policy. A standalone run has no controller to
+        // handle a failed boot after Virtualization reports a successful stop.
+        if onUnresponsive == nil, let failure {
+            return .failure(HarnessFailure(failure))
+        }
+        return .success(())
     }
 
     static func phaseAfterStop(error: Error?, failure: String?, idle: HarnessPhase) -> (phase: HarnessPhase, detail: String) {

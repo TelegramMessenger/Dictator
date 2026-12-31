@@ -497,6 +497,30 @@ final class PairingTests: XCTestCase {
         XCTAssertNil(harness.phaseProgress, "a new setup starts over")
     }
 
+    func testBootTimeoutWithoutARestartHandlerIsAFailure() {
+        let proxy = ProxyServer(config: .default, llmKey: nil, agentAPIKey: "k", journal: Journal(url: nil), usageURL: nil)
+        let machine = HarnessVirtualMachine(paths: harness.paths, config: .default, mode: .run, proxy: proxy, journal: Journal(url: nil))
+        harness.setPhase(.starting, "Booting")
+        XCTAssertNil(harness.onUnresponsive)
+        harness.bootTimedOut(machine)
+
+        XCTAssertEqual(harness.phase, .failed)
+        XCTAssertNotNil(machine.stopFailure)
+        XCTAssertEqual(Harness.phaseAfterStop(error: nil, failure: machine.stopFailure, idle: .stopped).phase, .failed)
+        XCTAssertThrowsError(try harness.runResultAfterStop(error: nil, failure: machine.stopFailure).get())
+        XCTAssertNoThrow(try harness.runResultAfterStop(error: nil, failure: nil).get())
+        XCTAssertThrowsError(try harness.runResultAfterStop(error: HarnessFailure("crashed"), failure: nil).get())
+    }
+
+    func testBootTimeoutDoesNotOverrideARequestedStop() {
+        let proxy = ProxyServer(config: .default, llmKey: nil, agentAPIKey: "k", journal: Journal(url: nil), usageURL: nil)
+        let machine = HarnessVirtualMachine(paths: harness.paths, config: .default, mode: .run, proxy: proxy, journal: Journal(url: nil))
+        machine.stopRequested = true
+        harness.bootTimedOut(machine)
+        XCTAssertNil(machine.stopFailure)
+        XCTAssertEqual(harness.bootTimeouts, 0)
+    }
+
     func testABootThatNeverGetsReadyIsRestartedAFewTimesThenReported() {
         let proxy = ProxyServer(config: .default, llmKey: nil, agentAPIKey: "k", journal: Journal(url: nil), usageURL: nil)
         let machine = HarnessVirtualMachine(paths: harness.paths, config: .default, mode: .run, proxy: proxy, journal: Journal(url: nil))
@@ -1446,6 +1470,7 @@ final class VMServerTests: XCTestCase {
         harness.handlesSignals = false
         let proxy = ProxyServer(config: .default, llmKey: nil, agentAPIKey: "k", journal: Journal(url: nil), usageURL: nil)
         let machine = HarnessVirtualMachine(paths: harness.paths, config: .default, mode: .run, proxy: proxy, journal: Journal(url: nil))
+        harness.onUnresponsive = {}
         harness.setPhase(.starting)
         for _ in 0 ..< Harness.bootTimeoutRestarts {
             harness.bootTimedOut(machine)
@@ -1458,6 +1483,7 @@ final class VMServerTests: XCTestCase {
         XCTAssertEqual(harness.phase, .failed)
         XCTAssertNotNil(machine.stopFailure, "giving up stops the VM instead of leaving it running behind a Failed status that offers Stop")
 
+        XCTAssertNoThrow(try harness.runResultAfterStop(error: nil, failure: machine.stopFailure).get(), "the app handles the terminal phase without scheduling another boot retry")
         XCTAssertTrue(Harness.phaseAfterStop(error: nil, failure: "This Mac is out of disk space", idle: .stopped) == (.failed, "This Mac is out of disk space"), "the stop a failure asked for doesn't turn it into Stopped")
         XCTAssertTrue(Harness.phaseAfterStop(error: nil, failure: nil, idle: .stopped) == (.stopped, ""))
         XCTAssertEqual(Harness.phaseAfterStop(error: HarnessFailure("crashed"), failure: nil, idle: .stopped).phase, .failed)
