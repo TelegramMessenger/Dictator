@@ -48,6 +48,27 @@ final class AppHooksTests: XCTestCase {
         XCTAssertEqual(second.all.first?.runs, 1)
     }
 
+    func testRewritesMustPreserveTheFormattingTags() {
+        let original = "<f0>hello</f0> <f12>world</f12>"
+        let corrected = "<f0>Hello</f0> <f12>world</f12>!"
+        XCTAssertEqual(AppHooks.accept(corrected, original: original), corrected)
+        XCTAssertNil(AppHooks.accept("Hello <f12>world</f12>!", original: original))
+        XCTAssertNil(AppHooks.accept("<f0>Hello</f0> <f0>world</f0>!", original: original))
+        XCTAssertNil(AppHooks.accept("<f12>Hello</f12> <f0>world</f0>!", original: original))
+        XCTAssertNil(AppHooks.accept("<f0>Hello <f12>world</f12></f0>", original: original))
+        XCTAssertNil(AppHooks.accept("<f0>Hello</f0>", original: "hello"))
+        XCTAssertEqual(AppHooks.accept("1 < 2", original: "1<2"), "1 < 2")
+    }
+
+    func testRewritesPreserveFormattedContentAndEmoji() {
+        XCTAssertNil(AppHooks.accept("<f0> </f0>I", original: "<f0>i</f0>"))
+        XCTAssertNil(AppHooks.accept("<f0>👎</f0>", original: "<f0>👍</f0>"))
+        XCTAssertNil(AppHooks.accept("<f0>👩</f0>", original: "<f0>👩‍💻</f0>"))
+        XCTAssertNil(AppHooks.accept("x</f0>", original: "<f0>\u{301}x</f0>"))
+        let corrected = "<f0>one</f0> <f1><f2>👩‍💻</f2></f1>"
+        XCTAssertEqual(AppHooks.accept(corrected, original: "<f0>1</f0> <f1><f2>👩‍💻</f2></f1>"), corrected)
+    }
+
     func testAcceptStripsWrappersAndRejectsUnusableAnswers() {
         XCTAssertEqual(AppHooks.accept("\"I have a cat.\"", original: "i has a cat"), "I have a cat.")
         XCTAssertEqual(AppHooks.accept("«Привет, как дела?»", original: "привет как дела"), "Привет, как дела?")
