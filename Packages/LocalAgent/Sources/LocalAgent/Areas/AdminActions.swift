@@ -189,8 +189,8 @@ extension TelegramAgentEnvironment {
             }
         }
         if let signatures {
-            let done = context.engine.peers.toggleShouldChannelMessagesSignatures(peerId: channel.id, signaturesEnabled: signatures, profilesEnabled: signatures && TelegramAgentEnvironment.signsWithProfiles(channel)) |> map { true } |> then(.single(true))
-            if wait(done, timeout: 20) == nil {
+            let done = context.engine.peers.toggleShouldChannelMessagesSignatures(peerId: channel.id, signaturesEnabled: signatures, profilesEnabled: signatures && TelegramAgentEnvironment.signsWithProfiles(channel))
+            guard case .some(.none) = finish(done, timeout: 20) else {
                 return L.admin.actionsPostSignaturesChangeFailed
             }
         }

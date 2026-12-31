@@ -257,8 +257,9 @@ extension TelegramAgentEnvironment {
             return L.channelMessagesActions.channelUnavailable
         }
         let amount = stars > 0 ? StarsAmount(value: stars, nanos: 0) : nil
-        let done = context.engine.peers.updateChannelPaidMessagesStars(peerId: channel.id, stars: amount, broadcastMessagesAllowed: enabled) |> map { _ in true } |> then(.single(true))
-        return wait(done, timeout: 15) == nil ? L.channelMessagesActions.settingSaveFailed : nil
+        let done = context.engine.peers.updateChannelPaidMessagesStars(peerId: channel.id, stars: amount, broadcastMessagesAllowed: enabled)
+        guard case .some(.none) = finish(done, timeout: 15) else { return L.channelMessagesActions.settingSaveFailed }
+        return nil
     }
 
     func suggestedPosts(_ chat: LocalAgentChat, limit: Int) -> [LocalAgentSuggestedPost]? {

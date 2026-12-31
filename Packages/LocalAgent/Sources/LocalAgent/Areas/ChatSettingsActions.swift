@@ -369,7 +369,7 @@ extension TelegramAgentEnvironment {
         case "join_requests":
             return outcomeOf(peers.toggleChannelJoinRequest(peerId: peerId, enabled: flag), failed: L.chatSettings.actionsPublicGroupUsernameRequired)
         case "anti_spam":
-            return wait(peers.toggleAntiSpamProtection(peerId: peerId, enabled: flag) |> take(1), timeout: 15) == nil ? L.chatSettings.actionsTimedOut : nil
+            return outcomeOf(peers.toggleAntiSpamProtection(peerId: peerId, enabled: flag), failed: L.chatSettings.actionsChangeFailed)
         case "reactions":
             let allowed: PeerAllowedReactions
             if let list = value as? [String] {

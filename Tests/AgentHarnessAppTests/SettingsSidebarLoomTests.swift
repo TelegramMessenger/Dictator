@@ -500,6 +500,12 @@ final class SettingsSidebarLoomTests: XCTestCase {
 
     func testSettingsSidebarSelectionPillOverlaysSelectedRow() throws {
         let view = SettingsSidebarLoomView(frame: NSMakeRect(0, 0, SettingsSidebarLoomView.width, 640))
+        let host = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        defer { host.close() }
+        host.contentView = view
+        var clicked: [Section] = []
+        view.onSelectSection = { clicked.append($0) }
         view.update(sidebarState(selected: .overview, badges: [.model: 2]))
         view.layoutSubtreeIfNeeded()
         view.loomView.updateNow()
@@ -516,8 +522,15 @@ final class SettingsSidebarLoomTests: XCTestCase {
             XCTAssertEqual(try renderedFrame("sidebar-selection-content", in: view).origin,
                            try renderedFrame("sidebar-rows", in: view).origin, line: line)
             // Clicks over the pill reach the row below.
-            let target = view.loomView.developerTapTarget(at: CGPoint(x: pill.midX, y: pill.midY))
-            XCTAssertEqual(target?.style.id, "sidebar-section-\(section.rawValue)", line: line)
+            clicked = []
+            let point = view.loomView.convert(CGPoint(x: pill.midX, y: pill.midY), to: nil)
+            let hit = try XCTUnwrap(view.hitTest(view.superview?.convert(point, from: nil) ?? point), line: line)
+            for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                    windowNumber: host.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1), line: line)
+                if type == .leftMouseDown { hit.mouseDown(with: event) } else { hit.mouseUp(with: event) }
+            }
+            XCTAssertEqual(clicked, [section], line: line)
         }
         try assertPill(on: .overview)
 

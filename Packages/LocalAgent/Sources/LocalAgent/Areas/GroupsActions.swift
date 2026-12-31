@@ -386,8 +386,8 @@ extension TelegramAgentEnvironment {
         }
         if let deny {
             let rights = TelegramChatBannedRights(flags: TelegramAgentEnvironment.bannedFlags(deny), untilDate: Int32.max)
-            if finish(context.engine.peers.updateDefaultChannelMemberBannedRights(peerId: peerId, rights: rights), timeout: 20) == nil {
-                return "changing permissions timed out"
+            guard case .some(.none) = finish(context.engine.peers.updateDefaultChannelMemberBannedRights(peerId: peerId, rights: rights), timeout: 20) else {
+                return "changing permissions failed"
             }
         }
         if let slowModeSeconds {

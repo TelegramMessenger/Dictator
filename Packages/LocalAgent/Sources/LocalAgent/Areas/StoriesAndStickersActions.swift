@@ -437,7 +437,7 @@ extension TelegramAgentEnvironment {
 
     private func uploadStory(_ media: EngineStoryInputMedia, target: Stories.PendingTarget, caption: String, privacy: EngineStoryPrivacy, hours: Int) -> String? {
         guard let parsed = importMarkdown(caption) else { return "could not format the caption" }
-        let upload = context.engine.messages.uploadStory(target: target, media: media, mediaAreas: [], text: parsed.text, entities: parsed.entities, pin: false, privacy: privacy, isForwardingDisabled: false, period: hours * 3600, randomId: Int64.random(in: Int64.min ... Int64.max), forwardInfo: nil, folders: [], music: nil)
+        let upload = context.engine.messages.uploadStory(target: target, media: media, mediaAreas: [], text: parsed.text, entities: parsed.entities, pin: false, privacy: privacy, isForwardingDisabled: false, period: hours * 3600, randomId: Int64.random(in: Int64.min ... Int64.max), forwardInfo: nil, folders: [], music: nil, price: nil)
         return wait(upload, timeout: 20) == nil ? "Telegram didn't accept the story" : nil
     }
 

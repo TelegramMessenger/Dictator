@@ -83,6 +83,7 @@ extension TelegramAgentEnvironment {
     }
 
     func enableStealthMode() -> Bool {
-        return finish(context.engine.messages.enableStoryStealthMode(), timeout: 20) != nil
+        if case .some(.none) = finish(context.engine.messages.enableStoryStealthMode(), timeout: 20) { return true }
+        return false
     }
 }
