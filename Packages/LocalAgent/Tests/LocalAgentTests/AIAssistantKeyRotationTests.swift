@@ -471,6 +471,50 @@ final class AIAssistantKeyRotationTests: LocalAgentTestCase {
         XCTAssertEqual(try readWithCurrentOnly(late), "arrived late")
     }
 
+    func testDirectorySyncDuringRotationDoesNotBlockOtherStorageCalls() throws {
+        let file = try store("old", at: "account-1/ai-assistant/history.json")
+        let probe = directory.appendingPathComponent("account-2/ai-assistant/history.json")
+        AIAssistantEncryptedStorage.waitForMigrations()
+        var synced = false
+        AIAssistantEncryptedStorage.rotationHook = { stage in
+            guard stage == "syncing" else { return }
+            synced = true
+            let available = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                if AIAssistantEncryptedStorage.isAvailable(for: probe) {
+                    available.signal()
+                }
+            }
+            XCTAssertEqual(available.wait(timeout: .now() + 2), .success, "another account must not wait for the directory flush")
+        }
+        rotate()
+        AIAssistantEncryptedStorage.waitForMigrations()
+        XCTAssertTrue(synced)
+        XCTAssertTrue(isComplete)
+        XCTAssertEqual(try readWithCurrentOnly(file), "old")
+    }
+
+    func testRestoredFileRevokesPreviousCompletionUntilTheDirectoryIsSynced() throws {
+        let path = "account-1/ai-assistant/history.json"
+        let file = try store("first", at: path)
+        let backup = try previousBytes("restored", at: path)
+        AIAssistantEncryptedStorage.waitForMigrations()
+        rotate()
+        waitForCompletion()
+        try backup.write(to: file, options: .atomic)
+        var synced = false
+        AIAssistantEncryptedStorage.rotationHook = { stage in
+            guard stage == "syncing" else { return }
+            synced = true
+            XCTAssertFalse(self.isComplete, "the previous pass cannot cover a pending flush")
+        }
+        rotate()
+        AIAssistantEncryptedStorage.waitForMigrations()
+        XCTAssertTrue(synced)
+        XCTAssertTrue(isComplete)
+        XCTAssertEqual(try readWithCurrentOnly(file), "restored")
+    }
+
     func testResealingABigFileKeepsOtherStorageCallsFast() throws {
         let file = directory.appendingPathComponent("account-1/ai-assistant/file-big.bin")
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -490,7 +534,9 @@ final class AIAssistantKeyRotationTests: LocalAgentTestCase {
             samples += 1
             usleep(500)
         }
-        XCTAssertTrue(finished)
+        // The sampling window measures other calls, not throughput for the 96 MiB file.
+        AIAssistantEncryptedStorage.waitForMigrations()
+        XCTAssertTrue(isComplete)
         XCTAssertGreaterThan(samples, 20)
         XCTAssertLessThan(worst, 0.25)
         XCTAssertTrue(try isFormatTwo(file))

@@ -405,17 +405,24 @@ public enum AIAssistantEncryptedStorage {
             return false
         }
         rotationHook?("staged")
+        var directory: Int32 = -1
         lock.lock()
-        defer { lock.unlock() }
+        defer {
+            lock.unlock()
+            // Finish the flush before returning, without blocking storage for other accounts.
+            if directory >= 0 {
+                rotationHook?("syncing")
+                _ = fsync(directory)
+                close(directory)
+            }
+        }
         guard !locked, rotationToken(context.root) == token else { return false }
         guard stamp(path) == before else { return true }
         rotationHook?("renaming")
         guard rename(staged.path, path) == 0 else { return false }
-        let directory = Darwin.open((path as NSString).deletingLastPathComponent, O_RDONLY)
-        if directory >= 0 {
-            _ = fsync(directory)
-            close(directory)
-        }
+        // A restored file can require another pass with the same key pair.
+        completedRotations.removeValue(forKey: context.root)
+        directory = Darwin.open((path as NSString).deletingLastPathComponent, O_RDONLY)
         try? FileManager.default.setAttributes([.modificationDate: before.modificationDate], ofItemAtPath: path)
         unflushedRoots.insert(context.root)
         if let after = stamp(path) { knownFiles[context.root, default: [:]][path] = after }
