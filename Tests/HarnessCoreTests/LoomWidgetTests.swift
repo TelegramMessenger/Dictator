@@ -104,9 +104,9 @@ final class LoomWidgetTests: WidgetCompilerTestCase {
     }
 
     func testVerificationPreservesTheLocationOfACompilerWarning() throws {
-        let source = "state rows = []\nVStack { for row in rows key row { Text(row) } }"
+        let source = "state rows = []\nList { for row in rows key row { Text(row) } }.grow()"
         let warning = try XCTUnwrap(LoomWidget.compileWithWarnings(source).get().warnings.first)
-        XCTAssertGreaterThan(warning.line, 0)
+        XCTAssertEqual(warning.line, 2)
         let issue = try XCTUnwrap(LoomWidget.verify(source, state: nil, width: 0, height: 80))
         XCTAssertEqual(issue.message, "fix this warning first: " + warning.message)
         XCTAssertEqual(issue.line, warning.line)

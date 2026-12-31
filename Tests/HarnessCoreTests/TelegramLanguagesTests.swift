@@ -322,7 +322,13 @@ final class TextLanguageTests: XCTestCase {
         XCTAssertFalse(english.contains("messages"))
         let french = TextLanguage.functionWords(in: "montre-moi les messages de Anna et Ben")
         XCTAssertTrue(french.contains("les") && french.contains("et"), "\(french)")
-        XCTAssertTrue(TextLanguage.functionWords(in: "zeig mir die Nachrichten").isEmpty, "a language NaturalLanguage can't tag keeps every word")
+        let german = TextLanguage.functionWords(in: "zeig mir die Nachrichten")
+        if TextLanguage.supports(.lexicalClass, language: "de") {
+            XCTAssertTrue(german.contains("die"), "\(german)")
+            XCTAssertFalse(german.contains("nachrichten"))
+        } else {
+            XCTAssertTrue(german.isEmpty, "a language NaturalLanguage can't tag keeps every word")
+        }
     }
 
     func testLatinKeepsCaseAndWidthFoldingForPlainAndMixedText() {

@@ -2719,16 +2719,19 @@ final class TelegramBotSendGlueTests: XCTestCase {
         }
         defer { app.stop() }
         app.waitUntilConnected()
-        guard case .success = harness.sendFromTelegramBot(chat: "8589934592", text: "Sure, Thursday works for me.") else {
-            return XCTFail("the send should go through")
+        harness.broker.botOwner = { nil }
+        guard case .failure = harness.sendFromTelegramBot(chat: "8589934592", text: "unpaired") else {
+            return XCTFail("sending requires a paired owner")
         }
+        harness.broker.botOwner = { 438078 }
+        try harness.sendFromTelegramBot(chat: "8589934592", text: "Sure, Thursday works for me.").get()
         lock.lock()
         let first = taken.first
         lock.unlock()
         XCTAssertEqual(first?.action, "send_message")
         XCTAssertEqual(first?.params["chat"] as? String, "8589934592")
         XCTAssertEqual(first?.params["text"] as? String, "Sure, Thursday works for me.")
-        XCTAssertEqual(first?.params[ActionBroker.accountParameter] as? String, TelegramBotRunner.chat, "it runs on the bot chat's account like a bot turn, so Telegram applies its rules and confirmation")
+        XCTAssertEqual(first?.params[ActionBroker.accountParameter] as? String, "438078", "Telegram applies the paired owner's rules and confirmation")
         XCTAssertNil(first?.params[InjectionGuard.saidParameter], "nothing is added to the owner's own words")
         _ = harness.setLockdown(true, source: "test")
         guard case let .failure(refusal) = harness.sendFromTelegramBot(chat: "8589934592", text: "again") else {

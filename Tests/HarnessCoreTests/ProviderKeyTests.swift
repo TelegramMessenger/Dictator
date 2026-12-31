@@ -26,7 +26,7 @@ final class ProviderKeyTests: XCTestCase {
         XCTAssertEqual(probe.value(forHTTPHeaderField: "Authorization"), "Bearer not-a-real-key-0123")
         let body = try XCTUnwrap(probe.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         XCTAssertEqual(body["model"] as? String, "glm-5.3")
-        XCTAssertEqual(body["max_tokens"] as? Int, 1)
+        XCTAssertEqual(body["max_tokens"] as? Int, 16)
     }
 
     func testOllamaCloudAcceptsAWorkingKeyAndPicksTheAgentModel() throws {

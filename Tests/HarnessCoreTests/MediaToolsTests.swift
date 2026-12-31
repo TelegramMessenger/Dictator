@@ -339,7 +339,7 @@ final class MediaToolsTests: XCTestCase {
         let translateBody = try JSONSerialization.data(withJSONObject: ["text": "Good morning", "to": "de"])
         let translated = try offMain { handler.call("translate", body: translateBody) }
         if let error = translated.body["error"] as? String {
-            XCTAssertTrue(error.contains("Translation") || error.contains("translate"), error)
+            XCTAssertTrue(error.localizedCaseInsensitiveContains("translation") || error.localizedCaseInsensitiveContains("translate"), error)
         } else {
             XCTAssertFalse(((translated.body["result"] as? [String: Any])?["text"] as? String ?? "").isEmpty)
         }

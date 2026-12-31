@@ -31,7 +31,8 @@ final class AgentLinkRemoteTransportTests: XCTestCase {
         var deltas: [String] = []
         var progress: [[String: Any]] = []
         let reply = try link.message(chat: "42", text: "hi", onDelta: { deltas.append($0) }, onProgress: { progress.append($0) })
-        XCTAssertEqual(deltas, ["echo", ": ", "hi"])
+        // HistoryMarkerStream holds trailing whitespace until the next visible text.
+        XCTAssertEqual(deltas, ["echo", ":", " hi"])
         XCTAssertEqual(reply.text, "echo: hi")
         XCTAssertTrue(reply.sessionId?.hasPrefix("dictator-") == true, "Dictator names the Hermes session itself")
         XCTAssertTrue(progress.contains {

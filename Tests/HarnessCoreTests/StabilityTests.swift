@@ -344,7 +344,7 @@ final class GuestResolverTests: XCTestCase {
         ])
     }
 
-    func testResolverUsesDNSFromTheRoutedInterfaceLeaseBeforeTheGateway() throws {
+    func testResolverTriesTheSystemResolverThenTheRoutedLeaseOrGateway() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         for directory in ["net/enp0s1", "leases"] {
@@ -353,8 +353,8 @@ final class GuestResolverTests: XCTestCase {
         try Data("2\n".utf8).write(to: root.appendingPathComponent("net/enp0s1/ifindex"))
         try Data("DNS=192.0.2.99\n".utf8).write(to: root.appendingPathComponent("leases/3"))
         for (lease, expected) in [
-            ("DNS=2001:db8::53 192.0.2.53 192.0.2.54", "nameserver 192.0.2.53\nnameserver 192.0.2.54\n"),
-            ("", "nameserver 192.0.2.1\n")
+            ("DNS=2001:db8::53 192.0.2.53 192.0.2.54", "nameserver 127.0.0.153\nnameserver 192.0.2.53\nnameserver 192.0.2.54\n"),
+            ("", "nameserver 127.0.0.153\nnameserver 192.0.2.1\n")
         ] {
             try Data(lease.utf8).write(to: root.appendingPathComponent("leases/2"))
             let script = GuestGuardian.resolver
