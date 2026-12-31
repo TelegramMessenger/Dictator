@@ -87,6 +87,10 @@ def holders(inode):
 def origin(peer, local):
     uid, inode = socket_owner(peer, local)
     owners = holders(inode) if uid == HERMES else []
+    # The TCP table and /proc/*/fd are separate snapshots. Retry a missed
+    # holder scan once, only if the peer still maps to the same UID and inode.
+    if uid == HERMES and inode and not owners and socket_owner(peer, local) == (uid, inode):
+        owners = holders(inode)
     callers = [caller_window(pid) for pid in owners]
     windows = {window for window, _ in callers}
     windows.discard("")

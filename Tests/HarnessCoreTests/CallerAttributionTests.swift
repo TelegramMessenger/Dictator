@@ -273,6 +273,48 @@ with TemporaryDirectory() as root:
         addTeardownBlock { rig.link.cancel(chat: key) }
     }
 
+    func testRememberDuringABackgroundTurnRetriesAMissedSocketHolderOnlyForTheSameSocket() throws {
+        let output = try runPython("__name__ = 'test'\n" + CallerBridge.script + "\n" + #"""
+HERMES = 1000
+live_windows = lambda: []
+caller_window = lambda pid: ("", False)
+label = lambda pid: "python3"
+peer, local = ("127.0.0.1", 55000), ("127.0.0.1", 8080)
+original = (HERMES, "77")
+
+def probe(second, found):
+    global socket_owner, holders
+    sockets = iter([original, second])
+    scans = iter([[], found])
+    socket_owner = lambda peer, local: next(sockets, second)
+    holders = lambda inode: next(scans)
+    print(json.dumps(origin(peer, local)))
+
+probe(original, [10])
+probe(original, [])
+probe((HERMES, "88"), [10])
+probe((0, "77"), [10])
+probe((None, None), [10])
+"""#)
+        let origins = output.split(separator: "\n").map(String.init)
+        XCTAssertEqual(origins.count, 5)
+        let rig = Rig()
+        holdTurn("owner-chat", in: rig)
+        holdTurn("background-task-66", in: rig)
+        rig.link.noteProgress(["type": "tool", "id": "save", "tool": "mcp_memory_remember", "status": "running"], key: "owner-chat")
+        rig.proxy.tools.register("memory", FlowHandler { _, body in
+            .ok(body[InjectionGuard.sourceParameter] as? String ?? "")
+        })
+        func remember(_ origin: String) -> [String: Any] {
+            rig.post("/harness/memory/remember", body: #"{"text":"project note"}"#, origin: origin, privileged: true).json
+        }
+        let reply = remember(try XCTUnwrap(origins.first))
+        XCTAssertEqual(reply["result"] as? String, "chat", "\(reply)")
+        for origin in origins.dropFirst() {
+            XCTAssertTrue((remember(origin)["error"] as? String)?.contains("couldn't tell which conversation") == true, origin)
+        }
+    }
+
     func testAProgramThatSentItsCallAndExitedBeforeTheBridgeLookedIsNotTheOwners() {
         let rig = Rig()
         rig.ownerChat = "owner-chat"
