@@ -918,9 +918,8 @@ public final class ClientServer {
             let asked = Date()
             var firstText = true
             let toolsUsed = ChatGoalTools()
-            link.noteUserWords(chat: key, words)
             do {
-                let reply = try link.message(chat: key, text: text, memoryText: ownText, remember: agentChat == nil && !evaluating, record: object["record"] as? Bool ?? true, history: ChatTurn.list(object["history"]), lane: lane, temporary: temporary, continuing: continuing, onDelta: { delta in
+                let reply = try link.message(chat: key, text: text, memoryText: ownText, userWords: words, remember: agentChat == nil && !evaluating, record: object["record"] as? Bool ?? true, history: ChatTurn.list(object["history"]), lane: lane, temporary: temporary, continuing: continuing, onDelta: { delta in
                     if firstText {
                         firstText = false
                         self.journal.log("client", "chat \(chat): first text after \(String(format: "%.1f", Date().timeIntervalSince(asked)))s")
@@ -1008,9 +1007,8 @@ public final class ClientServer {
             }
             return
         }
-        link.noteUserWords(chat: agentChat ?? chat, words)
         do {
-            let reply = try link.message(chat: agentChat ?? chat, text: text, memoryText: ownText, remember: agentChat == nil, record: object["record"] as? Bool ?? true, history: ChatTurn.list(object["history"]), lane: lane, temporary: temporary, continuing: continuing)
+            let reply = try link.message(chat: agentChat ?? chat, text: text, memoryText: ownText, userWords: words, remember: agentChat == nil, record: object["record"] as? Bool ?? true, history: ChatTurn.list(object["history"]), lane: lane, temporary: temporary, continuing: continuing)
             var body: [String: Any] = ["reply": CoreL10n.diagnostic(LLMProviders.explain(reply.text, provider: LLMProviders.provider(id: hooks.modelInfo()["provider"] as? String ?? "")))]
             if let transcript {
                 body["transcript"] = transcript

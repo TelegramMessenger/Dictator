@@ -934,6 +934,53 @@ print("ok")
         XCTAssertNotEqual(try run(checks[1]), 0)
     }
 
+    func testQueuedOwnerRetryGetsANewBackgroundTaskQuestion() throws {
+        for firstAnswer in [nil, false] as [Bool?] {
+            let hermes = FakeHermes()
+            let journal = Journal(url: nil)
+            let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: journal, connect: hermes.connect)
+            XCTAssertTrue(link.waitUntilReady(timeout: 5))
+            let server = ClientServer(socketURL: URL(fileURLWithPath: "/tmp/unused.sock"), link: link, model: "m", journal: journal)
+            let guardian = InjectionGuard()
+            guardian.noteOutside("42", privateData: true, because: "test")
+            link.onUserText = { guardian.noteUser($0, text: $1) }
+            var asked = 0
+            guardian.ask = { _ in
+                asked += 1
+                return asked == 1 ? firstAnswer : true
+            }
+            func startTask() -> ToolReply? {
+                guardian.check(session: "42", chat: "42", service: "tasks", tool: "start_background_task", body: Data(#"{"prompt":"check the report"}"#.utf8))
+            }
+
+            let running = DispatchSemaphore(value: 0)
+            let queued = DispatchSemaphore(value: 0)
+            hermes.answer = { text, _ in
+                if text.contains("previous turn") {
+                    running.signal()
+                    XCTAssertEqual(queued.wait(timeout: .now() + 5), .success)
+                    XCTAssertNotNil(startTask())
+                    XCTAssertNotNil(startTask(), "An automatic retry in the same turn stays blocked")
+                    XCTAssertEqual(asked, 1)
+                } else {
+                    XCTAssertNil(startTask(), "The owner's queued request should get a fresh question")
+                }
+                return "done"
+            }
+            Thread { _ = try? link.message(chat: "42", text: "previous turn") }.start()
+            XCTAssertEqual(running.wait(timeout: .now() + 5), .success)
+            var stream = Data()
+            _ = try server.localRequest(method: "POST", path: "/v1/message", json: ["chat": "42", "text": "try again", "stream": true], timeout: 10) { chunk in
+                stream.append(chunk)
+                if TelegramBotTurn.lines(stream).contains(where: { $0["queued"] as? Bool == true }) {
+                    queued.signal()
+                }
+            }
+            XCTAssertTrue(TelegramBotTurn.lines(stream).contains { $0["reply"] as? String == "done" })
+            XCTAssertEqual(asked, 2)
+        }
+    }
+
     func testAnUnansweredQuestionSilencesTheRestOfTheTurnUntilTheOwnerWritesAgain() {
         let guardian = InjectionGuard()
         var asked = 0
