@@ -461,6 +461,31 @@ final class DesignLaneTests: XCTestCase {
         XCTAssertTrue(preserved.text.contains("8|\t\tfour"))
     }
 
+    func testRenderBudgetsForFoldMarkersAndKeptLinesNearTheEnd() {
+        let block = """
+        VStack {
+            Text("one")
+            Text("two")
+            Text("three")
+        }
+        """
+        let source = DesignSource(Array(repeating: block, count: 40).joined(separator: "\n"))
+        let rendered = source.render(budget: 300, keep: [197 ... 199])
+        XCTAssertLessThanOrEqual(rendered.text.utf8.count, 300)
+        XCTAssertTrue(rendered.text.hasPrefix("1|VStack {"))
+        XCTAssertTrue(rendered.text.contains(source.numbered(197 ... 199)))
+        XCTAssertFalse(rendered.hidden.contains { $0.overlaps(197 ... 199) })
+    }
+
+    func testRenderKeepsAShortSuffixWhenItsMarkerWouldBeLarger() {
+        let lines = [String(repeating: "a", count: 100), String(repeating: "b", count: 970), "}"]
+        let source = DesignSource(lines.joined(separator: "\n"))
+        let rendered = source.render(budget: 1_000, keep: [2 ... 2])
+        XCTAssertLessThanOrEqual(rendered.text.utf8.count, 1_000)
+        XCTAssertEqual(rendered.hidden, [1 ... 1])
+        XCTAssertTrue(rendered.text.hasSuffix(source.numbered(2 ... 3)))
+    }
+
     func testWireContextStillExpandsThroughRepeatedAdjacentRows() throws {
         let repeated = Array(repeating: "    Text(value)", count: 40)
         let lines = ["VStack {"] + repeated + ["    Text(anchor)"] + repeated + ["}"]

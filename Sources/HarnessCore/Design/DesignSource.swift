@@ -146,6 +146,9 @@ public struct DesignSource {
             }
         }
         var hidden = [Bool](repeating: false, count: lines.count)
+        func markerSize(_ range: ClosedRange<Int>) -> Int {
+            return DesignSource.marker(range).utf8.count + 1
+        }
         func size(in range: Range<Int>) -> Int {
             var total = 0
             var index = range.lowerBound
@@ -155,7 +158,7 @@ public struct DesignSource {
                     while end + 1 < range.upperBound, hidden[end + 1] {
                         end += 1
                     }
-                    total += DesignSource.marker(index ... end).utf8.count + 1
+                    total += markerSize(index ... end)
                     index = end + 1
                 } else {
                     total += sizes[index]
@@ -164,7 +167,7 @@ public struct DesignSource {
             }
             return total
         }
-        var current = sizes.reduce(0, +)
+        var current = sizes.reduce(0, +) - 1 // No newline after the last line.
         if current > budget {
             let candidates = blocks().filter { block in
                 !(block.open + 1 ..< block.close).contains { forced[$0] }
@@ -192,32 +195,43 @@ public struct DesignSource {
                 while end < lines.count, hidden[end] {
                     end += 1
                 }
-                current -= size(in: start ..< end)
+                let saved = size(in: start ..< end) - markerSize(start ... (end - 1))
+                guard saved > 0 else { continue }
                 for index in inner {
                     hidden[index] = true
                 }
-                current += DesignSource.marker(start ... (end - 1)).utf8.count + 1
+                current -= saved
             }
         }
-        if current > budget {
-            var used = 0
-            var full = false
-            for index in lines.indices {
-                if forced[index] {
-                    hidden[index] = false
-                    used += sizes[index]
-                    continue
-                }
-                if hidden[index] {
-                    continue
-                }
-                if full || used + sizes[index] + 48 > budget {
-                    full = true
-                    hidden[index] = true
-                } else {
-                    used += sizes[index]
-                }
+        // Trim a suffix at a time, stopping at kept lines. Count existing
+        // markers as part of the suffix and only fold it if that saves bytes.
+        var end = lines.count
+        while current > budget, end > 0 {
+            if forced[end - 1] {
+                end -= 1
+                continue
             }
+            var start = end
+            var removed = 0
+            var saved = 0
+            repeat {
+                start -= 1
+                if hidden[start] {
+                    let last = start
+                    while start > 0, hidden[start - 1] { start -= 1 }
+                    removed += markerSize(start ... last)
+                } else {
+                    removed += sizes[start]
+                }
+                saved = removed - markerSize(start ... (end - 1))
+            } while start > 0 && !forced[start - 1] && current - saved > budget
+            if saved > 0 {
+                for index in start ..< end {
+                    hidden[index] = true
+                }
+                current -= saved
+            }
+            end = start
         }
         var output: [String] = []
         var runs: [ClosedRange<Int>] = []
