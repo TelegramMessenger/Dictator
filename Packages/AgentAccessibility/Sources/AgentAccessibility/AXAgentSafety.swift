@@ -146,8 +146,10 @@ public enum AXAgentSafety {
     }
 
     public static func contains(_ text: String, word: String) -> Bool {
-        let text = normalized(text)
-        let word = normalized(word)
+        return containsNormalized(normalized(text), word: normalized(word))
+    }
+
+    private static func containsNormalized(_ text: String, word: String) -> Bool {
         guard !word.isEmpty, let range = text.range(of: word) else {
             return false
         }
@@ -177,7 +179,8 @@ public enum AXAgentSafety {
         guard let text, !text.isEmpty else {
             return nil
         }
-        return words.first { contains(text, word: $0) }
+        let value = normalized(text)
+        return words.first { containsNormalized(value, word: normalized($0)) }
     }
 
     public static func isExact(_ text: String?, any words: [String]) -> Bool {
@@ -221,6 +224,50 @@ public enum AXAgentSafety {
         return unreadableContext(info.classes + info.screen) == nil
     }
 
+    private struct Term {
+        let original: String
+        let value: String
+        let initial: Unicode.Scalar
+
+        init?(_ word: String) {
+            original = word
+            value = normalized(word)
+            guard let first = value.decomposedStringWithCanonicalMapping.unicodeScalars.first else { return nil }
+            initial = first
+        }
+    }
+
+    // Snapshots check every visible control against the same vocabulary.
+    private static let deniedTerms = deniedWords.compactMap(Term.init)
+    private static let askTerms = askWords.compactMap(Term.init)
+    private static let safeTerms = Set(safeLabels.map(normalized))
+
+    private struct ControlText {
+        let value: String
+        let scalars: Set<Unicode.Scalar>
+
+        init(_ text: String) {
+            value = normalized(text)
+            scalars = Set(value.decomposedStringWithCanonicalMapping.unicodeScalars)
+        }
+
+        func match(_ terms: [Term]) -> String? {
+            guard !value.isEmpty else { return nil }
+            // Canonically equivalent spellings must pass the same initial check.
+            // Keep vocabulary order and use the full boundary check for candidates.
+            for term in terms where scalars.contains(term.initial) {
+                if containsNormalized(value, word: term.value) {
+                    return term.original
+                }
+            }
+            return nil
+        }
+
+        func deniedWord(extraWords: [String]) -> String? {
+            return match(deniedTerms) ?? extraWords.first { containsNormalized(value, word: normalized($0)) }
+        }
+    }
+
     public static func classify(_ info: AXAgentElementInfo, action: AXAgentAction, actionName: String? = nil, extraWords: [String] = []) -> AXAgentVerdict {
         let context = info.classes + info.screen
         if isAgentSurface(context) {
@@ -236,16 +283,17 @@ public enum AXAgentSafety {
             return .allow
         }
         let label = info.label ?? ""
-        let words = deniedWords + extraWords
         let opensItem = info.listItem && action == .press
         let checksLabel = !opensItem && (!["row", "cell", "text", "heading", "group", "list", "table"].contains(info.role) || wordCount(label) <= 5)
-        if checksLabel, let word = matches(label, any: words) {
+        let control = checksLabel ? ControlText(label) : nil
+        if let word = control?.deniedWord(extraWords: extraWords) {
             return .deny(L.axAgent.safetySensitiveControl(label, word))
         }
-        if let name = actionName, let word = matches(name, any: words) {
+        let actionText = actionName.map(ControlText.init)
+        if let name = actionName, let word = actionText?.deniedWord(extraWords: extraWords) {
             return .deny(L.axAgent.safetySensitiveAction(name, word))
         }
-        let destructive = (checksLabel && matches(label, any: askWords) != nil) || (actionName.map { matches($0, any: askWords) != nil } ?? false)
+        let destructive = control?.match(askTerms) != nil || actionText?.match(askTerms) != nil
         if context.contains(where: { tokens(ofClass: $0).contains("privacy") }), let word = matches(label + " " + (info.value ?? ""), any: everybodyWords) {
             return .deny(L.axAgent.safetyPrivacyChangeProtected(word))
         }
@@ -265,7 +313,7 @@ public enum AXAgentSafety {
             }
             return .confirm
         case .action:
-            if let name = actionName, isExact(name, any: safeLabels) {
+            if let actionText, safeTerms.contains(actionText.value) {
                 return .allow
             }
             return .confirm
@@ -276,7 +324,7 @@ public enum AXAgentSafety {
             if ["row", "cell"].contains(info.role) || info.listItem {
                 return .allow
             }
-            if isExact(label, any: safeLabels) {
+            if safeTerms.contains(control?.value ?? normalized(label)) {
                 return .allow
             }
             return .confirm
