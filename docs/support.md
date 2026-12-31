@@ -38,6 +38,15 @@ python3 Tests/tinyasr_service_test.py /path/to/tinyasr
 # The agent must be running (app or CLI). Quit Telegram first so it doesn't pick up the test's actions.
 LOCAL_AGENT_E2E=1 swift test --filter LocalAgentEndToEndTests
 
+# Run from the repository root with a paired, ready test harness. Live hooks normally
+# require the Telegram team signature.
+# For a debug CLI signed locally with the org.telegram.agent-harness identifier,
+# use the same dedicated profile as the running CLI and pin the binary you built.
+# These tests create, run and remove hooks in that profile.
+AGENT_HARNESS_HOME=/absolute/path/to/test-profile \
+  LOCAL_AGENT_LIVE_HOOKS_CDHASH="$(codesign -dv --verbose=4 /path/to/agent-harness 2>&1 | sed -n 's/^CDHash=//p')" \
+  LOCAL_AGENT_LIVE_HOOKS=1 swift test --package-path Packages/LocalAgent --filter LocalAgentLiveHooksTests
+
 # live evaluation against your signed-in Telegram: real requests on test conversations, checked against the replies
 # and the journal (profile, a batched multi-step lookup, call history, harness and plugin control, a custom .md plugin
 # created, installed, used and removed, a widget, a widget tap answered by its handler, an automation, memory across chats)
