@@ -19,7 +19,7 @@ private final class ClosingServer {
             raw.copyBytes(from: path.utf8)
             raw[path.utf8.count] = 0
         }
-        let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
+        let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(self.fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
         XCTAssertEqual(bound, 0)
         XCTAssertEqual(Darwin.listen(fd, 8), 0)
         let fd = self.fd

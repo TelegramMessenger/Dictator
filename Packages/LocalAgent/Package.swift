@@ -20,6 +20,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../../../../packages/SharedCore"),
         .package(name: "HiddenChats", path: "../../../../packages/HiddenChats"),
         .package(name: "ImageDecodeXPC", path: "../../../../packages/ImageDecodeXPC"),
+        .package(name: "PlatformServices", path: "../../../../packages/PlatformServices"),
         .package(name: "Loom", path: "../../../../packages/Loom"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
@@ -39,7 +40,9 @@ let package = Package(
                 "LocalAgent",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/LocalAgentTests"),
     ]
