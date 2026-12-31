@@ -18,26 +18,50 @@ final class SettingsSidebarLoomTests: XCTestCase {
         try XCTUnwrap(SettingsPagesTests.states.first { $0.0 == name }?.1, "Missing preview state \(name)")
     }
 
-    private func findElement(id: String, in root: Element) -> Element? {
-        if root.style.id == id {
-            return root
-        }
-        for child in root.children {
-            if let found = findElement(id: id, in: child) {
-                return found
-            }
-        }
-        return nil
+    private func findElement(id: String, in view: SettingsSidebarLoomView) -> Element? {
+        view.loomView.element(id: id)
     }
 
-    private func findElement(id: String, in view: SettingsSidebarLoomView) -> Element? {
-        findElement(id: id, in: view.loomView.runtime.root)
+    private func show(_ view: SettingsSidebarLoomView) -> NSWindow {
+        let host = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        host.contentView = view
+        addTeardownBlock { @MainActor in host.close() }
+        return host
+    }
+
+    private func click(_ frame: NSRect, in view: SettingsSidebarLoomView, line: UInt = #line) throws {
+        let host = try XCTUnwrap(view.window, line: line)
+        let point = view.loomView.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
+        let hit = try XCTUnwrap(view.hitTest(view.superview?.convert(point, from: nil) ?? point), line: line)
+        for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: host.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1), line: line)
+            if type == .leftMouseDown { hit.mouseDown(with: event) } else { hit.mouseUp(with: event) }
+        }
+    }
+
+    private func click(_ id: String, in view: SettingsSidebarLoomView, line: UInt = #line) throws {
+        try click(renderedFrame(id, in: view), in: view, line: line)
+    }
+
+    private func promptFrame(in view: SettingsSidebarLoomView, line: UInt = #line) throws -> NSRect {
+        let field = try renderedFrame("sidebar-search", in: view)
+        let root = try XCTUnwrap(view.loomView.layer, line: line)
+        var waiting = [root], prompts: [NSRect] = []
+        while let layer = waiting.popLast() {
+            let frame = layer.convert(layer.bounds, to: root)
+            if layer.sublayers?.count == 2, frame.width < field.width, field.contains(frame) { prompts.append(frame) }
+            waiting += layer.sublayers ?? []
+        }
+        XCTAssertEqual(prompts.count, 1, line: line)
+        return try XCTUnwrap(prompts.first, line: line).offsetBy(dx: -field.minX, dy: -field.minY)
     }
 
     // MARK: - Compilation
 
     func testStatusOnlyUpdateRetainsSectionRowsAndRepairsTheRuntimeSlot() throws {
-        let view = SettingsSidebarLoomView()
+        let view = SettingsSidebarLoomView(frame: NSMakeRect(0, 0, SettingsSidebarLoomView.width, 640))
         var state = SettingsSidebarLoomView.State(
             selected: .overview,
             groups: SettingsSidebarLoomView.makeGroups(selected: .overview, badges: [.plugins: 2])
@@ -130,11 +154,12 @@ final class SettingsSidebarLoomTests: XCTestCase {
         }
         XCTAssertEqual(groupValues.count, state.groups.count)
 
-        XCTAssertNotNil(view.loomView.findTappable("sidebar-section-overview"))
-        XCTAssertNotNil(view.loomView.findTappable("sidebar-section-dictation"))
-        XCTAssertNotNil(view.loomView.findTappable("sidebar-section-model"))
-        XCTAssertNotNil(view.loomView.findTappable("sidebar-section-secrets"))
-        XCTAssertNotNil(view.loomView.findTappable("sidebar-section-updates"))
+        _ = show(view)
+        for section: Section in [.overview, .dictation, .model, .secrets, .updates] {
+            selectedSections = []
+            try click("sidebar-section-\(section.rawValue)", in: view)
+            XCTAssertEqual(selectedSections, [section])
+        }
         XCTAssertNil(findElement(id: "sidebar-no-results", in: view))
 
         XCTAssertNotNil(findElement(id: "sidebar-badge-overview", in: view))
@@ -142,8 +167,8 @@ final class SettingsSidebarLoomTests: XCTestCase {
         XCTAssertNotNil(findElement(id: "sidebar-badge-updates", in: view))
         XCTAssertNil(findElement(id: "sidebar-badge-model", in: view))
 
-        let telegramRow = try XCTUnwrap(view.loomView.findTappable("sidebar-section-telegram"))
-        view.loomView.tap(telegramRow)
+        selectedSections = []
+        try click("sidebar-section-telegram", in: view)
         XCTAssertEqual(selectedSections, [.telegram])
 
         // Updating state.selected reconciles selected flag and selected/unselected icons.
@@ -215,11 +240,11 @@ final class SettingsSidebarLoomTests: XCTestCase {
         view.layoutSubtreeIfNeeded()
         view.loomView.updateNow()
 
-        XCTAssertNil(view.loomView.findTappable("sidebar-section-overview"), "grouped sections hide while searching")
+        XCTAssertNil(findElement(id: "sidebar-section-overview", in: view), "grouped sections hide while searching")
         XCTAssertNil(findElement(id: "sidebar-no-results", in: view))
 
-        let resultRow = try XCTUnwrap(view.loomView.findTappable("sidebar-result-\(focusedResult.id)"))
-        view.loomView.tap(resultRow)
+        _ = show(view)
+        try click("sidebar-result-\(focusedResult.id)", in: view)
         XCTAssertEqual(opened.count, 1)
         XCTAssertEqual(opened.first?.0, focusedResult.section)
         XCTAssertEqual(opened.first?.1, focusedResult.focus)
@@ -227,6 +252,8 @@ final class SettingsSidebarLoomTests: XCTestCase {
         let element = try XCTUnwrap(findElement(id: "sidebar-search", in: view))
         let search = try XCTUnwrap(view.loomView.searchField(for: element))
         XCTAssertEqual(search.query, "telegram")
+        view.focusSearch()
+        XCTAssertTrue(view.window?.firstResponder === search.textInput)
         XCTAssertTrue(search.textView(search.textInput, doCommandBy: #selector(NSResponder.insertNewline(_:))))
         XCTAssertEqual(opened.count, 2)
         XCTAssertEqual(opened.last?.0, results.first?.section)
@@ -259,7 +286,7 @@ final class SettingsSidebarLoomTests: XCTestCase {
             view.loomView.runtime.value(of: "emptySearchText"),
             .string(L10n.tr("settingsWindow.no.settings.match", L10n.argument("zzzz-no-match")))
         )
-        XCTAssertNil(view.loomView.findTappable("sidebar-section-overview"))
+        XCTAssertNil(findElement(id: "sidebar-section-overview", in: view))
 
         view.loomView.onEmit?("submitSearch", [])
         XCTAssertTrue(opened.isEmpty, "submitSearch does nothing when searchResults is empty")
@@ -293,7 +320,7 @@ final class SettingsSidebarLoomTests: XCTestCase {
         view.layoutSubtreeIfNeeded()
         view.loomView.updateNow()
 
-        XCTAssertNil(view.loomView.findTappable("sidebar-status-action"))
+        XCTAssertNil(findElement(id: "sidebar-status-action", in: view))
         view.loomView.onEmit?("openStatus", [])
         XCTAssertEqual(openCount, 0, "openStatus must be ignored when statusCanOpen is false")
 
@@ -318,14 +345,13 @@ final class SettingsSidebarLoomTests: XCTestCase {
         XCTAssertNotNil(findElement(id: "sidebar-status-dot", in: view))
         XCTAssertNil(findElement(id: "sidebar-status-spinner", in: view))
 
-        let actionButton = try XCTUnwrap(view.loomView.findTappable("sidebar-status-action"))
         let actionIcon = try XCTUnwrap(findElement(id: "sidebar-status-action-icon", in: view))
         XCTAssertEqual(view.loomView.absoluteFrame(actionIcon).size, CGSize(width: 11, height: 11))
-        view.loomView.tap(actionButton)
+        _ = show(view)
+        try click("sidebar-status-action", in: view)
         XCTAssertEqual(actionCount, 1)
 
-        let openButton = try XCTUnwrap(view.loomView.findTappable("sidebar-status-open"))
-        view.loomView.tap(openButton)
+        try click(renderedFrame("sidebar-status-title", in: view), in: view)
         XCTAssertEqual(openCount, 1)
 
         let statusCard = try XCTUnwrap(findElement(id: "sidebar-status-card", in: view))
@@ -354,12 +380,12 @@ final class SettingsSidebarLoomTests: XCTestCase {
         XCTAssertEqual(view.loomView.absoluteFrame(dot).midY, view.loomView.absoluteFrame(title).midY, accuracy: 0.5)
         XCTAssertEqual(view.loomView.absoluteFrame(title).minX, statusFrame.minX + 26, accuracy: 0.5)
         XCTAssertEqual(pulse.style.keyframes?.values["scale"], [1, 2.6])
-        XCTAssertNil(view.loomView.findTappable("sidebar-status-action"))
+        XCTAssertNil(findElement(id: "sidebar-status-action", in: view))
 
         view.setFrameSize(NSSize(width: SettingsSidebarLoomView.width, height: 600))
         view.layoutSubtreeIfNeeded()
         view.loomView.updateNow()
-        XCTAssertEqual(view.loomView.absoluteFrame(statusCard), NSRect(x: 10, y: 538, width: 200, height: 52))
+        XCTAssertEqual(try view.loomView.absoluteFrame(XCTUnwrap(findElement(id: "sidebar-status-card", in: view))), NSRect(x: 10, y: 538, width: 200, height: 52))
 
         view.loomView.runtime.set("reduceStatusMotion", .bool(false))
         view.update(SettingsSidebarLoomView.State(selected: .overview, status: readyStatus))
@@ -407,17 +433,18 @@ final class SettingsSidebarLoomTests: XCTestCase {
         let element = try XCTUnwrap(findElement(id: "sidebar-search", in: view))
         let search = try XCTUnwrap(view.loomView.searchField(for: element))
         XCTAssertEqual(search.frame, NSRect(x: 10, y: 43, width: SettingsSidebarLoomView.width - 20, height: 30))
-        let prompt = try XCTUnwrap(search.layer.sublayers?.first)
-        XCTAssertEqual(prompt.frame.midX, search.bounds.midX, accuracy: 0.5)
+        XCTAssertEqual(try promptFrame(in: view).midX, search.bounds.midX, accuracy: 0.5)
 
         view.focusSearch()
         XCTAssertTrue(host.firstResponder === search.textInput)
         XCTAssertEqual(search.state, .focus)
-        XCTAssertEqual(prompt.frame.minX, 10, accuracy: 0.5)
+        view.loomView.updateNow()
+        let prompt = try promptFrame(in: view)
+        XCTAssertEqual(prompt.minX, 10, accuracy: 0.5)
         let inHost = try XCTUnwrap(search.host).convert(CGPoint.zero, from: search.textInput)
         let textOrigin = CGPoint(x: inHost.x - search.frame.minX, y: inHost.y - search.frame.minY)
         let caretX = textOrigin.x + search.textInput.textContainerOrigin.x + (search.textInput.textContainer?.lineFragmentPadding ?? 0)
-        XCTAssertEqual(caretX, prompt.frame.minX + 28, accuracy: 1)
+        XCTAssertEqual(caretX, prompt.minX + 28, accuracy: 1)
 
         var query: String?
         view.onSearchChange = { query = $0 }
@@ -427,7 +454,8 @@ final class SettingsSidebarLoomTests: XCTestCase {
         search.cancelSearch()
         XCTAssertEqual(query, "")
         XCTAssertTrue(host.makeFirstResponder(nil))
-        XCTAssertEqual(prompt.frame.midX, search.bounds.midX, accuracy: 0.5)
+        view.loomView.updateNow()
+        XCTAssertEqual(try promptFrame(in: view).midX, search.bounds.midX, accuracy: 0.5)
 
         view.updateTheme()
         XCTAssertEqual(view.loomView.backgroundToken, "clear")
@@ -500,10 +528,7 @@ final class SettingsSidebarLoomTests: XCTestCase {
 
     func testSettingsSidebarSelectionPillOverlaysSelectedRow() throws {
         let view = SettingsSidebarLoomView(frame: NSMakeRect(0, 0, SettingsSidebarLoomView.width, 640))
-        let host = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        host.isReleasedWhenClosed = false
-        defer { host.close() }
-        host.contentView = view
+        _ = show(view)
         var clicked: [Section] = []
         view.onSelectSection = { clicked.append($0) }
         view.update(sidebarState(selected: .overview, badges: [.model: 2]))
@@ -523,13 +548,7 @@ final class SettingsSidebarLoomTests: XCTestCase {
                            try renderedFrame("sidebar-rows", in: view).origin, line: line)
             // Clicks over the pill reach the row below.
             clicked = []
-            let point = view.loomView.convert(CGPoint(x: pill.midX, y: pill.midY), to: nil)
-            let hit = try XCTUnwrap(view.hitTest(view.superview?.convert(point, from: nil) ?? point), line: line)
-            for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
-                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
-                    windowNumber: host.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1), line: line)
-                if type == .leftMouseDown { hit.mouseDown(with: event) } else { hit.mouseUp(with: event) }
-            }
+            try click(pill, in: view, line: line)
             XCTAssertEqual(clicked, [section], line: line)
         }
         try assertPill(on: .overview)
@@ -584,23 +603,36 @@ final class SettingsSidebarLoomTests: XCTestCase {
         view.loomView.runtime.set("selectionY", .double(Double(modelY)))
         view.loomView.updateNow()
 
-        func springs(_ id: String) throws -> [CASpringAnimation] {
-            let layer = try XCTUnwrap(view.loomView.element(id: id)?.renderObject as? CALayer)
-            return (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CASpringAnimation }
+        func slide(_ id: String) throws -> CAKeyframeAnimation {
+            let moves = view.loomView.attachmentLayers(id: id).flatMap { layer in
+                (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CAKeyframeAnimation }
+            }.filter { $0.keyPath == "transform.translation.y" }
+            XCTAssertEqual(moves.count, 1, id)
+            return try XCTUnwrap(moves.first, id)
         }
-        let pill = try springs("sidebar-selection")
-        let content = try springs("sidebar-selection-content")
-        XCTAssertFalse(pill.isEmpty, "pill should spring to the new row")
-        XCTAssertFalse(content.isEmpty, "pill content should counter-move")
-        for spring in pill + content {
-            XCTAssertEqual(spring.stiffness, 330, accuracy: 0.01)
-            XCTAssertEqual(spring.damping, 30, accuracy: 0.01)
-            XCTAssertEqual(spring.mass, 1, accuracy: 0.01)
+        func samples(_ move: CAKeyframeAnimation) throws -> [Double] {
+            try XCTUnwrap(move.values as? [NSNumber]).map(\.doubleValue)
+        }
+        let pill = try slide("sidebar-selection"), content = try slide("sidebar-selection-content")
+        for (move, distance) in try [(pill, samples(pill)), (content, samples(content))] {
+            let times = try XCTUnwrap(move.keyTimes).map { $0.doubleValue * move.duration }
+            let first = try XCTUnwrap(distance.first), last = try XCTUnwrap(distance.last)
+            XCTAssertGreaterThan(abs(first - last), 50)
+            XCTAssertGreaterThan(times.count, 10)
+            let (stiffness, damping, mass) = (330.0, 30.0, 1.0)
+            let decay = damping / (2 * mass), turn = (stiffness / mass - decay * decay).squareRoot()
+            for (time, value) in zip(times, distance) {
+                let left = exp(-decay * time) * (cos(turn * time) + decay / turn * sin(turn * time))
+                XCTAssertEqual((value - last) / (first - last), left, accuracy: 0.01, "at \(time)")
+            }
+        }
+        for (down, up) in try zip(samples(pill), samples(content)) {
+            XCTAssertEqual(down, -up, accuracy: 0.5, "pill content should counter-move")
         }
 
         // A hover-only update keeps the slide running.
         view.loomView.runtime.set("hoveredRowID", .string("secrets"))
         view.loomView.updateNow()
-        XCTAssertFalse(try springs("sidebar-selection").isEmpty, "hover update must not cut the slide")
+        XCTAssertEqual(try samples(slide("sidebar-selection")), try samples(pill), "hover update must not cut the slide")
     }
 }
