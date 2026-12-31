@@ -85,6 +85,27 @@ final class ProxyServerTests: XCTestCase {
         UpstreamFetcher.protocolClasses = nil
     }
 
+    func testQuickCompletionSkipsUnsupportedOllamaEffort() throws {
+        StubProtocol.respond = { _ in
+            (200, ["Content-Type": "application/json"], Data(#"{"choices":[{"message":{"content":"fixed"}}]}"#.utf8))
+        }
+        var config = HarnessConfig.default
+        config.provider = "ollama"
+        config.llmBaseURL = "http://127.0.0.1:1/v1"
+        config.model = "qwen2.5:7b"
+        let local = ProxyServer(config: config, llmKey: "local", agentAPIKey: "agent", journal: Journal(url: nil), usageURL: nil)
+        XCTAssertEqual(try local.quickCompletion(system: "Fix grammar", user: "hello").get(), "fixed")
+        let plain = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubProtocol.bodies.first)) as? [String: Any])
+        XCTAssertNil(plain["reasoning_effort"])
+        XCTAssertEqual(plain["max_tokens"] as? Int, 60)
+
+        local.updateModel("gpt-oss:20b", effort: "")
+        XCTAssertEqual(try local.quickCompletion(system: "Fix grammar", user: "hello", effort: "low").get(), "fixed")
+        let thinking = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubProtocol.bodies.last)) as? [String: Any])
+        XCTAssertEqual(thinking["model"] as? String, "gpt-oss:20b")
+        XCTAssertEqual(thinking["reasoning_effort"] as? String, "low")
+    }
+
     func testLLMRequestGetsRealKeyAndPolicy() throws {
         StubProtocol.respond = { _ in (200, ["Content-Type": "text/event-stream", "Content-Encoding": "gzip"], Data("data: {\"ok\":1}\n\n".utf8)) }
         let body = "{\"model\":\"some/other\",\"max_tokens\":5000,\"stream\":true}"

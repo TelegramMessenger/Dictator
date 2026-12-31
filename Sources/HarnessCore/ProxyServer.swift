@@ -295,7 +295,7 @@ public final class ProxyServer {
         }
     }
 
-    public func quickCompletion(system: String, user: String, maxTokens: Int = 60, timeout: Int = 25, effort: String = "low", model: String? = nil, cacheKey: String? = nil, onDelta: ((String) -> Void)? = nil) -> Result<String, HarnessFailure> {
+    public func quickCompletion(system: String, user: String, maxTokens: Int = 60, timeout: Int = 25, effort: String? = nil, model: String? = nil, cacheKey: String? = nil, onDelta: ((String) -> Void)? = nil) -> Result<String, HarnessFailure> {
         var pair: [Int32] = [0, 0]
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else {
             return .failure(HarnessFailure("could not reach the model", retryable: true))
@@ -305,7 +305,14 @@ public final class ProxyServer {
         accept(fd: pair[1])
         var wait = timeval(tv_sec: timeout, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
-        var payload: [String: Any] = ["model": model ?? config.model, "stream": onDelta != nil, "max_tokens": maxTokens, "reasoning_effort": effort, "messages": [["role": "system", "content": system], ["role": "user", "content": user]]]
+        var payload: [String: Any] = ["model": model ?? config.model, "stream": onDelta != nil, "max_tokens": maxTokens, "messages": [["role": "system", "content": system], ["role": "user", "content": user]]]
+        // Ollama rejects even "low" on non-thinking models. Let the model
+        // choose its default unless the caller explicitly requests an effort.
+        if let effort {
+            payload["reasoning_effort"] = effort
+        } else if config.provider != "ollama" {
+            payload["reasoning_effort"] = "low"
+        }
         if let cacheKey {
             payload["prompt_cache_key"] = cacheKey
         }
