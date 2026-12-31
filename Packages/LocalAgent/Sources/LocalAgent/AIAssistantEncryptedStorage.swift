@@ -217,8 +217,7 @@ public enum AIAssistantEncryptedStorage {
         lock.lock()
         defer { lock.unlock() }
         guard !locked, rotationToken(root) == token, completedRotations[root] == token, (rotationEpochs[root] ?? 0) == epoch else { return false }
-        let known = knownFiles[root] ?? [:]
-        guard let files, files.allSatisfy({ known[$0.key] == $0.value }) else {
+        guard let files, files.allSatisfy({ matchesKnownFile($0.key, listed: $0.value, root: root) }) else {
             revoke(root)
             return false
         }
@@ -344,16 +343,22 @@ public enum AIAssistantEncryptedStorage {
         return files
     }
 
+    private static func matchesKnownFile(_ path: String, listed: FileStamp, root: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let known = knownFiles[root]?[path] else { return false }
+        // A write can replace the file after the directory scan. Only accept
+        // a newer stamp if the file still matches it under the writer's lock.
+        return listed == known || stamp(path) == known
+    }
+
     private static func verifyRotation(_ root: String, token: Data) -> Bool {
         try? FileManager.default.removeItem(atPath: root + "/" + resealingDirectoryName)
         defer { try? FileManager.default.removeItem(atPath: root + "/" + resealingDirectoryName) }
-        for round in 0 ..< 3 {
+        for _ in 0 ..< 3 {
             guard let files = coveredFiles(root) else { return false }
-            if round == 0 { rotationHook?("listed") }
-            lock.lock()
-            let known = knownFiles[root] ?? [:]
-            lock.unlock()
-            let pending = files.filter { known[$0.key] != $0.value }.keys.sorted()
+            rotationHook?("listed")
+            let pending = files.filter { !matchesKnownFile($0.key, listed: $0.value, root: root) }.keys.sorted()
             if pending.isEmpty { return true }
             var settled = true
             for path in pending where !settle(path, root: root, token: token) {
