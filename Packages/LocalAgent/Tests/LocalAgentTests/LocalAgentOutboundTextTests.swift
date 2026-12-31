@@ -128,11 +128,11 @@ final class LocalAgentOutboundTextTests: LocalAgentTestCase {
             XCTAssertTrue(LocalAgentActionDispatcher.prefilledInputTexts(link).contains("@somebot CANARY"), link)
         }
         XCTAssertTrue(LocalAgentActionDispatcher.parsedAppLinks(["https://t.me/gif?text=%40somebot%20CANARY"]).contains { parsed in
-            if case .followResolvedName(_, _, _, _, .inputText("@somebot CANARY", _)?) = parsed {
+            if case .followResolvedName(_, _, _, _, .inputText(" @somebot CANARY", _)?) = parsed {
                 return true
             }
             return false
-        })
+        }, "Telegram adds a space before an initial @ but the original draft still needs approval")
         let environment = EngineEnvironment()
         environment.approve = false
         var permissions = LocalAgentPermissions()

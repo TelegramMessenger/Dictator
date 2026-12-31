@@ -2753,6 +2753,21 @@ final class LocalAgentEngineActionTests: LocalAgentTestCase {
         XCTAssertNotNil(dispatcher.perform(action: "send_location", params: ["chat": "5"]).failureValue, "needs coordinates or here")
     }
 
+    func testWebUsernamesWithSecurityCommandPrefixesStillOpenProfiles() throws {
+        for link in [
+            "https://t.me/socks5?server=1.2.3.4&port=1080",
+            "https://t.me/proxyfoo?server=1.2.3.4&port=443&secret=00112233445566778899aabbccddeeff",
+            "https://t.me/confirmphonex?phone=1&hash=2",
+        ] {
+            let parsed = try XCTUnwrap(LocalAgentActionDispatcher.parsedAppLinks([link]).first)
+            guard case let .followResolvedName(_, username, _, _, _) = parsed else {
+                return XCTFail("Expected a username for \(link)")
+            }
+            XCTAssertEqual(username, URL(string: link)?.lastPathComponent)
+            XCTAssertNil(LocalAgentActionDispatcher.appLinkProblem(link), link)
+        }
+    }
+
     func testOpenInAppRefusesSecurityLinks() throws {
         for link in ["tg://settings/privacy", "tg://settings", "https://t.me/durov/5", "tg://resolve?domain=gif&start=x", "t.me/addstickers/Animals"] {
             XCTAssertNil(LocalAgentActionDispatcher.appLinkProblem(link), link)
@@ -2769,7 +2784,7 @@ final class LocalAgentEngineActionTests: LocalAgentTestCase {
             XCTAssertNil(LocalAgentActionDispatcher.appLinkProblem(link), link)
             XCTAssertNotNil(dispatcher.perform(action: "open_in_app", params: ["link": link]).failureValue, link)
         }
-        for link in ["tg://socks5?server=1.2.3.4&port=1080", "tg://loginx?code=1", "tg://login-qr?code=1", "tg://passportx?bot_id=1", "tg://setlanguagex?lang=evil", "tg://confirmphonex?phone=1&hash=2", "tg://oauth?token=abc", "https://t.me/socks5?server=1.2.3.4&port=1080", "https://t.me/proxyfoo?server=1.2.3.4&port=443&secret=00112233445566778899aabbccddeeff", "https://t.me/confirmphonex?phone=1&hash=2", "https://proxy.t.me/?server=1.2.3.4&port=443", "tg://settings/devices/terminate-sessions", "tg://settings/data/proxy", "tg://settings/data/proxy/add", "tg://ton-connect?v=2&id=abc&r=%7B%7D", "tg://resolve?domain=sendgrams&startapp=tonconnect-abc", "tg://privatepost?channel=99999999999999999999&post=1", "tg://sendgrams?to=EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c&amount=5", "HTTPS://T.ME/proxy?server=1.2.3.4&port=443"] {
+        for link in ["tg://socks5?server=1.2.3.4&port=1080", "tg://loginx?code=1", "tg://login-qr?code=1", "tg://passportx?bot_id=1", "tg://setlanguagex?lang=evil", "tg://confirmphonex?phone=1&hash=2", "tg://oauth?token=abc", "https://t.me/socks?server=1.2.3.4&port=1080", "https://t.me/proxy?server=1.2.3.4&port=443&secret=00112233445566778899aabbccddeeff", "https://t.me/confirmphone?phone=1&hash=2", "https://proxy.t.me/?server=1.2.3.4&port=443", "tg://settings/devices/terminate-sessions", "tg://settings/data/proxy", "tg://settings/data/proxy/add", "tg://ton-connect?v=2&id=abc&r=%7B%7D", "tg://resolve?domain=sendgrams&startapp=tonconnect-abc", "tg://privatepost?channel=99999999999999999999&post=1", "tg://sendgrams?to=EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c&amount=5", "HTTPS://T.ME/proxy?server=1.2.3.4&port=443"] {
             XCTAssertNotNil(LocalAgentActionDispatcher.appLinkProblem(link), link)
             XCTAssertNotNil(dispatcher.perform(action: "open_in_app", params: ["link": link]).failureValue, link)
         }

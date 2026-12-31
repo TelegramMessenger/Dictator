@@ -1926,11 +1926,22 @@ final class LocalAgentLoomTests: LocalAgentTestCase {
         }
     }
 
-    func testTheSpacingToolNamesEveryPreludeConstant() throws {
+    func testTheSpacingToolsNameEveryDocumentedDesignConstant() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let prelude = try String(contentsOf: root.appendingPathComponent("../../../packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom"), encoding: .utf8)
-        let constants = prelude.split(separator: "\n").filter { $0.hasPrefix("let ") }.compactMap { $0.dropFirst(4).split(separator: " ").first.map(String.init) }
-        XCTAssertFalse(constants.isEmpty)
+        let resources = root.appendingPathComponent("../../../packages/LoomTelegram/Sources/LoomTelegram/Resources")
+        let docs = try String(contentsOf: resources.appendingPathComponent("prelude.md"), encoding: .utf8)
+        let lines = docs.components(separatedBy: .newlines)
+        let header = try XCTUnwrap(lines.firstIndex(of: "| Constant | Value | Use |"))
+        let rows = lines.dropFirst(header + 2).prefix { $0.hasPrefix("|") }
+        let constants = try rows.map { row in
+            try XCTUnwrap(row.split(separator: "`").dropFirst().first.map(String.init), String(row))
+        }
+        let required = ["pageInset", "rowInset", "headerInset", "sectionGap", "listRowHeight", "cardCornerRadius"]
+        XCTAssertTrue(Set(constants).isSuperset(of: required), "\(constants)")
+        let prelude = try String(contentsOf: resources.appendingPathComponent("prelude.loom"), encoding: .utf8)
+        for constant in constants {
+            XCTAssertTrue(prelude.contains("let \(constant) ="), constant)
+        }
         let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("LocalAgent/Sources/LocalAgent/Resources/telegram-tools.json"))) as? [String: Any])
         let tools = try XCTUnwrap(catalog["tools"] as? [[String: Any]])
         for name in ["loom_read_components", "loom_write_components"] {
