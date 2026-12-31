@@ -112,6 +112,13 @@ public extension LocalAgentEnvironment {
         }
     }
 
+    func lookupMessages(ids: [Int32], in chat: LocalAgentChat) -> Result<[LocalAgentMessage], LocalAgentActionError> {
+        guard let messages = messages(ids: ids, in: chat) else {
+            return .failure(.failed(L.localAgent.engineActionsTheMessagesDidnTLoadTryAgain))
+        }
+        return .success(messages)
+    }
+
     func messages(ids: [Int32], in chat: LocalAgentChat) -> [LocalAgentMessage]? {
         let wanted = Set(ids)
         return messages(in: chat, limit: 100).filter { wanted.contains($0.id) }
@@ -214,8 +221,12 @@ extension LocalAgentActionDispatcher {
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageIds(params).flatMap { ids in
                     self.confirmIfNeeded(rule, self.request(L.localAgent.engineActionsReadMessages(ids.count, chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
-                        guard let messages = self.environment.messages(ids: ids, in: chat) else {
-                            return .failure(.failed(L.localAgent.engineActionsTheMessagesDidnTLoadTryAgain))
+                        let messages: [LocalAgentMessage]
+                        switch self.environment.lookupMessages(ids: ids, in: chat) {
+                        case let .failure(error):
+                            return .failure(error)
+                        case let .success(found):
+                            messages = found
                         }
                         let missing = LocalAgentActionDispatcher.missingIds(ids, found: messages)
                         if messages.isEmpty {

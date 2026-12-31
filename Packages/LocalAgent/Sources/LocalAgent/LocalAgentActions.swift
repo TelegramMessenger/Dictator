@@ -77,6 +77,7 @@ public protocol LocalAgentEnvironment: LocalAgentAppearanceEnvironment, LocalAge
     func foundMessages(_ query: String, in chat: LocalAgentChat?, filter: LocalAgentSearchFilter, limit: Int) -> Result<[(chat: LocalAgentChat, message: LocalAgentMessage)], LocalAgentActionError>
     func foundMessages(_ query: String, in chat: LocalAgentChat?, filter: LocalAgentSearchFilter, offset: Int, limit: Int, timeout: TimeInterval, visible: @escaping (LocalAgentChat) -> Bool) -> Result<LocalAgentSearchPage, LocalAgentActionError>
     func messages(ids: [Int32], in chat: LocalAgentChat) -> [LocalAgentMessage]?
+    func lookupMessages(ids: [Int32], in chat: LocalAgentChat) -> Result<[LocalAgentMessage], LocalAgentActionError>
     func messages(around id: Int32, in chat: LocalAgentChat, count: Int) -> [LocalAgentMessage]?
     func firstMessage(after timestamp: Int32, in chat: LocalAgentChat, topic: Int64?) -> Int32?
     func dayEdge(after timestamp: Int32, in chat: LocalAgentChat, topic: Int64?) -> LocalAgentDayEdge

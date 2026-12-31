@@ -143,16 +143,26 @@ extension TelegramAgentEnvironment {
         return details
     }
 
-    private func loadMessages(_ ids: [MessageId]) -> [Message]? {
-        let signal = context.engine.messages.getMessagesLoadIfNecessary(ids) |> `catch` { _ in Signal<GetMessagesResult, NoError>.single(.result([])) } |> mapToSignal { result -> Signal<[Message], NoError> in
+    static func messageLookup(_ request: Signal<GetMessagesResult, GetMessagesError>) -> Signal<Result<[Message], LocalAgentActionError>, NoError> {
+        return request |> mapToSignal { result -> Signal<Result<[Message], LocalAgentActionError>, GetMessagesError> in
             switch result {
             case .progress:
                 return .complete()
             case let .result(messages):
-                return .single(messages)
+                return .single(.success(messages))
             }
+        } |> `catch` { _ in
+            return .single(.failure(.failed(L.channelMessagesActions.chatUnavailable)))
         }
-        return wait(signal, timeout: 20)
+    }
+
+    private func lookupMessages(_ ids: [MessageId]) -> Result<[Message], LocalAgentActionError> {
+        let signal = Self.messageLookup(context.engine.messages.getMessagesLoadIfNecessary(ids))
+        return wait(signal, timeout: 20) ?? .failure(.failed(L.localAgent.engineActionsTheMessagesDidnTLoadTryAgain))
+    }
+
+    private func loadMessages(_ ids: [MessageId]) -> [Message]? {
+        return try? lookupMessages(ids).get()
     }
 
     func loadMessage(_ id: Int32, in chat: LocalAgentChat) -> Message? {
@@ -253,10 +263,16 @@ extension TelegramAgentEnvironment {
     }
 
     func messages(ids: [Int32], in chat: LocalAgentChat) -> [LocalAgentMessage]? {
+        return try? lookupMessages(ids: ids, in: chat).get()
+    }
+
+    func lookupMessages(ids: [Int32], in chat: LocalAgentChat) -> Result<[LocalAgentMessage], LocalAgentActionError> {
         guard let peerId = peerId(chat) else {
-            return nil
+            return .failure(.chatNotFound(chat.id))
         }
-        return loadMessages(ids.map { messageId($0, in: peerId) })?.sorted { $0.id < $1.id }.map { localMessage($0, chatTitle: chat.title) }
+        return lookupMessages(ids.map { messageId($0, in: peerId) }).map { messages in
+            messages.sorted { $0.id < $1.id }.map { localMessage($0, chatTitle: chat.title) }
+        }
     }
 
     func messages(around id: Int32, in chat: LocalAgentChat, count: Int) -> [LocalAgentMessage]? {
@@ -464,8 +480,18 @@ extension TelegramAgentEnvironment {
     }
 
     func downloadMedia(_ id: Int32, in chat: LocalAgentChat, maxBytes: Int) -> Result<LocalAgentFile, LocalAgentActionError> {
-        guard let message = loadMessage(id, in: chat) else {
-            return .failure(.failed(L.localAgent.engineServiceMessageNotFound))
+        guard let peerId = peerId(chat) else {
+            return .failure(.chatNotFound(chat.id))
+        }
+        let message: Message
+        switch lookupMessages([messageId(id, in: peerId)]) {
+        case let .failure(error):
+            return .failure(error)
+        case let .success(messages):
+            guard let found = messages.first else {
+                return .failure(.failed(L.localAgent.engineServiceMessageNotFound))
+            }
+            message = found
         }
         var target: (media: Media, resource: MediaResource, name: String, kind: LocalAgentFile.Kind, mime: String?, size: Int64?)?
         for media in message.media {
