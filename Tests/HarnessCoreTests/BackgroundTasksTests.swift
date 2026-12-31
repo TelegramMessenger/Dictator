@@ -906,6 +906,8 @@ final class BackgroundTasksTests: WidgetCompilerTestCase {
     }
 
     func testReviewCardShowsTheDraftWithOneTapButtons() throws {
+        // Exercise delivery with the real compiler without timing XPC startup.
+        useHeadlessWidgetCompiler()
         let hermes = FakeHermes()
         let link = AgentLink(apiKey: "k", sessions: AgentSessions(url: nil), journal: Journal(url: nil), connect: hermes.connect)
         XCTAssertTrue(link.waitUntilReady(timeout: 5))
