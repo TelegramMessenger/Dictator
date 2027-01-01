@@ -1,5 +1,4 @@
 import AppKit
-import NeuralActivityViews
 import PlatformServices
 
 final class ChatNeuralActivityView: NSView {
@@ -291,10 +290,6 @@ final class ChatNeuralActivityView: NSView {
 
     private var backingScale: CGFloat {
         return window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2
-    }
-
-    func morph(radius: CGFloat, mark: CGImage, markSize: NSSize, completion: @escaping () -> Void) {
-        surface.morph(radius: radius, mark: mark, markSize: markSize, completion: completion)
     }
 
     private func configure() {

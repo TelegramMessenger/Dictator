@@ -3,7 +3,6 @@ import Foundation
 import HarnessCore
 import LoomCore
 import LoomUI
-import NeuralActivityViews
 import Virtualization
 
 @MainActor

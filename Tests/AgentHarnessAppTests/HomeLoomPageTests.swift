@@ -1,5 +1,4 @@
 import AppKit
-import NeuralActivityViews
 import LoomCore
 import LoomUI
 import XCTest
