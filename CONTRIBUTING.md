@@ -332,7 +332,7 @@ changes Lockdown or loosens a rule; `SetupScopeTests` lists routes that must sta
 
 ## Localization
 
-Dictator ships in English, Russian, Ukrainian, Spanish, Italian and Persian. User-facing text lives in
+Dictator ships in English, Russian, Ukrainian, Spanish, Italian, Persian and Traditional Chinese. User-facing text lives in
 `Sources/AgentHarnessApp/Resources/<lang>.lproj` and `Sources/HarnessCore/Resources/<lang>.lproj`; lookups follow the
 preferred app language and fall back to English. `Packages/LocalAgent` and `Packages/AgentAccessibility` run inside Telegram, so their text
 is Telegram's: keys in Telegram's `Telegram-Mac/en.lproj/Localizable.strings`, accessors in `Strings+<Target>.swift`
@@ -349,25 +349,25 @@ package and account names such as `testing` are preserved when translating neste
 - Address the user politely in Russian and Ukrainian. Persian uses Persian punctuation and half-spaces.
 - Keep the established terms:
 
-| English | Русский | Українська | Español | Italiano | فارسی |
-|---|---|---|---|---|---|
-| agent | агент | агент | agente | agente | عامل |
-| model | модель | модель | modelo | modello | مدل |
-| dictation | диктовка | диктування | dictado | dettatura | گفتارنویسی |
-| plugin | плагин | плагін | plugin | plugin | افزونه |
-| pairing | сопряжение | сполучення | vinculación | abbinamento | جفت‌سازی |
-| confirmation | подтверждение | підтвердження | confirmación | conferma | تأیید |
-| Lockdown Mode | режим блокировки | режим блокування | modo de bloqueo | modalità di blocco | حالت قفل |
-| Full Access | полный доступ | повний доступ | acceso completo | accesso completo | دسترسی کامل |
-| Allow / Ask / Never | разрешить / спрашивать / никогда | дозволити / запитувати / ніколи | permitir / preguntar / nunca | consenti / chiedi / mai | اجازه دادن / پرسیدن / هرگز |
-| virtual machine / VM | виртуальная машина / ВМ | віртуальна машина / ВМ | máquina virtual / MV | macchina virtuale / VM | ماشین مجازی |
-| memory / deep memory | память / глубокая память | пам’ять / глибока пам’ять | memoria / memoria profunda | memoria / memoria profonda | حافظه / حافظهٔ عمیق |
-| secret | секрет | секрет | secreto | segreto | دادهٔ محرمانه |
-| background task | фоновая задача | фонове завдання | tarea en segundo plano | attività in background | کار پس‌زمینه |
-| take over | взять управление | взяти керування | tomar el control | prendi il controllo | در دست گرفتن کنترل |
-| settings | настройки | налаштування | ajustes | impostazioni | تنظیمات |
-| sign in / disconnect | войти / отключить | увійти / від’єднати | iniciar sesión / desconectar | accedi / disconnetti | ورود / قطع اتصال |
-| permission | разрешение | дозвіл | permiso | permesso | مجوز |
+| English | Русский | Українська | Español | Italiano | فارسی | 繁體中文 |
+|---|---|---|---|---|---|---|
+| agent | агент | агент | agente | agente | عامل | 助理 |
+| model | модель | модель | modelo | modello | مدل | 模型 |
+| dictation | диктовка | диктування | dictado | dettatura | گفتارنویسی | 聽寫 |
+| plugin | плагин | плагін | plugin | plugin | افزونه | 外掛模組 |
+| pairing | сопряжение | сполучення | vinculación | abbinamento | جفت‌سازی | 配對 |
+| confirmation | подтверждение | підтвердження | confirmación | conferma | تأیید | 確認 |
+| Lockdown Mode | режим блокировки | режим блокування | modo de bloqueo | modalità di blocco | حالت قفل | 封鎖模式 |
+| Full Access | полный доступ | повний доступ | acceso completo | accesso completo | دسترسی کامل | 完整存取權 |
+| Allow / Ask / Never | разрешить / спрашивать / никогда | дозволити / запитувати / ніколи | permitir / preguntar / nunca | consenti / chiedi / mai | اجازه دادن / پرسیدن / هرگز | 允許 / 詢問 / 永不 |
+| virtual machine / VM | виртуальная машина / ВМ | віртуальна машина / ВМ | máquina virtual / MV | macchina virtuale / VM | ماشین مجازی | 虛擬機器 |
+| memory / deep memory | память / глубокая память | пам’ять / глибока пам’ять | memoria / memoria profunda | memoria / memoria profonda | حافظه / حافظهٔ عمیق | 記憶 / 深度記憶 |
+| secret | секрет | секрет | secreto | segreto | دادهٔ محرمانه | 機密資料 |
+| background task | фоновая задача | фонове завдання | tarea en segundo plano | attività in background | کار پس‌زمینه | 背景任務 |
+| take over | взять управление | взяти керування | tomar el control | prendi il controllo | در دست گرفتن کنترل | 接管 |
+| settings | настройки | налаштування | ajustes | impostazioni | تنظیمات | 設定 |
+| sign in / disconnect | войти / отключить | увійти / від’єднати | iniciar sesión / desconectar | accedi / disconnetti | ورود / قطع اتصال | 登入 / 中斷連線 |
+| permission | разрешение | дозвіл | permiso | permesso | مجوز | 權限 |
 
 ## Tests
 

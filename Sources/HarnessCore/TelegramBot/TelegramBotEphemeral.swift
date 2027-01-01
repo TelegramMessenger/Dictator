@@ -979,7 +979,10 @@ public enum TelegramBotCommands {
     }
 
     public static var registrations: [(language: String?, commands: [[String: Any]])] {
-        return [(nil, group(language: nil))] + CoreL10n.languages.filter { $0 != "en" }.map { ($0, group(language: $0)) }
+        return [(nil, group(language: nil))] + CoreL10n.languages.filter { $0 != "en" }.map { language in
+            // setMyCommands accepts a two-letter code, while the bundle uses a script tag.
+            (language == "zh-Hant" ? "zh" : language, group(language: language))
+        }
     }
 }
 

@@ -12,6 +12,7 @@
 		<string>es</string>
 		<string>it</string>
 		<string>fa</string>
+		<string>zh-Hant</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Dictator</string>
