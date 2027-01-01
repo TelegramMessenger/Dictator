@@ -6,7 +6,7 @@ import XCTest
 import HarnessCore
 
 final class LocalizationTests: XCTestCase {
-    private let languages = ["en", "ru", "uk", "es", "it", "fa"]
+    private let languages = ["en", "ru", "uk", "es", "it", "fa", "zh-Hant"]
 
     private var package: URL {
         URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -98,7 +98,13 @@ final class LocalizationTests: XCTestCase {
             for language in languages {
                 let translated = try plurals(directory(module, language).appendingPathComponent("Localizable.stringsdict"))
                 XCTAssertEqual(Set(base.keys), Set(translated.keys))
-                let categories: Set<String> = ["ru", "uk"].contains(language) ? ["one", "few", "many", "other"] : ["es", "it"].contains(language) ? ["one", "many", "other"] : ["one", "other"]
+                let categories: Set<String>
+                switch language {
+                case "zh-Hant": categories = ["other"]
+                case "ru", "uk": categories = ["one", "few", "many", "other"]
+                case "es", "it": categories = ["one", "many", "other"]
+                default: categories = ["one", "other"]
+                }
                 for (key, entry) in translated {
                     let rule = try XCTUnwrap(entry["count"] as? [String: String], key)
                     XCTAssertEqual(rule["NSStringFormatSpecTypeKey"], "NSStringPluralRuleType")
@@ -205,6 +211,12 @@ final class LocalizationTests: XCTestCase {
         let failure = "could not install 1234: HTTP 503"
         XCTAssertEqual(CoreL10n.diagnostic(failure, language: "en"), failure)
         XCTAssertTrue(CoreL10n.diagnostic(failure, language: "ru").contains("1234: HTTP 503"))
+    }
+
+    func testTraditionalChinese() {
+        XCTAssertEqual(L10n.string("dictationPage.dictate.anywhere", language: "zh-Hant"), "隨處聽寫")
+        XCTAssertEqual(CoreL10n.string("common.chat.count", language: "zh-Hant", arguments: [1]), "1 個聊天")
+        XCTAssertEqual(CoreL10n.string("common.chat.count", language: "zh-Hant", arguments: [2]), "2 個聊天")
     }
 
     func testForcedLanguage() {
