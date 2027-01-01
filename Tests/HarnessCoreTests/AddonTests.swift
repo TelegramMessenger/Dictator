@@ -16,6 +16,35 @@ final class AddonTests: XCTestCase {
 
     private let addons = [HarnessPlugins.speechId, HarnessPlugins.officeId, HarnessPlugins.devkitId, HarnessPlugins.browserId, HarnessPlugins.searchId]
 
+    func testBootstrapOnlyRequestsGuidesForInstalledPluginsWithContent() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("guides-\(UUID().uuidString)")
+        let markers = home.appendingPathComponent("markers")
+        try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".hermes"), withIntermediateDirectories: true)
+        let bootstrap = GuestScripts.bootstrap(config: .default, agentAPIKey: "fixture", runtime: true)
+        let loop = try XCTUnwrap(bootstrap.components(separatedBy: "\n").first { $0.contains("fetch \"addon-$addon.md\"") })
+        let script = """
+        set -euo pipefail
+        HOME="$1"
+        mkdir -p "$HOME/.harness"
+        fetch() { echo "$1"; echo "guide" > "$2"; }
+        \(loop.replacingOccurrences(of: HarnessPlugins.addonMarkers, with: "$HOME/markers"))
+        """
+        for ids in [["desktop", "memory", "toolbox", "unknown"], [HarnessPlugins.browserId], addons] {
+            for id in try FileManager.default.contentsOfDirectory(at: markers, includingPropertiesForKeys: nil) {
+                try FileManager.default.removeItem(at: id)
+            }
+            for id in ids {
+                try Data().write(to: markers.appendingPathComponent(id))
+            }
+            let (status, output) = try run(["bash", "-c", script, "guides", home.path])
+            XCTAssertEqual(status, 0, output)
+            let expected = ids.map { "addon-\($0).md" }.filter { GuestFiles.file(named: $0, config: .default) != nil }
+            XCTAssertEqual(output.split(separator: "\n").map(String.init).sorted(), expected.sorted())
+        }
+    }
+
     func testEveryAddonIsListedWithAGuideAndMarker() throws {
         XCTAssertEqual(Set(HarnessPlugins.all.map(\.id)).count, HarnessPlugins.all.count)
         for id in addons {

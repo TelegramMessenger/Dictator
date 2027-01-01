@@ -419,6 +419,10 @@ if sys.platform.startswith("linux"):
 
     static func bootstrap(config: HarnessConfig, agentAPIKey: String, runtime: Bool) -> String {
         let context = GuestScripts.contextLength(config)
+        let guidedAddons = HarnessPlugins.all
+            .filter { HarnessPlugins.guide(for: $0.id) != nil }
+            .map { shellQuote($0.id) }
+            .joined(separator: " ")
         let toolsets = GuestScripts.toolsets(config).joined(separator: ", ")
         let mcp = ToolCatalog.services.flatMap { service -> [String] in
             let arguments = ["/home/hermes/.harness/harness_mcp.py", service.id] + service.serverArguments
@@ -503,7 +507,7 @@ if sys.platform.startswith("linux"):
             "fetch SOUL.md \"$HOME/.hermes/SOUL.md\"",
             "fetch ASSISTANT.md \"$HOME/.harness/ASSISTANT.md\"",
             "if [ -f \(HarnessPlugins.desktopMarker) ]; then fetch DESKTOP.md \"$HOME/.harness/DESKTOP.md\" && echo 'Desktop installed: read ~/.harness/DESKTOP.md for desktop tasks.' >> \"$HOME/.hermes/SOUL.md\" || true; fi",
-            runtime ? "for marker in \(HarnessPlugins.addonMarkers)/*; do [ -f \"$marker\" ] || continue; addon=${marker##*/}; fetch \"addon-$addon.md\" \"$HOME/.harness/addon-$addon.md\" && { echo; echo \"Installed add-on $addon (ready to use now; the same text is in ~/.harness/addon-$addon.md):\"; cat \"$HOME/.harness/addon-$addon.md\"; } >> \"$HOME/.hermes/SOUL.md\" || true; done" : "for marker in \(HarnessPlugins.addonMarkers)/*; do [ -f \"$marker\" ] || continue; addon=${marker##*/}; fetch \"addon-$addon.md\" \"$HOME/.harness/addon-$addon.md\" && echo \"Installed $addon: read ~/.harness/addon-$addon.md for this feature.\" >> \"$HOME/.hermes/SOUL.md\" || true; done",
+            runtime ? "for addon in \(guidedAddons); do [ -f \"\(HarnessPlugins.addonMarkers)/$addon\" ] || continue; fetch \"addon-$addon.md\" \"$HOME/.harness/addon-$addon.md\" && { echo; echo \"Installed add-on $addon (ready to use now; the same text is in ~/.harness/addon-$addon.md):\"; cat \"$HOME/.harness/addon-$addon.md\"; } >> \"$HOME/.hermes/SOUL.md\" || true; done" : "for marker in \(HarnessPlugins.addonMarkers)/*; do [ -f \"$marker\" ] || continue; addon=${marker##*/}; fetch \"addon-$addon.md\" \"$HOME/.harness/addon-$addon.md\" && echo \"Installed $addon: read ~/.harness/addon-$addon.md for this feature.\" >> \"$HOME/.hermes/SOUL.md\" || true; done",
             "fetch WIDGETS.md \"$HOME/.harness/WIDGETS.md\"",
             "fetch \(GuestMiniApps.fileName) \"$HOME/.harness/\(GuestMiniApps.fileName)\"",
             "fetch \(GuestAddons.fileName) \"$HOME/.harness/\(GuestAddons.fileName)\"",
