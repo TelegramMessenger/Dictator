@@ -2,7 +2,6 @@ import AppKit
 import HarnessCore
 import LoomCore
 import LoomUI
-import NeuralActivityViews
 
 @MainActor
 final class StatusPanelBrainView: NSView {

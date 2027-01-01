@@ -16,9 +16,9 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "ColorPalette", path: "\(packagesDir)/ColorPalette"),
-        .package(name: "NeuralActivityViews", path: "\(packagesDir)/NeuralActivityViews"),
         .package(name: "PlatformServices", path: "\(packagesDir)/PlatformServices"),
         .package(name: "PlatformMac", path: "\(packagesDir)/PlatformMac"),
+        .package(name: "TelegramRust", path: "\(packagesDir)/TelegramRust"),
         .package(name: "Loom", path: "\(packagesDir)/Loom"),
         .package(name: "LoomWidgets", path: "\(packagesDir)/LoomWidgets"),
         .package(name: "LoomCompilerXPC", path: "\(packagesDir)/LoomCompilerXPC"),
@@ -70,10 +70,11 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "NeuralActivityViews", package: "NeuralActivityViews"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "ColorPalette", package: "ColorPalette"),
-                .product(name: "PlatformColorMac", package: "PlatformMac")
+                .product(name: "PlatformColorMac", package: "PlatformMac"),
+                .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "TelegramRust", package: "TelegramRust")
             ],
             resources: [.process("Resources"), .copy("LoomScreens")]
         ),
@@ -89,7 +90,8 @@ let package = Package(
                 "DictatorSetup",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom")
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices")
             ]
         )
     ]
