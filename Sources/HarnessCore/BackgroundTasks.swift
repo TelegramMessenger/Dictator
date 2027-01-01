@@ -1100,7 +1100,7 @@ public final class BackgroundTasks {
         if EvalChats.contains(chat) {
             return .failure(HarnessFailure(EvalChats.refusal))
         }
-        let digest = SentFiles.digest(data)
+        let digest = SentFiles.digest(data, name: name)
         if let earlier = sentFiles?.earlier(chat: chat, digest: digest, target: nil) {
             journal.log("widgets", "\(name) is already in chat \(chat) (\(Int(Date().timeIntervalSince(earlier.at)))s ago); not sending it again")
             return .success(earlier.note)

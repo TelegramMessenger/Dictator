@@ -15,8 +15,12 @@ public final class SentFiles {
 
     public init() {}
 
-    public static func digest(_ data: Data) -> String {
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    public static func digest(_ data: Data, name: String = "") -> String {
+        var hasher = SHA256()
+        hasher.update(data: data)
+        hasher.update(data: Data([0]))
+        hasher.update(data: Data(name.lowercased().utf8))
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     public func earlier(chat: String, digest: String, target: String?, now: Date = Date()) -> Entry? {
