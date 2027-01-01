@@ -64,6 +64,7 @@ public enum DictationEngineChoice: String, Codable, CaseIterable, Sendable {
     case apple
     case whisper
     case tinyasr
+    case gigaam
 }
 
 public enum DictationHUDPosition: String, Codable, CaseIterable, Sendable {

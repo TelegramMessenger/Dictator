@@ -126,6 +126,20 @@ Telegram only talks to a harness signed as `org.telegram.agent-harness` by team 
 (`LocalAgentClient.serverRequirement`), so a build signed with another identity, or ad hoc, runs but can't pair with
 Telegram. Use a build signed by that team, or a Telegram Debug build with the requirement changed to your own team.
 
+### Optional local GigaAM-Dev dictation
+
+For Russian dictation, supply a trusted, standalone [transcribe-cli](https://github.com/anomalyco/transcribe.cpp)
+built for the target Mac and a compatible GigaAM-Dev GGUF model. Run this in the Dictator checkout.
+
+```sh
+GIGAAM_CLI=/path/to/transcribe-cli GIGAAM_MODEL=/path/to/GigaAM-Dev-Q8_0.gguf ./build.sh
+```
+
+This embeds the helper and model in the signed app. Check their licenses before distributing your build.
+Without both variables the standard build remains unchanged. Choose GigaAM-Dev explicitly in Dictation settings.
+It transcribes on the Mac CPU when recording stops, for clips up to two minutes. Automatic engine selection
+and optional text cleanup are unchanged.
+
 ### Google sign-in for distribution builds
 
 The built-in Mac Calendar connection uses EventKit and works without a Google client. To offer direct Google sign-in, set `DICTATOR_GOOGLE_OAUTH_CLIENT_FILE` to the path of Dictator's registered Google **Desktop app** client JSON when running `./build.sh`. Enable the Google Calendar API in that project and configure its consent screen for calendar list, event editing and availability. The build embeds the desktop client configuration in the signed app and CLI. Account tokens are obtained at sign-in and stored in the Mac Keychain. The same client serves Gmail and Calendar, which request their permissions separately.

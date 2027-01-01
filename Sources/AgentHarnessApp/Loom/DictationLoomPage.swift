@@ -11,7 +11,7 @@ final class DictationLoomPage: DictatorLoomPage {
     nonisolated static let handyURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/com.pais.handy/settings_store.json")
 
-    private static let engineChoices: [DictationEngineChoice] = [.automatic, .apple, .whisper, .tinyasr]
+    private static let engineChoices: [DictationEngineChoice] = [.automatic, .apple, .whisper, .tinyasr] + (GigaAMRecognizer.isAvailable ? [.gigaam] : [])
 
     private let controller: HarnessController
     let state: DictationPageState
@@ -1279,6 +1279,8 @@ final class DictationLoomPage: DictatorLoomPage {
             return L10n.tr("dictationPage.apple.on.this.mac")
         case .whisper:
             return L10n.tr("dictationOnboardingView.whisper.in.the.agent.s.vm")
+        case .gigaam:
+            return DictationEngineKind.gigaam.title
         case .tinyasr:
             return L10n.tr("dictationPage.tinyasr.in.the.agent.s.vm")
         }
