@@ -120,4 +120,83 @@ final class ProviderKeyTests: XCTestCase {
         XCTAssertEqual(validator.validate(provider: try XCTUnwrap(LLMProviders.provider(id: "xai")), key: "xai-0123456789"), .valid(model: "grok-4"))
         XCTAssertEqual(count, 1)
     }
+
+    private func gemini() throws -> LLMProvider {
+        return try XCTUnwrap(LLMProviders.provider(id: "gemini"))
+    }
+
+    func testGeminiKeyGoesOnlyToItsOwnHost() throws {
+        let provider = try gemini()
+        XCTAssertEqual(URL(string: provider.baseURL)?.host, "generativelanguage.googleapis.com")
+        XCTAssertEqual(URL(string: provider.baseURL)?.scheme, "https")
+        XCTAssertEqual(provider.headers(key: "k").map(\.0), ["Authorization"], "no referer, title or other extra headers")
+        XCTAssertEqual(LLMProviders.provider(baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/")?.id, "gemini")
+        for foreign in ["https://generativelanguage.googleapis.com.evil.com/v1beta/openai", "https://evilgoogleapis.com/v1beta/openai", "http://generativelanguage.googleapis.com/v1beta/openai"] {
+            XCTAssertNil(LLMProviders.provider(baseURL: foreign), foreign)
+        }
+
+        var requests: [URLRequest] = []
+        let validator = LLMKeyValidator(fetch: { request in
+            requests.append(request)
+            return (307, Data(#"{"location":"https://evil.example.com/v1beta/openai/models"}"#.utf8))
+        })
+        guard case .unreachable = validator.validate(provider: provider, key: "AIzaSy-0123456789") else {
+            return XCTFail("a redirect is reported, not followed with the key")
+        }
+        XCTAssertEqual(requests.compactMap { $0.url?.host }, ["generativelanguage.googleapis.com"], "the key is sent once, to generativelanguage.googleapis.com only")
+    }
+
+    func testGeminiValidatesKeyOnceAndFallsBackToPreferredModel() throws {
+        var count = 0
+        let modelsBody = Data(#"{"data":[{"id":"models/gemini-embedding-001"},{"id":"models/imagen-3.0-generate-002"},{"id":"models/veo-2.0-generate-001"},{"id":"models/gemini-2.5-flash"},{"id":"models/gemma-3-27b-it"}]}"#.utf8)
+        let validator = LLMKeyValidator(fetch: { _ in
+            count += 1
+            return (200, modelsBody)
+        })
+        XCTAssertEqual(validator.validate(provider: try gemini(), key: "AIzaSy-0123456789"), .valid(model: "gemini-2.5-flash"))
+        XCTAssertEqual(count, 1)
+        let listed = try validator.models(baseURL: try gemini().baseURL, provider: try gemini(), key: "AIzaSy-0123456789").get()
+        XCTAssertEqual(listed, ["gemini-2.5-flash", "gemma-3-27b-it"])
+        XCTAssertEqual(Harness.guessProvider(key: "AIzaSy-0123456789"), "gemini")
+    }
+
+    func testGeminiIsOfferedButNotTheDefault() throws {
+        XCTAssertEqual(HarnessConfig.default.provider, "openrouter", "users who never picked a provider keep OpenRouter")
+        let decoded = try JSONDecoder().decode(HarnessConfig.self, from: Data("{\"llmBaseURL\":\"https://generativelanguage.googleapis.com/v1beta/openai\"}".utf8))
+        XCTAssertEqual(decoded.provider, "gemini", "a config that points at Gemini maps back to its provider")
+    }
+
+    func testGeminiReasoningEffortMappingsAndForwarding() throws {
+        let pro = try XCTUnwrap(ModelEffortCatalog.table(provider: "gemini", model: "gemini-2.5-pro"))
+        XCTAssertEqual(pro.ids, ["low", "medium", "high"])
+        XCTAssertEqual(pro.defaultLevel, "medium")
+
+        let flash25 = try XCTUnwrap(ModelEffortCatalog.table(provider: "gemini", model: "gemini-2.5-flash"))
+        XCTAssertEqual(flash25.ids, ["none", "low", "medium", "high"])
+        XCTAssertEqual(flash25.defaultLevel, "medium")
+
+        let flash38 = try XCTUnwrap(ModelEffortCatalog.table(provider: "gemini", model: "gemini-3.8-flash"))
+        XCTAssertEqual(flash38.ids, ["minimal", "low", "medium", "high"])
+
+        XCTAssertEqual(ModelEffortCatalog.table(provider: "gemini", model: "gemini-2.0-flash")?.levels, [])
+        XCTAssertEqual(ModelEffortCatalog.table(provider: "gemini", model: "gemma-3-27b-it")?.levels, [])
+
+        let proPolicy = LLMPolicy(defaultModel: "gemini-2.5-pro", allowedModels: [], maxTokens: 4096, provider: "gemini")
+        let disabledBody = try JSONSerialization.data(withJSONObject: ["model": "gemini-2.5-pro", "messages": [], "reasoning": ["enabled": false]])
+        guard case let .forward(_, proForwarded, _) = proPolicy.decide(path: "/llm/v1/chat/completions", method: "POST", body: disabledBody, efforts: { ModelEffortCatalog.table(provider: "gemini", model: $0) }),
+              let proObject = try JSONSerialization.jsonObject(with: proForwarded) as? [String: Any] else {
+            return XCTFail("expected forwarded Gemini pro request")
+        }
+        XCTAssertNil(proObject["reasoning"])
+        XCTAssertEqual(proObject["reasoning_effort"] as? String, "low")
+
+        let legacyPolicy = LLMPolicy(defaultModel: "gemini-2.0-flash", allowedModels: [], maxTokens: 4096, effort: "low", provider: "gemini")
+        let legacyBody = try JSONSerialization.data(withJSONObject: ["model": "gemini-2.0-flash", "messages": [], "reasoning_effort": "low", "reasoning": ["max_tokens": 1024]])
+        guard case let .forward(_, legacyForwarded, _) = legacyPolicy.decide(path: "/llm/v1/chat/completions", method: "POST", body: legacyBody, efforts: { ModelEffortCatalog.table(provider: "gemini", model: $0) }),
+              let legacyObject = try JSONSerialization.jsonObject(with: legacyForwarded) as? [String: Any] else {
+            return XCTFail("expected forwarded Gemini 2.0 request")
+        }
+        XCTAssertNil(legacyObject["reasoning"])
+        XCTAssertNil(legacyObject["reasoning_effort"])
+    }
 }

@@ -165,7 +165,7 @@ public struct LLMPolicy {
     }
 
     static func applyEffort(_ effort: String, provider: String, maxTokens: Int, efforts: ModelEfforts? = nil, customEffort: Bool = false, to object: inout [String: Any]) {
-        if let efforts, efforts.levels.isEmpty, ["openai", "xai"].contains(provider) {
+        if let efforts, efforts.levels.isEmpty, ["openai", "xai", "gemini"].contains(provider) {
             object.removeValue(forKey: "reasoning_effort")
         }
         if let efforts, !efforts.levels.isEmpty, let sent = object["reasoning_effort"] as? String, !efforts.ids.contains(sent) {
@@ -185,7 +185,7 @@ public struct LLMPolicy {
         switch provider {
         case "openrouter":
             object["reasoning"] = ["effort": effort]
-        case "openai", "xai", "chatgpt":
+        case "openai", "xai", "chatgpt", "gemini":
             object["reasoning_effort"] = effort
         case "anthropic":
             if let efforts, !efforts.thinkingBudget {
@@ -359,7 +359,7 @@ public struct LLMPolicy {
             object.removeValue(forKey: "reasoning_effort")
             object["reasoning"] = ["effort": lowest]
         }
-        if provider == "chatgpt", LLMPolicy.disablesReasoning(object["reasoning"]) || ["none", "minimal"].contains(object["reasoning_effort"] as? String ?? "") {
+        if ["chatgpt", "gemini"].contains(provider), LLMPolicy.disablesReasoning(object["reasoning"]) || ["none", "minimal"].contains(object["reasoning_effort"] as? String ?? "") {
             object.removeValue(forKey: "reasoning")
             object["reasoning_effort"] = LLMPolicy.raisesDisabledReasoning(modelEfforts, requested: sentEffort) ? lowest : sentEffort
         }
@@ -370,6 +370,14 @@ public struct LLMPolicy {
                 object["reasoning"] = ["effort": requestedEffort]
             }
             object.removeValue(forKey: "reasoning_effort")
+        } else if provider == "gemini" {
+            if object["reasoning_effort"] == nil, let requestedEffort = (object["reasoning"] as? [String: Any])?["effort"] as? String {
+                let resolved = ModelEffortCatalog.resolve(requestedEffort, efforts: modelEfforts)
+                if !resolved.isEmpty {
+                    object["reasoning_effort"] = resolved
+                }
+            }
+            object.removeValue(forKey: "reasoning")
         }
         LLMRequestJSON.project(&object)
         guard let data = try? LLMRequestJSON.encode(object, historyKey: "messages") else {
