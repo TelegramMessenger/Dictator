@@ -141,6 +141,7 @@ extension HarnessController {
         }
         snapshot.permissions = [
             SetupSnapshot.MacPermission("accessibility", "Accessibility", MacAccess.isTrusted ? .granted : .denied, purpose: "Dictation types into other apps with it, and the agent uses it to work with the Mac's apps."),
+            SetupSnapshot.MacPermission("input_monitoring", "Input Monitoring", MacAccess.canListenEvents ? .granted : .denied, purpose: "The dictation shortcut needs it to see key combinations anywhere, even when another app is in front."),
             SetupSnapshot.MacPermission("microphone", "Microphone", HarnessController.microphoneState(), purpose: "Dictation and voice messages need the microphone."),
             SetupSnapshot.MacPermission("speech", "Speech Recognition", HarnessController.speechState(), purpose: "Apple's on-device speech recognition for dictation.")
         ]
@@ -248,6 +249,8 @@ extension HarnessController {
         switch target {
         case "accessibility" where !MacAccess.isTrusted:
             MacAccess.prompt()
+        case "input_monitoring" where !MacAccess.canListenEvents:
+            MacAccess.requestListenEvents()
         case "microphone" where HarnessController.microphoneState() == .notDetermined:
             AVCaptureDevice.requestAccess(for: .audio) { _ in }
             return (200, ["opened": "prompt", "humanAction": "Click Allow when macOS asks whether Dictator may use the microphone."])

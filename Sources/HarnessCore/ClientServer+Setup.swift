@@ -76,6 +76,7 @@ public enum SetupTargets {
 
     public static let panes: [Pane] = [
         Pane(id: "accessibility", url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility", name: "Accessibility"),
+        Pane(id: "input_monitoring", url: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent", name: "Input Monitoring"),
         Pane(id: "microphone", url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone", name: "Microphone"),
         Pane(id: "speech", url: "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition", name: "Speech Recognition"),
         Pane(id: "automation", url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation", name: "Automation"),

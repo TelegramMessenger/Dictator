@@ -117,8 +117,8 @@ public enum DictatorGuide {
            stopped, `dictator setup provision` starts it.
         7. Optional, only if the user wants them:
            - Dictation: `dictator setup open dictation`; the user picks a shortcut and allows the microphone.
-           - macOS permissions: `dictator setup open accessibility|microphone|speech` opens the right pane or the
-             macOS prompt; the user flips the switch or clicks Allow.
+           - macOS permissions: `dictator setup open accessibility|input_monitoring|microphone|speech` opens the
+             right pane or the macOS prompt; the user flips the switch or clicks Allow.
            - Comforts: `dictator setup preferences --launch-at-login on --auto-update-agent on --auto-install-updates on`.
            - Plugins: `dictator setup plugins install <id>` for a built-in plugin the user asked for.
 

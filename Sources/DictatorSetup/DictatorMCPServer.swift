@@ -55,7 +55,7 @@ public final class DictatorMCPServer {
         }),
         Tool(name: "dictator_request_pairing", description: "Ask Telegram to connect to Dictator. NEEDS THE USER: Telegram shows an Allow sheet and only the user may click Allow; never click it for them. Poll dictator_doctor (step pairing).", properties: [:], required: [], method: "POST", path: "/v1/setup/connect", body: { _ in [:] }),
         Tool(name: "dictator_open", description: "Show the user a Dictator page or a System Settings pane, or the macOS permission prompt. NEEDS THE USER for permissions: they flip the switch or click Allow; the result says what to tell them.", properties: [
-            "target": ["type": "string", "enum": ["overview", "dictation", "plugins", "model", "computer", "telegram", "mac", "memory", "updates", "accessibility", "microphone", "speech", "automation", "screen_recording", "login_items"]]
+            "target": ["type": "string", "enum": ["overview", "dictation", "plugins", "model", "computer", "telegram", "mac", "memory", "updates", "accessibility", "input_monitoring", "microphone", "speech", "automation", "screen_recording", "login_items"]]
         ], required: ["target"], method: "POST", path: "/v1/setup/open", body: { arguments in
             ["target": arguments["target"] ?? ""]
         }),

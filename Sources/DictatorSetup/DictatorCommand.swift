@@ -75,8 +75,8 @@ public enum DictatorCLI {
       setup connect                   ask Telegram to connect; the user clicks Allow in Telegram
       setup open <target>             open a Dictator page or a System Settings pane for the user
                                       (overview, dictation, plugins, model, computer, telegram, mac, memory,
-                                      updates, accessibility, microphone, speech, automation,
-                                      screen_recording, login_items)
+                                      updates, accessibility, input_monitoring, microphone, speech,
+                                      automation, screen_recording, login_items)
       setup plugins install <id>      install one of Dictator's built-in plugins
       setup preferences [--launch-at-login on|off] [--menu-bar-only on|off] [--keep-awake on|off]
                         [--auto-update-agent on|off] [--auto-install-updates on|off]

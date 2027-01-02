@@ -3,9 +3,18 @@ import Foundation
 
 public enum MacAccess {
     public static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+    public static let listenEventSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
 
     public static var isTrusted: Bool {
         return AXIsProcessTrusted()
+    }
+
+    public static var canListenEvents: Bool {
+        return CGPreflightListenEventAccess()
+    }
+
+    public static func requestListenEvents() {
+        _ = CGRequestListenEventAccess()
     }
 
     public static func prompt() {
