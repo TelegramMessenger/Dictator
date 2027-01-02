@@ -180,6 +180,15 @@ public enum LLMProviders {
             chatModelType: "openai/chat-completions"
         ),
         LLMProvider(
+            id: "aiapi-network",
+            title: "AI API (aiapi.network)",
+            baseURL: "https://api.aiapi.network/v1",
+            defaultModel: "glm-5.3-flash",
+            preferredModels: ["glm-5.3-flash", "glm-5.4", "gpt-6.1-terra"],
+            keyPage: "https://aiapi.network/keys",
+            chatModelType: "text"
+        ),
+        LLMProvider(
             id: "ollama",
             title: CoreL10n.tr("lLMProviders.ollama.local"),
             baseURL: "http://127.0.0.1:11434/v1",

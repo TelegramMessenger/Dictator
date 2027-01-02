@@ -111,6 +111,39 @@ final class ProviderKeyTests: XCTestCase {
         XCTAssertEqual(decoded.provider, "aimlapi", "a config that points at AI/ML API maps back to its provider")
     }
 
+    private func aiapiNetwork() throws -> LLMProvider {
+        return try XCTUnwrap(LLMProviders.provider(id: "aiapi-network"))
+    }
+
+    func testAIAPINetworkChecksTheKeyWithItsPrivateModelList() throws {
+        var requests: [URLRequest] = []
+        let validator = LLMKeyValidator(fetch: { request in
+            requests.append(request)
+            return (401, Data(#"{"error":{"type":"authentication_error"}}"#.utf8))
+        })
+        guard case .rejected = validator.validate(provider: try aiapiNetwork(), key: "not-a-real-key-0123") else {
+            return XCTFail("a key the model list refuses is rejected")
+        }
+        XCTAssertEqual(requests.map { $0.url?.absoluteString }, ["https://api.aiapi.network/v1/models"], "the list needs the key, so no chat is spent on the check")
+        XCTAssertEqual(requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer not-a-real-key-0123")
+        XCTAssertEqual(try aiapiNetwork().headers(key: "k").map(\.0), ["Authorization"], "no referer, title or other extra headers")
+    }
+
+    func testAIAPINetworkListsOnlyTextModels() throws {
+        let body = Data(#"{"data":[{"id":"an-image-model","type":"image"},{"id":"gpt-6.1-terra","type":"text"},{"id":"an-embedding-model","type":"embeddings"}]}"#.utf8)
+        let validator = LLMKeyValidator(fetch: { _ in (200, body) })
+        let provider = try aiapiNetwork()
+        XCTAssertEqual(try validator.models(baseURL: provider.baseURL, provider: provider, key: "good-key-0123456789").get(), ["gpt-6.1-terra"])
+        XCTAssertEqual(validator.validate(provider: provider, key: "good-key-0123456789"), .valid(model: "gpt-6.1-terra"), "without the default model, the next preferred one that is listed")
+    }
+
+    func testAIAPINetworkIsFoundByItsOwnAddressOnly() {
+        XCTAssertEqual(LLMProviders.provider(baseURL: "https://api.aiapi.network/v1/")?.id, "aiapi-network")
+        for foreign in ["https://api.aiapi.network.example.com/v1", "https://docs.aiapi.network/v1", "http://api.aiapi.network/v1"] {
+            XCTAssertNil(LLMProviders.provider(baseURL: foreign), foreign)
+        }
+    }
+
     func testProvidersWithPrivateModelListsCheckTheKeyOnce() throws {
         var count = 0
         let validator = LLMKeyValidator(fetch: { _ in
