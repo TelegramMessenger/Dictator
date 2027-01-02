@@ -162,9 +162,7 @@ public final class GmailAPI {
             text = text.replacingOccurrences(of: pattern, with: pattern.contains("script") ? "" : "\n", options: .regularExpression)
         }
         text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        for (entity, value) in ["&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'"] {
-            text = text.replacingOccurrences(of: entity, with: value)
-        }
+        text = WebText.decodeEntities(text)
         text = text.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
         text = text.replacingOccurrences(of: "\\n\\s*\\n\\s*\\n+", with: "\n\n", options: .regularExpression)
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
