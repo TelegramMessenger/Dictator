@@ -726,17 +726,15 @@ extension LocalAgentActionDispatcher {
             switch section {
             case .password:
                 return "password"
-            case .change_number:
+            case .changeNumber:
                 return "change-number"
             case .enable_log:
                 return "enable_log"
-            case .devices(.terminate_sessions?):
+            case .terminateSessions:
                 return "terminate-sessions"
-            case .privacy(.passcode?):
+            case .page("settings.passcode_settings", focus: _):
                 return "passcode"
-            case .privacy(.two_step?):
-                return "two-step"
-            case .privacy(.email?):
+            case .loginEmail:
                 return "email"
             default:
                 return nil
