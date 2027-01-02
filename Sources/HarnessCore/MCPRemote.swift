@@ -127,10 +127,15 @@ private final class MCPHTTPExchange: NSObject, URLSessionDataDelegate, @unchecke
         guard !finished else { return }
         body.append(data)
         guard stream, let id, let status else { return }
-        while let newline = body[searched...].firstIndex(of: 10) {
-            let emptyLine = newline == lineStart || (newline == lineStart + 1 && body[lineStart] == 13)
+        while let newline = body[searched...].firstIndex(where: { $0 == 10 || $0 == 13 }) {
+            let emptyLine = newline == lineStart
             searched = newline + 1
             lineStart = searched
+            // A CR already ended the line, even if its LF arrives in the next chunk.
+            if body[newline] == 10, newline > 0, body[newline - 1] == 13 {
+                if eventStart == newline { eventStart = searched }
+                continue
+            }
             guard emptyLine else { continue }
             let response = MCPHTTPResponse(status: status, headers: headers, body: body.subdata(in: eventStart..<searched))
             eventStart = searched
@@ -620,7 +625,9 @@ public final class MCPHTTPClient: MCPConnection {
             return (value as? [[String: Any]])?.first(where: isReply)
         }
         if isMCPEventStream(response.header("Content-Type")) {
-            let text = String(decoding: response.body, as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n")
+            let text = String(decoding: response.body, as: UTF8.self)
+                .replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\r", with: "\n")
             for event in text.components(separatedBy: "\n\n") {
                 let data = event.split(separator: "\n").filter { $0.hasPrefix("data:") }.map { $0.dropFirst(5).trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
                 if let value = try? JSONSerialization.jsonObject(with: Data(data.utf8)), let found = matches(value) {
