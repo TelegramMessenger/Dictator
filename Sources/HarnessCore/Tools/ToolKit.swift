@@ -162,9 +162,15 @@ public enum ToolCatalog {
 }
 
 public final class ToolRouter {
+    private struct Turn {
+        let session: String
+        let exports = TelegramExportTurn()
+        let macToolKey = SymmetricKey(size: .bits256)
+    }
+
     private let lock = NSLock()
     private var handlers: [String: ToolHandler] = [:]
-    private var exportTurns: [String: (session: String, exports: TelegramExportTurn)] = [:]
+    private var turns: [String: Turn] = [:]
     public var onCall: ((String, String, TimeInterval, ToolReply) -> Void)?
     public var lockdown: () -> Bool = { false }
     public var appTools: () -> Set<String>? = { nil }
@@ -206,22 +212,22 @@ public final class ToolRouter {
 
     func beginTelegramTurn(_ key: String, session: String) {
         lock.lock()
-        exportTurns[key] = (session, TelegramExportTurn())
+        turns[key] = Turn(session: session)
         lock.unlock()
     }
 
     func endTelegramTurn(_ key: String) {
         lock.lock()
-        exportTurns.removeValue(forKey: key)
+        turns.removeValue(forKey: key)
         lock.unlock()
     }
 
-    private func exports(for session: String, key: String?) -> TelegramExportTurn? {
+    private func activeTurn(for session: String, key: String?) -> Turn? {
         lock.lock()
         defer { lock.unlock() }
-        if let key, let turn = exportTurns[key], turn.session == session { return turn.exports }
-        let turns = exportTurns.values.filter { $0.session == session }
-        return turns.count == 1 ? turns[0].exports : nil
+        if let key, let turn = turns[key], turn.session == session { return turn }
+        let matches = turns.values.filter { $0.session == session }
+        return matches.count == 1 ? matches[0] : nil
     }
 
     public func register(_ service: String, _ handler: ToolHandler?) {
@@ -282,7 +288,8 @@ public final class ToolRouter {
         } else if InjectionGuard.needsHostTrust(service: service, tool: tool) {
             extra[InjectionGuard.hostRunParameter] = guardian.hostRunTrust(sessions: [session] + (caller.exact ? [] : busy)).rawValue
         }
-        if service == "macmcp", tool == "call_mac_tool" {
+        let macTool = service == "macmcp" && tool == "call_mac_tool"
+        if macTool {
             extra[MacToolRequests.sessionParameter] = session
         }
         var redirectGate: String?
@@ -302,11 +309,12 @@ public final class ToolRouter {
         let fitted = ToolSchemas.fit(body, tool: tool, in: spec)
         let scoped = guardian.scopedCall(session: session, service: service, tool: tool, body: fitted)
         let marked = ToolRouter.marked(fitted, extra)
+        let telegramRead = service == "telegram" && (tool == "export_chat" || tool == "batch" || tool == "read_messages")
+        let attributed = caller.session == session && !caller.ambiguous && (caller.exact || busy == [session])
+        let turn = (telegramRead || macTool) && attributed ? activeTurn(for: session, key: scope?.pinned) : nil
         var reply: ToolReply
-        if service == "telegram", tool == "export_chat" || tool == "batch" || tool == "read_messages" {
-            let attributed = caller.session == session && !caller.ambiguous && (caller.exact || busy == [session])
-            let turn = attributed ? exports(for: session, key: scope?.pinned) : nil
-            let ledger = turn ?? TelegramExportTurn()
+        if telegramRead {
+            let ledger = turn?.exports ?? TelegramExportTurn()
             let params = ToolArguments(fitted).object
             reply = ledger.readOnce(tool, params: params, account: TelegramAccount.id(caller.chat)) {
                 ledger.call(tool, params: params) { handler.call(tool, body: marked) }
@@ -344,7 +352,7 @@ public final class ToolRouter {
         } else if effect.privateData, reply.body["ok"] as? Bool == true {
             guardian.notePrivate(session, because: "\(service)/\(tool)")
         }
-        reply = guardian.fenced(reply, effect: effect)
+        reply = guardian.fenced(reply, effect: effect, macTool: macTool ? turn.map { ($0.macToolKey, fitted) } : nil)
         onCall?(service, tool, Date().timeIntervalSince(started), reply)
         return reply
     }
