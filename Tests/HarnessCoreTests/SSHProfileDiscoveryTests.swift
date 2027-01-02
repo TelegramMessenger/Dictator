@@ -17,6 +17,12 @@ final class SSHProfileDiscoveryTests: XCTestCase {
         sshDirectory = nil
     }
 
+    func testWindowsLineEndingsKeepHostsAndIncludesSeparate() throws {
+        let config = try write("Host alpha\r\n  HostName example.org\r\nInclude extra.conf\r\nHost beta\n", to: sshDirectory.appendingPathComponent("config"))
+        try write("# more hosts\r\nHost gamma\r\n", to: sshDirectory.appendingPathComponent("extra.conf"))
+        XCTAssertEqual(SSHProfileDiscovery.aliases(configFile: config.path, home: root.path), ["alpha", "gamma", "beta"])
+    }
+
     func testNegatedHostPatternsAreNotListed() throws {
         let config = try write("Host foo !bad\n  HostName 10.0.0.1\n", to: sshDirectory.appendingPathComponent("config"))
         XCTAssertEqual(SSHProfileDiscovery.aliases(configFile: config.path, home: root.path), ["foo"], "a negated pattern is never a concrete host")
