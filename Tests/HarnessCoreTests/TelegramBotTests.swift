@@ -1714,6 +1714,25 @@ final class TelegramBotFormatTests: XCTestCase {
         XCTAssertEqual(open.entities, [TelegramBotEntity("pre", offset: 0, length: 8, language: "py")], "an unclosed fence while streaming is still a valid pre block")
     }
 
+    func testTableCellsPreservePathsAndInlineEscapes() {
+        let formatted = TelegramBotMarkdown.render(#"""
+        Item | Value
+        ---- | -----
+        path | `C:\tmp\file`
+        pipe | a\|b
+        text | \*literal\*
+        pair | `\\share\dir`
+        last | C:\
+        """#)
+        XCTAssertTrue(formatted.text.contains(#"path | C:\tmp\file"#))
+        XCTAssertTrue(formatted.text.contains("pipe | a|b"))
+        XCTAssertTrue(formatted.text.contains("text | *literal*"))
+        XCTAssertTrue(formatted.text.contains(#"pair | \\share\dir"#))
+        XCTAssertEqual(TelegramBotMarkdown.cells(#"|one\\|two|"#), [#"one\\"#, "two"])
+        XCTAssertTrue(formatted.text.hasSuffix(#"last | C:\"#))
+        assertValid(formatted)
+    }
+
     func testTablesBecomeAMonospacedBlock() {
         let formatted = TelegramBotMarkdown.render("| Name | Qty |\n|:-----|----:|\n| **apple** | 3 |\n| kiwi | 12 |\nafter")
         XCTAssertEqual(formatted.text, "Name  | Qty\n------+----\napple | 3\nkiwi  | 12\nafter")

@@ -341,26 +341,27 @@ public enum TelegramBotMarkdown {
         if trimmed.hasPrefix("|") {
             trimmed.removeFirst()
         }
-        if trimmed.hasSuffix("|"), !trimmed.hasSuffix("\\|") {
-            trimmed.removeLast()
-        }
         var cells: [String] = []
         var cell = ""
         var escaped = false
         for character in trimmed {
-            if escaped {
-                cell.append(character)
-                escaped = false
-            } else if character == "\\" {
-                escaped = true
-            } else if character == "|" {
-                cells.append(cell.trimmingCharacters(in: .whitespaces))
-                cell = ""
+            if character == "|" {
+                if escaped {
+                    cell.removeLast()
+                    cell.append("|")
+                } else {
+                    cells.append(cell.trimmingCharacters(in: .whitespaces))
+                    cell = ""
+                }
             } else {
                 cell.append(character)
             }
+            // Only a pipe is escaped at the table level. Leave other escapes for inline().
+            escaped = character == "\\" && !escaped
         }
-        cells.append(cell.trimmingCharacters(in: .whitespaces))
+        if !cell.isEmpty || cells.isEmpty {
+            cells.append(cell.trimmingCharacters(in: .whitespaces))
+        }
         return cells
     }
 
